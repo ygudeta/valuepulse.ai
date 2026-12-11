@@ -236,11 +236,11 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 if (job.JobType == JobType.ProductDiscovery || job.JobType == JobType.RelationshipDiscovery)
                 {
-                    _productScheduler.EnqueueProduct360Discovery(job.ProductId.Value);
+                    await _productScheduler.EnqueueProduct360Discovery(job.ProductId.Value);
                 }
                 else if (job.JobType == JobType.GlossaryGeneration)
                 {
-                    _productScheduler.EnqueueGlossaryGeneration(job.ProductId.Value);
+                    await _productScheduler.EnqueueGlossaryGeneration(job.ProductId.Value);
                 }
                 return Ok(new { message = "Product job enqueued." });
             }

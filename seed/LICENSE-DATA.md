@@ -1,6 +1,6 @@
 # Sample data licence
 
-The code in this repository is under the [MIT License](../LICENSE). The **sample data** is not.
+The code in this repository is under the [Apache License 2.0](../LICENSE). The **sample data** is not.
 
 The files in `seed/products/` (semantic views, glossaries, KPIs, ontologies, dashboards and saved queries, including
 values shown in their charts) are derived from the **BIRD** benchmark's dev set, and so are the sample databases that

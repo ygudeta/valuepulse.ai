@@ -553,7 +553,7 @@ public sealed class PromotionService
                     productId[item.Ref] = created.Id;
                     item.TargetId = created.Id.ToString();
                     // discovery builds an ontology: not when the bundle brings the curated one
-                    if (kit == "360" && p["ontology"] is not JsonObject) _productJobs.EnqueueProduct360Discovery(created.Id);
+                    if (kit == "360" && p["ontology"] is not JsonObject) await _productJobs.EnqueueProduct360Discovery(created.Id);
                 }
                 else productId[item.Ref] = plannedId--;
             }

@@ -95,9 +95,31 @@ public class AgentOrchestrator
 
     // In AgentOrchestrator.cs
 
+    // per-answer phase timings (ms), logged once per message as "PulseIQ timing ..." so latency can be split into
+    // routing, query (SQL + rows), summary, chart selection and saving
+    private static readonly System.Threading.AsyncLocal<Dictionary<string, long>> _timing = new();
+    private static void Mark(string phase, long ms) { var t = _timing.Value; if (t != null) t[phase] = (t.TryGetValue(phase, out var v) ? v : 0) + ms; }
+
     public async Task<OrchestrationResult> ProcessAsync(OrchestrationContext context)
     {
+        _timing.Value = new Dictionary<string, long>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try { return await ProcessTimedAsync(context); }
+        finally
+        {
+            var t = _timing.Value;
+            t["total"] = clock.ElapsedMilliseconds;
+            _logger.LogInformation("PulseIQ timing product={Product} path={Path} {Phases} q={Question}",
+                ProductOf(context), t.ContainsKey("path_engine") ? "engine" : t.ContainsKey("path_walk") ? "walk" : "other",
+                string.Join(" ", t.Where(kv => !kv.Key.StartsWith("path_")).Select(kv => $"{kv.Key}={kv.Value}")),
+                (context.Message ?? "").Length > 80 ? context.Message[..80] : context.Message);
+        }
+    }
+
+    private async Task<OrchestrationResult> ProcessTimedAsync(OrchestrationContext context)
+    {
         OrchestrationResult result;
+        var phase = System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
@@ -128,6 +150,7 @@ public class AgentOrchestrator
             // 1. ROUTE
             await context.ReportProgressAsync("Understanding your question...", "working", null);
             var intentResponse = await _intentAgent.DetermineIntentAsync(context);
+            Mark("route", phase.ElapsedMilliseconds);
 
             // State-Gate Logic
             if ((intentResponse.Intent == Intent.DrillDown || intentResponse.Intent == Intent.DataInvestigation) &&
@@ -275,9 +298,39 @@ public class AgentOrchestrator
                     {
                         // the ontology traces the question first: when it finds rows it is the answer (KPI path, explanation,
                         // graph for multi-step paths); when it can't plan one, the SQL answer runs as before
-                        var traced = intentResponse.Intent == Intent.DataAnalysis ? TraceAsync(context) : null;
-                        var answer = traced == null ? null : await FinishTraceAsync(traced, context);
-                        result = answer ?? await _sqlAgent.ExecuteAsync(context);
+                        // Data questions: the ontology-grounded SQL engine answers first (exact grain, columns and rows);
+                        // the ontology trace is the fallback, then the classic SQL agent. PULSEIQ_ANSWER_ORDER=walk-first
+                        // restores trace-first.
+                        OrchestrationResult? answer = null;
+                        if (intentResponse.Intent == Intent.DataAnalysis)
+                        {
+                            var walkFirst = string.Equals(Environment.GetEnvironmentVariable("PULSEIQ_ANSWER_ORDER"), "walk-first", StringComparison.OrdinalIgnoreCase);
+                            if (walkFirst)
+                            {
+                                var traced = TraceAsync(context);
+                                answer = traced == null ? null : await FinishTraceAsync(traced, context);
+                                answer ??= await EngineAnswerAsync(context);
+                            }
+                            else
+                            {
+                                answer = await EngineAnswerAsync(context);
+                                if (answer == null)
+                                {
+                                    var walkClock = System.Diagnostics.Stopwatch.StartNew();
+                                    var traced = TraceAsync(context);
+                                    answer = traced == null ? null : await FinishTraceAsync(traced, context);
+                                    Mark("walk", walkClock.ElapsedMilliseconds);
+                                    if (answer != null) Mark("path_walk", 1);
+                                }
+                            }
+                        }
+                        if (answer == null)
+                        {
+                            var agentClock = System.Diagnostics.Stopwatch.StartNew();
+                            result = await _sqlAgent.ExecuteAsync(context);
+                            Mark("sql_agent", agentClock.ElapsedMilliseconds);
+                        }
+                        else result = answer;
                     }
                     break;
 
@@ -322,6 +375,7 @@ public class AgentOrchestrator
             };
         }
 
+        phase.Restart();
         // 3. POST-PROCESSING (Lineage and ontology tabs), before saving: a reopened chat shows the same tabs as the live answer
         if (result.Success && result.Output is RichAgentResult &&
             (context.IntentInfo.Intent == Intent.DataAnalysis ||
@@ -335,9 +389,13 @@ public class AgentOrchestrator
         {
             await PersistThreadAsync(context, result);
         }
+        Mark("lineage_save", phase.ElapsedMilliseconds);
 
         // 4. FINALIZE 
-        return await FinalizeOutput(result, context);
+        phase.Restart();
+        var final = await FinalizeOutput(result, context);
+        Mark("finalize", phase.ElapsedMilliseconds);
+        return final;
     }
 
     // NOTE: You will also need a small helper class/method to deserialize the SourceRecord 
@@ -408,6 +466,14 @@ public class AgentOrchestrator
         return ProxyWords.IsMatch(said) || System.Text.RegularExpressions.Regex.IsMatch(r.Headline ?? "", @"\b(can'?t|cannot) (say|tell|compute|calculate)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
+    private static readonly System.Text.RegularExpressions.Regex CantWords = new(
+        @"\b(can'?t|cannot|could ?not|unable to|isn'?t able to|not able to)\b[^.]{0,60}\b(name|say|tell|confirm|compute|calculate|count|list|give|single out|split|break|answer|determine|identify)|\bno [a-z-]+ (breakdown|split) (was|is)\b|\bnot (counted|returned)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The traced answer's headline admits it doesn't answer the question.</summary>
+    public static bool CouldNotAnswer(ValuePulse.Backend.Models.API.Semantic.InvestigationResult r) =>
+        !string.IsNullOrWhiteSpace(r.Headline) && CantWords.IsMatch(r.Headline);
+
     /// <summary>Thinking panel: the entities and relationships of the planned ontology path, as a small graph.</summary>
     private static async Task ReportOntologyPathAsync(OrchestrationContext context, ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview preview)
     {
@@ -431,6 +497,98 @@ public class AgentOrchestrator
         await context.ReportProgressAsync(thought.Steps[0].Title, "success", thought);
     }
 
+    /// <summary>
+    /// The ontology-grounded SQL engine's answer (IOntologyGraphExplorerService.AnswerWithSqlAsync): a summary, the table and
+    /// the query. Null when the chat isn't about a product, the engine is switched off (PULSEIQ_SQL_ENGINE=off) or it failed.
+    /// </summary>
+    private async Task<OrchestrationResult?> EngineAnswerAsync(OrchestrationContext context)
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("PULSEIQ_SQL_ENGINE"), "off", StringComparison.OrdinalIgnoreCase)) return null;
+        var productId = ProductOf(context);
+        if (productId == null || string.IsNullOrWhiteSpace(context.Message)) return null;
+        var previous = context.ConversationHistory?
+            .Where(h => string.Equals(h.Role, "user", StringComparison.OrdinalIgnoreCase) && !string.Equals(h.Content, context.Message, StringComparison.Ordinal))
+            .Select(h => h.Content).LastOrDefault();
+        ValuePulse.Backend.API.Service.SqlEngineAnswer a;
+        try
+        {
+            await context.ReportProgressAsync("Writing SQL from the ontology...", "working", null);
+            using var scope = _scopes.CreateScope();
+            var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
+            var engineClock = System.Diagnostics.Stopwatch.StartNew();
+            a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous);
+            Mark("engine", engineClock.ElapsedMilliseconds);
+            if (a?.Timings != null)
+                foreach (var kv in a.Timings) if (kv.Key != "total") Mark("engine_" + kv.Key, kv.Value);
+        }
+        catch (Exception ex)
+        {
+            if (ProviderUnavailable(ex)) throw;
+            _logger.LogInformation(ex, "SQL engine skipped for product {Product}", productId);
+            return null;
+        }
+        if (a == null || !a.Success)
+        {
+            _logger.LogInformation("SQL engine had no answer for product {Product}: {Error}", productId, a?.Error);
+            return null;
+        }
+        await context.ReportProgressAsync($"Checked {a.Ran} candidate queries ({a.Agreeing} agree)", "success", null);
+        string Cell(object v) => v switch
+        {
+            null => "",
+            System.Text.Json.JsonElement je => je.ValueKind == System.Text.Json.JsonValueKind.Null ? "" : je.ToString(),
+            IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+            _ => v.ToString() ?? "",
+        };
+        var table = new FormatTableDto
+        {
+            Data = new FormatTableDto.ViewTableDto
+            {
+                Columns = a.Columns,
+                Rows = a.Rows.Select(r => r.Select(Cell).ToList()).ToList(),
+                Limit = a.Rows.Count,
+                ExecutedSql = a.Sql,
+            },
+        };
+        // the same chart / map / table / SQL views as every PulseIQ answer (SqlAgent.VisualizeAsync); a plain table
+        // and the query when no chart fits or the visual fails
+        FormatTabsDto? tabs = null;
+        if (a.Query != null && a.Rows.Count > 0)
+        {
+            try
+            {
+                var chartClock = System.Diagnostics.Stopwatch.StartNew();
+                var visual = await _sqlAgent.VisualizeAsync(a.Query, context, a.Question, a.Question);
+                tabs = _responseMapper.MapToResponseChunks(visual).OfType<FormatTabsDto>().FirstOrDefault();
+                Mark("chart", chartClock.ElapsedMilliseconds);
+                if (tabs != null)
+                {
+                    // the full query, not the page the viewer read
+                    foreach (var sqlChunk in tabs.Data.OfType<FormatSqlDto>()) sqlChunk.Data = a.Sql;
+                    if (tabs.Widget != null) tabs.Widget.Sql = a.Sql;
+                }
+            }
+            catch (Exception ex) when (!ProviderUnavailable(ex))
+            {
+                _logger.LogInformation(ex, "SQL engine answer has no visual");
+            }
+        }
+        tabs ??= new FormatTabsDto
+        {
+            Title = a.Question,
+            Names = new List<string> { "Table", "SQL" },
+            Data = new List<FormatCompoundBaseDto> { table, new FormatSqlDto { Data = a.Sql } },
+            Widget = new AnswerWidgetDto { Title = a.Question, Sql = a.Sql, ChartType = "table", Columns = a.Columns },
+        };
+        Mark("path_engine", 1);
+        var chunks = new List<FormatCompoundBaseDto>
+        {
+            new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(a.Summary ?? "") + (string.IsNullOrWhiteSpace(a.Reading) ? "" : $"<br><small>{System.Net.WebUtility.HtmlEncode(a.Reading)}</small>") },
+            tabs,
+        };
+        return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+    }
+
     /// <summary>The traced answer when it found a real path (2+ steps) or a ranking; waits a little past the SQL answer, never long.</summary>
     private async Task<OrchestrationResult?> FinishTraceAsync(Trace trace, OrchestrationContext context)
     {
@@ -447,6 +605,12 @@ public class AgentOrchestrator
         // a rate or share the trace couldn't compute (it counts and sums along a path; "on-time rate" needs a condition
         // over a column, e.g. arrival delay <= 15 among operated flights): the SQL answer computes it instead of a
         // "can't say" with a proxy, so chat and Work agree on the same definition
+        // the trace says it couldn't answer (no day-level split, can't name the deal, ...): the SQL answer is tried instead
+        if (CouldNotAnswer(r!))
+        {
+            _logger.LogInformation("Ontology trace for product {Product} couldn't answer the question; using the SQL answer.", trace.ProductId);
+            return null;
+        }
         if (NeedsComputedMetric(context.Message, r!))
         {
             _logger.LogInformation("Ontology trace for product {Product} couldn't compute the asked metric; using the SQL answer.", trace.ProductId);

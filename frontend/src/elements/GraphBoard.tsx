@@ -84,14 +84,15 @@ export const GraphBoard: m.ClosureComponent<GraphBoard> = ({ attrs }) => {
         },
         fit = (smooth = true) => {
             const { width, height } = graph.graph();
+            const ratio = width && height ? Math.min(canvas.offsetWidth / width, canvas.offsetHeight / height) * 0.92 : 1;
             // a preview shows the whole graph: zoom out until it fits (never above full size)
-            board.fitScale &&
-                width &&
-                height &&
-                (scale = Math.max(
-                    0.2,
-                    Math.min(1, Math.min(canvas.offsetWidth / width, canvas.offsetHeight / height) * 0.92),
-                ));
+            board.fitScale && width && height && (scale = Math.max(0.2, Math.min(1, ratio)));
+            // a large graph (e.g. a 51-entity ontology) centred at full size shows the empty middle of the layout:
+            // zoom out while it stays readable, otherwise centre on the selected (base) node
+            if (!board.fitScale && ratio < 1) {
+                if (ratio < 0.35) return move();
+                scale = ratio;
+            }
             translate.x = ((canvas.offsetWidth - (width || 0)) / 2) * scale;
             translate.y = ((canvas.offsetHeight - (height || 0)) / 2) * scale;
             transform(smooth);

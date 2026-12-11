@@ -428,9 +428,22 @@ namespace Valuepulse.Backend.Agents.Tools
 
         private bool TryAddCandidate(HashSet<string> seen, RelationshipCandidate c)
         {
+            // Row-lineage columns (LastEditedBy, CreatedBy, ValidFrom...) are never a business join between two tables:
+            // two tables sharing "LastEditedBy" only share the person who edited them. A declared FK from one to the
+            // people table (Order.LastEditedBy -> Person.PersonId) is kept: it is a real "edited by" link.
+            var srcAudit = IsAuditColumn(c.SourceCol?.Name);
+            var tgtAudit = IsAuditColumn(c.TargetCol?.Name);
+            if (srcAudit && tgtAudit) return false;
+            if ((srcAudit || tgtAudit) && !string.Equals(c.DiscoveryMethod, "fk", StringComparison.OrdinalIgnoreCase)) return false;
             var key = GetCandidateKey(c);
             return seen.Add(key);
         }
+
+        private static readonly System.Text.RegularExpressions.Regex AuditColumn = new(
+            @"^(last_?)?(edited|created|modified|updated|changed|inserted|deleted)_?(by|by_?id|user(_?id)?)$|^valid_?(from|to)$|^(sys)?(start|end)_?time$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        internal static bool IsAuditColumn(string column) => !string.IsNullOrWhiteSpace(column) && AuditColumn.IsMatch(column.Trim('"', '`', '[', ']'));
 
         private string GetCandidateKey(RelationshipCandidate c)
         {
@@ -570,6 +583,7 @@ namespace Valuepulse.Backend.Agents.Tools
 
             var srcCol = srcView.Columns?.FirstOrDefault(c => string.Equals(c.Name, extra.SourceColumn, StringComparison.OrdinalIgnoreCase));
             var tgtCol = tgtView.Columns?.FirstOrDefault(c => string.Equals(c.Name, extra.TargetColumn, StringComparison.OrdinalIgnoreCase));
+            if (IsAuditColumn(srcCol?.Name) || IsAuditColumn(tgtCol?.Name)) return null; // lineage columns are never a business join
             if (srcCol == null || tgtCol == null) return null;
 
             // Normalize direction so the same pair is stable regardless of how the AI ordered it.

@@ -1,0 +1,2857 @@
+{
+  "id": "B1",
+  "kind": "board",
+  "product": 165,
+  "prompt": "Build a loan portfolio dashboard: total loan amount and number of loans by region, default rate by region, loans issued per year, and average loan size by loan duration.",
+  "repeat": 0,
+  "providerId": "bkx4e4x0gr",
+  "model": "claude-haiku-5-5",
+  "seconds": 87.6,
+  "error": null,
+  "startedUtc": "2026-11-14T09:57:57.663324Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10915,
+      "input": 15808,
+      "output": 2268,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 44581,
+      "input": 26047,
+      "output": 10161,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9743,
+      "input": 9528,
+      "output": 2716,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 15194,
+      "input": 13033,
+      "output": 4424,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 16657,
+      "input": 12743,
+      "output": 4664,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 763,
+      "input": 395,
+      "output": 68,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 942,
+      "input": 414,
+      "output": 72,
+      "cacheRead": 0
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 2596,
+      "input": 429,
+      "output": 470,
+      "cacheRead": 0
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 1955,
+      "input": 4731,
+      "output": 312,
+      "cacheRead": 0
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "claude-haiku-5-5",
+      "provider": "bkx4e4x0gr",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10197,
+      "input": 2983,
+      "output": 2536,
+      "cacheRead": 0
+    }
+  ],
+  "result": {
+    "id": "a822ce44-ce3e-4520-bc66-6af83dd26808",
+    "name": "Loan Portfolio Risk and Volume Dashboard",
+    "pages": [],
+    "filters": [
+      {
+        "id": "GF_District",
+        "type": "select",
+        "label": "District Code",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "1",
+            "label": "1"
+          },
+          {
+            "id": "2",
+            "label": "2"
+          },
+          {
+            "id": "3",
+            "label": "3"
+          },
+          {
+            "id": "4",
+            "label": "4"
+          },
+          {
+            "id": "5",
+            "label": "5"
+          },
+          {
+            "id": "6",
+            "label": "6"
+          },
+          {
+            "id": "7",
+            "label": "7"
+          },
+          {
+            "id": "8",
+            "label": "8"
+          },
+          {
+            "id": "9",
+            "label": "9"
+          },
+          {
+            "id": "10",
+            "label": "10"
+          },
+          {
+            "id": "11",
+            "label": "11"
+          },
+          {
+            "id": "12",
+            "label": "12"
+          },
+          {
+            "id": "13",
+            "label": "13"
+          },
+          {
+            "id": "14",
+            "label": "14"
+          },
+          {
+            "id": "15",
+            "label": "15"
+          },
+          {
+            "id": "16",
+            "label": "16"
+          },
+          {
+            "id": "17",
+            "label": "17"
+          },
+          {
+            "id": "18",
+            "label": "18"
+          },
+          {
+            "id": "19",
+            "label": "19"
+          },
+          {
+            "id": "20",
+            "label": "20"
+          },
+          {
+            "id": "21",
+            "label": "21"
+          },
+          {
+            "id": "22",
+            "label": "22"
+          },
+          {
+            "id": "23",
+            "label": "23"
+          },
+          {
+            "id": "24",
+            "label": "24"
+          },
+          {
+            "id": "25",
+            "label": "25"
+          },
+          {
+            "id": "26",
+            "label": "26"
+          },
+          {
+            "id": "27",
+            "label": "27"
+          },
+          {
+            "id": "28",
+            "label": "28"
+          },
+          {
+            "id": "29",
+            "label": "29"
+          },
+          {
+            "id": "30",
+            "label": "30"
+          },
+          {
+            "id": "31",
+            "label": "31"
+          },
+          {
+            "id": "32",
+            "label": "32"
+          },
+          {
+            "id": "33",
+            "label": "33"
+          },
+          {
+            "id": "34",
+            "label": "34"
+          },
+          {
+            "id": "35",
+            "label": "35"
+          },
+          {
+            "id": "36",
+            "label": "36"
+          },
+          {
+            "id": "37",
+            "label": "37"
+          },
+          {
+            "id": "38",
+            "label": "38"
+          },
+          {
+            "id": "39",
+            "label": "39"
+          },
+          {
+            "id": "40",
+            "label": "40"
+          },
+          {
+            "id": "41",
+            "label": "41"
+          },
+          {
+            "id": "42",
+            "label": "42"
+          },
+          {
+            "id": "43",
+            "label": "43"
+          },
+          {
+            "id": "44",
+            "label": "44"
+          },
+          {
+            "id": "45",
+            "label": "45"
+          },
+          {
+            "id": "46",
+            "label": "46"
+          },
+          {
+            "id": "47",
+            "label": "47"
+          },
+          {
+            "id": "48",
+            "label": "48"
+          },
+          {
+            "id": "49",
+            "label": "49"
+          },
+          {
+            "id": "50",
+            "label": "50"
+          },
+          {
+            "id": "51",
+            "label": "51"
+          },
+          {
+            "id": "52",
+            "label": "52"
+          },
+          {
+            "id": "53",
+            "label": "53"
+          },
+          {
+            "id": "54",
+            "label": "54"
+          },
+          {
+            "id": "55",
+            "label": "55"
+          },
+          {
+            "id": "56",
+            "label": "56"
+          },
+          {
+            "id": "57",
+            "label": "57"
+          },
+          {
+            "id": "58",
+            "label": "58"
+          },
+          {
+            "id": "59",
+            "label": "59"
+          },
+          {
+            "id": "60",
+            "label": "60"
+          },
+          {
+            "id": "61",
+            "label": "61"
+          },
+          {
+            "id": "62",
+            "label": "62"
+          },
+          {
+            "id": "63",
+            "label": "63"
+          },
+          {
+            "id": "64",
+            "label": "64"
+          },
+          {
+            "id": "65",
+            "label": "65"
+          },
+          {
+            "id": "66",
+            "label": "66"
+          },
+          {
+            "id": "67",
+            "label": "67"
+          },
+          {
+            "id": "68",
+            "label": "68"
+          },
+          {
+            "id": "69",
+            "label": "69"
+          },
+          {
+            "id": "70",
+            "label": "70"
+          },
+          {
+            "id": "71",
+            "label": "71"
+          },
+          {
+            "id": "72",
+            "label": "72"
+          },
+          {
+            "id": "73",
+            "label": "73"
+          },
+          {
+            "id": "74",
+            "label": "74"
+          },
+          {
+            "id": "75",
+            "label": "75"
+          },
+          {
+            "id": "76",
+            "label": "76"
+          },
+          {
+            "id": "77",
+            "label": "77"
+          }
+        ]
+      },
+      {
+        "id": "GF_LoanStatus",
+        "type": "select",
+        "label": "Loan Status",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "A",
+            "label": "A"
+          },
+          {
+            "id": "B",
+            "label": "B"
+          },
+          {
+            "id": "C",
+            "label": "C"
+          },
+          {
+            "id": "D",
+            "label": "D"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 103261740,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--cash-multiple]",
+          "format": "currency",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T09:59:25.141516Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "total_loan_amount",
+            "name": "total_loan_amount",
+            "expression": "SUM(amount)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Total Loan Amount",
+            "description": "Sum of principal amounts lent across all loans.",
+            "synonym": [
+              "total principal",
+              "total credit exposure",
+              "total loaned",
+              "loan volume amount"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "total_loan_amount",
+              "name": "Total Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(amount)",
+              "description": "Sum of principal amounts lent across all loans.",
+              "display": "Total Loan Amount",
+              "synonym": "total principal, total credit exposure, total loaned, loan volume amount",
+              "sqlAlias": "total_loan_amount",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        l.[amount]\n    FROM [financial].[dbo].[loan] AS l\n    LEFT JOIN [financial].[dbo].[account] AS a\n        ON l.[account_id] = a.[account_id]\n    WHERE (0 = 0 OR l.[status] IN (NULL))\n      AND (0 = 0 OR a.[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        SUM(c.[amount]) AS total_loan_amount\n    FROM cte_cleaning AS c\n)\nSELECT\n    g.[total_loan_amount]\nFROM cte_aggregation AS g;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        l.[amount]\n    FROM [financial].[dbo].[loan] AS l\n    LEFT JOIN [financial].[dbo].[account] AS a\n        ON l.[account_id] = a.[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR l.[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR a.[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        SUM(c.[amount]) AS total_loan_amount\n    FROM cte_cleaning AS c\n)\nSELECT\n    g.[total_loan_amount]\nFROM cte_aggregation AS g;",
+        "layoutRole": "Hero",
+        "insight": "Total granted loan amount is $103,261,740 across the portfolio.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "29f8bbbf-728d-4310-bbfa-b87987fae55e",
+        "name": "Total Loan Amount",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 682,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--file-sign]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T09:59:25.147094Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 3,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "loan_count",
+              "name": "Number of Loans",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "number_of_loans",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        l.[loan_id]\n    FROM [financial].[dbo].[loan] AS l\n    LEFT JOIN [financial].[dbo].[account] AS a\n        ON l.[account_id] = a.[account_id]\n    WHERE (0 = 0 OR l.[status] IN (NULL))\n      AND (0 = 0 OR a.[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        COUNT(DISTINCT c.[loan_id]) AS number_of_loans\n    FROM cte_cleaning AS c\n)\nSELECT\n    g.[number_of_loans]\nFROM cte_aggregation AS g;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        l.[loan_id]\n    FROM [financial].[dbo].[loan] AS l\n    LEFT JOIN [financial].[dbo].[account] AS a\n        ON l.[account_id] = a.[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR l.[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR a.[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        COUNT(DISTINCT c.[loan_id]) AS number_of_loans\n    FROM cte_cleaning AS c\n)\nSELECT\n    g.[number_of_loans]\nFROM cte_aggregation AS g;",
+        "layoutRole": "Hero",
+        "insight": "682 loans in total, with district 1 alone accounting for 84 of them.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "5652f89f-2142-4d1e-9a58-b12bbf53ae14",
+        "name": "Number of Loans",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 0.111436950146627,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--alert-octagon]",
+          "format": "percent",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T09:59:25.148592Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 6,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "problem_loan_rate",
+            "name": "problem_loan_rate",
+            "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Problem Loan Rate",
+            "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+            "synonym": [
+              "default rate",
+              "delinquency rate",
+              "non-performing loan rate",
+              "NPL ratio"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "problem_loan_rate",
+              "name": "Default Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+              "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+              "display": "Problem Loan Rate",
+              "synonym": "default rate, delinquency rate, non-performing loan rate, NPL ratio",
+              "sqlAlias": "default_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        l.[loan_id],\n        l.[status]\n    FROM [financial].[dbo].[loan] AS l\n    LEFT JOIN [financial].[dbo].[account] AS a\n        ON l.[account_id] = a.[account_id]\n    WHERE (0 = 0 OR l.[status] IN (NULL))\n      AND (0 = 0 OR a.[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        CAST(SUM(CASE WHEN c.[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT c.[loan_id]), 0) AS default_rate\n    FROM cte_cleaning AS c\n)\nSELECT\n    g.[default_rate]\nFROM cte_aggregation AS g;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        l.[loan_id],\n        l.[status]\n    FROM [financial].[dbo].[loan] AS l\n    LEFT JOIN [financial].[dbo].[account] AS a\n        ON l.[account_id] = a.[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR l.[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR a.[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        CAST(SUM(CASE WHEN c.[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT c.[loan_id]), 0) AS default_rate\n    FROM cte_cleaning AS c\n)\nSELECT\n    g.[default_rate]\nFROM cte_aggregation AS g;",
+        "layoutRole": "Hero",
+        "insight": "Default rate is 11.1%, while district problem-loan rates range from 0.0% to 50.0%.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "a7caab1b-3d58-42f3-828c-4aadf9a613cd",
+        "name": "Default Rate",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 15580152,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F43F5E",
+          "symbol": "vp:i-[mdi--safe]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T09:59:25.149209Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 9,
+          "y": 4
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_principal_exposure_in_unpaid_or_debt_status",
+            "name": "kpi_principal_exposure_in_unpaid_or_debt_status",
+            "expression": "SUM(CASE WHEN [status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([amount], 0) ELSE 0 END)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Principal Exposure in Unpaid or Debt Status",
+            "description": "Total principal granted on loans that are finished and unpaid (B) or running and in debt (D)",
+            "synonym": [
+              "Principal Exposure in Unpaid or Debt Status"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_principal_exposure_in_unpaid_or_debt_status",
+              "name": "Principal Exposure in Unpaid or Debt Status",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN [status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([amount], 0) ELSE 0 END)",
+              "description": "Total principal granted on loans that are finished and unpaid (B) or running and in debt (D)",
+              "display": "Principal Exposure in Unpaid or Debt Status",
+              "synonym": "Principal Exposure in Unpaid or Debt Status",
+              "sqlAlias": "principal_exposure_in_unpaid_or_debt_status",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT [financial].[dbo].[loan].[status], [financial].[dbo].[loan].[amount]\n    FROM [financial].[dbo].[loan]\n    LEFT JOIN [financial].[dbo].[account] ON [financial].[dbo].[loan].[account_id] = [financial].[dbo].[account].[account_id]\n    WHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))\n      AND (0 = 0 OR [financial].[dbo].[account].[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT SUM(CASE WHEN c.[status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE(c.[amount], 0) ELSE 0 END) AS principal_exposure_in_unpaid_or_debt_status\n    FROM cte_cleaning AS c\n)\nSELECT a.principal_exposure_in_unpaid_or_debt_status\nFROM cte_aggregation AS a;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT [financial].[dbo].[loan].[status], [financial].[dbo].[loan].[amount]\n    FROM [financial].[dbo].[loan]\n    LEFT JOIN [financial].[dbo].[account] ON [financial].[dbo].[loan].[account_id] = [financial].[dbo].[account].[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR [financial].[dbo].[account].[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT SUM(CASE WHEN c.[status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE(c.[amount], 0) ELSE 0 END) AS principal_exposure_in_unpaid_or_debt_status\n    FROM cte_cleaning AS c\n)\nSELECT a.principal_exposure_in_unpaid_or_debt_status\nFROM cte_aggregation AS a;",
+        "layoutRole": "Hero",
+        "insight": "15,580,152 of principal sits in unpaid or debt status, with no comparison period shown.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "66564fa1-b013-4281-a4bc-5c2489958af3",
+        "name": "Principal Exposure in Unpaid or Debt Status",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "line",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "loan_grant_year",
+                "type": "ordinal",
+                "displayName": "Loan Grant Year"
+              },
+              {
+                "name": "number_of_loans",
+                "type": "number",
+                "displayName": "Number of Loans",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Unspecified",
+                682
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "annotations": [
+            {
+              "x": "Unspecified",
+              "label": "Loan grant year is unspecified",
+              "kind": "warning"
+            }
+          ],
+          "emphasis": null
+        },
+        "type": "line",
+        "created": "2026-11-14T09:59:25.149669Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 12,
+          "h": 6,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "loan_grant_year",
+            "name": "loan_grant_year",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "Loan Grant Year",
+            "description": "Calendar year in which the loan was granted.",
+            "synonym": [
+              "origination year",
+              "vintage year",
+              "year granted"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_grant_year",
+              "name": "Loan Grant Year",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "YEAR(TRY_CONVERT(date, [date], 12))",
+              "description": "Calendar year in which the loan was granted.",
+              "display": "Loan Grant Year",
+              "synonym": "origination year, vintage year, year granted",
+              "sqlAlias": "loan_grant_year"
+            }
+          ],
+          "y": [
+            {
+              "id": "loan_count",
+              "name": "Number of Loans",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "number_of_loans",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT [financial].[dbo].[loan].[loan_id], [financial].[dbo].[loan].[date]\n    FROM [financial].[dbo].[loan]\n    LEFT JOIN [financial].[dbo].[account] ON [financial].[dbo].[loan].[account_id] = [financial].[dbo].[account].[account_id]\n    WHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))\n      AND (0 = 0 OR [financial].[dbo].[account].[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT YEAR(TRY_CONVERT(date, c.[date], 12)) AS loan_grant_year,\n           COUNT(DISTINCT c.[loan_id]) AS number_of_loans\n    FROM cte_cleaning AS c\n    GROUP BY YEAR(TRY_CONVERT(date, c.[date], 12))\n)\nSELECT a.loan_grant_year, a.number_of_loans\nFROM cte_aggregation AS a\nORDER BY a.loan_grant_year ASC;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT [financial].[dbo].[loan].[loan_id], [financial].[dbo].[loan].[date]\n    FROM [financial].[dbo].[loan]\n    LEFT JOIN [financial].[dbo].[account] ON [financial].[dbo].[loan].[account_id] = [financial].[dbo].[account].[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR [financial].[dbo].[account].[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT YEAR(TRY_CONVERT(date, c.[date], 12)) AS loan_grant_year,\n           COUNT(DISTINCT c.[loan_id]) AS number_of_loans\n    FROM cte_cleaning AS c\n    GROUP BY YEAR(TRY_CONVERT(date, c.[date], 12))\n)\nSELECT a.loan_grant_year, a.number_of_loans\nFROM cte_aggregation AS a\nORDER BY a.loan_grant_year ASC;",
+        "layoutRole": "Chart",
+        "insight": "All 682 loans carry an unspecified grant year, so no yearly trend can be shown.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "d1773fc7-d1a4-4efb-a5b7-30848da07f95",
+        "name": "Loans Issued per Year",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {
+          "columns": [
+            "district_code",
+            "total_loan_amount"
+          ],
+          "rows": [
+            [
+              "1",
+              "$12,932,412"
+            ],
+            [
+              "54",
+              "$4,049,400"
+            ],
+            [
+              "74",
+              "$3,260,220"
+            ],
+            [
+              "70",
+              "$3,059,820"
+            ],
+            [
+              "64",
+              "$3,012,768"
+            ],
+            [
+              "19",
+              "$2,356,692"
+            ],
+            [
+              "72",
+              "$2,287,596"
+            ],
+            [
+              "52",
+              "$2,213,160"
+            ],
+            [
+              "50",
+              "$2,100,084"
+            ],
+            [
+              "6",
+              "$2,095,980"
+            ],
+            [
+              "68",
+              "$2,053,752"
+            ],
+            [
+              "14",
+              "$2,010,924"
+            ],
+            [
+              "69",
+              "$1,938,432"
+            ],
+            [
+              "5",
+              "$1,901,160"
+            ],
+            [
+              "46",
+              "$1,768,380"
+            ],
+            [
+              "62",
+              "$1,682,040"
+            ],
+            [
+              "47",
+              "$1,648,368"
+            ],
+            [
+              "38",
+              "$1,540,056"
+            ],
+            [
+              "73",
+              "$1,493,076"
+            ],
+            [
+              "3",
+              "$1,460,796"
+            ],
+            [
+              "44",
+              "$1,431,684"
+            ],
+            [
+              "16",
+              "$1,339,572"
+            ],
+            [
+              "28",
+              "$1,338,984"
+            ],
+            [
+              "29",
+              "$1,329,204"
+            ],
+            [
+              "66",
+              "$1,326,540"
+            ]
+          ]
+        },
+        "view": null,
+        "type": "table",
+        "created": "2026-11-14T09:59:25.152256Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 12
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "district_id",
+            "name": "district_id",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "District ID",
+            "description": "Identifier of the geographic district where the account is held.",
+            "synonym": [
+              "district",
+              "district code",
+              "region id"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_loan_amount",
+            "name": "total_loan_amount",
+            "expression": "SUM(amount)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Total Loan Amount",
+            "description": "Sum of principal amounts lent across all loans.",
+            "synonym": [
+              "total principal",
+              "total credit exposure",
+              "total loaned",
+              "loan volume amount"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "district_id",
+              "name": "District Code",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "district_id",
+              "description": "Identifier of the geographic district where the account is held.",
+              "display": "District ID",
+              "synonym": "district, district code, region id",
+              "sqlAlias": "district_code"
+            },
+            {
+              "id": "total_loan_amount",
+              "name": "Total Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(amount)",
+              "description": "Sum of principal amounts lent across all loans.",
+              "display": "Total Loan Amount",
+              "synonym": "total principal, total credit exposure, total loaned, loan volume amount",
+              "sqlAlias": "total_loan_amount",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT [financial].[dbo].[account].[district_id], [financial].[dbo].[loan].[amount]\n    FROM [financial].[dbo].[loan]\n    LEFT JOIN [financial].[dbo].[account] ON [financial].[dbo].[loan].[account_id] = [financial].[dbo].[account].[account_id]\n    WHERE (0 = 0 OR [financial].[dbo].[loan].[status] IN (NULL))\n      AND (0 = 0 OR [financial].[dbo].[account].[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT c.[district_id] AS district_code,\n           SUM(c.[amount]) AS total_loan_amount\n    FROM cte_cleaning AS c\n    GROUP BY c.[district_id]\n)\nSELECT a.district_code, a.total_loan_amount\nFROM cte_aggregation AS a\nORDER BY a.total_loan_amount DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT [financial].[dbo].[account].[district_id], [financial].[dbo].[loan].[amount]\n    FROM [financial].[dbo].[loan]\n    LEFT JOIN [financial].[dbo].[account] ON [financial].[dbo].[loan].[account_id] = [financial].[dbo].[account].[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [financial].[dbo].[loan].[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR [financial].[dbo].[account].[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT c.[district_id] AS district_code,\n           SUM(c.[amount]) AS total_loan_amount\n    FROM cte_cleaning AS c\n    GROUP BY c.[district_id]\n)\nSELECT a.district_code, a.total_loan_amount\nFROM cte_aggregation AS a\nORDER BY a.total_loan_amount DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "layoutRole": "Chart",
+        "insight": "Which districts hold the largest share of lending volume? Total principal lent per district_id (district reached via the account of each loan), top districts first.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "186f7ff2-5ad9-4fb4-9e13-e84f5ac54644",
+        "name": "Total Loan Amount by District",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bubble",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "district_id",
+                "type": "number",
+                "displayName": "District id",
+                "format": "number"
+              },
+              {
+                "name": "loan_count",
+                "type": "number",
+                "displayName": "loan_count",
+                "format": "number"
+              },
+              {
+                "name": "problem_loan_rate",
+                "type": "number",
+                "displayName": "problem_loan_rate",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                1,
+                84,
+                0.083333333333333
+              ],
+              [
+                2,
+                6,
+                0
+              ],
+              [
+                3,
+                6,
+                0.333333333333333
+              ],
+              [
+                4,
+                7,
+                0.142857142857142
+              ],
+              [
+                5,
+                10,
+                0
+              ],
+              [
+                6,
+                9,
+                0.333333333333333
+              ],
+              [
+                7,
+                6,
+                0
+              ],
+              [
+                8,
+                5,
+                0.2
+              ],
+              [
+                9,
+                9,
+                0
+              ],
+              [
+                10,
+                5,
+                0
+              ],
+              [
+                11,
+                11,
+                0.09090909090909
+              ],
+              [
+                12,
+                8,
+                0.125
+              ],
+              [
+                13,
+                8,
+                0.125
+              ],
+              [
+                14,
+                8,
+                0.125
+              ],
+              [
+                15,
+                7,
+                0.142857142857142
+              ],
+              [
+                16,
+                11,
+                0.09090909090909
+              ],
+              [
+                17,
+                4,
+                0
+              ],
+              [
+                18,
+                3,
+                0
+              ],
+              [
+                19,
+                14,
+                0.071428571428571
+              ],
+              [
+                20,
+                6,
+                0.5
+              ],
+              [
+                21,
+                7,
+                0.285714285714285
+              ],
+              [
+                22,
+                2,
+                0.5
+              ],
+              [
+                23,
+                4,
+                0
+              ],
+              [
+                24,
+                8,
+                0.25
+              ],
+              [
+                25,
+                3,
+                0.333333333333333
+              ],
+              [
+                26,
+                6,
+                0.166666666666666
+              ],
+              [
+                27,
+                9,
+                0
+              ],
+              [
+                28,
+                7,
+                0
+              ],
+              [
+                29,
+                8,
+                0.125
+              ],
+              [
+                30,
+                2,
+                0.5
+              ],
+              [
+                31,
+                8,
+                0.25
+              ],
+              [
+                32,
+                6,
+                0
+              ],
+              [
+                33,
+                4,
+                0
+              ],
+              [
+                34,
+                9,
+                0.111111111111111
+              ],
+              [
+                35,
+                1,
+                0
+              ],
+              [
+                36,
+                7,
+                0
+              ],
+              [
+                37,
+                7,
+                0
+              ],
+              [
+                38,
+                13,
+                0
+              ],
+              [
+                39,
+                5,
+                0
+              ],
+              [
+                40,
+                6,
+                0
+              ],
+              [
+                41,
+                3,
+                0
+              ],
+              [
+                42,
+                7,
+                0.142857142857142
+              ],
+              [
+                43,
+                5,
+                0.2
+              ],
+              [
+                44,
+                8,
+                0.25
+              ],
+              [
+                45,
+                7,
+                0
+              ],
+              [
+                46,
+                6,
+                0
+              ],
+              [
+                47,
+                10,
+                0
+              ],
+              [
+                48,
+                6,
+                0.166666666666666
+              ],
+              [
+                49,
+                3,
+                0
+              ],
+              [
+                50,
+                12,
+                0.25
+              ],
+              [
+                51,
+                6,
+                0
+              ],
+              [
+                52,
+                14,
+                0.071428571428571
+              ],
+              [
+                53,
+                7,
+                0.142857142857142
+              ],
+              [
+                54,
+                24,
+                0.208333333333333
+              ],
+              [
+                55,
+                10,
+                0.1
+              ],
+              [
+                56,
+                7,
+                0.142857142857142
+              ],
+              [
+                57,
+                6,
+                0
+              ],
+              [
+                58,
+                4,
+                0
+              ],
+              [
+                59,
+                9,
+                0.111111111111111
+              ],
+              [
+                60,
+                9,
+                0.111111111111111
+              ],
+              [
+                61,
+                6,
+                0.166666666666666
+              ],
+              [
+                62,
+                10,
+                0
+              ],
+              [
+                63,
+                7,
+                0
+              ],
+              [
+                64,
+                17,
+                0.058823529411764
+              ],
+              [
+                65,
+                6,
+                0.166666666666666
+              ],
+              [
+                66,
+                7,
+                0
+              ],
+              [
+                67,
+                6,
+                0.5
+              ],
+              [
+                68,
+                16,
+                0.0625
+              ],
+              [
+                69,
+                8,
+                0.25
+              ],
+              [
+                70,
+                24,
+                0.125
+              ],
+              [
+                71,
+                6,
+                0.166666666666666
+              ],
+              [
+                72,
+                14,
+                0.142857142857142
+              ],
+              [
+                73,
+                8,
+                0.375
+              ],
+              [
+                74,
+                20,
+                0.15
+              ],
+              [
+                75,
+                4,
+                0
+              ],
+              [
+                76,
+                5,
+                0
+              ],
+              [
+                77,
+                6,
+                0
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "annotations": [
+            {
+              "x": "1",
+              "label": "Loan volume concentrated in district 1",
+              "kind": "warning"
+            }
+          ],
+          "emphasis": null
+        },
+        "type": "bubble",
+        "created": "2026-11-14T09:59:25.152753Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 17
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "district_id",
+            "name": "district_id",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "District ID",
+            "description": "Identifier of the geographic district where the account is held.",
+            "synonym": [
+              "district",
+              "district code",
+              "region id"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          },
+          {
+            "id": "problem_loan_rate",
+            "name": "problem_loan_rate",
+            "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Problem Loan Rate",
+            "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+            "synonym": [
+              "default rate",
+              "delinquency rate",
+              "non-performing loan rate",
+              "NPL ratio"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_count",
+              "name": "loan_count",
+              "type": "int",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "loan_count",
+              "format": "number"
+            }
+          ],
+          "y": [
+            {
+              "id": "problem_loan_rate",
+              "name": "problem_loan_rate",
+              "type": "decimal",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+              "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+              "display": "Problem Loan Rate",
+              "synonym": "default rate, delinquency rate, non-performing loan rate, NPL ratio",
+              "sqlAlias": "problem_loan_rate",
+              "format": "percent"
+            }
+          ],
+          "single": [
+            {
+              "id": "problem_loan_rate",
+              "name": "problem_loan_rate",
+              "type": "decimal",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+              "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+              "display": "Problem Loan Rate",
+              "synonym": "default rate, delinquency rate, non-performing loan rate, NPL ratio",
+              "sqlAlias": "problem_loan_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        [a].[district_id] AS [district_id],\n        [l].[loan_id] AS [loan_id],\n        [l].[status] AS [status],\n        [l].[amount] AS [amount]\n    FROM [financial].[dbo].[loan] AS [l]\n    LEFT JOIN [financial].[dbo].[account] AS [a]\n        ON [l].[account_id] = [a].[account_id]\n    WHERE (0 = 0 OR [l].[status] IN (NULL))\n      AND (0 = 0 OR [a].[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        [c].[district_id] AS [district_id],\n        COUNT(DISTINCT [c].[loan_id]) AS [loan_count],\n        CAST(SUM(CASE WHEN [c].[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT [c].[loan_id]), 0) AS [problem_loan_rate]\n    FROM cte_cleaning AS [c]\n    GROUP BY [c].[district_id]\n)\nSELECT\n    [district_id] AS [district_id],\n    [loan_count] AS [loan_count],\n    [problem_loan_rate] AS [problem_loan_rate]\nFROM cte_aggregation AS [agg];",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        [a].[district_id] AS [district_id],\n        [l].[loan_id] AS [loan_id],\n        [l].[status] AS [status],\n        [l].[amount] AS [amount]\n    FROM [financial].[dbo].[loan] AS [l]\n    LEFT JOIN [financial].[dbo].[account] AS [a]\n        ON [l].[account_id] = [a].[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [l].[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR [a].[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        [c].[district_id] AS [district_id],\n        COUNT(DISTINCT [c].[loan_id]) AS [loan_count],\n        CAST(SUM(CASE WHEN [c].[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT [c].[loan_id]), 0) AS [problem_loan_rate]\n    FROM cte_cleaning AS [c]\n    GROUP BY [c].[district_id]\n)\nSELECT\n    [district_id] AS [district_id],\n    [loan_count] AS [loan_count],\n    [problem_loan_rate] AS [problem_loan_rate]\nFROM cte_aggregation AS [agg];",
+        "layoutRole": "Chart",
+        "insight": "District 1 has the most loans (84), and problem-loan rates reach 50.0% in districts 20, 22 and 30.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "672f3398-e541-44da-b495-cbd5aab7f024",
+        "name": "Volume vs Default Rate by District",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {
+          "columns": [
+            "district_code",
+            "number_of_loans",
+            "total_loan_amount",
+            "default_rate",
+            "principal_exposure_in_unpaid_or_debt_status"
+          ],
+          "rows": [
+            [
+              "1",
+              "84",
+              "$12,932,412",
+              "8.3%",
+              "2,027,136"
+            ],
+            [
+              "2",
+              "6",
+              "$887,952",
+              "0.0%",
+              "0"
+            ],
+            [
+              "3",
+              "6",
+              "$1,460,796",
+              "33.3%",
+              "527,676"
+            ],
+            [
+              "4",
+              "7",
+              "$1,106,520",
+              "14.3%",
+              "129,312"
+            ],
+            [
+              "5",
+              "10",
+              "$1,901,160",
+              "0.0%",
+              "0"
+            ],
+            [
+              "6",
+              "9",
+              "$2,095,980",
+              "33.3%",
+              "882,744"
+            ],
+            [
+              "7",
+              "6",
+              "$557,796",
+              "0.0%",
+              "0"
+            ],
+            [
+              "8",
+              "5",
+              "$617,520",
+              "20.0%",
+              "196,800"
+            ],
+            [
+              "9",
+              "9",
+              "$1,005,084",
+              "0.0%",
+              "0"
+            ],
+            [
+              "10",
+              "5",
+              "$859,464",
+              "0.0%",
+              "0"
+            ],
+            [
+              "11",
+              "11",
+              "$1,233,096",
+              "9.1%",
+              "137,904"
+            ],
+            [
+              "12",
+              "8",
+              "$1,299,192",
+              "12.5%",
+              "76,908"
+            ],
+            [
+              "13",
+              "8",
+              "$960,744",
+              "12.5%",
+              "61,656"
+            ],
+            [
+              "14",
+              "8",
+              "$2,010,924",
+              "12.5%",
+              "333,648"
+            ],
+            [
+              "15",
+              "7",
+              "$584,328",
+              "14.3%",
+              "87,216"
+            ],
+            [
+              "16",
+              "11",
+              "$1,339,572",
+              "9.1%",
+              "60,156"
+            ],
+            [
+              "17",
+              "4",
+              "$415,692",
+              "0.0%",
+              "0"
+            ],
+            [
+              "18",
+              "3",
+              "$477,492",
+              "0.0%",
+              "0"
+            ],
+            [
+              "19",
+              "14",
+              "$2,356,692",
+              "7.1%",
+              "407,952"
+            ],
+            [
+              "20",
+              "6",
+              "$1,224,492",
+              "50.0%",
+              "640,020"
+            ],
+            [
+              "21",
+              "7",
+              "$964,944",
+              "28.6%",
+              "60,552"
+            ],
+            [
+              "22",
+              "2",
+              "$397,008",
+              "50.0%",
+              "260,640"
+            ],
+            [
+              "23",
+              "4",
+              "$438,816",
+              "0.0%",
+              "0"
+            ],
+            [
+              "24",
+              "8",
+              "$845,196",
+              "25.0%",
+              "224,064"
+            ],
+            [
+              "25",
+              "3",
+              "$270,876",
+              "33.3%",
+              "99,696"
+            ],
+            [
+              "26",
+              "6",
+              "$756,804",
+              "16.7%",
+              "272,220"
+            ],
+            [
+              "27",
+              "9",
+              "$1,294,188",
+              "0.0%",
+              "0"
+            ],
+            [
+              "28",
+              "7",
+              "$1,338,984",
+              "0.0%",
+              "0"
+            ],
+            [
+              "29",
+              "8",
+              "$1,329,204",
+              "12.5%",
+              "222,180"
+            ],
+            [
+              "30",
+              "2",
+              "$148,524",
+              "50.0%",
+              "96,396"
+            ],
+            [
+              "31",
+              "8",
+              "$959,784",
+              "25.0%",
+              "236,460"
+            ],
+            [
+              "32",
+              "6",
+              "$462,684",
+              "0.0%",
+              "0"
+            ],
+            [
+              "33",
+              "4",
+              "$509,952",
+              "0.0%",
+              "0"
+            ],
+            [
+              "34",
+              "9",
+              "$923,916",
+              "11.1%",
+              "174,744"
+            ],
+            [
+              "35",
+              "1",
+              "$127,200",
+              "0.0%",
+              "0"
+            ],
+            [
+              "36",
+              "7",
+              "$971,292",
+              "0.0%",
+              "0"
+            ],
+            [
+              "37",
+              "7",
+              "$1,116,228",
+              "0.0%",
+              "0"
+            ],
+            [
+              "38",
+              "13",
+              "$1,540,056",
+              "0.0%",
+              "0"
+            ],
+            [
+              "39",
+              "5",
+              "$615,060",
+              "0.0%",
+              "0"
+            ],
+            [
+              "40",
+              "6",
+              "$872,748",
+              "0.0%",
+              "0"
+            ],
+            [
+              "41",
+              "3",
+              "$347,484",
+              "0.0%",
+              "0"
+            ],
+            [
+              "42",
+              "7",
+              "$1,193,208",
+              "14.3%",
+              "103,680"
+            ],
+            [
+              "43",
+              "5",
+              "$630,672",
+              "20.0%",
+              "71,976"
+            ],
+            [
+              "44",
+              "8",
+              "$1,431,684",
+              "25.0%",
+              "543,204"
+            ],
+            [
+              "45",
+              "7",
+              "$851,364",
+              "0.0%",
+              "0"
+            ],
+            [
+              "46",
+              "6",
+              "$1,768,380",
+              "0.0%",
+              "0"
+            ],
+            [
+              "47",
+              "10",
+              "$1,648,368",
+              "0.0%",
+              "0"
+            ],
+            [
+              "48",
+              "6",
+              "$754,044",
+              "16.7%",
+              "137,880"
+            ],
+            [
+              "49",
+              "3",
+              "$276,180",
+              "0.0%",
+              "0"
+            ],
+            [
+              "50",
+              "12",
+              "$2,100,084",
+              "25.0%",
+              "522,564"
+            ],
+            [
+              "51",
+              "6",
+              "$1,076,580",
+              "0.0%",
+              "0"
+            ],
+            [
+              "52",
+              "14",
+              "$2,213,160",
+              "7.1%",
+              "290,700"
+            ],
+            [
+              "53",
+              "7",
+              "$1,191,024",
+              "14.3%",
+              "307,200"
+            ],
+            [
+              "54",
+              "24",
+              "$4,049,400",
+              "20.8%",
+              "1,199,472"
+            ],
+            [
+              "55",
+              "10",
+              "$1,232,232",
+              "10.0%",
+              "63,972"
+            ],
+            [
+              "56",
+              "7",
+              "$1,176,792",
+              "14.3%",
+              "276,660"
+            ],
+            [
+              "57",
+              "6",
+              "$1,191,504",
+              "0.0%",
+              "0"
+            ],
+            [
+              "58",
+              "4",
+              "$366,096",
+              "0.0%",
+              "0"
+            ],
+            [
+              "59",
+              "9",
+              "$960,072",
+              "11.1%",
+              "253,512"
+            ],
+            [
+              "60",
+              "9",
+              "$1,138,812",
+              "11.1%",
+              "189,696"
+            ],
+            [
+              "61",
+              "6",
+              "$630,000",
+              "16.7%",
+              "51,360"
+            ],
+            [
+              "62",
+              "10",
+              "$1,682,040",
+              "0.0%",
+              "0"
+            ],
+            [
+              "63",
+              "7",
+              "$777,192",
+              "0.0%",
+              "0"
+            ],
+            [
+              "64",
+              "17",
+              "$3,012,768",
+              "5.9%",
+              "293,880"
+            ],
+            [
+              "65",
+              "6",
+              "$944,376",
+              "16.7%",
+              "187,224"
+            ],
+            [
+              "66",
+              "7",
+              "$1,326,540",
+              "0.0%",
+              "0"
+            ],
+            [
+              "67",
+              "6",
+              "$1,277,796",
+              "50.0%",
+              "882,192"
+            ],
+            [
+              "68",
+              "16",
+              "$2,053,752",
+              "6.3%",
+              "68,400"
+            ],
+            [
+              "69",
+              "8",
+              "$1,938,432",
+              "25.0%",
+              "604,128"
+            ],
+            [
+              "70",
+              "24",
+              "$3,059,820",
+              "12.5%",
+              "700,872"
+            ],
+            [
+              "71",
+              "6",
+              "$694,368",
+              "16.7%",
+              "177,744"
+            ],
+            [
+              "72",
+              "14",
+              "$2,287,596",
+              "14.3%",
+              "494,952"
+            ],
+            [
+              "73",
+              "8",
+              "$1,493,076",
+              "37.5%",
+              "466,344"
+            ],
+            [
+              "74",
+              "20",
+              "$3,260,220",
+              "15.0%",
+              "476,460"
+            ],
+            [
+              "75",
+              "4",
+              "$695,628",
+              "0.0%",
+              "0"
+            ],
+            [
+              "76",
+              "5",
+              "$829,644",
+              "0.0%",
+              "0"
+            ],
+            [
+              "77",
+              "6",
+              "$490,980",
+              "0.0%",
+              "0"
+            ]
+          ]
+        },
+        "view": null,
+        "type": "table",
+        "created": "2026-11-14T09:59:25.153285Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 12
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "district_id",
+            "name": "district_id",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "District ID",
+            "description": "Identifier of the geographic district where the account is held.",
+            "synonym": [
+              "district",
+              "district code",
+              "region id"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "loan_count",
+            "name": "loan_count",
+            "expression": "COUNT(DISTINCT loan_id)",
+            "flag": "measure",
+            "type": "INTEGER",
+            "label": "Loan Count",
+            "description": "Number of distinct loan records.",
+            "synonym": [
+              "number of loans",
+              "loan volume",
+              "total loans"
+            ]
+          },
+          {
+            "id": "total_loan_amount",
+            "name": "total_loan_amount",
+            "expression": "SUM(amount)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Total Loan Amount",
+            "description": "Sum of principal amounts lent across all loans.",
+            "synonym": [
+              "total principal",
+              "total credit exposure",
+              "total loaned",
+              "loan volume amount"
+            ]
+          },
+          {
+            "id": "problem_loan_rate",
+            "name": "problem_loan_rate",
+            "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Problem Loan Rate",
+            "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+            "synonym": [
+              "default rate",
+              "delinquency rate",
+              "non-performing loan rate",
+              "NPL ratio"
+            ]
+          },
+          {
+            "id": "kpi_principal_exposure_in_unpaid_or_debt_status",
+            "name": "kpi_principal_exposure_in_unpaid_or_debt_status",
+            "expression": "SUM(CASE WHEN [status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([amount], 0) ELSE 0 END)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Principal Exposure in Unpaid or Debt Status",
+            "description": "Total principal granted on loans that are finished and unpaid (B) or running and in debt (D)",
+            "synonym": [
+              "Principal Exposure in Unpaid or Debt Status"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "district_id",
+              "name": "District Code",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "district_id",
+              "description": "Identifier of the geographic district where the account is held.",
+              "display": "District ID",
+              "synonym": "district, district code, region id",
+              "sqlAlias": "district_code"
+            },
+            {
+              "id": "loan_count",
+              "name": "Number of Loans",
+              "type": "INTEGER",
+              "flag": "measure",
+              "expression": "COUNT(DISTINCT loan_id)",
+              "description": "Number of distinct loan records.",
+              "display": "Loan Count",
+              "synonym": "number of loans, loan volume, total loans",
+              "sqlAlias": "number_of_loans",
+              "format": "number"
+            },
+            {
+              "id": "total_loan_amount",
+              "name": "Total Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(amount)",
+              "description": "Sum of principal amounts lent across all loans.",
+              "display": "Total Loan Amount",
+              "synonym": "total principal, total credit exposure, total loaned, loan volume amount",
+              "sqlAlias": "total_loan_amount",
+              "format": "currency"
+            },
+            {
+              "id": "problem_loan_rate",
+              "name": "Default Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN status IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT loan_id), 0)",
+              "description": "Share of loans in problem status (codes B and D under the assumed coding) out of all loans.",
+              "display": "Problem Loan Rate",
+              "synonym": "default rate, delinquency rate, non-performing loan rate, NPL ratio",
+              "sqlAlias": "default_rate",
+              "format": "percent"
+            },
+            {
+              "id": "kpi_principal_exposure_in_unpaid_or_debt_status",
+              "name": "Principal Exposure in Unpaid or Debt Status",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN [status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([amount], 0) ELSE 0 END)",
+              "description": "Total principal granted on loans that are finished and unpaid (B) or running and in debt (D)",
+              "display": "Principal Exposure in Unpaid or Debt Status",
+              "synonym": "Principal Exposure in Unpaid or Debt Status",
+              "sqlAlias": "principal_exposure_in_unpaid_or_debt_status",
+              "format": "currency"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        [a].[district_id] AS [district_id],\n        [l].[loan_id] AS [loan_id],\n        [l].[status] AS [status],\n        [l].[amount] AS [amount]\n    FROM [financial].[dbo].[loan] AS [l]\n    LEFT JOIN [financial].[dbo].[account] AS [a]\n        ON [l].[account_id] = [a].[account_id]\n    WHERE (0 = 0 OR [l].[status] IN (NULL))\n      AND (0 = 0 OR [a].[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        [c].[district_id] AS [district_code],\n        COUNT(DISTINCT [c].[loan_id]) AS [number_of_loans],\n        SUM([c].[amount]) AS [total_loan_amount],\n        CAST(SUM(CASE WHEN [c].[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT [c].[loan_id]), 0) AS [default_rate],\n        SUM(CASE WHEN [c].[status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([c].[amount], 0) ELSE 0 END) AS [principal_exposure_in_unpaid_or_debt_status]\n    FROM cte_cleaning AS [c]\n    GROUP BY [c].[district_id]\n)\nSELECT\n    [district_code] AS [district_code],\n    [number_of_loans] AS [number_of_loans],\n    [total_loan_amount] AS [total_loan_amount],\n    [default_rate] AS [default_rate],\n    [principal_exposure_in_unpaid_or_debt_status] AS [principal_exposure_in_unpaid_or_debt_status]\nFROM cte_aggregation AS [agg];",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        [a].[district_id] AS [district_id],\n        [l].[loan_id] AS [loan_id],\n        [l].[status] AS [status],\n        [l].[amount] AS [amount]\n    FROM [financial].[dbo].[loan] AS [l]\n    LEFT JOIN [financial].[dbo].[account] AS [a]\n        ON [l].[account_id] = [a].[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [l].[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR [a].[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        [c].[district_id] AS [district_code],\n        COUNT(DISTINCT [c].[loan_id]) AS [number_of_loans],\n        SUM([c].[amount]) AS [total_loan_amount],\n        CAST(SUM(CASE WHEN [c].[status] IN (\u0027B\u0027,\u0027D\u0027) THEN 1 ELSE 0 END) AS DECIMAL(18,4)) / NULLIF(COUNT(DISTINCT [c].[loan_id]), 0) AS [default_rate],\n        SUM(CASE WHEN [c].[status] IN (N\u0027B\u0027, N\u0027D\u0027) THEN COALESCE([c].[amount], 0) ELSE 0 END) AS [principal_exposure_in_unpaid_or_debt_status]\n    FROM cte_cleaning AS [c]\n    GROUP BY [c].[district_id]\n)\nSELECT\n    [district_code] AS [district_code],\n    [number_of_loans] AS [number_of_loans],\n    [total_loan_amount] AS [total_loan_amount],\n    [default_rate] AS [default_rate],\n    [principal_exposure_in_unpaid_or_debt_status] AS [principal_exposure_in_unpaid_or_debt_status]\nFROM cte_aggregation AS [agg];",
+        "layoutRole": "Detail",
+        "insight": "Which districts carry the most loans, principal and default risk? Exact loan count, total principal, default rate and principal in unpaid or debt status for each district_id.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "639326ad-e9c5-47dc-9353-6fc8f81e982a",
+        "name": "Loan Risk by District",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "loan_duration_band",
+                "type": "ordinal",
+                "displayName": "Loan Duration Band"
+              },
+              {
+                "name": "average_granted_loan_amount",
+                "type": "number",
+                "displayName": "Average Granted Loan Amount",
+                "format": "currency"
+              }
+            ],
+            "source": [
+              [
+                "Long (37-60 months)",
+                225502.3038869258
+              ],
+              [
+                "Medium (13-36 months)",
+                120963.94029850746
+              ],
+              [
+                "Short (\u003C=12 months)",
+                53635.51145038168
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T09:59:25.153777Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 17
+        },
+        "semantic": "yEv3yVtfOeeBkGTKr8dNcC9YS_WVl-z72_MAzii27QA",
+        "dimensions": [
+          {
+            "id": "loan_duration_band",
+            "name": "loan_duration_band",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Loan Term Band",
+            "description": "Groups loans by term length in months into Short, Medium, and Long term buckets.",
+            "synonym": [
+              "term band",
+              "maturity bucket",
+              "duration group"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_average_granted_loan_amount",
+            "name": "kpi_average_granted_loan_amount",
+            "expression": "AVG(CAST(COALESCE([amount], 0) AS FLOAT))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Average Granted Loan Amount",
+            "description": "Mean principal amount of loans granted, treating missing amounts as zero",
+            "synonym": [
+              "Average Granted Loan Amount"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "loan_duration_band",
+              "name": "Loan Duration Band",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "CASE WHEN duration \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027 WHEN duration \u003C= 36 THEN \u0027Medium (13-36 months)\u0027 WHEN duration \u003C= 60 THEN \u0027Long (37-60 months)\u0027 ELSE \u0027Extended (60\u002B months)\u0027 END",
+              "description": "Groups loans by term length in months into Short, Medium, and Long term buckets.",
+              "display": "Loan Term Band",
+              "synonym": "term band, maturity bucket, duration group",
+              "sqlAlias": "loan_duration_band"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_average_granted_loan_amount",
+              "name": "Average Granted Loan Amount",
+              "type": "float",
+              "flag": "measure",
+              "expression": "AVG(CAST(COALESCE([amount], 0) AS FLOAT))",
+              "description": "Mean principal amount of loans granted, treating missing amounts as zero",
+              "display": "Average Granted Loan Amount",
+              "synonym": "Average Granted Loan Amount",
+              "sqlAlias": "average_granted_loan_amount",
+              "format": "currency"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n    SELECT\n        CASE WHEN [l].[duration] \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027\n             WHEN [l].[duration] \u003C= 36 THEN \u0027Medium (13-36 months)\u0027\n             WHEN [l].[duration] \u003C= 60 THEN \u0027Long (37-60 months)\u0027\n             ELSE \u0027Extended (60\u002B months)\u0027 END AS [loan_duration_band],\n        [l].[amount] AS [amount]\n    FROM [financial].[dbo].[loan] AS [l]\n    LEFT JOIN [financial].[dbo].[account] AS [a]\n        ON [l].[account_id] = [a].[account_id]\n    WHERE (0 = 0 OR [l].[status] IN (NULL))\n      AND (0 = 0 OR [a].[district_id] IN (NULL))\n),\ncte_aggregation AS (\n    SELECT\n        [c].[loan_duration_band] AS [loan_duration_band],\n        AVG(CAST(COALESCE([c].[amount], 0) AS FLOAT)) AS [average_granted_loan_amount]\n    FROM cte_cleaning AS [c]\n    GROUP BY [c].[loan_duration_band]\n)\nSELECT\n    [loan_duration_band] AS [loan_duration_band],\n    [average_granted_loan_amount] AS [average_granted_loan_amount]\nFROM cte_aggregation AS [agg]\nORDER BY [average_granted_loan_amount] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "queryTemplate": "WITH cte_cleaning AS (\n    SELECT\n        CASE WHEN [l].[duration] \u003C= 12 THEN \u0027Short (\u003C=12 months)\u0027\n             WHEN [l].[duration] \u003C= 36 THEN \u0027Medium (13-36 months)\u0027\n             WHEN [l].[duration] \u003C= 60 THEN \u0027Long (37-60 months)\u0027\n             ELSE \u0027Extended (60\u002B months)\u0027 END AS [loan_duration_band],\n        [l].[amount] AS [amount]\n    FROM [financial].[dbo].[loan] AS [l]\n    LEFT JOIN [financial].[dbo].[account] AS [a]\n        ON [l].[account_id] = [a].[account_id]\n    WHERE ({{GF_LoanStatus_ACTIVE}} = 0 OR [l].[status] IN ({{GF_LoanStatus_VALUES}}))\n      AND ({{GF_District_ACTIVE}} = 0 OR [a].[district_id] IN ({{GF_District_VALUES}}))\n),\ncte_aggregation AS (\n    SELECT\n        [c].[loan_duration_band] AS [loan_duration_band],\n        AVG(CAST(COALESCE([c].[amount], 0) AS FLOAT)) AS [average_granted_loan_amount]\n    FROM cte_cleaning AS [c]\n    GROUP BY [c].[loan_duration_band]\n)\nSELECT\n    [loan_duration_band] AS [loan_duration_band],\n    [average_granted_loan_amount] AS [average_granted_loan_amount]\nFROM cte_aggregation AS [agg]\nORDER BY [average_granted_loan_amount] DESC\nOFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY;",
+        "layoutRole": "Chart",
+        "insight": "Average loan rises with duration: Short $53,636, Medium $120,964, Long $225,502.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 165,
+              "name": "Financial 360",
+              "note": "Unifies bank accounts, cards, clients, loans, orders and transactions with district profiles to analyse customer activity and lending by region.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "aaa2ee40-1216-4544-b296-5f8f3a51a8b8",
+        "name": "Average Granted Loan Amount by Term",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003ELoan Portfolio Risk and Volume Dashboard\u003C/h2\u003E\u003Cp\u003ESee where loan volume and default risk are concentrated, and how lending has grown and varies by loan size and term.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Financial 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EThe portfolio holds 682 loans worth $103,261,740 with an 11.1% default rate, but loan grant years are unspecified, so yearly trends cannot be read and district 1 concentration needs checking.\u003C/li\u003E\u003Cli\u003EAll 682 loans carry an unspecified grant year, so no yearly trend can be shown.\u003C/li\u003E\u003Cli\u003EDistrict 1 has the most loans (84), and problem-loan rates reach 50.0% in districts 20, 22 and 30.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "4ae35a0a-4086-42be-813e-2b4066e07bea",
+        "name": "Overview",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Loan Amount\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ESum of principal amounts lent across all loans.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ELoan Count\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ENumber of distinct loan records.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EProblem Loan Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of loans in problem status (codes B and D under the assumed coding) out of all loans.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EPrincipal Exposure in Unpaid or Debt Status\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ETotal principal granted on loans that are finished and unpaid (B) or running and in debt (D)\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Granted Loan Amount\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EMean principal amount of loans granted, treating missing amounts as zero\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 22
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": null,
+        "id": "77ba6d22-05ad-4250-8767-94ea3e57f6eb",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

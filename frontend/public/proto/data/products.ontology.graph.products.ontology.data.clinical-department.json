@@ -1,0 +1,877 @@
+{
+  "nodes": [
+    {
+      "key": "clinical-department-1",
+      "name": "Cardiology",
+      "values": [
+        "DEPT-401",
+        "Cardiology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-60",
+      "name": "Endocrinology",
+      "values": [
+        "DEPT-460",
+        "Endocrinology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-34",
+      "name": "Oncology",
+      "values": [
+        "DEPT-434",
+        "Oncology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-13",
+      "name": "Urology",
+      "values": [
+        "DEPT-413",
+        "Urology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-58",
+      "name": "Urology",
+      "values": [
+        "DEPT-458",
+        "Urology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-35",
+      "name": "Pediatrics",
+      "values": [
+        "DEPT-435",
+        "Pediatrics"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-22",
+      "name": "Emergency",
+      "values": [
+        "DEPT-422",
+        "Emergency"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-48",
+      "name": "Orthopedics",
+      "values": [
+        "DEPT-448",
+        "Orthopedics"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-15",
+      "name": "Endocrinology",
+      "values": [
+        "DEPT-415",
+        "Endocrinology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-5",
+      "name": "Pediatrics",
+      "values": [
+        "DEPT-405",
+        "Pediatrics"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "admission-41",
+      "name": "Admission ADM-10041",
+      "values": [
+        "ADM-10041",
+        "2024-10-14 00:00:00",
+        "Transferred",
+        "Observation",
+        "Dr. John Smith"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-13",
+      "name": "Admission ADM-10013",
+      "values": [
+        "ADM-10013",
+        "2024-04-01 00:00:00",
+        "Hospice",
+        "Newborn",
+        "Dr. James Peterson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-48",
+      "name": "Admission ADM-10048",
+      "values": [
+        "ADM-10048",
+        "2024-12-02 00:00:00",
+        "Home",
+        "Emergency",
+        "Dr. James Peterson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-17",
+      "name": "Admission ADM-10017",
+      "values": [
+        "ADM-10017",
+        "2024-04-29 00:00:00",
+        "Transferred",
+        "Observation",
+        "Dr. Emily Watson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-50",
+      "name": "Admission ADM-10050",
+      "values": [
+        "ADM-10050",
+        "2024-12-16 00:00:00",
+        "Deceased",
+        "Urgent",
+        "Dr. Robert Taylor"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-24",
+      "name": "Admission ADM-10024",
+      "values": [
+        "ADM-10024",
+        "2024-06-17 00:00:00",
+        "Home",
+        "Emergency",
+        "Dr. Christopher Brown"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-46",
+      "name": "Admission ADM-10046",
+      "values": [
+        "ADM-10046",
+        "2024-11-18 00:00:00",
+        "Hospice",
+        "Trauma",
+        "Dr. Michael Ross"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-12",
+      "name": "Admission ADM-10012",
+      "values": [
+        "ADM-10012",
+        "2024-03-25 00:00:00",
+        "Rehabilitation",
+        "Urgent",
+        "Dr. Emily Watson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-2",
+      "name": "Admission ADM-10002",
+      "values": [
+        "ADM-10002",
+        "2024-01-15 00:00:00",
+        "Deceased",
+        "Urgent",
+        "Dr. Emily Watson"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "admission-34",
+      "name": "Admission ADM-10034",
+      "values": [
+        "ADM-10034",
+        "2024-08-26 00:00:00",
+        "Deceased",
+        "Trauma",
+        "Dr. Lisa Kumar"
+      ],
+      "entity": "products.ontology.data.admission.json"
+    },
+    {
+      "key": "medical-procedure-40",
+      "name": "Hernandez (PROC-20040)",
+      "values": [
+        "PROC-20040",
+        "Hernandez",
+        "2024-08-19 00:00:00",
+        "Scheduled",
+        "Dr. Maria Garcia"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-36",
+      "name": "Miller (PROC-20036)",
+      "values": [
+        "PROC-20036",
+        "Miller",
+        "2024-07-30 00:00:00",
+        "Completed",
+        "Dr. Angela Martinez"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-22",
+      "name": "Thompson (PROC-20022)",
+      "values": [
+        "PROC-20022",
+        "Thompson",
+        "2024-05-21 00:00:00",
+        "Cancelled",
+        "Dr. David Lee"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-16",
+      "name": "Taylor (PROC-20016)",
+      "values": [
+        "PROC-20016",
+        "Taylor",
+        "2024-04-21 00:00:00",
+        "Completed",
+        "Dr. Michael Ross"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-14",
+      "name": "Anderson (PROC-20014)",
+      "values": [
+        "PROC-20014",
+        "Anderson",
+        "2024-04-11 00:00:00",
+        "Postponed",
+        "Dr. Elizabeth Wilson"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-26",
+      "name": "Clark (PROC-20026)",
+      "values": [
+        "PROC-20026",
+        "Clark",
+        "2024-06-10 00:00:00",
+        "Completed",
+        "Dr. John Smith"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-1",
+      "name": "Appendectomy (PROC-20001)",
+      "values": [
+        "PROC-20001",
+        "Appendectomy",
+        "2024-02-06 00:00:00",
+        "Scheduled",
+        "Dr. Michael Ross"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-25",
+      "name": "Sanchez (PROC-20025)",
+      "values": [
+        "PROC-20025",
+        "Sanchez",
+        "2024-06-05 00:00:00",
+        "Scheduled",
+        "Dr. Maria Garcia"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-29",
+      "name": "Robinson (PROC-20029)",
+      "values": [
+        "PROC-20029",
+        "Robinson",
+        "2024-06-25 00:00:00",
+        "Postponed",
+        "Dr. Elizabeth Wilson"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "medical-procedure-20",
+      "name": "Lee (PROC-20020)",
+      "values": [
+        "PROC-20020",
+        "Lee",
+        "2024-05-11 00:00:00",
+        "Scheduled",
+        "Dr. Robert Taylor"
+      ],
+      "entity": "products.ontology.data.medical-procedure.json"
+    },
+    {
+      "key": "patient-referral-4",
+      "name": "Referral REF-30004",
+      "values": [
+        "REF-30004",
+        "2024-03-13 00:00:00",
+        "Dr. James Peterson",
+        "Dr. Angela Martinez",
+        "In Progress"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-36",
+      "name": "Referral REF-30036",
+      "values": [
+        "REF-30036",
+        "2024-06-17 00:00:00",
+        "Dr. Angela Martinez",
+        "Dr. Angela Martinez",
+        "Pending"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-16",
+      "name": "Referral REF-30016",
+      "values": [
+        "REF-30016",
+        "2024-04-18 00:00:00",
+        "Dr. Michael Ross",
+        "Dr. Michael Ross",
+        "In Progress"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-48",
+      "name": "Referral REF-30048",
+      "values": [
+        "REF-30048",
+        "2024-07-23 00:00:00",
+        "Dr. James Peterson",
+        "Dr. James Peterson",
+        "Pending"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-13",
+      "name": "Referral REF-30013",
+      "values": [
+        "REF-30013",
+        "2024-04-09 00:00:00",
+        "Dr. William Davis",
+        "Dr. William Davis",
+        "Completed"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-20",
+      "name": "Referral REF-30020",
+      "values": [
+        "REF-30020",
+        "2024-04-30 00:00:00",
+        "Dr. Robert Taylor",
+        "Dr. Robert Taylor",
+        "Declined"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-12",
+      "name": "Referral REF-30012",
+      "values": [
+        "REF-30012",
+        "2024-04-06 00:00:00",
+        "Dr. Patricia Johnson",
+        "Dr. Patricia Johnson",
+        "Pending"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-22",
+      "name": "Referral REF-30022",
+      "values": [
+        "REF-30022",
+        "2024-05-06 00:00:00",
+        "Dr. David Lee",
+        "Dr. David Lee",
+        "In Progress"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-27",
+      "name": "Referral REF-30027",
+      "values": [
+        "REF-30027",
+        "2024-05-21 00:00:00",
+        "Dr. Patricia Johnson",
+        "Dr. Patricia Johnson",
+        "Accepted"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-14",
+      "name": "Referral REF-30014",
+      "values": [
+        "REF-30014",
+        "2024-04-12 00:00:00",
+        "Dr. Elizabeth Wilson",
+        "Dr. Elizabeth Wilson",
+        "Declined"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    }
+  ],
+  "edges": [
+    {
+      "source": "admission-41",
+      "target": "clinical-department-58",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-41",
+      "target": "clinical-department-5",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-13",
+      "target": "clinical-department-48",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-13",
+      "target": "clinical-department-60",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-48",
+      "target": "clinical-department-22",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-48",
+      "target": "clinical-department-5",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-17",
+      "target": "clinical-department-35",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-50",
+      "target": "clinical-department-34",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-50",
+      "target": "clinical-department-15",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-50",
+      "target": "clinical-department-22",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-24",
+      "target": "clinical-department-22",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-46",
+      "target": "clinical-department-58",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-12",
+      "target": "clinical-department-48",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-2",
+      "target": "clinical-department-35",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-2",
+      "target": "clinical-department-13",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-2",
+      "target": "clinical-department-15",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-34",
+      "target": "clinical-department-13",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "admission-46",
+      "target": "clinical-department-1",
+      "label": "ASSOCIATED_WITH"
+    },
+    {
+      "source": "medical-procedure-40",
+      "target": "admission-13",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-36",
+      "target": "admission-17",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-36",
+      "target": "admission-50",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-36",
+      "target": "admission-46",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-22",
+      "target": "admission-48",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-22",
+      "target": "admission-24",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-22",
+      "target": "admission-13",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-16",
+      "target": "admission-41",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-14",
+      "target": "admission-24",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-26",
+      "target": "admission-2",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-26",
+      "target": "admission-13",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-26",
+      "target": "admission-17",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-1",
+      "target": "admission-34",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-25",
+      "target": "admission-17",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-25",
+      "target": "admission-48",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-29",
+      "target": "admission-48",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-29",
+      "target": "admission-17",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-29",
+      "target": "admission-24",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-20",
+      "target": "admission-24",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-20",
+      "target": "admission-12",
+      "label": "PERFORMED_DURING"
+    },
+    {
+      "source": "medical-procedure-40",
+      "target": "clinical-department-60",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-40",
+      "target": "clinical-department-1",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-36",
+      "target": "clinical-department-5",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-36",
+      "target": "clinical-department-60",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-22",
+      "target": "clinical-department-58",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-16",
+      "target": "clinical-department-58",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-14",
+      "target": "clinical-department-15",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-14",
+      "target": "clinical-department-22",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-14",
+      "target": "clinical-department-60",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-26",
+      "target": "clinical-department-34",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-26",
+      "target": "clinical-department-58",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-1",
+      "target": "clinical-department-48",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-1",
+      "target": "clinical-department-1",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-25",
+      "target": "clinical-department-13",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-29",
+      "target": "clinical-department-13",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-29",
+      "target": "clinical-department-1",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-20",
+      "target": "clinical-department-34",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-20",
+      "target": "clinical-department-5",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-20",
+      "target": "clinical-department-48",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "medical-procedure-20",
+      "target": "clinical-department-35",
+      "label": "CONDUCTED_IN"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "clinical-department-15",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "clinical-department-58",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-36",
+      "target": "clinical-department-35",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-36",
+      "target": "clinical-department-48",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-16",
+      "target": "clinical-department-58",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-16",
+      "target": "clinical-department-34",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-16",
+      "target": "clinical-department-48",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-48",
+      "target": "clinical-department-5",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-48",
+      "target": "clinical-department-48",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-48",
+      "target": "clinical-department-58",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-13",
+      "target": "clinical-department-15",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-13",
+      "target": "clinical-department-22",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-20",
+      "target": "clinical-department-1",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-20",
+      "target": "clinical-department-5",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-12",
+      "target": "clinical-department-60",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-12",
+      "target": "clinical-department-15",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-12",
+      "target": "clinical-department-34",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-22",
+      "target": "clinical-department-60",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-22",
+      "target": "clinical-department-15",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-22",
+      "target": "clinical-department-34",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-27",
+      "target": "clinical-department-13",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-27",
+      "target": "clinical-department-15",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-27",
+      "target": "clinical-department-34",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-14",
+      "target": "clinical-department-35",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-14",
+      "target": "clinical-department-5",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-14",
+      "target": "clinical-department-34",
+      "label": "RELATED_TO"
+    }
+  ],
+  "summary": "Department hub showing admissions, procedures, and referrals associated with each clinical unit."
+}

@@ -1,0 +1,138 @@
+/** Help & docs (/help): the user guide shipped with the build. Same look as the WorkIQ wiki (its contents, crumbs,
+    previous / next cards are reused); the guide's navigation on the left, the page in a readable column. */
+[data-help] {
+    /* fill what's left under the top bar; the sidebar and the page scroll on their own */
+    @apply vp:grid vp:min-h-0 vp:flex-1 vp:basis-0 vp:grid-cols-[minmax(0,1fr)] vp:md:grid-cols-[17rem_minmax(0,1fr)];
+}
+[data-help-sidebar] {
+    @apply vp:hidden vp:md:flex vp:flex-col vp:gap-3 vp:p-3 vp:border-r vp:border-base-300 vp:bg-base-100 vp:min-h-0 vp:overflow-auto;
+    & [data-help-home] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:px-2 vp:pt-1 vp:text-sm;
+    }
+    & [data-help-search] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:px-3 vp:h-9 vp:shrink-0 vp:rounded-lg vp:bg-base-200 vp:text-sm;
+        & i {
+            @apply vp:opacity-60;
+        }
+        & input {
+            @apply vp:grow vp:min-w-0 vp:bg-transparent vp:outline-none;
+        }
+    }
+    & [data-help-tabs] {
+        @apply vp:grid vp:grid-flow-col vp:auto-cols-fr vp:gap-1 vp:p-1 vp:rounded-lg vp:bg-base-200 vp:text-xs vp:font-medium;
+        & button {
+            @apply vp:h-7 vp:rounded-md vp:cursor-pointer vp:opacity-70;
+            &[aria-selected="true"] {
+                @apply vp:bg-base-100 vp:opacity-100 vp:shadow-sm;
+            }
+        }
+    }
+    & [data-help-nav] {
+        @apply vp:grid vp:content-start vp:gap-0.5 vp:text-sm;
+        & > section > button {
+            @apply vp:flex vp:w-full vp:items-center vp:justify-between vp:gap-2 vp:px-2 vp:py-1.5 vp:rounded-md vp:cursor-pointer vp:text-xs vp:font-semibold vp:uppercase vp:tracking-wide vp:opacity-70;
+            &:hover {
+                @apply vp:bg-base-200 vp:opacity-100;
+            }
+        }
+        & ul {
+            @apply vp:grid vp:gap-px vp:mb-2 vp:ml-2 vp:pl-2 vp:border-l vp:border-base-300;
+        }
+        & a {
+            @apply vp:block vp:px-2 vp:py-1 vp:rounded-md vp:leading-snug vp:opacity-85;
+            &:hover {
+                @apply vp:bg-base-200 vp:opacity-100;
+            }
+            &[aria-current="page"] {
+                @apply vp:bg-primary/15 vp:text-primary vp:font-semibold vp:opacity-100;
+            }
+        }
+    }
+    & [data-help-hits] {
+        @apply vp:grid vp:content-start vp:gap-1 vp:text-sm;
+        & p {
+            @apply vp:px-2 vp:opacity-60;
+        }
+        & a {
+            @apply vp:grid vp:gap-0.5 vp:px-2 vp:py-2 vp:rounded-md;
+            &:hover,
+            &[data-active] {
+                @apply vp:bg-base-200;
+            }
+            & small {
+                @apply vp:text-xs vp:opacity-60;
+            }
+            & span {
+                @apply vp:text-xs vp:opacity-75 vp:line-clamp-2;
+            }
+        }
+    }
+}
+[data-help-main] {
+    @apply vp:relative vp:min-w-0 vp:min-h-0 vp:overflow-auto vp:scroll-pt-4;
+}
+[data-help-article] {
+    @apply vp:max-w-6xl vp:mx-auto vp:px-6 vp:md:px-10 vp:pt-6 vp:pb-16;
+    & [data-wiki-crumbs] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1 vp:text-xs vp:opacity-70;
+    }
+    & > header {
+        @apply vp:grid vp:gap-2 vp:mt-2 vp:mb-6;
+        & h1 {
+            @apply vp:text-3xl vp:font-bold vp:leading-tight;
+        }
+        & p {
+            @apply vp:text-lg vp:opacity-75;
+        }
+    }
+    & > footer {
+        @apply vp:mt-12 vp:pt-6 vp:border-t vp:border-base-300;
+    }
+    /* phones: one column that never grows past the screen (wide tables scroll inside the page) */
+    & [data-wiki-body] {
+        @apply vp:grid-cols-[minmax(0,1fr)] vp:lg:grid-cols-[minmax(0,1fr)_14rem];
+    }
+    & [data-wiki-toc] a[data-active] {
+        @apply vp:text-primary vp:opacity-100 vp:font-medium;
+    }
+    & [data-help-empty] {
+        @apply vp:grid vp:justify-items-center vp:gap-3 vp:py-24 vp:text-center;
+        & > i {
+            @apply vp:text-5xl vp:opacity-40;
+        }
+    }
+}
+[data-help-content] {
+    /* a readable line length; tables and code may use the column's full width */
+    @apply vp:min-w-0 vp:text-[0.95rem];
+    & > :is(p, ul, ol, blockquote, h2, h3, h4) {
+        @apply vp:max-w-[46rem];
+    }
+    & h2,
+    & h3 {
+        @apply vp:scroll-mt-4;
+    }
+    & table {
+        @apply vp:table-auto;
+    }
+    & img {
+        @apply vp:max-w-full vp:h-auto vp:rounded-lg vp:border vp:border-base-300;
+    }
+    & pre {
+        @apply vp:bg-base-200! vp:text-base-content! vp:rounded-lg vp:text-xs;
+    }
+    & :not(pre) > code {
+        @apply vp:px-1 vp:py-0.5 vp:rounded vp:bg-base-200 vp:font-medium;
+        &::before,
+        &::after {
+            content: none;
+        }
+    }
+    & blockquote {
+        @apply vp:not-italic vp:border-l-4 vp:border-info/60 vp:bg-info/8 vp:rounded-r-lg vp:py-1 vp:pr-3;
+        & p::before,
+        & p::after {
+            content: none;
+        }
+    }
+}

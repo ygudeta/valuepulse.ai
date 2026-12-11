@@ -1,0 +1,193 @@
+diff --git a/apps/wordcraft-web/src/web.rs b/apps/wordcraft-web/src/web.rs
+index fb808de..142e4d1 100644
+--- a/apps/wordcraft-web/src/web.rs
++++ b/apps/wordcraft-web/src/web.rs
+@@ -90,6 +90,11 @@ pub fn start() {
+                         let doc = app.session.blank_document();
+                         app.session.set_document(doc);
+                     }
++                    // ValuePulse: `?chrome=none` — the host shows the name and owns sharing
++                    if query_param("chrome").as_deref() == Some("none") {
++                        wordcraft_ui_egui::HOST_OWNS_CHROME.store(true, std::sync::atomic::Ordering::Relaxed);
++                        app.ui.show_discord = false;
++                    }
+                     let mut prefs = crate::prefs::PrefsSync::new(stored);
+                     // No document to show: start on File › Home, as the desktop app does (#766).
+                     if !sample {
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index cd52541..9b6713f 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -80,7 +80,10 @@ impl WordApp {
+             // Focus and Full Screen (#1678) take the whole screen, with only their slim bar.
+             self.focus_ribbon &= screen == chrome::Screen::Focus;
+             if screen != chrome::Screen::Normal {
+-                chrome::screen_bar(self, ui, screen);
++                // ValuePulse: the hosting page draws its own bar over Focus
++                if !(screen == chrome::Screen::Focus && chrome::host_focus()) {
++                    chrome::screen_bar(self, ui, screen);
++                }
+             } else {
+                 chrome::title_bar(self, ui);
+                 if moved(self) {
+@@ -97,7 +100,7 @@ impl WordApp {
+             if moved(self) {
+                 return;
+             }
+-            let fill = if screen == chrome::Screen::Focus { chrome::FOCUS_CANVAS } else { t.canvas };
++            let fill = if screen == chrome::Screen::Focus && !chrome::host_focus() { chrome::FOCUS_CANVAS } else { t.canvas };
+             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(fill)).show(ui, |ui| {
+                 canvas::show(self, ui);
+             });
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index b74b63b..ee06890 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -302,6 +302,10 @@ pub(crate) fn title_drag_rect(ctx: &egui::Context) -> Option<Rect> {
+ /// Draws the title bar with window dragging, AutoSave, quick access, account, community and search
+ /// controls, and the centred clickable document title.
+ pub fn title_bar(app: &mut WordApp, ui: &mut Ui) {
++    // ValuePulse: a host that owns the chrome (`?chrome=none`) shows the name, save state, undo and search itself
++    if crate::HOST_OWNS_CHROME.load(std::sync::atomic::Ordering::Relaxed) {
++        return;
++    }
+     let t = Tokens::get(ui.ctx());
+     // macOS: shorter, so the system's traffic lights are centred in it; the tallest controls
+     // shrink to keep a margin above and below them.
+@@ -669,6 +673,12 @@ impl Screen {
+ /// Focus's background around the page, in both themes (our own value, #1678).
+ pub const FOCUS_CANVAS: egui::Color32 = egui::Color32::BLACK;
+ 
++/// ValuePulse: a host that owns the chrome (`?chrome=none`) uses Focus as its editing surface: the
++/// pages on the usual canvas colour, without Focus's slim bar (the host has its own toolbar).
++pub fn host_focus() -> bool {
++    crate::HOST_OWNS_CHROME.load(std::sync::atomic::Ordering::Relaxed)
++}
++
+ /// Height of the slim bar Focus and Full Screen View show in place of the chrome (#1678).
+ pub const SCREEN_BAR_HEIGHT: f32 = 30.0;
+ 
+diff --git a/crates/ui-egui/src/keys/canvas.rs b/crates/ui-egui/src/keys/canvas.rs
+index f5890f3..5eccef9 100644
+--- a/crates/ui-egui/src/keys/canvas.rs
++++ b/crates/ui-egui/src/keys/canvas.rs
+@@ -532,6 +532,10 @@ fn handle_event(app: &mut WordApp, ctx: &egui::Context, e: egui::Event) {
+ /// the document (`canvas`) a selection, which Escape collapses first (`select.collapse`), as in a
+ /// normal window.
+ pub(super) fn leave_full_screen(app: &mut WordApp, ctx: &egui::Context, key: Key, m: Modifiers, canvas: bool) -> bool {
++    // ValuePulse: a hosting page keeps Focus on (it leaves it with its own "All tools" button)
++    if crate::chrome::host_focus() && crate::chrome::Screen::of(&app.session.view) == crate::chrome::Screen::Focus {
++        return false;
++    }
+     let screen = crate::chrome::Screen::of(&app.session.view).exit_command();
+     let Some(id) = screen.or(app.session.view.full_screen.then_some("view.fullScreen")) else { return false };
+     if key != Key::Escape || !m.is_none() || !app.escape_free {
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 8e25e4d..583b76c 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -620,6 +620,10 @@ fn migrate_units(v: &mut Value) {
+ }
+ 
+ /// The application.
++/// ValuePulse: set by the web shell for `?chrome=none` — the host page shows the file name and owns
++/// sharing, so the ribbon's Share (Export a copy) and the community button are left out.
++pub static HOST_OWNS_CHROME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ pub struct WordApp {
+     pub session: Session,
+     pub ui: UiState,
+diff --git a/crates/ui-egui/src/mini_toolbar.rs b/crates/ui-egui/src/mini_toolbar.rs
+index 5585738..7cbaee9 100644
+--- a/crates/ui-egui/src/mini_toolbar.rs
++++ b/crates/ui-egui/src/mini_toolbar.rs
+@@ -164,6 +164,10 @@ pub fn track_dismissal(app: &mut WordApp, ctx: &egui::Context, viewport: Rect) {
+ /// Show the bar: `selection` is the screen rect of the selection's first line, `viewport` the
+ /// canvas area it must stay inside.
+ pub fn show(app: &mut WordApp, ctx: &egui::Context, selection: Rect, viewport: Rect) {
++    // ValuePulse: in Focus under a hosting page, the page shows its own toolbar beside the selection
++    if crate::chrome::host_focus() && app.session.view.focus_mode {
++        return;
++    }
+     if !visible(app) {
+         if app.canvas.command_previewed.is_some() {
+             ctx.request_repaint();
+diff --git a/crates/ui-egui/src/ribbon.rs b/crates/ui-egui/src/ribbon.rs
+index ebdcd26..ba97d8d 100644
+--- a/crates/ui-egui/src/ribbon.rs
++++ b/crates/ui-egui/src/ribbon.rs
+@@ -195,33 +195,36 @@ pub fn show(app: &mut WordApp, ui: &mut Ui) {
+                         // tabs took clicks that did nothing, so the empty window had no way back to
+                         // the Start screen (#3045).
+                         ui.add_enabled_ui(app.has_document(), |ui| {
++                            // ValuePulse: a host that owns sharing (`?chrome=none`) hides Share (Export a copy)
++                            if !crate::HOST_OWNS_CHROME.load(std::sync::atomic::Ordering::Relaxed) {
+                             let (share_size, share_text) =
+-                                if plan.buttons < 2 { (((share_w + 36.0).max(74.0), 24.0), true) } else { ((30.0, 24.0), false) };
+-                            let (r, resp) = ui.allocate_exact_size(vec2(share_size.0, share_size.1), Sense::click());
+-                            ui.painter().rect_filled(r, 4.0, if resp.hovered() { t.accent_text } else { t.accent });
+-                            let rtl = crate::rtl::on();
+-                            let icon_x = if share_text { crate::rtl::lead_x(rtl, r, 14.0) } else { r.center().x };
+-                            icons::paint(
+-                                ui.painter(),
+-                                Rect::from_center_size(pos2(icon_x, r.center().y), vec2(14.0, 14.0)),
+-                                "share",
+-                                t.on_accent,
+-                                t.on_accent,
+-                            );
+-                            if share_text {
+-                                ui.painter().text(
+-                                    pos2(crate::rtl::lead_x(rtl, r, 26.0), r.center().y),
+-                                    crate::rtl::lead_center(rtl),
+-                                    share,
+-                                    medium(12.0),
++                                    if plan.buttons < 2 { (((share_w + 36.0).max(74.0), 24.0), true) } else { ((30.0, 24.0), false) };
++                                let (r, resp) = ui.allocate_exact_size(vec2(share_size.0, share_size.1), Sense::click());
++                                ui.painter().rect_filled(r, 4.0, if resp.hovered() { t.accent_text } else { t.accent });
++                                let rtl = crate::rtl::on();
++                                let icon_x = if share_text { crate::rtl::lead_x(rtl, r, 14.0) } else { r.center().x };
++                                icons::paint(
++                                    ui.painter(),
++                                    Rect::from_center_size(pos2(icon_x, r.center().y), vec2(14.0, 14.0)),
++                                    "share",
++                                    t.on_accent,
+                                     t.on_accent,
+                                 );
++                                if share_text {
++                                    ui.painter().text(
++                                        pos2(crate::rtl::lead_x(rtl, r, 26.0), r.center().y),
++                                        crate::rtl::lead_center(rtl),
++                                        share,
++                                        medium(12.0),
++                                        t.on_accent,
++                                    );
++                                }
++                                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, share));
++                                if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
++                                    let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
++                                }
++                                ui.add_space(6.0);
+                             }
+-                            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, share));
+-                            if resp.on_hover_text(tl!("Export a copy to share (PDF, Word document)")).clicked() {
+-                                let _ = app.run("ui.backstage", json!({"value": true, "page": "export"}));
+-                            }
+-                            ui.add_space(6.0);
+                             let track = app.session.doc.settings.track_changes;
+                             let mode = if plan.buttons == 0 {
+                                 crate::widgets::icon_text_menu_button(ui, "pencil", editing_label, regular(12.0))
+diff --git a/crates/ui-egui/src/ribbon/home.rs b/crates/ui-egui/src/ribbon/home.rs
+index 5458115..620c452 100644
+--- a/crates/ui-egui/src/ribbon/home.rs
++++ b/crates/ui-egui/src/ribbon/home.rs
+@@ -375,9 +375,7 @@ pub(super) fn home(app: &mut WordApp, ui: &mut Ui) {
+             });
+         });
+     });
+-    group(ui, "Voice", None, app, |ui, app| {
+-        big(ui, app, "dictate", "Dictate", "tools.dictate", json!({}), false);
+-    });
++    // WorkIQ: no Voice group (dictation is PulseIQ's microphone in the side panel)
+     group(ui, "Editor", None, app, |ui, app| {
+         big(ui, app, "editor", "Editor", "review.spelling", json!({}), false);
+     });

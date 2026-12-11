@@ -1,0 +1,160 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.Repository;
+
+namespace ValuePulse.Backend.API.Controllers;
+
+/// <summary>
+/// Access management → Integrations: service principals of this company. Seeing them needs the users or roles list;
+/// changing them needs role administration, and an integration can only be given a role whose permissions the
+/// caller holds (no escalation through an integration).
+/// </summary>
+[ApiController]
+[Route("access/integrations")]
+public sealed class IntegrationsController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly ServicePrincipalService _sp;
+    private readonly ICurrentUserContext _current;
+    private readonly AccessEventLog _audit;
+
+    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit)
+    {
+        _db = db;
+        _sp = sp;
+        _current = current;
+        _audit = audit;
+    }
+
+    public sealed record CreatePayload(string Name, string? Description, long RoleId, int? SecretDays);
+    public sealed record UpdatePayload(string? Name, string? Description, long? RoleId, string? Status);
+    public sealed record SecretPayload(string? Label, int? Days);
+
+    private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
+    private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate");
+    private IActionResult NoEdit() => StatusCode(403, new { message = "Only people who manage roles can change integrations." });
+
+    /// <summary>The role must be this company's and hold nothing the caller lacks.</summary>
+    private async Task<string?> RoleProblemAsync(long roleId)
+    {
+        var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roleId && r.CompanyId == _current.CompanyId);
+        if (role == null) return "Pick one of your company's roles.";
+        var missing = DirectoryGuard.Missing(User, role.Scopes);
+        return missing.Count == 0 ? null : $"You can't give an integration permissions you don't have yourself ({string.Join(", ", missing.Take(5))}).";
+    }
+
+    private async Task<object?> RowAsync(long userId)
+    {
+        var sp = await _db.ServicePrincipals.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId && p.CompanyId == _current.CompanyId);
+        if (sp == null) return null;
+        var user = await _db.Users.AsNoTracking().Include(u => u.Role).FirstAsync(u => u.Id == userId);
+        var owner = sp.OwnerUserId == null ? null : await _db.Users.AsNoTracking().Where(u => u.Id == sp.OwnerUserId).Select(u => u.Name).FirstOrDefaultAsync();
+        var now = DateTime.UtcNow;
+        var secrets = await _db.ServicePrincipalSecrets.AsNoTracking().Where(s => s.UserId == userId).OrderByDescending(s => s.CreatedAt).ToListAsync();
+        return new
+        {
+            id = userId.ToString(),
+            clientId = sp.ClientId,
+            name = user.Name,
+            description = sp.Description,
+            status = user.Status,
+            role = new { id = user.RoleId.ToString(), name = user.Role?.Name },
+            owner,
+            createdAt = sp.CreatedAt,
+            lastUsedAt = sp.LastUsedAt,
+            secrets = secrets.Select(s => new
+            {
+                id = s.Id,
+                label = s.Label,
+                hint = "…" + s.Hint,
+                createdAt = s.CreatedAt,
+                expiresAt = s.ExpiresAt,
+                lastUsedAt = s.LastUsedAt,
+                state = s.RevokedAt != null ? "revoked" : s.ExpiresAt <= now ? "expired" : "active",
+            }),
+        };
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> List()
+    {
+        if (!CanView) return StatusCode(403, new { message = "You don't have access to integrations." });
+        var ids = await _db.ServicePrincipals.AsNoTracking().Where(p => p.CompanyId == _current.CompanyId).OrderByDescending(p => p.CreatedAt).Select(p => p.UserId).ToListAsync();
+        var rows = new List<object>();
+        foreach (var id in ids)
+        {
+            var status = await _db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.Status).FirstAsync();
+            if (status == "deleted") continue;
+            rows.Add((await RowAsync(id))!);
+        }
+        return Ok(new { integrations = rows, canEdit = CanEdit, tokenUrl = $"{Request.Scheme}://{Request.Host}/oauth/token" });
+    }
+
+    /// <summary>Creates an integration and its first secret (shown once).</summary>
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] CreatePayload p)
+    {
+        if (!CanEdit) return NoEdit();
+        if (string.IsNullOrWhiteSpace(p.Name)) return BadRequest(new { message = "Give the integration a name." });
+        if (await RoleProblemAsync(p.RoleId) is { } problem) return BadRequest(new { message = problem });
+        var created = await _sp.CreateAsync(_current.CompanyId, p.Name, p.Description, p.RoleId, _current.UserId);
+        var secret = await _sp.AddSecretAsync(created.User.Id, _current.CompanyId, "First secret", p.SecretDays ?? 180, _current.UserId);
+        return Ok(new { integration = await RowAsync(created.User.Id), secret = secret.Value });
+    }
+
+    [HttpPatch("{id:long}")]
+    public async Task<IActionResult> Update(long id, [FromBody] UpdatePayload p)
+    {
+        if (!CanEdit) return NoEdit();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
+        var sp = await _db.ServicePrincipals.FirstOrDefaultAsync(x => x.UserId == id && x.CompanyId == _current.CompanyId);
+        if (user == null || sp == null) return NotFound();
+        if (p.RoleId is long roleId && roleId != user.RoleId)
+        {
+            if (await RoleProblemAsync(roleId) is { } problem) return BadRequest(new { message = problem });
+            user.RoleId = roleId;
+        }
+        if (!string.IsNullOrWhiteSpace(p.Name)) user.Name = p.Name.Trim();
+        if (p.Description != null) sp.Description = p.Description.Trim();
+        if (p.Status is "active" or "inactive") user.Status = p.Status;
+        await _db.SaveChangesAsync();
+        ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
+        await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.update", true, "service",
+            detail: $"status {user.Status}, role {user.RoleId}", collapse: false);
+        return Ok(await RowAsync(id));
+    }
+
+    /// <summary>Removes an integration: its secrets stop working and its tokens end on their next request.</summary>
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id)
+    {
+        if (!CanEdit) return NoEdit();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service");
+        if (user == null) return NotFound();
+        user.Status = "deleted";
+        await _db.SaveChangesAsync();
+        await _sp.RevokeAllAsync(id);
+        ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
+        await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.delete", true, "service", detail: user.Name, collapse: false);
+        return NoContent();
+    }
+
+    /// <summary>A new secret (for rotation): shown once; the old one keeps working until you revoke it.</summary>
+    [HttpPost("{id:long}/secrets")]
+    public async Task<IActionResult> AddSecret(long id, [FromBody] SecretPayload? p)
+    {
+        if (!CanEdit) return NoEdit();
+        if (!await _db.Users.AnyAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted")) return NotFound();
+        var s = await _sp.AddSecretAsync(id, _current.CompanyId, p?.Label, p?.Days ?? 180, _current.UserId);
+        return Ok(new { secret = s.Value, integration = await RowAsync(id) });
+    }
+
+    [HttpDelete("{id:long}/secrets/{secretId:guid}")]
+    public async Task<IActionResult> RevokeSecret(long id, Guid secretId)
+    {
+        if (!CanEdit) return NoEdit();
+        return await _sp.RevokeSecretAsync(id, _current.CompanyId, secretId, _current.UserId) ? Ok(await RowAsync(id)) : NotFound();
+    }
+}

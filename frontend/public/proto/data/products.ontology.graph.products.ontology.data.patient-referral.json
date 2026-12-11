@@ -1,0 +1,797 @@
+{
+  "nodes": [
+    {
+      "key": "patient-referral-40",
+      "name": "Referral REF-30040",
+      "values": [
+        "REF-30040",
+        "2024-06-29 00:00:00",
+        "Dr. Maria Garcia",
+        "Dr. Maria Garcia",
+        "In Progress"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-43",
+      "name": "Referral REF-30043",
+      "values": [
+        "REF-30043",
+        "2024-07-08 00:00:00",
+        "Dr. William Davis",
+        "Dr. William Davis",
+        "Completed"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-8",
+      "name": "Referral REF-30008",
+      "values": [
+        "REF-30008",
+        "2024-03-25 00:00:00",
+        "Dr. Jennifer Adams",
+        "Dr. Jennifer Adams",
+        "Declined"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-35",
+      "name": "Referral REF-30035",
+      "values": [
+        "REF-30035",
+        "2024-06-14 00:00:00",
+        "Dr. Robert Taylor",
+        "Dr. Robert Taylor",
+        "Withdrawn"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-47",
+      "name": "Referral REF-30047",
+      "values": [
+        "REF-30047",
+        "2024-07-20 00:00:00",
+        "Dr. Emily Watson",
+        "Dr. Emily Watson",
+        "Withdrawn"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-30",
+      "name": "Referral REF-30030",
+      "values": [
+        "REF-30030",
+        "2024-05-30 00:00:00",
+        "Dr. Sarah Chen",
+        "Dr. Sarah Chen",
+        "Pending"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-1",
+      "name": "Referral REF-30001",
+      "values": [
+        "REF-30001",
+        "2024-03-04 00:00:00",
+        "Dr. Sarah Chen",
+        "Dr. James Peterson",
+        "Completed"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-24",
+      "name": "Referral REF-30024",
+      "values": [
+        "REF-30024",
+        "2024-05-12 00:00:00",
+        "Dr. Christopher Brown",
+        "Dr. Christopher Brown",
+        "Pending"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-4",
+      "name": "Referral REF-30004",
+      "values": [
+        "REF-30004",
+        "2024-03-13 00:00:00",
+        "Dr. James Peterson",
+        "Dr. Angela Martinez",
+        "In Progress"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "patient-referral-32",
+      "name": "Referral REF-30032",
+      "values": [
+        "REF-30032",
+        "2024-06-05 00:00:00",
+        "Dr. Emily Watson",
+        "Dr. Emily Watson",
+        "Declined"
+      ],
+      "entity": "products.ontology.data.patient-referral.json"
+    },
+    {
+      "key": "clinical-department-57",
+      "name": "Dermatology",
+      "values": [
+        "DEPT-457",
+        "Dermatology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-31",
+      "name": "Cardiology",
+      "values": [
+        "DEPT-431",
+        "Cardiology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-39",
+      "name": "Internal Medicine",
+      "values": [
+        "DEPT-439",
+        "Internal Medicine"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-51",
+      "name": "Radiology",
+      "values": [
+        "DEPT-451",
+        "Radiology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-52",
+      "name": "Emergency",
+      "values": [
+        "DEPT-452",
+        "Emergency"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-50",
+      "name": "Pediatrics",
+      "values": [
+        "DEPT-450",
+        "Pediatrics"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-58",
+      "name": "Urology",
+      "values": [
+        "DEPT-458",
+        "Urology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-14",
+      "name": "Gastroenterology",
+      "values": [
+        "DEPT-414",
+        "Gastroenterology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-49",
+      "name": "Oncology",
+      "values": [
+        "DEPT-449",
+        "Oncology"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "clinical-department-8",
+      "name": "Surgery",
+      "values": [
+        "DEPT-408",
+        "Surgery"
+      ],
+      "entity": "products.ontology.data.clinical-department.json"
+    },
+    {
+      "key": "patient-38",
+      "name": "Linda Rodriguez",
+      "values": [
+        "PAT-10038",
+        "Linda",
+        "Rodriguez",
+        "1972-03-18",
+        "Non-binary",
+        "Kaiser",
+        "Dr. Jennifer Adams"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-4",
+      "name": "Patricia Jones",
+      "values": [
+        "PAT-10004",
+        "Patricia",
+        "Jones",
+        "1991-04-26",
+        "Female",
+        "UnitedHealthcare",
+        "Dr. Lisa Kumar"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-22",
+      "name": "Nancy Thompson",
+      "values": [
+        "PAT-10022",
+        "Nancy",
+        "Thompson",
+        "2006-05-19",
+        "Female",
+        "Blue Cross",
+        "Dr. David Lee"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-21",
+      "name": "Daniel Perez",
+      "values": [
+        "PAT-10021",
+        "Daniel",
+        "Perez",
+        "1979-07-05",
+        "Male",
+        "Medicaid",
+        "Dr. Angela Martinez"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-37",
+      "name": "Michael Davis",
+      "values": [
+        "PAT-10037",
+        "Michael",
+        "Davis",
+        "2006-02-17",
+        "Female",
+        "Humana",
+        "Dr. David Lee"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-41",
+      "name": "William Lopez",
+      "values": [
+        "PAT-10041",
+        "William",
+        "Lopez",
+        "1991-09-14",
+        "Non-binary",
+        "Medicaid",
+        "Dr. John Smith"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-24",
+      "name": "Lisa Harris",
+      "values": [
+        "PAT-10024",
+        "Lisa",
+        "Harris",
+        "1945-10-18",
+        "Male",
+        "UnitedHealthcare",
+        "Dr. Christopher Brown"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-1",
+      "name": "James Johnson",
+      "values": [
+        "PAT-10001",
+        "James",
+        "Johnson",
+        "1980-09-01",
+        "Female",
+        "Medicaid",
+        "Dr. Michael Ross"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-28",
+      "name": "Helen Lewis",
+      "values": [
+        "PAT-10028",
+        "Helen",
+        "Lewis",
+        "2001-04-23",
+        "Female",
+        "Kaiser",
+        "Dr. William Davis"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "patient-32",
+      "name": "Mary Williams",
+      "values": [
+        "PAT-10032",
+        "Mary",
+        "Williams",
+        "1957-06-28",
+        "Non-binary",
+        "Blue Cross",
+        "Dr. Emily Watson"
+      ],
+      "entity": "products.ontology.data.patient.json"
+    },
+    {
+      "key": "physician-20",
+      "name": "Dr. Robert Taylor",
+      "values": [
+        "PHY-70020",
+        "Dr. Robert Taylor"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-29",
+      "name": "Dr. Elizabeth Wilson",
+      "values": [
+        "PHY-70029",
+        "Dr. Elizabeth Wilson"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-23",
+      "name": "Dr. Jennifer Adams",
+      "values": [
+        "PHY-70023",
+        "Dr. Jennifer Adams"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-7",
+      "name": "Dr. David Lee",
+      "values": [
+        "PHY-70007",
+        "Dr. David Lee"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-36",
+      "name": "Dr. Angela Martinez",
+      "values": [
+        "PHY-70036",
+        "Dr. Angela Martinez"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-42",
+      "name": "Dr. Patricia Johnson",
+      "values": [
+        "PHY-70042",
+        "Dr. Patricia Johnson"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-35",
+      "name": "Dr. Robert Taylor",
+      "values": [
+        "PHY-70035",
+        "Dr. Robert Taylor"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-11",
+      "name": "Dr. John Smith",
+      "values": [
+        "PHY-70011",
+        "Dr. John Smith"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-15",
+      "name": "Dr. Sarah Chen",
+      "values": [
+        "PHY-70015",
+        "Dr. Sarah Chen"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    },
+    {
+      "key": "physician-18",
+      "name": "Dr. James Peterson",
+      "values": [
+        "PHY-70018",
+        "Dr. James Peterson"
+      ],
+      "entity": "products.ontology.data.physician.json"
+    }
+  ],
+  "edges": [
+    {
+      "source": "patient-referral-40",
+      "target": "patient-4",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "patient-41",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "patient-24",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-8",
+      "target": "patient-28",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-35",
+      "target": "patient-4",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "patient-1",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "patient-4",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "patient-38",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "patient-4",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "patient-24",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-1",
+      "target": "patient-24",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-24",
+      "target": "patient-32",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-24",
+      "target": "patient-41",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "patient-4",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "patient-22",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "patient-41",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "patient-4",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-40",
+      "target": "patient-21",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "patient-37",
+      "label": "REFERS"
+    },
+    {
+      "source": "patient-referral-40",
+      "target": "physician-7",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "physician-35",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "physician-15",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "physician-36",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-8",
+      "target": "physician-20",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-35",
+      "target": "physician-15",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "physician-35",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "physician-18",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "physician-36",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "physician-7",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-1",
+      "target": "physician-36",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-1",
+      "target": "physician-11",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-1",
+      "target": "physician-20",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-24",
+      "target": "physician-7",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-24",
+      "target": "physician-35",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "physician-15",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "physician-18",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "physician-23",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "physician-36",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "physician-29",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "physician-42",
+      "label": "INITIATED_BY"
+    },
+    {
+      "source": "patient-referral-40",
+      "target": "physician-36",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-40",
+      "target": "physician-42",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "physician-18",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-8",
+      "target": "physician-7",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-8",
+      "target": "physician-11",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-35",
+      "target": "physician-29",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "physician-29",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "physician-42",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "physician-23",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-24",
+      "target": "physician-42",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "physician-20",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "physician-7",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "physician-35",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "physician-7",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-1",
+      "target": "physician-15",
+      "label": "RECEIVED_BY"
+    },
+    {
+      "source": "patient-referral-40",
+      "target": "clinical-department-50",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-40",
+      "target": "clinical-department-58",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-43",
+      "target": "clinical-department-51",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-8",
+      "target": "clinical-department-49",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-35",
+      "target": "clinical-department-57",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-47",
+      "target": "clinical-department-39",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "clinical-department-8",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-1",
+      "target": "clinical-department-58",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-24",
+      "target": "clinical-department-14",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "clinical-department-31",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "clinical-department-51",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-4",
+      "target": "clinical-department-49",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "clinical-department-50",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-32",
+      "target": "clinical-department-39",
+      "label": "RELATED_TO"
+    },
+    {
+      "source": "patient-referral-30",
+      "target": "clinical-department-52",
+      "label": "RELATED_TO"
+    }
+  ],
+  "summary": "Referral network connecting physicians, clinical departments, and the patients being referred."
+}

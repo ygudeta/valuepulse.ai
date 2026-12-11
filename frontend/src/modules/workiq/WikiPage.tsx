@@ -1,0 +1,1376 @@
+import m from "mithril";
+import type { Editor } from "@tiptap/core";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $V } from "@core/values";
+import { PageWrapper } from "@elements/PageWrapper";
+import { AssistantPanel, AssistantToggle, type AssistantEntry } from "@elements/AssistantPanel";
+import { EditorText } from "@elements/EditorText";
+import { marked } from "marked";
+import { FloatingPopper } from "@elements/FloatingPopper";
+import { WorkIq } from "@modules/workiq/workiq";
+import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
+import { stripTags } from "@core/html";
+
+type Space = {
+    id: number;
+    name: string;
+    description?: string | null;
+    icon: string;
+    color: string;
+    visibility: "company" | "restricted";
+    role: string;
+    pages: number;
+    members: number;
+};
+type TreeItem = {
+    id: number;
+    parentId?: number | null;
+    order: number;
+    title: string;
+    type: string;
+    verified: boolean;
+    stale: boolean;
+};
+type Page = {
+    id: number;
+    spaceId: number;
+    spaceName: string;
+    parentId?: number | null;
+    title: string;
+    type: string;
+    category?: string | null;
+    summary?: string | null;
+    contentHtml: string;
+    owner: string;
+    ownerUserId: number;
+    verified: boolean;
+    verifiedBy?: string | null;
+    verifiedAt?: string | null;
+    reviewBy?: string | null;
+    stale: boolean;
+    version: number;
+    updatedDate: string;
+    updatedBy?: string | null;
+    role: string;
+    breadcrumbs: Array<TreeItem>;
+    prev?: TreeItem | null;
+    next?: TreeItem | null;
+    children: Array<TreeItem>;
+    backlinks: Array<TreeItem>;
+};
+/** A member: a person, or a role used as a group (kind "group": everyone with that role). */
+type Member = {
+    userId: number;
+    name: string;
+    email: string;
+    role: string;
+    kind?: "user" | "group";
+    groupId?: number | null;
+    people?: number | null;
+};
+type Group = { id: number; name: string; description?: string | null; people: number };
+
+const q = <T,>(method: string, url: string, params?: Record<string, unknown>, body?: object | null) =>
+    $U.http.query<T>({ method: method as any, url, params, body, background: method == "GET" });
+
+const TYPES: Array<[string, string, string]> = [
+    ["overview", $L.l2300, "vp:i-[solar--compass-big-linear]"],
+    ["guide", $L.l2301, "vp:i-[solar--book-2-linear]"],
+    ["reference", $L.l2302, "vp:i-[solar--library-linear]"],
+    ["troubleshooting", $L.l2303, "vp:i-[solar--bug-linear]"],
+];
+const typeIcon = (t: string) => TYPES.find((x) => x[0] == t)?.[2] ?? "vp:i-[solar--document-text-linear]";
+const typeLabel = (t: string) => TYPES.find((x) => x[0] == t)?.[1] ?? t;
+
+/** Starting points for a new page (Craft Wiki's page kinds plus common company pages). */
+const TEMPLATES: Array<{ id: string; title: string; type: string; html: string; icon: string }> = [
+    { id: "blank", title: $L.l2052, type: "guide", icon: "vp:i-[solar--document-add-linear]", html: "<p></p>" },
+    {
+        id: "overview",
+        title: $L.l2300,
+        type: "overview",
+        icon: "vp:i-[solar--compass-big-linear]",
+        html: "<h2>What this is</h2><p>One paragraph on the purpose and who it is for.</p><h2>Key links</h2><ul><li><p>Link and why it matters</p></li></ul><h2>Owners and contacts</h2><p>Who to ask.</p>",
+    },
+    {
+        id: "howto",
+        title: $L.l2304,
+        type: "guide",
+        icon: "vp:i-[solar--book-2-linear]",
+        html: "<h2>Before you start</h2><ul><li><p>What you need</p></li></ul><h2>Steps</h2><ol><li><p>First step</p></li><li><p>Second step</p></li></ol><h2>Check it worked</h2><p>How to verify the result.</p>",
+    },
+    {
+        id: "reference",
+        title: $L.l2302,
+        type: "reference",
+        icon: "vp:i-[solar--library-linear]",
+        html: "<h2>Definitions</h2><table><tbody><tr><th><p>Term</p></th><th><p>Meaning</p></th></tr><tr><td><p></p></td><td><p></p></td></tr></tbody></table><h2>Rules</h2><ul><li><p></p></li></ul>",
+    },
+    {
+        id: "troubleshooting",
+        title: $L.l2303,
+        type: "troubleshooting",
+        icon: "vp:i-[solar--bug-linear]",
+        html: "<h2>Symptom</h2><p>What people see.</p><h2>Cause</h2><p>Why it happens.</p><h2>Fix</h2><ol><li><p>Step</p></li></ol><h2>Prevent it</h2><p></p>",
+    },
+    {
+        id: "runbook",
+        title: $L.l2305,
+        type: "guide",
+        icon: "vp:i-[solar--routing-2-linear]",
+        html: '<h2>When to use</h2><p>The alert or situation.</p><h2>Checklist</h2><ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>Check one</p></li><li data-type="taskItem" data-checked="false"><p>Check two</p></li></ul><h2>Escalation</h2><p>Who, how and when.</p>',
+    },
+    {
+        id: "meeting",
+        title: $L.l2306,
+        type: "reference",
+        icon: "vp:i-[solar--users-group-rounded-linear]",
+        html: '<p><strong>Date · Attendees</strong></p><h2>Agenda</h2><ol><li><p></p></li></ol><h2>Decisions</h2><ul><li><p></p></li></ul><h2>Action items</h2><ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>Action, owner, due</p></li></ul>',
+    },
+    {
+        id: "decision",
+        title: $L.l2307,
+        type: "reference",
+        icon: "vp:i-[solar--scale-linear]",
+        html: "<h2>Context</h2><p>The situation and the question.</p><h2>Options</h2><ol><li><p>Option and trade-offs</p></li></ol><h2>Decision</h2><p>What we chose and why.</p><h2>Consequences</h2><p>What changes.</p>",
+    },
+];
+
+const initials = (n: string) =>
+    n
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0]!.toUpperCase())
+        .join("") || "?";
+/** The server's timestamps are UTC without a zone ("2026-12-06T03:10:25"); read as local they showed UTC dates/times. */
+const utc = (iso: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + "Z");
+const when = (iso?: string | null) =>
+    iso ? utc(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+/** A review date is a calendar day (stored as that day's UTC midnight): shown as that day, wherever you are. */
+const reviewDay = (iso: string) => {
+    const [y, mo, d] = iso.slice(0, 10).split("-").map(Number);
+    return new Date(y!, mo! - 1, d!);
+};
+const reviewWhen = (iso?: string | null) =>
+    iso ? reviewDay(iso).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+/** Past due ("was due for review on") or due today / later ("is due for review on"). */
+const reviewPast = (iso?: string | null) => {
+    if (!iso) return true;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return reviewDay(iso) < today;
+};
+
+/**
+ * WorkIQ Wiki: a company knowledge base. Its own left menu (space switcher, page tree with nesting, order and drag and
+ * drop), page types, owners, Verified pages and review dates, versions, backlinks, previous / next, an on-page table of
+ * contents and PulseIQ drafting. Spaces are company-wide or restricted to members.
+ */
+export const WikiPage: m.ClosureComponent = () => {
+    const state = {
+        spaces: [] as Array<Space>,
+        space: null as Space | null,
+        tree: [] as Array<TreeItem>,
+        page: null as Page | null,
+        loading: true,
+        editing: false,
+        draft: { title: "", type: "guide", category: "", summary: "", reviewBy: "" },
+        collapsed: new Set<number>(),
+        filter: "",
+        dragging: 0,
+        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai",
+        versions: [] as Array<{
+            version: number;
+            title: string;
+            createdDate: string;
+            by: string;
+            note?: string;
+            current: boolean;
+        }>,
+        members: [] as Array<Member>,
+        people: [] as Array<{ id: number; name: string; email: string }>,
+        groups: [] as Array<Group>,
+        newParent: null as number | null,
+        spaceDraft: { name: "", description: "", color: "#5B8DEF", visibility: "company" },
+        pulse: "",
+        pulsing: false,
+        /** what PulseIQ wrote on this page in this session (newest first) */
+        aiLog: [] as Array<AssistantEntry>,
+        /** text is selected in the page editor, and PulseIQ rewrites only it (the composer's chip) */
+        hasSel: false,
+        onlySel: true,
+        /** Link data: catalog hits (data products / assets / tables) to link from the page — its lineage */
+        dataHits: [] as Array<{ type: string; name: string; route: string; description?: string }>,
+        key: "",
+        editingSpace: false,
+    };
+    let editor: Editor | null = null;
+    const route = () => m.route.param() as Record<string, string>;
+
+    const loadSpaces = async () => {
+        state.spaces = await q<Array<Space>>("GET", "/wiki/spaces").catch(() => []);
+    };
+    const openSpace = async (id: number) => {
+        state.space = state.spaces.find((s) => s.id == id) ?? null;
+        state.tree = await q<Array<TreeItem>>("GET", "/wiki/spaces/:id/tree", { id }).catch(() => []);
+    };
+    const load = async () => {
+        const r = route();
+        state.key = `${r.id ?? ""}|${r.space ?? ""}`;
+        state.loading = true;
+        state.editing = false;
+        state.panel = "";
+        m.redraw();
+        await loadSpaces();
+        if (r.id) {
+            try {
+                state.page = await q<Page>("GET", "/wiki/pages/:id", { id: Number(r.id) });
+                if (state.space?.id != state.page.spaceId || !state.tree.length) await openSpace(state.page.spaceId);
+                document.title = `${state.page.title} - ${state.page.spaceName}`;
+            } catch {
+                state.page = null;
+            }
+        } else if (r.space) {
+            await openSpace(Number(r.space));
+            const first = state.tree.filter((t) => !t.parentId).sort((a, b) => a.order - b.order)[0];
+            if (first) return m.route.set("/workiq/wiki/page/:id", { id: first.id }, { replace: true });
+            state.page = null;
+        } else {
+            state.page = null;
+            state.space = null;
+        }
+        state.loading = false;
+        m.redraw();
+    };
+    const go = (id: number) => m.route.set("/workiq/wiki/page/:id", { id });
+    const reloadTree = async () =>
+        state.space && (state.tree = await q<Array<TreeItem>>("GET", "/wiki/spaces/:id/tree", { id: state.space.id }));
+    const canEdit = () => ["owner", "editor"].includes(state.page?.role ?? state.space?.role ?? "");
+    const canManage = () => (state.page?.role ?? state.space?.role) == "owner";
+
+    // ---------- actions ----------
+    const newPage = async (tpl: (typeof TEMPLATES)[number]) => {
+        if (!state.space) return;
+        const p = await q<Page>(
+            "POST",
+            "/wiki/spaces/:id/pages",
+            { id: state.space.id },
+            {
+                parentId: state.newParent,
+                title: tpl.id == "blank" ? $L.l2308 : tpl.title,
+                type: tpl.type,
+                html: tpl.html,
+            },
+        );
+        state.panel = "";
+        await reloadTree();
+        m.route.set("/workiq/wiki/page/:id", { id: p.id, edit: 1 });
+    };
+    const startEdit = () => {
+        const p = state.page!;
+        state.draft = {
+            title: p.title,
+            type: p.type,
+            category: p.category ?? "",
+            summary: p.summary ?? "",
+            reviewBy: p.reviewBy?.slice(0, 10) ?? "",
+        };
+        state.editing = true;
+    };
+    const save = async () => {
+        const p = state.page!;
+        state.page = await q<Page>(
+            "PUT",
+            "/wiki/pages/:id",
+            { id: p.id },
+            {
+                title: state.draft.title,
+                html: editor?.getHTML() ?? p.contentHtml,
+                type: state.draft.type,
+                category: state.draft.category,
+                summary: state.draft.summary,
+                reviewBy: state.draft.reviewBy ? new Date(state.draft.reviewBy).toISOString() : null,
+                clearReview: !state.draft.reviewBy,
+            },
+        );
+        state.editing = false;
+        await reloadTree();
+        $U.toast.open({ type: "success", message: $L.l1989 });
+    };
+    const verify = async (on: boolean) => {
+        state.page = await q<Page>("PUT", "/wiki/pages/:id/verify", { id: state.page!.id }, { on });
+        await reloadTree();
+    };
+    const remove = async () => {
+        if (!(await WorkIqDialog.confirm({ title: $L.l1973, message: $L.l2309, ok: $L.l1973, danger: true }))) return;
+        const p = state.page!;
+        await q("DELETE", "/wiki/pages/:id", { id: p.id });
+        await reloadTree();
+        p.parentId ? go(p.parentId) : m.route.set("/workiq/wiki", { space: p.spaceId });
+    };
+    const move = async (id: number, parentId: number | null, position: number) => {
+        state.tree = await q<Array<TreeItem>>("PUT", "/wiki/pages/:id/move", { id }, { parentId, position });
+        m.redraw();
+    };
+    const showVersions = async () => {
+        state.panel = "versions";
+        state.versions = await q("GET", "/wiki/pages/:id/versions", { id: state.page!.id });
+        m.redraw();
+    };
+    const restore = async (v: number) => {
+        state.page = await q<Page>("POST", "/wiki/pages/:id/versions/:v/restore", { id: state.page!.id, v });
+        await showVersions();
+    };
+    const showMembers = async () => {
+        state.panel = "members";
+        state.members = await q("GET", "/wiki/spaces/:id/members", { id: state.space!.id });
+        m.redraw();
+    };
+    const clearSearch = (e: Event) => {
+        state.people = [];
+        state.groups = [];
+        const input = (e.currentTarget as HTMLElement).closest("div")?.querySelector("input");
+        if (input) input.value = "";
+    };
+    /** Adds, changes or (role null) removes a person, or with groupRoleId a role used as a group. */
+    const setMember = async (userId: number, role: string | null, groupRoleId?: number | null) => {
+        state.members = await q(
+            "PUT",
+            "/wiki/spaces/:id/members",
+            { id: state.space!.id },
+            { userId, role, groupRoleId: groupRoleId ?? null },
+        );
+        m.redraw();
+    };
+    const saveSpace = async (id?: number) => {
+        const d = state.spaceDraft;
+        const s = await q<Space>(
+            id ? "PUT" : "POST",
+            id ? "/wiki/spaces/:id" : "/wiki/spaces",
+            id ? { id } : undefined,
+            d,
+        );
+        state.panel = "";
+        await loadSpaces();
+        id ? await openSpace(id) : m.route.set("/workiq/wiki", { space: s.id });
+        m.redraw();
+    };
+    /** Space settings → Archive (owners and admins): hidden from every list, search and PulseIQ (DELETE archives it). */
+    const archiveSpace = async () => {
+        const sp = state.space;
+        if (!sp) return;
+        const ok = await WorkIqDialog.confirm({
+            title: $L.l6400,
+            message: $L.l6401.replace("%name%", sp.name),
+            ok: $L.l6400,
+            danger: true,
+        });
+        if (!ok) return;
+        await q("DELETE", "/wiki/spaces/:id", { id: sp.id });
+        state.panel = "";
+        state.space = null;
+        state.page = null;
+        state.tree = [];
+        await loadSpaces();
+        $U.toast.open({ type: "success", message: $L.l6402 });
+        m.route.set("/workiq/wiki");
+    };
+    /** PulseIQ's reply as page HTML: replies that slipped into markdown ("- item", "## Heading") become real lists and headings */
+    const toWikiHtml = (reply: string) => {
+        const t = (reply ?? "").trim().replace(/^```(?:html|markdown|md)?\s*|```$/g, "");
+        const looksMarkdown = !/<(p|h[1-6]|ul|ol|li|table|div)\b/i.test(t) || /^\s*(?:[-*]\s|#{1,3}\s|\d+\.\s)/m.test(stripTags(t));
+        return dashLists(looksMarkdown ? (marked.parse(t.replace(/<\/?p>/gi, "\n")) as string) : t);
+    };
+    /** runs of <p>- item</p> (pasted markdown) shown as a real bulleted list */
+    const dashLists = (html: string) =>
+        html.replace(/(?:<p>\s*[-•*]\s+[\s\S]*?<\/p>\s*){2,}/g, (run) =>
+            "<ul>" + [...run.matchAll(/<p>\s*[-•*]\s+([\s\S]*?)<\/p>/g)].map((x) => `<li>${x[1]}</li>`).join("") + "</ul>");
+    /** PulseIQ as a co-author: writes at the cursor (or replaces the selected text), in the wiki's style */
+    const askPulse = async (ask?: string) => {
+        const prompt = (ask ?? state.pulse).trim();
+        if (!prompt || !state.page) return;
+        if (!state.editing) {
+            startEdit();
+            for (let i = 0; i < 40 && !editor; i++) await new Promise((r) => setTimeout(r, 100));
+        }
+        const ed = editor;
+        if (!ed) return;
+        const { from, to } = ed.state.selection;
+        const scoped = from < to && state.onlySel;
+        const selection = scoped ? ed.state.doc.textBetween(from, to, "\n") : "";
+        state.pulsing = true;
+        state.aiLog.unshift({ ask: prompt, status: "busy" });
+        m.redraw();
+        try {
+            const r = await q<{ html: string }>(
+                "POST",
+                "/wiki/pages/:id/assist",
+                { id: state.page.id },
+                {
+                    prompt: selection
+                        ? `${prompt}\n\nThe reply replaces this selected text, so give only its new version:\n"""${selection}"""`
+                        : prompt,
+                    html: ed.getHTML(),
+                },
+            );
+            // not scoped to the selection: write after it instead of replacing it
+            (scoped || from == to ? ed.chain().focus() : ed.chain().focus().setTextSelection(to))
+                .insertContent(toWikiHtml(r.html))
+                .run();
+            state.aiLog[0]!.status = "done";
+            if (!ask) state.pulse = "";
+        } catch (e: any) {
+            // it used to spin forever on a failed request
+            state.aiLog[0]!.status = "error";
+            state.aiLog[0]!.summary = e?.response?.message ?? e?.message ?? "";
+        } finally {
+            state.pulsing = false;
+            m.redraw();
+        }
+    };
+    const copyLink = async () => {
+        await navigator.clipboard.writeText(location.href.split("?")[0]!).catch(() => undefined);
+        $U.toast.open({ type: "success", message: $L.l2001 });
+    };
+
+    // ---------- tree ----------
+    const children = (parent: number | null) =>
+        state.tree.filter((t) => (t.parentId ?? null) == parent).sort((a, b) => a.order - b.order);
+    const matches = (t: TreeItem): boolean =>
+        !state.filter || t.title.toLowerCase().includes(state.filter.toLowerCase()) || children(t.id).some(matches);
+    const node = (t: TreeItem, depth: number): m.Children => {
+        const kids = children(t.id),
+            open = !state.collapsed.has(t.id) || !!state.filter;
+        if (!matches(t)) return null;
+        return (
+            <li>
+                <div
+                    data-tree-row
+                    data-active={state.page?.id == t.id}
+                    data-drop={!!state.dragging && state.dragging != t.id}
+                    style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
+                    draggable={canEdit()}
+                    ondragstart={(e: DragEvent) => (
+                        (state.dragging = t.id),
+                        e.dataTransfer?.setData("text/plain", String(t.id))
+                    )}
+                    ondragend={() => (state.dragging = 0)}
+                    ondragover={(e: DragEvent) => state.dragging && state.dragging != t.id && e.preventDefault()}
+                    ondrop={(e: DragEvent) => {
+                        e.preventDefault();
+                        const id = state.dragging;
+                        state.dragging = 0;
+                        // drop on the upper half: before this page; lower half: inside it
+                        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                        if (e.clientY < r.top + r.height / 2) move(id, t.parentId ?? null, t.order);
+                        else move(id, t.id, kids.length);
+                    }}
+                    onclick={() => go(t.id)}
+                >
+                    {kids.length ? (
+                        <button
+                            type="button"
+                            data-twisty
+                            onclick={(e: Event) => (
+                                e.stopPropagation(),
+                                state.collapsed.has(t.id) ? state.collapsed.delete(t.id) : state.collapsed.add(t.id)
+                            )}
+                        >
+                            <i
+                                class={
+                                    open
+                                        ? "vp:i-[solar--alt-arrow-down-linear]"
+                                        : "vp:i-[solar--alt-arrow-right-linear]"
+                                }
+                            />
+                        </button>
+                    ) : (
+                        <span data-twisty />
+                    )}
+                    <i class={typeIcon(t.type)} />
+                    <span class="vp:grow vp:truncate">{t.title}</span>
+                    {t.verified && <i class="vp:i-[solar--verified-check-bold] vp:text-success" title={$L.l2310} />}
+                    {t.stale && <i class="vp:i-[solar--danger-triangle-linear] vp:text-warning" title={$L.l2311} />}
+                    {canEdit() && (
+                        <button
+                            type="button"
+                            data-add
+                            title={$L.l2312}
+                            onclick={(e: Event) => (
+                                e.stopPropagation(),
+                                (state.newParent = t.id),
+                                (state.panel = "templates")
+                            )}
+                        >
+                            <i class="vp:i-[solar--add-circle-linear]" />
+                        </button>
+                    )}
+                </div>
+                {open && kids.length > 0 && <ul>{kids.map((k) => node(k, depth + 1))}</ul>}
+            </li>
+        );
+    };
+
+    // ---------- page pieces ----------
+    const toc = () => {
+        const html = state.page?.contentHtml ?? "";
+        return [...html.matchAll(/<(h2|h3)[^>]*>(.*?)<\/\1>/gi)].map((x, i) => ({
+            level: x[1]!.toLowerCase(),
+            text: stripTags(x[2]),
+            i,
+        }));
+    };
+    const withAnchors = (html: string) => {
+        let i = 0;
+        return dashLists(html).replace(/<(h2|h3)([^>]*)>/gi, (_, t, a) => `<${t}${a} id="wiki-h-${i++}">`);
+    };
+    const card = (t: TreeItem, label?: string) => (
+        <a data-page-card onclick={() => go(t.id)}>
+            {label && <small>{label}</small>}
+            <span>
+                <i class={typeIcon(t.type)} /> {t.title}
+                {t.verified && <i class="vp:i-[solar--verified-check-bold] vp:text-success" />}
+            </span>
+        </a>
+    );
+
+    const sidePanel = () => {
+        if (state.panel == "ai") {
+            const title = state.page?.title ?? "this page";
+            const starts: Array<[string, string, string]> = [
+                ["solar--document-add-linear", "Draft this page", `Draft the page "${title}" for the team: purpose, the main sections with headings, steps as a numbered list, and who owns it. Use the data products and definitions the page links to.`],
+                ["solar--pen-linear", "Continue writing", "Continue the page from my cursor: the next section it needs, in the same voice."],
+                ["solar--magic-stick-3-linear", "Improve the selection", "Rewrite the selected text so it is clearer and shorter, keeping its meaning and structure."],
+                ["solar--checklist-minimalistic-linear", "Turn into steps", "Turn the selected text into a numbered list of steps, one action per step."],
+                ["solar--notes-linear", "Summarize at the top", "Write a two-sentence summary of this page: what it is for and who it helps."],
+                ["solar--list-check-linear", "Suggest an outline", "Suggest the headings this page should have, as a short outline with one line under each."],
+            ];
+            return m(AssistantPanel, {
+                context: $L.l6354,
+                onClose: () => (state.panel = ""),
+                intro: $L.l6359,
+                suggestions: starts.map(([icon, label, ask]) => ({
+                    icon: `vp:i-[${icon}]`,
+                    label,
+                    disabled: state.pulsing,
+                    onclick: () => askPulse(ask),
+                })),
+                log: state.aiLog.slice(0, 6),
+                composer: {
+                    value: state.pulse,
+                    onInput: (v) => (state.pulse = v),
+                    onSend: () => askPulse(),
+                    busy: state.pulsing,
+                    placeholder: $L.l6358,
+                    selection: state.hasSel
+                        ? { label: $L.l6352, on: state.onlySel, toggle: () => (state.onlySel = !state.onlySel) }
+                        : null,
+                },
+            });
+        }
+        if (state.panel == "templates")
+            return (
+                <aside data-wiki-panel>
+                    <header>
+                        <b>{$L.l2313}</b>
+                        <button type="button" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    <div data-template-list>
+                        {TEMPLATES.map((t) => (
+                            <button type="button" onclick={() => newPage(t)}>
+                                <i class={t.icon} />
+                                {t.title}
+                            </button>
+                        ))}
+                    </div>
+                </aside>
+            );
+        if (state.panel == "versions")
+            return (
+                <aside data-wiki-panel>
+                    <header>
+                        <b>{$L.l2140}</b>
+                        <button type="button" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    <ol>
+                        {state.versions.map((v) => (
+                            <li data-current={v.current}>
+                                <span class="vp:grid vp:grow">
+                                    <b>
+                                        {$L.l2087} {v.version} {v.current && <em>{$L.l2236}</em>}
+                                    </b>
+                                    <small>
+                                        {utc(v.createdDate).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · {v.by || "—"}{" "}
+                                        {v.note && v.note != "saved" ? `· ${v.note}` : ""}
+                                    </small>
+                                </span>
+                                {!v.current && canEdit() && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:rounded-full vp:btn-outline vp:btn-xs"
+                                        onclick={() => restore(v.version)}
+                                    >
+                                        {$L.l1972}
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </aside>
+            );
+        if (state.panel == "members" && state.space)
+            return (
+                <aside data-wiki-panel>
+                    <header>
+                        <b>{$L.l2314}</b>
+                        <button type="button" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    <p class="vp:px-4 vp:text-xs vp:opacity-70">
+                        {state.space.visibility == "company" ? $L.l2315 : $L.l2316}
+                    </p>
+                    {canManage() && (
+                        <div class="vp:grid vp:gap-1 vp:px-4">
+                            <input
+                                class="vp:input vp:w-full vp:input-sm"
+                                placeholder={$L.l2442}
+                                oninput={async (e: Event) => {
+                                    const v = (e.target as HTMLInputElement).value;
+                                    [state.people, state.groups] = v
+                                        ? await Promise.all([
+                                              WorkIq.api.people(v).catch(() => []),
+                                              q<Array<Group>>("GET", "/wiki/groups", { q: v }).catch(() => []),
+                                          ])
+                                        : [[], []];
+                                    m.redraw();
+                                }}
+                            />
+                            {state.groups
+                                .filter((g) => !state.members.some((x) => x.kind == "group" && x.groupId == g.id))
+                                .map((g) => (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:justify-start vp:btn-ghost vp:btn-sm"
+                                        data-group-suggestion
+                                        onclick={(e: Event) => (clearSearch(e), setMember(0, "viewer", g.id))}
+                                    >
+                                        <span data-avatar data-group>
+                                            <i class="vp:i-[solar--users-group-rounded-bold]" />
+                                        </span>
+                                        <span class="vp:grow vp:text-left">{g.name}</span>
+                                        <small class="vp:opacity-60">
+                                            {$L.l2440} · {g.people} {g.people == 1 ? $L.l2443 : $L.l2441}
+                                        </small>
+                                    </button>
+                                ))}
+                            {state.people
+                                .filter((p) => !state.members.some((x) => x.userId == p.id))
+                                .map((p) => (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:justify-start vp:btn-ghost vp:btn-sm"
+                                        onclick={(e: Event) => (clearSearch(e), setMember(p.id, "editor"))}
+                                    >
+                                        <span data-avatar>{initials(p.name)}</span> {p.name}
+                                    </button>
+                                ))}
+                        </div>
+                    )}
+                    <ol>
+                        {state.members.map((x) => (
+                            <li data-member-kind={x.kind ?? "user"}>
+                                {x.kind == "group" ? (
+                                    <span data-avatar data-group>
+                                        <i class="vp:i-[solar--users-group-rounded-bold]" />
+                                    </span>
+                                ) : (
+                                    <span data-avatar>{initials(x.name)}</span>
+                                )}
+                                <span class="vp:grid vp:min-w-0 vp:grow">
+                                    <b class="vp:truncate">{x.name}</b>
+                                    <small class="vp:truncate">
+                                        {x.kind == "group"
+                                            ? `${$L.l2440} · ${x.people ?? 0} ${x.people == 1 ? $L.l2443 : $L.l2441}`
+                                            : x.email}
+                                    </small>
+                                </span>
+                                {canManage() && x.role != "owner" ? (
+                                    <select
+                                        class="vp:select vp:w-auto vp:select-xs"
+                                        onchange={(e: Event) =>
+                                            setMember(
+                                                x.userId,
+                                                (e.target as HTMLSelectElement).value || null,
+                                                x.kind == "group" ? x.groupId : null,
+                                            )
+                                        }
+                                    >
+                                        {(x.kind == "group" ? ["editor", "viewer"] : ["owner", "editor", "viewer"]).map(
+                                            (r) => (
+                                                <option value={r} selected={x.role == r}>
+                                                    {r == "owner" ? $L.l2040 : r == "editor" ? $L.l1999 : $L.l1997}
+                                                </option>
+                                            ),
+                                        )}
+                                        <option value="">{$L.l2046}</option>
+                                    </select>
+                                ) : (
+                                    <small>
+                                        {x.role == "owner" ? $L.l2040 : x.role == "editor" ? $L.l1999 : $L.l1997}
+                                    </small>
+                                )}
+                            </li>
+                        ))}
+                    </ol>
+                </aside>
+            );
+        if (state.panel == "space")
+            return (
+                <aside data-wiki-panel>
+                    <header>
+                        <b>{state.editingSpace ? $L.l2317 : $L.l2318}</b>
+                        <button type="button" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    <div class="vp:grid vp:gap-3 vp:px-4">
+                        <input
+                            class="vp:input vp:w-full vp:input-sm"
+                            placeholder={$L.l1964}
+                            value={state.spaceDraft.name}
+                            oninput={(e: Event) => (state.spaceDraft.name = (e.target as HTMLInputElement).value)}
+                        />
+                        <textarea
+                            class="vp:textarea vp:w-full vp:textarea-sm"
+                            rows={3}
+                            placeholder={$L.l2319}
+                            value={state.spaceDraft.description}
+                            oninput={(e: Event) =>
+                                (state.spaceDraft.description = (e.target as HTMLTextAreaElement).value)
+                            }
+                        />
+                        <div class="vp:flex vp:gap-2">
+                            {["#5B8DEF", "#22A06B", "#E2B203", "#F87168", "#9F8FEF", "#2898BD", "#36454F"].map((c) => (
+                                <button
+                                    type="button"
+                                    data-swatch
+                                    data-on={state.spaceDraft.color == c}
+                                    style={{ background: c }}
+                                    onclick={() => (state.spaceDraft.color = c)}
+                                />
+                            ))}
+                        </div>
+                        <select
+                            class="vp:select vp:w-full vp:select-sm"
+                            onchange={(e: Event) =>
+                                (state.spaceDraft.visibility = (e.target as HTMLSelectElement).value)
+                            }
+                        >
+                            <option value="company" selected={state.spaceDraft.visibility == "company"}>
+                                {$L.l2320}
+                            </option>
+                            <option value="restricted" selected={state.spaceDraft.visibility == "restricted"}>
+                                {$L.l2321}
+                            </option>
+                        </select>
+                        <button
+                            type="button"
+                            class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                            disabled={!state.spaceDraft.name.trim()}
+                            onclick={() => saveSpace(state.editingSpace && state.space ? state.space.id : undefined)}
+                        >
+                            {$L.l047}
+                        </button>
+                        {state.editingSpace && state.space && canManage() && (
+                            <button
+                                type="button"
+                                data-wiki-archive-space
+                                class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm vp:text-error"
+                                onclick={archiveSpace}
+                            >
+                                <i class="vp:i-[solar--archive-linear]" />
+                                {$L.l6400}
+                            </button>
+                        )}
+                    </div>
+                </aside>
+            );
+        return null;
+    };
+
+    const spacesHome = () => (
+        <div data-wiki-home>
+            <header>
+                <div>
+                    <h1>{$L.l2322}</h1>
+                    <p>{$L.l2323}</p>
+                </div>
+                <button
+                    type="button"
+                    class="vp:btn vp:rounded-full vp:btn-primary"
+                    hidden={!WorkIq.can("workiqWikiSpaceCreate")}
+                    onclick={() => (
+                        (state.spaceDraft = { name: "", description: "", color: "#5B8DEF", visibility: "company" }),
+                        (state.editingSpace = false),
+                        (state.panel = "space")
+                    )}
+                >
+                    <i class="vp:i-[solar--add-circle-linear]" />
+                    {$L.l2318}
+                </button>
+            </header>
+            {!state.spaces.length ? (
+                <div data-workiq-empty>
+                    <i class="vp:i-[solar--book-bookmark-bold-duotone]" />
+                    <b>{$L.l2324}</b>
+                </div>
+            ) : (
+                <div data-space-cards>
+                    {state.spaces.map((s) => (
+                        <a onclick={() => m.route.set("/workiq/wiki", { space: s.id })}>
+                            <span data-space-icon style={{ background: `${s.color}22`, color: s.color }}>
+                                <i class="vp:i-[solar--book-bookmark-bold-duotone]" />
+                            </span>
+                            <b>{s.name}</b>
+                            <small>{s.description}</small>
+                            <footer>
+                                <span>
+                                    {s.pages} {$L.l2325}
+                                </span>
+                                <span>
+                                    <i
+                                        class={
+                                            s.visibility == "company"
+                                                ? "vp:i-[solar--buildings-2-linear]"
+                                                : "vp:i-[solar--lock-keyhole-linear]"
+                                        }
+                                    />{" "}
+                                    {s.visibility == "company" ? $L.l2320 : $L.l2321}
+                                </span>
+                            </footer>
+                        </a>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+
+    const pageView = () => {
+        const p = state.page!;
+        const contents = toc();
+        return (
+            <article data-wiki-article>
+                <nav data-wiki-crumbs>
+                    <a onclick={() => m.route.set("/workiq/wiki", {})}>{$L.l2322}</a>
+                    <i class="vp:i-[solar--alt-arrow-right-linear]" />
+                    <a onclick={() => m.route.set("/workiq/wiki", { space: p.spaceId })}>{p.spaceName}</a>
+                    {p.breadcrumbs.map((b) => [
+                        <i class="vp:i-[solar--alt-arrow-right-linear]" />,
+                        <a onclick={() => go(b.id)}>{b.title}</a>,
+                    ])}
+                </nav>
+                {p.stale && !state.editing && (
+                    <div data-wiki-stale>
+                        <i class="vp:i-[solar--danger-triangle-linear]" /> {reviewPast(p.reviewBy) ? $L.l2326 : $L.l6780} {reviewWhen(p.reviewBy)}.
+                        {p.ownerUserId != null && canEdit() && (
+                            <button type="button" class="vp:btn vp:rounded-full vp:btn-xs" onclick={() => verify(true)}>
+                                {$L.l2327}
+                            </button>
+                        )}
+                    </div>
+                )}
+                <header>
+                    {state.editing ? (
+                        <input
+                            data-title-input
+                            value={state.draft.title}
+                            oninput={(e: Event) => (state.draft.title = (e.target as HTMLInputElement).value)}
+                        />
+                    ) : (
+                        <h1>{p.title}</h1>
+                    )}
+                    <div data-wiki-meta>
+                        <span data-type-badge>
+                            <i class={typeIcon(p.type)} /> {typeLabel(p.type)}
+                        </span>
+                        {p.category && <span data-cat>{p.category}</span>}
+                        {p.verified ? (
+                            <span data-verified title={`${$L.l2328} ${p.verifiedBy ?? ""} · ${when(p.verifiedAt)}`}>
+                                <i class="vp:i-[solar--verified-check-bold]" /> {$L.l2310}
+                            </span>
+                        ) : (
+                            canEdit() && (
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs"
+                                    onclick={() => verify(true)}
+                                >
+                                    <i class="vp:i-[solar--verified-check-linear]" /> {$L.l2327}
+                                </button>
+                            )
+                        )}
+                        <span>
+                            <span data-avatar>{initials(p.owner == "me" ? ($V.user.me?.name ?? "") : p.owner)}</span>{" "}
+                            {$L.l2040}: {p.owner}
+                        </span>
+                        <span class="vp:opacity-60">
+                            {$L.l2329} {when(p.updatedDate)} {p.updatedBy ? `· ${p.updatedBy}` : ""} · v{p.version}
+                        </span>
+                    </div>
+                    {!state.editing && p.summary && <p data-summary>{p.summary}</p>}
+                </header>
+                {state.editing ? (
+                    <div data-wiki-editing>
+                        {m(EditorText, {
+                            content: p.contentHtml,
+                            onMount: (e: Editor) => {
+                                editor = e;
+                                // the PulseIQ composer's "Only the selected text" chip shows while text is selected
+                                e.on("selectionUpdate", () => {
+                                    const has = !e.state.selection.empty;
+                                    if (has != state.hasSel) (state.hasSel = has), has && (state.onlySel = true), m.redraw();
+                                });
+                            },
+                            onUnmount: () => (editor = null),
+                            className: "WikiEditor",
+                            controls: () => (
+                                <div>
+                                    <button data-editor-cancel onclick={() => (state.editing = false)}>
+                                        {$L.l080}
+                                    </button>
+                                    <button data-editor-save onclick={save}>
+                                        {$L.l047}
+                                    </button>
+                                </div>
+                            ),
+                        })}
+                        <aside data-wiki-settings>
+                            <b>{$L.l2330}</b>
+                            <label>
+                                <span>{$L.l1980}</span>
+                                <select
+                                    class="vp:select vp:select-sm"
+                                    onchange={(e: Event) => (state.draft.type = (e.target as HTMLSelectElement).value)}
+                                >
+                                    {TYPES.map(([v, t]) => (
+                                        <option value={v} selected={state.draft.type == v}>
+                                            {t}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label>
+                                <span>{$L.l2331}</span>
+                                <input
+                                    class="vp:input vp:input-sm"
+                                    value={state.draft.category}
+                                    oninput={(e: Event) =>
+                                        (state.draft.category = (e.target as HTMLInputElement).value)
+                                    }
+                                />
+                            </label>
+                            <label>
+                                <span>{$L.l2332}</span>
+                                <textarea
+                                    class="vp:textarea vp:textarea-sm"
+                                    rows={2}
+                                    value={state.draft.summary}
+                                    oninput={(e: Event) =>
+                                        (state.draft.summary = (e.target as HTMLTextAreaElement).value)
+                                    }
+                                />
+                            </label>
+                            <label>
+                                <span>{$L.l2333}</span>
+                                <input
+                                    type="date"
+                                    class="vp:input vp:input-sm"
+                                    value={state.draft.reviewBy}
+                                    oninput={(e: Event) =>
+                                        (state.draft.reviewBy = (e.target as HTMLInputElement).value)
+                                    }
+                                />
+                            </label>
+                            {/* PulseIQ lives in one place: the side panel (a second box here asked the same thing differently) */}
+                            {WorkIq.can("workiqAIAssist") && (
+                                <div class="vp:mt-2">
+                                    {m(AssistantToggle, {
+                                        open: state.panel == "ai",
+                                        onclick: () => (state.panel = state.panel == "ai" ? "" : "ai"),
+                                    })}
+                                </div>
+                            )}
+                            <b class="vp:mt-2">
+                                <i class="vp:i-[solar--database-bold-duotone] vp:text-primary" /> {$L.l2458}
+                            </b>
+                            <input
+                                class="vp:input vp:input-sm"
+                                placeholder={$L.l2459}
+                                oninput={async (e: Event) => {
+                                    const v = (e.target as HTMLInputElement).value.trim();
+                                    state.dataHits =
+                                        v.length < 2
+                                            ? []
+                                            : await q<
+                                                  Array<{
+                                                      type: string;
+                                                      name: string;
+                                                      route: string;
+                                                      description?: string;
+                                                  }>
+                                              >("POST", "/workiq/search", undefined, { query: v, scope: "catalog" })
+                                                  .then((r) =>
+                                                      r.filter((h) => /^\/(products|repository)\//.test(h.route)),
+                                                  )
+                                                  .catch(() => []);
+                                    m.redraw();
+                                }}
+                            />
+                            {state.dataHits.slice(0, 8).map((h) => (
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:justify-start vp:btn-ghost vp:text-left vp:btn-xs"
+                                    title={h.description ?? ""}
+                                    onclick={() => {
+                                        // a link to the product / table: saved as the page's lineage ("built on this")
+                                        editor
+                                            ?.chain()
+                                            .focus()
+                                            .insertContent(
+                                                `<a href="${h.route.split("?")[0]}">${h.name.replace(/</g, "&lt;")}</a> `,
+                                            )
+                                            .run();
+                                        state.dataHits = [];
+                                    }}
+                                >
+                                    <i
+                                        class={
+                                            h.route.startsWith("/products/")
+                                                ? "vp:i-[solar--box-linear]"
+                                                : "vp:i-[solar--database-linear]"
+                                        }
+                                    />
+                                    <span class="vp:truncate">{h.name}</span>
+                                </button>
+                            ))}
+                        </aside>
+                    </div>
+                ) : (
+                    <div data-wiki-body>
+                        <div
+                            class="vp:sh-prose"
+                            data-wiki-content
+                            onclick={(e: MouseEvent) => {
+                                // links to data products / tables / boards (the page's lineage) open in the app
+                                const href = (e.target as HTMLElement).closest("a")?.getAttribute("href") ?? "";
+                                if (/^\/(products|repository|bi)\//.test(href))
+                                    (e.preventDefault(), WorkIq.openRoute(href));
+                            }}
+                        >
+                            {m.trust(withAnchors(p.contentHtml || `<p class="vp:opacity-60">${$L.l2336}</p>`))}
+                        </div>
+                        {contents.length > 1 && (
+                            <nav data-wiki-toc>
+                                <b>{$L.l2337}</b>
+                                {contents.map((h) => (
+                                    <a
+                                        data-level={h.level}
+                                        onclick={() =>
+                                            document
+                                                .getElementById(`wiki-h-${h.i}`)
+                                                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                                        }
+                                    >
+                                        {h.text}
+                                    </a>
+                                ))}
+                            </nav>
+                        )}
+                    </div>
+                )}
+                {!state.editing && (
+                    <footer>
+                        {!!p.children.length && (
+                            <section>
+                                <h3>{$L.l2338}</h3>
+                                <div data-page-cards>{p.children.map((c) => card(c))}</div>
+                            </section>
+                        )}
+                        {(p.prev || p.next) && (
+                            <div data-prev-next>
+                                {p.prev ? card(p.prev, `← ${$L.l2339}`) : <span />}
+                                {p.next ? card(p.next, `${$L.l2340} →`) : <span />}
+                            </div>
+                        )}
+                        {!!p.backlinks.length && (
+                            <section>
+                                <h3>{$L.l2341}</h3>
+                                <div data-page-cards>{p.backlinks.map((c) => card(c))}</div>
+                            </section>
+                        )}
+                    </footer>
+                )}
+            </article>
+        );
+    };
+
+    return {
+        oninit: load,
+        onupdate: () => {
+            const r = route();
+            if (`${r.id ?? ""}|${r.space ?? ""}` != state.key) load();
+            if (r.edit == "1" && state.page && !state.editing && !state.loading) {
+                startEdit();
+                m.route.set("/workiq/wiki/page/:id", { id: state.page.id }, { replace: true });
+            }
+        },
+        view: () => {
+            const s = state.space;
+            return m(
+                PageWrapper,
+                { className: "WikiPage" },
+                <section data-wiki data-panel={!!state.panel}>
+                    {/** Wiki's own left menu: spaces, page tree */}
+                    <aside data-wiki-sidebar>
+                        <a data-wiki-back onclick={() => m.route.set($V.routes.list.workiq)}>
+                            <i class="vp:i-[solar--arrow-left-linear]" /> {$L.l1947}
+                        </a>
+                        {m(FloatingPopper, {
+                            options: { placement: "bottom-start" },
+                            anchor: (
+                                <button type="button" data-space-switch>
+                                    <span
+                                        data-space-icon
+                                        style={{
+                                            background: `${s?.color ?? "#5B8DEF"}22`,
+                                            color: s?.color ?? "#5B8DEF",
+                                        }}
+                                    >
+                                        <i class="vp:i-[solar--book-bookmark-bold-duotone]" />
+                                    </span>
+                                    <span class="vp:grid vp:min-w-0 vp:grow vp:text-left">
+                                        <b class="vp:truncate">{s?.name ?? $L.l2322}</b>
+                                        <small class="vp:opacity-60">
+                                            {s
+                                                ? s.visibility == "company"
+                                                    ? $L.l2320
+                                                    : $L.l2321
+                                                : `${state.spaces.length} ${$L.l2342}`}
+                                        </small>
+                                    </span>
+                                    <i class="vp:i-[solar--alt-arrow-down-linear]" />
+                                </button>
+                            ),
+                            content: (close: () => void) =>
+                                m(WorkIqMenu, {
+                                    close,
+                                    className: "vp:min-w-64",
+                                    items: [
+                                        {
+                                            label: $L.l2322,
+                                            icon: "vp:i-[solar--home-2-linear]",
+                                            run: () => m.route.set("/workiq/wiki", {}),
+                                        },
+                                        "divider",
+                                        ...state.spaces.map((x) => ({
+                                            label: x.name,
+                                            icon: "vp:i-[solar--book-bookmark-linear]",
+                                            run: () => m.route.set("/workiq/wiki", { space: x.id }),
+                                        })),
+                                        "divider",
+                                        !!s &&
+                                            canManage() && {
+                                                label: $L.l2317,
+                                                icon: "vp:i-[solar--settings-linear]",
+                                                run: () => {
+                                                    state.spaceDraft = {
+                                                        name: s!.name,
+                                                        description: s!.description ?? "",
+                                                        color: s!.color,
+                                                        visibility: s!.visibility,
+                                                    };
+                                                    state.editingSpace = true;
+                                                    state.panel = "space";
+                                                },
+                                            },
+                                        WorkIq.can("workiqWikiSpaceCreate") && {
+                                            label: $L.l2318,
+                                            icon: "vp:i-[solar--add-circle-linear]",
+                                            run: () => (
+                                                (state.spaceDraft = {
+                                                    name: "",
+                                                    description: "",
+                                                    color: "#5B8DEF",
+                                                    visibility: "company",
+                                                }),
+                                                (state.editingSpace = false),
+                                                (state.panel = "space")
+                                            ),
+                                        },
+                                    ],
+                                }),
+                        })}
+                        {s && (
+                            <>
+                                <label data-wiki-filter>
+                                    <i class="vp:i-[solar--magnifer-linear]" />
+                                    <input
+                                        placeholder={$L.l2343}
+                                        value={state.filter}
+                                        oninput={(e: Event) => (state.filter = (e.target as HTMLInputElement).value)}
+                                    />
+                                </label>
+                                <ul data-wiki-tree>{children(null).map((t) => node(t, 0))}</ul>
+                                <div data-wiki-sidebar-actions>
+                                    {canEdit() && (
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                                            onclick={() => ((state.newParent = null), (state.panel = "templates"))}
+                                        >
+                                            <i class="vp:i-[solar--add-circle-linear]" /> {$L.l2312}
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                                        onclick={showMembers}
+                                    >
+                                        <i class="vp:i-[solar--users-group-rounded-linear]" /> {$L.l2314}
+                                    </button>
+                                    {canManage() && (
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                                            onclick={() => {
+                                                state.spaceDraft = {
+                                                    name: s.name,
+                                                    description: s.description ?? "",
+                                                    color: s.color,
+                                                    visibility: s.visibility,
+                                                };
+                                                state.editingSpace = true;
+                                                state.panel = "space";
+                                            }}
+                                        >
+                                            <i class="vp:i-[solar--settings-linear]" /> {$L.l2317}
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </aside>
+                    {/** Main */}
+                    <div data-wiki-main>
+                        {state.page && (
+                            <div data-wiki-actions>
+                                {canEdit() &&
+                                    WorkIq.can("workiqAIAssist") &&
+                                    m(AssistantToggle, {
+                                        open: state.panel == "ai",
+                                        marks: { "data-ask-pulseiq": "" },
+                                        onclick: () => {
+                                            state.panel = state.panel == "ai" ? "" : "ai";
+                                            if (state.panel == "ai" && !state.editing) startEdit();
+                                        },
+                                    })}
+                                {!state.editing && canEdit() && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                                        onclick={startEdit}
+                                    >
+                                        <i class="vp:i-[solar--pen-new-square-linear]" /> {$L.l2227}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
+                                    title={$L.l2140}
+                                    onclick={showVersions}
+                                >
+                                    <i class="vp:i-[solar--history-linear] vp:text-lg" />
+                                </button>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
+                                    title={$L.l2000}
+                                    onclick={copyLink}
+                                >
+                                    <i class="vp:i-[solar--link-round-linear] vp:text-lg" />
+                                </button>
+                                {m(FloatingPopper, {
+                                    options: { placement: "bottom-end" },
+                                    anchor: (
+                                        <button type="button" class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm">
+                                            <i class="vp:i-[solar--menu-dots-bold] vp:rotate-90" />
+                                        </button>
+                                    ),
+                                    content: (close: () => void) =>
+                                        m(WorkIqMenu, {
+                                            close,
+                                            flip: true,
+                                            items: [
+                                                canEdit() && {
+                                                    label: $L.l2312,
+                                                    icon: "vp:i-[solar--add-circle-linear]",
+                                                    run: () => (
+                                                        (state.newParent = state.page!.id),
+                                                        (state.panel = "templates")
+                                                    ),
+                                                },
+                                                state.page!.verified &&
+                                                    canEdit() && {
+                                                        label: $L.l2344,
+                                                        icon: "vp:i-[solar--verified-check-linear]",
+                                                        run: () => verify(false),
+                                                    },
+                                                "divider",
+                                                {
+                                                    label: $L.l161,
+                                                    icon: "vp:i-[solar--routing-3-linear]",
+                                                    run: async () =>
+                                                        WorkIq.openLineage(
+                                                            await WorkIq.api
+                                                                .pageSources(state.page!.id)
+                                                                .catch(() => []),
+                                                        ),
+                                                },
+                                                canEdit() && {
+                                                    label: $L.l1973,
+                                                    icon: "vp:i-[solar--trash-bin-trash-linear]",
+                                                    danger: true,
+                                                    run: remove,
+                                                },
+                                            ],
+                                        }),
+                                })}
+                            </div>
+                        )}
+                        {state.loading && !state.page ? (
+                            <div class="vp:m-6 vp:h-60 vp:skeleton vp:rounded-xl" />
+                        ) : state.page ? (
+                            pageView()
+                        ) : s ? (
+                            <div data-workiq-empty>
+                                <i class="vp:i-[solar--document-add-bold-duotone]" />
+                                <b>{$L.l2345}</b>
+                            </div>
+                        ) : (
+                            spacesHome()
+                        )}
+                    </div>
+                    {sidePanel()}
+                </section>,
+            );
+        },
+    };
+};

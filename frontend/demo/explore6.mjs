@@ -1,0 +1,16 @@
+import { open } from "./harness.mjs";
+const [tok, out] = process.argv.slice(2);
+const BASE = "https://azure.valuepulse.ai";
+const { browser, page } = await open({ base: BASE, tokenFile: tok, width: 1440, height: 810 });
+await page.goto(BASE + "/explorer", { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(6000);
+await page.locator("button:has(i[class*='plus']), button:has(i[class*='add'])").filter({ hasNotText: /./ }).first().click().catch((e) => console.log("no +", String(e).slice(0, 60)));
+await page.waitForTimeout(1500);
+await page.getByText("Connection", { exact: true }).last().click(); await page.waitForTimeout(2500);
+await page.screenshot({ path: out + "/e2b.png" });
+await page.getByText("Snowflake · Acme sales (Iceberg)").last().click().catch((e) => console.log("no conn", String(e).slice(0, 80)));
+await page.waitForTimeout(5000);
+await page.screenshot({ path: out + "/e3.png" });
+const labels = await page.evaluate(() => [...document.querySelectorAll("button, a, li, [role=option], [role=treeitem]")].filter((b) => b.offsetParent && b.textContent.trim()).map((b) => b.textContent.trim().replace(/\s+/g, " ").slice(0, 40)));
+console.log([...new Set(labels)].slice(0, 50).join(" | "));
+await browser.close(); process.exit(0);

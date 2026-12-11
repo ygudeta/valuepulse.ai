@@ -1,0 +1,12 @@
+[server]
+hosts = 0.0.0.0:5232
+[auth]
+type = htpasswd
+htpasswd_filename = /config/users
+htpasswd_encryption = plain
+[rights]
+# local: any signed-in account may write any calendar (the CollabIQ service account files invites into attendees'
+# calendars, as SOGo does with CalDAV scheduling in production)
+type = authenticated
+[storage]
+filesystem_folder = /data/collections

@@ -1,0 +1,25 @@
+# GitHub Actions example: plan dashboard/product promotions on pull requests, apply them on merge.
+# Repository secrets: VPCTL_PROD_CLIENT_ID / VPCTL_PROD_CLIENT_SECRET (an integration in prod).
+name: promote-analytics
+on:
+  pull_request:
+    paths: ["bundles/**", "mappings/**"]
+  push:
+    branches: [main]
+    paths: ["bundles/**", "mappings/**"]
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    environment: production          # require an approval here for the apply
+    env:
+      VPCTL_PROD_CLIENT_ID: ${{ secrets.VPCTL_PROD_CLIENT_ID }}
+      VPCTL_PROD_CLIENT_SECRET: ${{ secrets.VPCTL_PROD_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Plan
+        run: for b in bundles/*.json; do python3 tools/vpctl.py --config vpctl.json plan --env prod "$b" --map mappings/prod.json; done
+      - name: Apply
+        if: github.event_name == 'push'
+        run: for b in bundles/*.json; do python3 tools/vpctl.py --config vpctl.json apply --env prod "$b" --map mappings/prod.json; done

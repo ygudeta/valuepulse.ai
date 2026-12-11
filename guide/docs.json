@@ -1,0 +1,249 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "valuepulse",
+  "colors": {
+    "primary": "#1E63DE",
+    "light": "#4F9FF1",
+    "dark": "#1E63DE"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guide",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "index",
+              "get-started/what-is-valuepulse",
+              "get-started/first-30-minutes",
+              "get-started/key-concepts",
+              "get-started/use-the-built-in-help"
+            ]
+          },
+          {
+            "group": "PulseIQ",
+            "pages": [
+              "pulseiq/index",
+              "pulseiq/ask-a-question",
+              "pulseiq/mention-a-data-product",
+              "pulseiq/search-company-knowledge",
+              "pulseiq/search-the-web",
+              "pulseiq/ask-by-voice",
+              "pulseiq/run-deep-research",
+              "pulseiq/read-an-answer",
+              "pulseiq/check-what-an-answer-is-based-on",
+              "pulseiq/rate-an-answer",
+              "pulseiq/add-an-answer-to-a-dashboard",
+              "pulseiq/present-an-answer-as-slides",
+              "pulseiq/make-a-file-in-work-mode",
+              "pulseiq/preview-a-work-file",
+              "pulseiq/save-to-workiq",
+              "pulseiq/save-to-google-drive-or-microsoft-365",
+              "pulseiq/find-a-chat",
+              "pulseiq/rename-pin-or-delete-a-chat",
+              "pulseiq/share-a-chat",
+              "pulseiq/review-all-company-threads",
+              "pulseiq/connect-apps"
+            ]
+          },
+          {
+            "group": "WorkIQ",
+            "pages": [
+              "workiq/index",
+              "workiq/find-and-organize-files",
+              "workiq/create-a-file",
+              "workiq/upload-files",
+              "workiq/start-from-a-template",
+              "workiq/edit-a-file",
+              "workiq/load-data-into-a-sheet",
+              "workiq/present-slides",
+              "workiq/restore-a-version",
+              "workiq/download-a-file",
+              "workiq/ask-pulseiq-in-a-file",
+              "workiq/ask-pulseiq-about-your-files",
+              "workiq/share-a-file",
+              "workiq/share-a-public-link",
+              "workiq/request-access-to-a-file",
+              "workiq/comment-on-a-file",
+              "workiq/view-file-details-and-lineage",
+              "workiq/choose-where-files-are-stored",
+              "workiq/sync-a-computer",
+              "workiq/create-a-wiki-space",
+              "workiq/write-a-wiki-page",
+              "workiq/co-author-a-wiki-page",
+              "workiq/verify-a-wiki-page"
+            ]
+          },
+          {
+            "group": "PulseBI",
+            "pages": [
+              "pulsebi/index",
+              "pulsebi/find-a-dashboard",
+              "pulsebi/create-a-dashboard-with-ai",
+              "pulsebi/migrate-a-dashboard",
+              "pulsebi/add-a-chat-answer-to-a-dashboard",
+              "pulsebi/add-and-edit-widgets",
+              "pulsebi/choose-a-chart-type",
+              "pulsebi/add-a-map",
+              "pulsebi/create-a-calculated-field",
+              "pulsebi/add-quick-calculations-and-analytics",
+              "pulsebi/add-a-what-if-parameter",
+              "pulsebi/change-chart-colours",
+              "pulsebi/organize-pages-and-filters",
+              "pulsebi/explore-a-dashboard",
+              "pulsebi/share-a-dashboard",
+              "pulsebi/certify-a-dashboard",
+              "pulsebi/subscribe-to-a-dashboard",
+              "pulsebi/set-a-kpi-alert",
+              "pulsebi/export-a-dashboard",
+              "pulsebi/manage-a-dashboard"
+            ]
+          },
+          {
+            "group": "CollabIQ",
+            "pages": [
+              "collabiq/index",
+              "collabiq/read-and-organize-mail",
+              "collabiq/send-an-email",
+              "collabiq/reply-to-an-email",
+              "collabiq/create-a-calendar-event",
+              "collabiq/answer-an-invitation",
+              "collabiq/schedule-a-meeting",
+              "collabiq/join-a-video-meeting",
+              "collabiq/chat-in-channels-and-direct-messages",
+              "collabiq/record-your-screen",
+              "collabiq/watch-a-recording",
+              "collabiq/use-the-companion-extension"
+            ]
+          },
+          {
+            "group": "DecisionIQ",
+            "pages": [
+              "decisioniq/index",
+              "decisioniq/create-a-scenario",
+              "decisioniq/set-the-objective-and-targets",
+              "decisioniq/set-costs-levers-and-solver",
+              "decisioniq/add-decision-rules",
+              "decisioniq/run-a-scenario",
+              "decisioniq/check-how-a-plan-was-computed",
+              "decisioniq/find-and-compare-runs",
+              "decisioniq/share-a-scenario",
+              "decisioniq/publish-a-plan",
+              "decisioniq/manage-solvers"
+            ]
+          },
+          {
+            "group": "Data products & Explorer",
+            "pages": [
+              "data-products/index",
+              "data-products/connect-a-data-source",
+              "data-products/iceberg-warehouse-permissions",
+              "data-products/browse-and-profile-tables",
+              "data-products/set-up-a-quality-report",
+              "data-products/query-data-in-explorer",
+              "data-products/save-and-reuse-queries",
+              "data-products/work-with-large-results",
+              "data-products/publish-a-data-product",
+              "data-products/add-glossary-terms-and-kpis",
+              "data-products/edit-semantics-as-yaml",
+              "data-products/certify-a-data-product",
+              "data-products/trace-lineage",
+              "data-products/find-things-with-search",
+              "data-products/grant-access-to-a-data-product",
+              "data-products/request-access-to-a-data-product"
+            ]
+          },
+          {
+            "group": "Ontology",
+            "pages": [
+              "ontology/index",
+              "ontology/explore-the-ontology-graph",
+              "ontology/edit-entities-and-relationships",
+              "ontology/certify-the-ontology",
+              "ontology/define-and-run-actions",
+              "ontology/set-up-automations",
+              "ontology/ask-questions-on-the-graph"
+            ]
+          },
+          {
+            "group": "Admin",
+            "pages": [
+              "admin/index",
+              "admin/add-a-user",
+              "admin/create-a-team",
+              "admin/create-a-role",
+              "admin/manage-domains",
+              "admin/handle-access-requests",
+              "admin/grant-data-access",
+              "admin/review-access-risk",
+              "admin/connect-microsoft-entra",
+              "admin/require-two-step-verification",
+              "admin/set-up-two-step-verification",
+              "admin/create-an-integration",
+              "admin/support-access",
+              "admin/read-the-audit-log",
+              "admin/configure-ai-models",
+              "admin/company-settings",
+              "admin/jobs-and-workflows",
+              "admin/promote-between-environments"
+            ]
+          },
+          {
+            "group": "Reference",
+            "pages": [
+              "troubleshooting",
+              "glossary"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "DevOps",
+        "groups": [
+          {
+            "group": "DevOps overview",
+            "pages": [
+              "devops/index"
+            ]
+          },
+          {
+            "group": "Environments",
+            "pages": [
+              "devops/environments",
+              "devops/databricks-free-edition"
+            ]
+          },
+          {
+            "group": "Deploy to Azure/AWS/GCP",
+            "pages": [
+              "devops/azure",
+              "devops/aws",
+              "devops/gcp"
+            ]
+          },
+          {
+            "group": "Releases & promotion",
+            "pages": [
+              "devops/releases"
+            ]
+          },
+          {
+            "group": "Secrets & config",
+            "pages": [
+              "devops/secrets"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "devops/operations",
+              "devops/demo-vm-sleep"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

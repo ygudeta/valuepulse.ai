@@ -1,0 +1,6 @@
+{
+  "environments": {
+    "dev":  { "url": "http://localhost:5276" },
+    "prod": { "url": "http://localhost:5276" }
+  }
+}

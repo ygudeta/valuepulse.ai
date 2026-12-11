@@ -1,0 +1,520 @@
+[
+    {
+        "id": "3e7c9b2a-0f7b-4c8d-9e5e-1f4b2c8a6d3f",
+        "name": "Redshift analytics",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "note": "Provide insights into ticket sales trends, enabling analysts to track performance metrics such as sales volume, revenue generation, and customer engagement over time. This capability is essential for making data-driven decisions that enhance marketing strategies, optimize inventory management, and improve user experience on platforms like Amazon Redshift. By leveraging advanced analytics tools and techniques, organizations can transform raw sales data into actionable insights, allowing for the identification of best-selling events, peak sales periods, and seller performance. This information can subsequently inform promotional efforts and resource allocation to maximize profitability and customer satisfaction.",
+        "platform": {
+            "key": "amazon-redshift",
+            "label": "Amazon Redshift",
+            "image": "/images/platforms/amazon_redshift.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "red.shift-aws.com",
+            "port": 5439,
+            "database": "users_db_redshift"
+        },
+        "auth": {
+            "method": "userpass",
+            "label": "Username & Password",
+            "credentials": {
+                "username": "walgreen_users",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+            "name": "Zoe Claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "f8c7a5e4-1d6a-4b3b-9f2e-0c8b5d7a1e4d",
+        "name": "Data Processing",
+        "status": "active",
+        "created": "2025-01-03T10:15:30.993Z",
+        "note": "Enables seamless ingestion, transformation, and streaming management of data while providing real-time analytics capabilities and automated operational tooling. This functionality is crucial for organizations utilizing Databricks for data processing, as it allows teams to efficiently build and maintain data pipelines that can handle both batch and streaming workloads. By leveraging features like Delta Live Tables and Auto Loader, analysts can quickly ingest data from various sources, apply transformations, and derive insights without the complexity of traditional ETL processes. This unified approach not only enhances productivity but also ensures that data is readily available for machine learning applications and real-time decision-making across the organization.",
+        "platform": {
+            "key": "databricks",
+            "label": "Databricks",
+            "image": "/images/platforms/databricks.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "databricks-host.com",
+            "cluster": "data_pipeline_56575"
+        },
+        "auth": {
+            "method": "mfa",
+            "label": "Multi-Factor Authentication",
+            "credentials": {
+                "username": "databricks_user",
+                "password": "********",
+                "code": "********"
+            }
+        },
+        "owner": {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "q7r8s9t0-u1v2-w3x4-y5z6-a7b8c9d0e1f2",
+        "name": "Middle East CRM",
+        "status": "active",
+        "created": "2025-01-03T10:15:30.993Z",
+        "note": "CRM platform for support, sales, and marketing teams. It allows our businesses to track customer activity and market to all.",
+        "platform": {
+            "key": "salesforce",
+            "label": "Salesforce",
+            "image": "/images/platforms/salesforce.png",
+            "type": "api"
+        },
+        "resource": {
+            "endpoint": "dcrm.salesforce.com"
+        },
+        "auth": {
+            "method": "mfa",
+            "label": "Multi-Factor Authentication",
+            "credentials": {
+                "username": "salesforce_user",
+                "password": "********",
+                "code": "********"
+            }
+        },
+        "owner": {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "8e4321d1-26e5-418f-9b74-9e207a3b2cc8_repeated",
+        "name": "Profit Visualization",
+        "status": "active",
+        "created": "2025-01-03T10:15:30.993Z",
+        "note": "Visualize profit trends through key charts, allowing us to identify seasonal fluctuations and long-term growth patterns.",
+        "platform": {
+            "key": "tableau",
+            "label": "Tableu",
+            "image": "/images/platforms/tableau.png",
+            "type": "dashboard"
+        },
+        "resource": {
+            "server": "data_pipeline_db",
+            "site": "tableau.site"
+        },
+        "auth": {
+            "method": "sso",
+            "label": "Single Sign-On",
+            "credentials": {
+                "token": "__SET_VIA_ENV_OR_USER_SECRETS__"
+            }
+        },
+        "owner": {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "d4b6f2a0-8e1c-4c9d-a7e3-5f8a2b6c0d1e",
+        "name": "User Management",
+        "status": "disabled",
+        "created": "2025-01-02T11:20:45.993Z",
+        "note": "Allows administrators to create, modify, and delete user accounts while assigning specific privileges and roles to manage access to database resources effectively. This functionality is essential in MySQL user management, enabling the control of user permissions through commands such as GRANT and REVOKE. Administrators can also utilize roles to group privileges, simplifying the management of user rights and enhancing security by ensuring users only have access to the resources necessary for their tasks.",
+        "platform": {
+            "key": "mysql",
+            "label": "MySQL",
+            "image": "/images/platforms/mysql_db.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "mysql-host.com",
+            "port": 3306,
+            "database": "user_management_db"
+        },
+        "auth": {
+            "method": "ldap",
+            "label": "Lightweight Directory Access Protocol",
+            "credentials": {
+                "username": "mysql_admin",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "3a5d9b1c-e0f7-4b6e-a8c2-d9e1f3a5b0c6",
+            "name": "Emma Johnson",
+            "image": "/proto/images/users/4a62e450cc9b8af5ca48f2b25ecc42035745d256.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "e3a1b7c4-9d2f-4a8e-b6c5-1f0e3d7a8b4a",
+        "name": "Inventory Tracking",
+        "status": "active",
+        "created": "2025-01-01T12:25:00.993Z",
+        "note": "Utilizes real-time analytics and Change Streams to monitor stock levels, alerting inventory managers instantly when items fall below predefined thresholds. This capability is essential for effective inventory tracking in MongoDB, allowing businesses to maintain optimal stock levels across multiple channels and locations.",
+        "platform": {
+            "key": "mongodb",
+            "label": "MongoDB",
+            "image": "/images/platforms/mongo_db.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "mongodb-host.com",
+            "port": 27017,
+            "database": "inventory_db"
+        },
+        "auth": {
+            "method": "cba",
+            "label": "Certificate-Based Authentication",
+            "credentials": {
+                "certificate": "MIIDdzCCAl+gAwIBAgIEU2V..."
+            }
+        },
+        "owner": {
+            "id": "8c7e1a2d-0b5f-4c3e-a9b6-d2f8e4a7c1b0",
+            "name": "Zoe Claire",
+            "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b",
+        "name": "Data Warehousing",
+        "status": "disabled",
+        "created": "2025-01-04T13:30:15.993Z",
+        "note": "Enables scalable and efficient storage and querying of large datasets using MPP (Massively Parallel Processing) architecture, which optimizes performance for complex analytical queries. This capability is essential in Amazon S3, allowing organizations to handle vast amounts of data seamlessly while leveraging features like distributed query execution and automatic scaling.",
+        "platform": {
+            "key": "amazon-s3",
+            "label": "Amazon S3",
+            "image": "/images/platforms/amazon_s3.png",
+            "type": "file"
+        },
+        "resource": {
+            "endpoint": "s3-host.com",
+            "bucket": "data_warehouse_db"
+        },
+        "auth": {
+            "method": "ad",
+            "label": "Active Directory",
+            "credentials": {
+                "username": "s3_user",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "2237b58e-8b19-4b3e-a0d7-b1f799f2a92c",
+            "name": "Benjamin Nelson",
+            "image": "/proto/images/users/da698742cb05f878784e8ed1cb9bd4945d160434.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "b8a7f6e5-d4c3-2b1a-0f9e-8d7c6b5a4f3e",
+        "name": "Machine Learning",
+        "status": "disabled",
+        "created": "2025-01-05T14:35:30.993Z",
+        "note": "Utilizes the integrated Mosaic AI platform to streamline the entire ML lifecycle, from data preparation and model training to deployment and monitoring. This comprehensive approach in Databricks enhances collaboration among data scientists, data engineers, and ML engineers.",
+        "platform": {
+            "key": "postgresql",
+            "label": "PostgreSQL",
+            "image": "/images/platforms/pgsql_db.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "postgresql-host.com",
+            "port": 5432,
+            "database": "ml_models_db"
+        },
+        "auth": {
+            "method": "oauth",
+            "label": "Open Authentication",
+            "credentials": {
+                "id": "pg671047",
+                "secret": "********"
+            }
+        },
+        "owner": {
+            "id": "a3c5e7f9-4b6d-4e8a-9c0b-2f1a3e5c7b9d",
+            "name": "Oliver Hernandez",
+            "image": "/proto/images/users/57e6031f4f7de69e6f7d32c64b5c23268d5976e4.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "8e4321d1-26e5-418f-9b74-9e207a3b2cc8",
+        "name": "Production analytics",
+        "status": "active",
+        "created": "2025-01-03T10:15:30.993Z",
+        "note": "Leverages production analytics to optimize manufacturing efficiency and productivity. The dashboard provides real-time insights into key performance indicators.",
+        "platform": {
+            "key": "powerbi",
+            "label": "Power BI",
+            "image": "/images/platforms/power_bi.png",
+            "type": "dashboard"
+        },
+        "resource": {
+            "apiurl": "api.power-bi.com",
+            "dataset": "production-set"
+        },
+        "auth": {
+            "method": "kerberos",
+            "label": "Kerberos Authentication",
+            "credentials": {
+                "username": "bi_prince",
+                "password": "********",
+                "principal": "prince@powerbi"
+            }
+        },
+        "owner": {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "5f4e3d2c-1b0a-9d8c-7b6a-543210fedcba",
+        "name": "Business Intelligence",
+        "status": "active",
+        "created": "2025-01-03T09:00:00.993Z",
+        "note": "Enables organizations to integrate big data and data warehousing, providing a unified platform for data analysis. This powerful tool allows users to ingest, prepare, manage, and serve data for business intelligence applications seamlessly. With its serverless capabilities, Azure Synapse facilitates ad-hoc querying and real-time analytics, enabling teams to derive insights from large datasets without the need for complex infrastructure management. The integration with Azure Machine Learning further enhances its capabilities, allowing businesses to incorporate predictive analytics and machine learning models directly into their BI workflows.",
+        "platform": {
+            "key": "azure-synapse",
+            "label": "Azure Synapse",
+            "image": "/images/platforms/azure_synapse.png",
+            "type": "database"
+        },
+        "resource": {
+            "server": "synapse-host.com",
+            "port": 1433,
+            "database": "bi_data_db"
+        },
+        "auth": {
+            "method": "pam",
+            "label": "Pluggable Authentication Modules",
+            "credentials": {
+                "username": "bi_user",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "4f2d6b8a-c9e7-4a1c-8f3b-0a2d4e6c8f0b",
+            "name": "Charlotte King",
+            "image": "/proto/images/users/cec67e290464181821aae32a5e65dfff7fd703b8.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "3c8a1e7b-2d4f-4e6a-9d5c-7b1a3e2f4d6c",
+        "name": "Cloud Data Storage",
+        "status": "active",
+        "created": "2025-01-02T10:15:30.993Z",
+        "note": "Provides a highly scalable and secure cloud storage solution designed for modern applications. It supports various data types, including structured, semi-structured, and unstructured data, making it ideal for diverse use cases such as backup, archiving, and big data analytics. With features like geo-redundancy and automatic scaling, Azure Storage ensures high availability and durability of data. Additionally, its integration with Azure services allows for seamless data movement and processing across the cloud ecosystem, enabling organizations to build robust data lakes and analytics platforms efficiently.",
+        "platform": {
+            "key": "azure-storage",
+            "label": "Azure Storage",
+            "image": "/images/platforms/azure_storage.png",
+            "type": "file"
+        },
+        "resource": {
+            "endpoint": "storage-host.com",
+            "container": "azure-ontainer.23"
+        },
+        "auth": {
+            "method": "kerberos",
+            "label": "Kerberos Authentication",
+            "credentials": {
+                "username": "bi_user",
+                "password": "********",
+                "principal": "runner@azure"
+            }
+        },
+        "owner": {
+            "id": "e1a3c579-2d4b-4f6d-8a2c-9e6b4d8f2a1c",
+            "name": "Elijah Wright",
+            "image": "/proto/images/users/5774e7af81b66717b0a985a3dbd24dbfafaf8e5c.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "f9d2b4a6-1c3e-4b5d-a8f0-9e7c5a3b1d2f",
+        "name": "Predictive Modeling",
+        "status": "active",
+        "created": "2025-01-04T11:45:00.993Z",
+        "note": "Offers advanced predictive modeling capabilities that enable organizations to analyze historical data and forecast future trends effectively. By leveraging built-in machine learning algorithms and statistical functions, users can create sophisticated predictive models directly within the database environment. This integration allows for real-time analysis of large datasets without the need for data extraction or transformation. Furthermore, OracleDB supports various data types and formats, making it suitable for complex analytical tasks across multiple industries.",
+        "platform": {
+            "key": "oracledb",
+            "label": "OracleDB",
+            "image": "/images/platforms/oracle_db.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "oracle-host.com",
+            "port": 1521,
+            "database": "predictive_modeling_db",
+            "service": "oracle-service-2343"
+        },
+        "auth": {
+            "method": "sso",
+            "label": "Single Sign-On",
+            "credentials": {
+                "token": "__SET_VIA_ENV_OR_USER_SECRETS__"
+            }
+        },
+        "owner": {
+            "id": "9b7f5d3c-1a2b-4f6d-8e9a-7c5b3d1a2f4e",
+            "name": "Amelia Scott",
+            "image": "/proto/images/users/d1430e7b40a4bfaed5f14eb6652d2ca6a8421aa0.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "7e6d5c4b-3a2f-4e1d-b8c9-a7f6e5d4c3b2",
+        "name": "Query Optimization",
+        "status": "disabled",
+        "created": "2025-01-05T14:20:30.993Z",
+        "note": "Provides automatic query optimization features that enhance performance for high-traffic applications. By utilizing a fully managed NoSQL database service, users can benefit from low-latency access to data while DynamoDB automatically adjusts read and write throughput based on application demands. This capability is crucial for applications requiring consistent performance under varying workloads.",
+        "platform": {
+            "key": "dynamodb",
+            "label": "DynamoDB",
+            "image": "/images/platforms/dynamo_db.png",
+            "type": "database"
+        },
+        "resource": {
+            "endpoint": "dynamodb-endpoint.com",
+            "table": "query_optimization_table"
+        },
+        "auth": {
+            "method": "ldap",
+            "label": "Lightweight Directory Access Protocol",
+            "credentials": {
+                "username": "dynamo_user",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "7d5c3e1a-9f8b-4e6d-8c2b-1a3e5c7b9d4f",
+            "name": "Aiden Green",
+            "image": "/proto/images/users/77689005f9c1bf879f9d91ee6621465a68006d2e.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "1a2b3c4d-5e6f-7a8b-9c0d-e1f2a3b4c5d6",
+        "name": "Data Integrity",
+        "status": "active",
+        "created": "2025-01-01T15:35:30.993Z",
+        "note": "Ensures data integrity through its robust architecture designed for high availability and fault tolerance. By employing a distributed database model, it maintains consistency across multiple nodes while allowing for horizontal scalability. Features like tunable consistency levels enable organizations to balance between performance and reliability based on their specific needs.",
+        "platform": {
+            "key": "cassandradb",
+            "label": "CassandraDB",
+            "image": "/images/platforms/cassandra_db.png",
+            "type": "database"
+        },
+        "resource": {
+            "host": "cassandra-host.com",
+            "port": 9042,
+            "keyspace": "cassandra-keyspace"
+        },
+        "auth": {
+            "method": "userpass",
+            "label": "Username & Password",
+            "credentials": {
+                "username": "cassandra_user",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "5c3e1a9f-8b7d-4e6c-8a2b-0a9f8d7c6b5a",
+            "name": "Harper Adams",
+            "image": "/proto/images/users/695908298a9497024460b71ba086546e4755d2d7.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    },
+    {
+        "id": "b1c3f567-1a91-4d04-93c8-4c9f9f8f3c90",
+        "name": "Classifications Repository",
+        "status": "active",
+        "created": "2025-01-03T10:15:30.993Z",
+        "note": "Acentralized database that stores and organizes various classification systems.",
+        "platform": {
+            "key": "snowflake",
+            "label": "Snowflake",
+            "image": "/images/platforms/snowflake.png",
+            "type": "database"
+        },
+        "resource": {
+            "warehouse": "wrhs.snowflake.com",
+            "database": "production-set"
+        },
+        "auth": {
+            "method": "userpass",
+            "label": "Username & Password",
+            "credentials": {
+                "username": "snowflake_user",
+                "password": "********"
+            }
+        },
+        "owner": {
+            "id": "1f6e3d5a-c9b0-4a8e-b2d9-e4c7f1b6a3d2",
+            "name": "Liam Smith",
+            "image": "/proto/images/users/00f5852d47e0def92ab87692130a57172caa282a.jpg"
+        },
+        "company": {
+            "id": "9c8d7b1e-f4a2-4e9c-b0d5-e3f1a7c6b2d8",
+            "name": "Truth Initiative"
+        }
+    }
+]

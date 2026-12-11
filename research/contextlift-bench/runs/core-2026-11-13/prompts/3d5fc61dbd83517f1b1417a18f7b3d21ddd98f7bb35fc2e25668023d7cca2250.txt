@@ -1,0 +1,232 @@
+# Database: student_club
+
+## Schema
+CREATE TABLE "attendance"
+(
+    link_to_event  TEXT,
+    link_to_member TEXT,
+    primary key (link_to_event, link_to_member),
+    foreign key (link_to_event) references event(event_id),
+    foreign key (link_to_member) references member(member_id)
+);
+
+CREATE TABLE "budget"
+(
+    budget_id     TEXT
+            primary key,
+    category      TEXT,
+    spent         REAL,
+    remaining     REAL,
+    amount        INTEGER,
+    event_status  TEXT,
+    link_to_event TEXT,
+    foreign key (link_to_event) references event(event_id)
+);
+
+CREATE TABLE event
+(
+    event_id   TEXT
+        constraint event_pk
+            primary key,
+    event_name TEXT,
+    event_date TEXT,
+    type       TEXT,
+    notes      TEXT,
+    location   TEXT,
+    status     TEXT
+);
+
+CREATE TABLE "expense"
+(
+    expense_id          TEXT
+            primary key,
+    expense_description TEXT,
+    expense_date        TEXT,
+    cost                REAL,
+    approved            TEXT,
+    link_to_member      TEXT,
+    link_to_budget      TEXT,
+    foreign key (link_to_budget) references budget(budget_id),
+    foreign key (link_to_member) references member(member_id)
+);
+
+CREATE TABLE "income"
+(
+    income_id      TEXT
+        constraint income_pk
+            primary key,
+    date_received  TEXT,
+    amount         INTEGER,
+    source         TEXT,
+    notes          TEXT,
+    link_to_member TEXT,
+    foreign key (link_to_member) references member(member_id)
+);
+
+CREATE TABLE major
+(
+    major_id   TEXT
+        constraint major_pk
+            primary key,
+    major_name TEXT,
+    department TEXT,
+    college    TEXT
+);
+
+CREATE TABLE "member"
+(
+    member_id     TEXT
+        constraint member_pk
+            primary key,
+    first_name    TEXT,
+    last_name     TEXT,
+    email         TEXT,
+    position      TEXT,
+    t_shirt_size  TEXT,
+    phone         TEXT,
+    zip           INTEGER,
+    link_to_major TEXT,
+    foreign key (link_to_major) references major(major_id),
+    foreign key (zip) references zip_code(zip_code)
+);
+
+CREATE TABLE zip_code
+(
+    zip_code    INTEGER
+        constraint zip_code_pk
+            primary key,
+    type        TEXT,
+    city        TEXT,
+    county      TEXT,
+    state       TEXT,
+    short_state TEXT
+);
+
+## Business context
+semantic_models:
+  - table_name: expense
+    name: "Student Club Expense Records"
+    type: Physical Table
+    measures:
+      - id: cost
+        expr: "SUM(cost)"
+        synonyms: [expense amount, amount spent, expense value]
+        desc: "The monetary amount of the expense incurred."
+      - id: total_cost
+        expr: "SUM(cost)"
+        synonyms: [total spend, total expenditure, total expenses]
+        desc: "Sum of all expense amounts recorded in the table."
+      - id: expense_count
+        expr: "COUNT(DISTINCT expense_id)"
+        synonyms: [number of expenses, transaction count, expense records]
+        desc: "Number of distinct expense records."
+      - id: average_expense_cost
+        expr: "AVG(cost)"
+        synonyms: [mean expense, average spend per expense, avg expense amount]
+        desc: "Average monetary amount per expense record."
+      - id: max_expense_cost
+        expr: "MAX(cost)"
+        synonyms: [largest expense, highest single spend]
+        desc: "Largest single expense amount recorded."
+      - id: min_expense_cost
+        expr: "MIN(cost)"
+        synonyms: [smallest expense, lowest single spend]
+        desc: "Smallest single expense amount recorded."
+      - id: approved_expense_total
+        expr: "SUM(CASE WHEN LOWER(approved) IN ('yes', 'true', '1', 'approved') THEN cost ELSE 0 END)"
+        synonyms: [authorized spend, approved spend, reimbursable total]
+        desc: "Sum of expense amounts whose approved status indicates autho..."
+      - id: unapproved_expense_total
+        expr: "SUM(CASE WHEN LOWER(approved) IN ('yes', 'true', '1', 'approved') THEN 0 ELSE cost END)"
+        synonyms: [pending spend, unauthorized spend, outstanding expenses]
+        desc: "Sum of expense amounts whose approved status does not indica..."
+      - id: approval_rate
+        expr: "CAST(COUNT(CASE WHEN LOWER(approved) IN ('yes', 'true', '1', 'approved') THEN expense_id END) AS REAL) / NULLIF(COUNT(expense_id), 0)"
+        synonyms: [approval percentage, percent approved, approval ratio]
+        desc: "Share of expense records that are approved, expressed as a p..."
+      - id: distinct_budget_count
+        expr: "COUNT(DISTINCT link_to_budget)"
+        synonyms: [budgets used, active budget count]
+        desc: "Number of distinct budget references that expenses are linke..."
+      - id: distinct_member_count
+        expr: "COUNT(DISTINCT link_to_member)"
+        synonyms: [spenders, members with expenses, unique submitters]
+        desc: "Number of distinct members who incurred or submitted expense..."
+    dimensions:
+      - id: approved
+        type: physical
+        column: "approved"
+        column_in_sql: "approved"
+        synonyms: [approval status, is approved, authorization status]
+        role: SliceKey
+      - id: expense_day
+        type: derived
+        logic: "DATE(expense_date)"
+        synonyms: [expense date, transaction date, spend date]
+        role: TimeIndex
+      - id: expense_month
+        type: derived
+        logic: "DATE_TRUNC('MONTH', DATE(expense_date))"
+        synonyms: [spend month, monthly period, month of expense]
+        role: TimeIndex
+      - id: expense_year
+        type: derived
+        logic: "EXTRACT(YEAR FROM DATE(expense_date))"
+        synonyms: [fiscal year, year of spend]
+        role: MeasureCandidate
+      - id: approval_status
+        type: derived
+        logic: "CASE WHEN LOWER(approved) IN ('yes', 'true', '1', 'approved') THEN 'Approved' WHEN LOWER(approved) IN ('no', 'false', '0', 'rejected') THEN 'Not Approved' ELSE 'Unknown' END"
+        synonyms: [authorization status, payment status, approval group]
+        role: SliceKey
+      - id: approved_raw
+        type: derived
+        logic: "approved"
+        synonyms: [raw approval status, approval code]
+        role: SliceKey
+      - id: cost_band
+        type: derived
+        logic: "CASE WHEN cost < 50 THEN 'Small (under 50)' WHEN cost < 200 THEN 'Medium (50 to 199.99)' ELSE 'Large (200 and above)' END"
+        synonyms: [expense size, spend tier, amount range]
+        role: SliceKey
+      - id: budget_reference
+        type: derived
+        logic: "link_to_budget"
+        synonyms: [budget id, budget link, budget code]
+        role: SliceKey
+      - id: member_reference
+        type: derived
+        logic: "link_to_member"
+        synonyms: [member id, submitter id, spender id]
+        role: SliceKey
+      - id: expense_description
+        type: physical
+        column: "expense_description"
+        column_in_sql: "expense_description"
+        synonyms: [purpose, expense note, spend description]
+        role: SliceKey
+      - id: expense_id
+        type: physical
+        column: "expense_id"
+        column_in_sql: "expense_id"
+        synonyms: [expense reference, transaction id, record id]
+        role: SliceKey
+    physical_columns: # STRICT ALLOW-LIST
+      - approved (longtext)
+      - cost (double)
+      - expense_date (longtext)
+      - expense_description (longtext)
+      - expense_id (longtext)
+      - link_to_budget (longtext)
+      - link_to_member (longtext)
+    joins:
+      - target_table: member
+[context trimmed to budget]
+
+## Question
+What city and state did the President of the Student_Club grow up?
+
+## Evidence
+'President' is a position of Student Club;
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

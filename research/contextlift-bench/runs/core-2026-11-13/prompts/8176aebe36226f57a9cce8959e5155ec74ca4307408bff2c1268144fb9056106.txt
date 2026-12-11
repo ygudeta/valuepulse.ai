@@ -1,0 +1,448 @@
+# Database: card_games
+
+## Schema
+CREATE TABLE "cards"
+(
+    id                      INTEGER           not null
+        primary key autoincrement,
+    artist                  TEXT,
+    asciiName               TEXT,
+    availability            TEXT,
+    borderColor             TEXT,
+    cardKingdomFoilId       TEXT,
+    cardKingdomId           TEXT,
+    colorIdentity           TEXT,
+    colorIndicator          TEXT,
+    colors                  TEXT,
+    convertedManaCost       REAL,
+    duelDeck                TEXT,
+    edhrecRank              INTEGER,
+    faceConvertedManaCost   REAL,
+    faceName                TEXT,
+    flavorName              TEXT,
+    flavorText              TEXT,
+    frameEffects            TEXT,
+    frameVersion            TEXT,
+    hand                    TEXT,
+    hasAlternativeDeckLimit INTEGER default 0 not null,
+    hasContentWarning       INTEGER default 0 not null,
+    hasFoil                 INTEGER default 0 not null,
+    hasNonFoil              INTEGER default 0 not null,
+    isAlternative           INTEGER default 0 not null,
+    isFullArt               INTEGER default 0 not null,
+    isOnlineOnly            INTEGER default 0 not null,
+    isOversized             INTEGER default 0 not null,
+    isPromo                 INTEGER default 0 not null,
+    isReprint               INTEGER default 0 not null,
+    isReserved              INTEGER default 0 not null,
+    isStarter               INTEGER default 0 not null,
+    isStorySpotlight        INTEGER default 0 not null,
+    isTextless              INTEGER default 0 not null,
+    isTimeshifted           INTEGER default 0 not null,
+    keywords                TEXT,
+    layout                  TEXT,
+    leadershipSkills        TEXT,
+    life                    TEXT,
+    loyalty                 TEXT,
+    manaCost                TEXT,
+    mcmId                   TEXT,
+    mcmMetaId               TEXT,
+    mtgArenaId              TEXT,
+    mtgjsonV4Id             TEXT,
+    mtgoFoilId              TEXT,
+    mtgoId                  TEXT,
+    multiverseId            TEXT,
+    name                    TEXT,
+    number                  TEXT,
+    originalReleaseDate     TEXT,
+    originalText            TEXT,
+    originalType            TEXT,
+    otherFaceIds            TEXT,
+    power                   TEXT,
+    printings               TEXT,
+    promoTypes              TEXT,
+    purchaseUrls            TEXT,
+    rarity                  TEXT,
+    scryfallId              TEXT,
+    scryfallIllustrationId  TEXT,
+    scryfallOracleId        TEXT,
+    setCode                 TEXT,
+    side                    TEXT,
+    subtypes                TEXT,
+    supertypes              TEXT,
+    tcgplayerProductId      TEXT,
+    text                    TEXT,
+    toughness               TEXT,
+    type                    TEXT,
+    types                   TEXT,
+    uuid                    TEXT              not null
+        unique,
+    variations              TEXT,
+    watermark               TEXT
+);
+
+CREATE TABLE "foreign_data"
+(
+    id           INTEGER not null
+        primary key autoincrement,
+    flavorText   TEXT,
+    language     TEXT,
+    multiverseid INTEGER,
+    name         TEXT,
+    text         TEXT,
+    type         TEXT,
+    uuid         TEXT
+        references cards (uuid)
+);
+
+CREATE TABLE "legalities"
+(
+    id     INTEGER not null
+        primary key autoincrement,
+    format TEXT,
+    status TEXT,
+    uuid   TEXT
+        references cards (uuid)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE "rulings"
+(
+    id   INTEGER not null
+        primary key autoincrement,
+    date DATE,
+    text TEXT,
+    uuid TEXT
+        references cards (uuid)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE "set_translations"
+(
+    id          INTEGER not null
+        primary key autoincrement,
+    language    TEXT,
+    setCode     TEXT
+        references sets (code)
+            on update cascade on delete cascade,
+    translation TEXT
+);
+
+CREATE TABLE "sets"
+(
+    id               INTEGER           not null
+        primary key autoincrement,
+    baseSetSize      INTEGER,
+    block            TEXT,
+    booster          TEXT,
+    code             TEXT              not null
+        unique,
+    isFoilOnly       INTEGER default 0 not null,
+    isForeignOnly    INTEGER default 0 not null,
+    isNonFoilOnly    INTEGER default 0 not null,
+    isOnlineOnly     INTEGER default 0 not null,
+    isPartialPreview INTEGER default 0 not null,
+    keyruneCode      TEXT,
+    mcmId            INTEGER,
+    mcmIdExtras      INTEGER,
+    mcmName          TEXT,
+    mtgoCode         TEXT,
+    name             TEXT,
+    parentCode       TEXT,
+    releaseDate      DATE,
+    tcgplayerGroupId INTEGER,
+    totalSetSize     INTEGER,
+    type             TEXT
+);
+
+## Business context
+semantic_models:
+  - table_name: cards
+    name: "Card Game Card Catalog"
+    type: Physical Table
+    measures:
+      - id: total_cards
+        expr: "COUNT(*)"
+        synonyms: [card count, catalog size, number of cards, record count]
+        desc: "Count of all card records in the catalog."
+      - id: unique_card_uuids
+        expr: "COUNT(DISTINCT uuid)"
+        synonyms: [distinct printings, unique card records, unique UUIDs]
+        desc: "Count of distinct card UUIDs, one per individual card printi..."
+      - id: unique_card_names
+        expr: "COUNT(DISTINCT name)"
+        synonyms: [distinct card names, unique titles, card titles count]
+        desc: "Count of distinct card names, which collapses reprints and a..."
+      - id: unique_oracle_cards
+        expr: "COUNT(DISTINCT scryfallOracleId)"
+        synonyms: [distinct oracle cards, unique rules cards]
+        desc: "Count of distinct Scryfall Oracle IDs, representing unique g..."
+      - id: unique_sets
+        expr: "COUNT(DISTINCT setCode)"
+        synonyms: [set count, number of sets, distinct expansions]
+        desc: "Count of distinct set codes in the catalog."
+      - id: avg_cards_per_set
+        expr: "CAST(COUNT(*) AS REAL) / NULLIF(COUNT(DISTINCT setCode), 0)"
+        synonyms: [cards per set, set size average, average set size]
+        desc: "Average number of card records per distinct set code."
+      - id: unique_artists
+        expr: "COUNT(DISTINCT artist)"
+        synonyms: [artist count, number of illustrators, distinct illustrators]
+        desc: "Count of distinct artists credited on cards."
+      - id: promo_cards
+        expr: "SUM(CASE WHEN isPromo = 1 THEN 1 ELSE 0 END)"
+        synonyms: [promotional cards, promo count]
+        desc: "Count of cards flagged as promotional."
+      - id: promo_rate
+        expr: "CAST(SUM(CASE WHEN isPromo = 1 THEN 1 ELSE 0 END) AS REAL) / NULLIF(COUNT(*), 0)"
+        synonyms: [promo share, percent promo, promotional percentage]
+        desc: "Share of all cards that are flagged as promotional."
+      - id: reprint_cards
+        expr: "SUM(CASE WHEN isReprint = 1 THEN 1 ELSE 0 END)"
+        synonyms: [reprints, reprinted cards]
+        desc: "Count of cards flagged as reprints of an earlier printing."
+      - id: reprint_rate
+        expr: "CAST(SUM(CASE WHEN isReprint = 1 THEN 1 ELSE 0 END) AS REAL) / NULLIF(COUNT(*), 0)"
+        synonyms: [reprint share, percent reprints]
+        desc: "Share of all cards that are reprints."
+      - id: reserved_cards
+        expr: "SUM(CASE WHEN isReserved = 1 THEN 1 ELSE 0 END)"
+        synonyms: [reserved cards, reserved list count]
+        desc: "Count of cards on the reserved list."
+      - id: online_only_cards
+        expr: "SUM(CASE WHEN isOnlineOnly = 1 THEN 1 ELSE 0 END)"
+        synonyms: [digital only cards, online exclusives]
+        desc: "Count of cards available only in online or digital formats."
+      - id: full_art_cards
+        expr: "SUM(CASE WHEN isFullArt = 1 THEN 1 ELSE 0 END)"
+        synonyms: [full art count, full illustration cards]
+        desc: "Count of cards with full-art illustrations."
+      - id: alternative_cards
+        expr: "SUM(CASE WHEN isAlternative = 1 THEN 1 ELSE 0 END)"
+        synonyms: [alt art cards, alternate versions]
+        desc: "Count of cards flagged as alternative versions."
+      - id: starter_cards
+        expr: "SUM(CASE WHEN isStarter = 1 THEN 1 ELSE 0 END)"
+        synonyms: [starter product cards, starter set cards]
+        desc: "Count of cards included in starter products."
+      - id: foil_available_cards
+        expr: "SUM(CASE WHEN hasFoil = 1 THEN 1 ELSE 0 END)"
+        synonyms: [foil cards, foil eligible count]
+        desc: "Count of cards that exist in a foil version."
+      - id: non_foil_available_cards
+        expr: "SUM(CASE WHEN hasNonFoil = 1 THEN 1 ELSE 0 END)"
+        synonyms: [non foil cards, regular finish cards]
+        desc: "Count of cards that exist in a non-foil version."
+      - id: multi_face_cards
+        expr: "SUM(CASE WHEN NOT otherFaceIds IS NULL THEN 1 ELSE 0 END)"
+        synonyms: [double faced cards, two-sided cards]
+        desc: "Count of cards that have one or more additional faces, such ..."
+      - id: avg_converted_mana_cost
+        expr: "AVG(convertedManaCost)"
+        synonyms: [average mana value, avg CMC, average mana cost]
+        desc: "Average converted mana cost (mana value) across cards."
+      - id: max_converted_mana_cost
+        expr: "MAX(convertedManaCost)"
+        synonyms: [max mana value, highest CMC]
+        desc: "Highest converted mana cost among cards."
+      - id: avg_edhrec_rank
+        expr: "AVG(CAST(edhrecRank AS REAL))"
+        synonyms: [average popularity rank, avg EDHREC]
+        desc: "Average EDHREC popularity rank for cards that have a rank; l..."
+      - id: cards_with_edhrec_rank
+        expr: "COUNT(edhrecRank)"
+        synonyms: [ranked cards, popular cards count]
+        desc: "Count of cards that have an EDHREC popularity rank."
+      - id: cards_with_tcgplayer_id
+        expr: "COUNT(tcgplayerProductId)"
+        synonyms: [tcgplayer linked cards, priced cards proxy]
+        desc: "Count of cards linked to a TCGplayer product, a proxy for ma..."
+      - id: missing_text_cards
+        expr: "SUM(CASE WHEN text IS NULL OR LTRIM(RTRIM(text)) = '' THEN 1 ELSE 0 END)"
+        synonyms: [textless cards, empty text count, data quality gap]
+        desc: "Count of cards with no rules text, useful for data quality c..."
+      - id: textless_cards
+        expr: "SUM(CASE WHEN isTextless = 1 THEN 1 ELSE 0 END)"
+        synonyms: [no text cards, textless count]
+        desc: "Count of cards flagged as textless."
+    dimensions:
+      - id: set_code
+        type: derived
+        logic: "setCode"
+        synonyms: [set, expansion, release code, set abbreviation]
+        role: SliceKey
+      - id: rarity
+        type: physical
+        column: "rarity"
+        column_in_sql: "rarity"
+        synonyms: [card rarity, rarity tier]
+        role: SliceKey
+      - id: card_type
+        type: derived
+        logic: "\"type\""
+        synonyms: [type line, type]
+        role: SliceKey
+      - id: primary_card_type
+        type: derived
+        logic: "CASE WHEN types LIKE '%Creature%' THEN 'Creature' WHEN types LIKE '%Planeswalker%' THEN 'Planeswalker' WHEN types LIKE '%Instant%' THEN 'Instant' WHEN types LIKE '%Sorcery%' THEN 'Sorcery' WHEN types LIKE '%Enchantment%' THEN 'Enchantment' WHEN types LIKE '%Artifact%' THEN 'Artifact' WHEN types LIKE '%Land%' THEN 'Land' WHEN types IS NULL THEN 'Unknown' ELSE 'Other' END"
+        synonyms: [main card category, card category, card kind]
+        role: SliceKey
+      - id: card_types
+        type: derived
+        logic: "types"
+        synonyms: [types, type list]
+        role: SliceKey
+      - id: supertype
+        type: derived
+        logic: "supertypes"
+        synonyms: [super type, legendary status]
+        role: SliceKey
+      - id: subtype
+        type: derived
+        logic: "subtypes"
+        synonyms: [card subtype, creature type, tribe]
+        role: SliceKey
+      - id: layout
+        type: physical
+        column: "layout"
+        column_in_sql: "layout"
+        synonyms: [card layout, card format]
+        role: SliceKey
+      - id: face_structure
+        type: derived
+        logic: "CASE WHEN NOT otherFaceIds IS NULL THEN 'Multi-Face' ELSE 'Single-Face' END"
+        synonyms: [double faced flag, face count group]
+        role: SliceKey
+      - id: border_color
+        type: derived
+        logic: "borderColor"
+        synonyms: [border, frame border]
+        role: SliceKey
+      - id: frame_version
+        type: derived
+        logic: "frameVersion"
+        synonyms: [frame, card frame, template version]
+        role: SliceKey
+      - id: availability
+        type: physical
+        column: "availability"
+        column_in_sql: "availability"
+        synonyms: [platform availability, format availability]
+        role: SliceKey
+      - id: color_identity
+        type: derived
+        logic: "colorIdentity"
+        synonyms: [colour identity, identity colors]
+        role: SliceKey
+      - id: color_group
+        type: derived
+        logic: "CASE WHEN colorIdentity IS NULL OR LTRIM(RTRIM(colorIdentity)) IN ('', '[]') THEN 'Colorless' WHEN LENGTH(CAST(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(colorIdentity, ',', ''), ' ', ''), '[', ''), ']', ''), '''', '') AS TEXT)) = 1 THEN 'Monocolor' WHEN LENGTH(CAST(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(colorIdentity, ',', ''), ' ', ''), '[', ''), ']', ''), '''', '') AS TEXT)) > 1 THEN 'Multicolor' ELSE 'Colorless' END"
+        synonyms: [color category, mono or multi color]
+        role: SliceKey
+      - id: mana_value_bucket
+        type: derived
+        logic: "CASE WHEN convertedManaCost IS NULL THEN 'Unknown' WHEN convertedManaCost = 0 THEN '0' WHEN convertedManaCost BETWEEN 1 AND 2 THEN '1-2' WHEN convertedManaCost BETWEEN 3 AND 4 THEN '3-4' WHEN convertedManaCost BETWEEN 5 AND 6 THEN '5-6' ELSE '7+' END"
+        synonyms: [CMC bucket, mana cost band, mana curve bucket]
+        role: SliceKey
+      - id: is_promo
+        type: derived
+        logic: "CASE WHEN isPromo = 1 THEN 'Promo' ELSE 'Non-Promo' END"
+        synonyms: [promotional status, promo indicator]
+        role: SliceKey
+      - id: is_reprint
+        type: derived
+        logic: "CASE WHEN isReprint = 1 THEN 'Reprint' ELSE 'Original' END"
+        synonyms: [reprint status, original or reprint]
+        role: SliceKey
+      - id: is_reserved
+        type: derived
+        logic: "CASE WHEN isReserved = 1 THEN 'Reserved' ELSE 'Not Reserved' END"
+        synonyms: [reserved status, reserved list]
+        role: SliceKey
+      - id: is_online_only
+        type: derived
+        logic: "CASE WHEN isOnlineOnly = 1 THEN 'Online Only' ELSE 'Paper Available' END"
+        synonyms: [digital only, online status]
+        role: SliceKey
+      - id: finish_availability
+        type: derived
+        logic: "CASE WHEN hasFoil = 1 AND hasNonFoil = 1 THEN 'Foil and Non-Foil' WHEN hasFoil = 1 THEN 'Foil Only' WHEN hasNonFoil = 1 THEN 'Non-Foil Only' ELSE 'Unknown' END"
+        synonyms: [foil status, finish type, foil availability]
+        role: SliceKey
+      - id: release_year
+        type: derived
+        logic: "YEAR(DATE(DATE(originalReleaseDate)))"
+        synonyms: [original release year, year released, print year]
+        role: MeasureCandidate
+      - id: release_decade
+        type: derived
+        logic: "CASE WHEN DATE(originalReleaseDate) IS NULL THEN 'Unknown' ELSE CAST(YEAR(DATE(DATE(originalReleaseDate))) / 10 * 10 AS TEXT(4)) + 's' END"
+        synonyms: [release era, decade]
+        role: SliceKey
+      - id: artist
+        type: physical
+        column: "artist"
+        column_in_sql: "artist"
+        synonyms: [illustrator, card artist, art credit]
+        role: SliceKey
+      - id: card_name
+        type: derived
+        logic: "name"
+        synonyms: [title, card title, product name]
+        role: SliceKey
+      - id: name_first_letter
+        type: derived
+        logic: "UPPER(LEFT(CAST(name AS TEXT), 1))"
+        synonyms: [alphabet group, initial letter]
+        role: SliceKey
+      - id: has_edhrec_rank
+        type: derived
+        logic: "CASE WHEN NOT edhrecRank IS NULL THEN 'Ranked' ELSE 'Not Ranked' END"
+        synonyms: [popularity ranked, EDHREC coverage]
+        role: SliceKey
+      - id: has_arena_id
+        type: derived
+        logic: "CASE WHEN NOT mtgArenaId IS NULL THEN 'Arena Linked' ELSE 'Not Arena Linked' END"
+        synonyms: [arena status, digital client availability]
+        role: SliceKey
+      - id: is_starter
+        type: derived
+        logic: "CASE WHEN isStarter = 1 THEN 'Starter' ELSE 'Non-Starter' END"
+        synonyms: [starter product flag]
+        role: SliceKey
+      - id: is_full_art
+        type: derived
+        logic: "CASE WHEN isFullArt = 1 THEN 'Full Art' ELSE 'Standard Art' END"
+        synonyms: [art style, full illustration flag]
+        role: SliceKey
+      - id: is_timeshifted
+        type: derived
+        logic: "CASE WHEN isTimeshifted = 1 THEN 'Timeshifted' ELSE 'Standard' END"
+        synonyms: [timeshift status]
+        role: SliceKey
+    physical_columns: # STRICT ALLOW-LIST
+      - artist (nvarchar)
+      - asciiName (nvarchar)
+      - availability (nvarchar)
+      - borderColor (nvarchar)
+      - cardKingdomFoilId (nvarchar)
+      - cardKingdomId (nvarchar)
+      - colorIdentity (nvarchar)
+      - colorIndicator (nvarchar)
+      - colors (nvarchar)
+      - convertedManaCost (float)
+      - duelDeck (nvarchar)
+      - edhrecRank (bigint)
+      - faceConvertedManaCost (float)
+      - faceName (nvarchar)
+      - flavorName (nvarchar)
+      - flavorText (nvarchar)
+[context trimmed to budget]
+
+## Question
+Please provide the names of the artists who illustrated the card art in Phyrexian.
+
+## Evidence
+Phyrexian' is the language; name of artists refers to artist;
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

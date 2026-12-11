@@ -1,0 +1,158 @@
+[
+    {
+        "method": "userpass",
+        "label": "Username & Password",
+        "credentials": [
+            {
+                "key": "username",
+                "label": "Username",
+                "required": true
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "required": true
+            }
+        ]
+    },
+    {
+        "method": "sso",
+        "label": "Single Sign-On",
+        "credentials": [
+            {
+                "key": "token",
+                "label": "JWT/SAML Token",
+                "required": true
+            }
+        ]
+    },
+    {
+        "method": "mfa",
+        "label": "Multi-Factor Authentication",
+        "credentials": [
+            {
+                "key": "username",
+                "label": "Username",
+                "required": true
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "required": true
+            },
+            {
+                "key": "code",
+                "label": "OTP code",
+                "defer": true
+            }
+        ]
+    },
+    {
+        "method": "ad",
+        "label": "Active Directory",
+        "credentials": [
+            {
+                "key": "username",
+                "label": "Username",
+                "required": true
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "required": true
+            }
+        ]
+    },
+    {
+        "method": "ldap",
+        "label": "Lightweight Directory Access Protocol",
+        "credentials": [
+            {
+                "key": "username",
+                "label": "Username",
+                "required": true
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "required": true
+            }
+        ]
+    },
+    {
+        "method": "kerberos",
+        "label": "Kerberos Authentication",
+        "credentials": [
+            {
+                "key": "username",
+                "label": "Username",
+                "required": true
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "required": true
+            },
+            {
+                "key": "principal",
+                "label": "Service Principal",
+                "required": true
+            },
+            {
+                "key": "ticket",
+                "label": "Ticket"
+            }
+        ]
+    },
+    {
+        "method": "pam",
+        "label": "Pluggable Authentication Modules",
+        "credentials": [
+            {
+                "key": "username",
+                "label": "Username",
+                "required": true
+            },
+            {
+                "key": "password",
+                "label": "Password",
+                "required": true
+            }
+        ]
+    },
+    {
+        "method": "cba",
+        "label": "Certificate-Based Authentication",
+        "credentials": [
+            {
+                "key": "certificate",
+                "label": "Client Certificate",
+                "required": true
+            },
+            {
+                "key": "privatekey",
+                "label": "Private Key"
+            }
+        ]
+    },
+    {
+        "method": "oauth",
+        "label": "Open Authentication",
+        "credentials": [
+            {
+                "key": "id",
+                "label": "Client ID",
+                "required": true
+            },
+            {
+                "key": "secret",
+                "label": "Client Secret",
+                "required": true
+            },
+            {
+                "key": "scope",
+                "label": "Scope"
+            }
+        ]
+    }
+]

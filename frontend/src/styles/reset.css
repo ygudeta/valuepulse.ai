@@ -1,0 +1,376 @@
+/** Browser */
+
+:root,
+:host {
+    @apply vp:font-sans;
+    /* crisp like a native app; Inter's distinct l (cv05) and contextual forms; optical sizes for big numbers */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-optical-sizing: auto;
+    font-feature-settings:
+        "cv05" 1,
+        "calt" 1;
+}
+
+/* Light mode: Inter a touch heavier (450) so grey text holds up on white, as Snowflake's does; dark keeps 400 */
+:root:not([data-theme="dark"]) body {
+    font-weight: 450;
+}
+
+/* Headings read tighter; data lines up (tabular figures in tables, KPIs, filters and charts' HTML) */
+h1,
+h2,
+h3 {
+    letter-spacing: -0.014em;
+}
+
+/* figures line up in columns and big numbers; prose keeps proportional figures */
+/* (Inter's tabular forms also widen the hyphen, so only number cells, not every cell: "ATL-JFK" stays tight) */
+[data-num],
+[data-widget-kpi] b {
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Plain buttons (no colour variant) sit on cards and on the canvas alike: a card-coloured surface with a hairline
+ * border, like a secondary button in Databricks or Snowflake. Coloured, ghost, link, soft and outline keep theirs.
+ */
+.vp\:btn:not(
+    .vp\:btn-primary,
+    .vp\:btn-secondary,
+    .vp\:btn-accent,
+    .vp\:btn-neutral,
+    .vp\:btn-info,
+    .vp\:btn-success,
+    .vp\:btn-warning,
+    .vp\:btn-error,
+    .vp\:btn-ghost,
+    .vp\:btn-link,
+    .vp\:btn-soft,
+    .vp\:btn-outline,
+    .vp\:btn-active,
+    .vp\:join-item,
+    [data-tab-active]
+) {
+    --btn-color: var(--color-base-100);
+    --btn-border: color-mix(in oklab, var(--color-base-content) 13%, transparent);
+    --btn-shadow: 0 1px 1px color-mix(in oklab, var(--color-base-content) 5%, transparent);
+}
+
+html {
+    @apply vp:scroll-smooth;
+}
+
+b,
+strong {
+    @apply vp:font-semibold;
+}
+
+time::first-letter {
+    text-transform: uppercase;
+}
+
+textarea,
+input,
+select {
+    @apply vp:placeholder:text-base-content vp:placeholder:opacity-40;
+}
+
+/** Fixes */
+
+/*
+ * daisyUI 5 emits .join-item globally. Overrides via unset/revert-layer do not work:
+ * unset becomes initial (e.g. border-width: medium), and unlayered resets beat component styles too.
+ * Exclude daisyUI "join" and define it here with join-item scoped under .vp:join only.
+ */
+.vp\:join {
+    display: inline-flex;
+    align-items: stretch;
+    --join-ss: 0;
+    --join-se: 0;
+    --join-es: 0;
+    --join-ee: 0;
+    --join-v: 0;
+    --join-h: 1;
+
+    @scope (&) {
+        & > :where(:focus, :has(:focus)) {
+            z-index: 1;
+        }
+        @media (hover: hover) {
+            & > :where(.vp\:btn:hover, :has(.vp\:btn:hover)) {
+                isolation: isolate;
+            }
+        }
+        & :where(:scope > :first-child) {
+            --join-ss: var(--radius-field);
+            --join-se: calc(var(--radius-field) * var(--join-v));
+            --join-es: calc(var(--radius-field) * var(--join-h));
+            --join-ee: 0;
+        }
+        & :where(:scope > :last-child) {
+            --join-ss: 0;
+            --join-se: calc(var(--radius-field) * var(--join-h));
+            --join-es: calc(var(--radius-field) * var(--join-v));
+            --join-ee: var(--radius-field);
+        }
+        & :where(:scope > :only-child) {
+            --join-ss: var(--radius-field);
+            --join-se: var(--radius-field);
+            --join-es: var(--radius-field);
+            --join-ee: var(--radius-field);
+        }
+    }
+
+    .vp\:join-item {
+        @layer daisyui.l1.l2.l3.l4 {
+            > * {
+                --join-ss: initial;
+                --join-se: initial;
+                --join-es: initial;
+                --join-ee: initial;
+            }
+        }
+        border-style: solid;
+        border-width: var(--border, 1px);
+        border-start-start-radius: var(--join-ss);
+        border-start-end-radius: var(--join-se);
+        border-end-start-radius: var(--join-es);
+        border-end-end-radius: var(--join-ee);
+        &:not(:first-child, :disabled, [disabled], .vp\:btn-disabled) {
+            margin-inline-start: calc(var(--border, 1px) * -1 * var(--join-h));
+            margin-block-start: calc(var(--border, 1px) * -1 * var(--join-v));
+        }
+        &:is(:disabled, [disabled], .vp\:btn-disabled) {
+            border-width: var(--border, 1px);
+            border-inline-end-width: calc(var(--border, 1px) * var(--join-v));
+            border-block-end-width: calc(var(--border, 1px) * var(--join-h));
+        }
+    }
+}
+
+.vp\:join-vertical {
+    flex-direction: column;
+    --join-v: 1;
+    --join-h: 0;
+}
+
+.vp\:join-horizontal {
+    flex-direction: row;
+    --join-v: 0;
+    --join-h: 1;
+}
+
+.vp\:join:not(.vp\:join-vertical) > *:not(:last-child) {
+    &.vp\:join-item:not(input):not(.vp\:input) {
+        border-right: none;
+    }
+    &:first-child .vp\:join-item {
+        @apply vp:rounded-r-none;
+        border-right: none;
+    }
+    &:not(:first-child) .vp\:join-item {
+        border-radius: 0;
+        border-right: none;
+    }
+}
+.vp\:join.vp\:join-vertical > *:not(:last-child) {
+    &.vp\:join-item:not(input) {
+        border-bottom: none;
+    }
+    &:first-child .vp\:join-item {
+        @apply vp:rounded-b-none;
+        border-bottom: none;
+    }
+    &:not(:first-child) .vp\:join-item {
+        border-radius: 0;
+        border-bottom: none;
+    }
+}
+
+label.vp\:input input {
+    @apply vp:inline-block vp:w-full;
+}
+
+/** Openionated */
+
+.vp\:radio:before {
+    scale: 1.25;
+}
+
+.vp\:checkbox:before {
+    translate: 0 -13%;
+    scale: 1.4;
+}
+
+.vp\:checkbox:indeterminate:before {
+    translate: 0 -50%;
+}
+
+.vp\:checked\:checkbox-success:checked {
+    color: --alpha(white / 90%);
+}
+
+[class*="i-[hugeicons--ai-chat-02]"],
+[class*="i-[mingcute--ai-line]"] {
+    @apply vp:sh-bg-gradient-linear;
+}
+
+/** Leaflet */
+.leaflet-container {
+    will-change: transform;
+    contain: strict;
+    /* the hairline gaps between tiles show this colour: match the basemap, never a light grey on a dark map */
+    background: var(--color-base-200);
+}
+
+.leaflet-dragging .SyntaxHighlighter,
+.leaflet-dragging .GraphBoard,
+.leaflet-dragging .ChartBoard {
+    pointer-events: none;
+}
+
+/** Gridstack */
+.ui-resizable-handle:not(.ui-resizable-se) {
+    opacity: 0;
+}
+
+.ui-resizable-handle {
+    opacity: 0.5;
+}
+.grid-stack-item-content:has(.ChartBoard) {
+    @apply vp:overflow-visible!;
+}
+
+/** Apache Echarts */
+.vp-chart-tooltip-candle,
+.vp-chart-tooltip-boxplot {
+    & > div {
+        & > div:first-child {
+            @apply vp:hidden;
+        }
+        & > :nth-child(2) {
+            @apply vp:mt-0!;
+        }
+    }
+}
+
+/** Tiptap */
+.tiptap {
+    @apply vp:focus:outline-none;
+    :first-child {
+        @apply vp:mt-0;
+    }
+
+    &.resize-cursor {
+        cursor: ew-resize;
+        cursor: col-resize;
+    }
+
+    img {
+        @apply vp:m-0;
+    }
+
+    [data-resize-container] {
+        &:has(img) {
+            @apply vp:inline-block!;
+        }
+        &.ProseMirror-selectednode {
+            &:has(img) [data-resize-wrapper] {
+                @apply vp:relative;
+                &::before {
+                    content: "";
+                    @apply vp:absolute vp:inset-0 vp:size-full vp:border vp:border-base-content/40;
+                }
+            }
+            [data-resize-handle] {
+                @apply vp:absolute vp:z-10 vp:rounded-xs vp:border vp:border-base-content/50 vp:bg-base-content/5;
+
+                &:hover {
+                    @apply vp:bg-base-content/50;
+                }
+
+                /* Corner handles */
+                &[data-resize-handle="top-left"],
+                &[data-resize-handle="top-right"],
+                &[data-resize-handle="bottom-left"],
+                &[data-resize-handle="bottom-right"] {
+                    @apply vp:size-2;
+                }
+
+                &[data-resize-handle="top-left"] {
+                    @apply vp:-top-1 vp:-left-1 vp:cursor-nwse-resize;
+                }
+
+                &[data-resize-handle="top-right"] {
+                    @apply vp:-top-1 vp:-right-1 vp:cursor-nesw-resize;
+                }
+
+                &[data-resize-handle="bottom-left"] {
+                    @apply vp:-bottom-1 vp:-left-1 vp:cursor-nesw-resize;
+                }
+
+                &[data-resize-handle="bottom-right"] {
+                    @apply vp:-right-1 vp:-bottom-1 vp:cursor-nwse-resize;
+                }
+
+                /* Edge handles */
+                &[data-resize-handle="top"],
+                &[data-resize-handle="bottom"] {
+                    @apply vp:right-2 vp:left-2 vp:h-1.5;
+                }
+
+                &[data-resize-handle="top"] {
+                    @apply vp:-top-0.75 vp:cursor-ns-resize;
+                }
+
+                &[data-resize-handle="bottom"] {
+                    @apply vp:-bottom-0.75 vp:cursor-ns-resize;
+                }
+
+                &[data-resize-handle="left"],
+                &[data-resize-handle="right"] {
+                    @apply vp:top-2 vp:bottom-2 vp:w-1.5;
+                }
+
+                &[data-resize-handle="left"] {
+                    @apply vp:-left-0.75 vp:cursor-ew-resize;
+                }
+
+                &[data-resize-handle="right"] {
+                    @apply vp:-right-0.75 vp:cursor-ew-resize;
+                }
+            }
+        }
+    }
+    [data-resize-state="true"] [data-resize-wrapper] {
+        @apply vp:rounded-xs vp:outline vp:outline-base-content/25;
+    }
+}
+
+/** Custon animations */
+@keyframes animate-dashflow {
+    0% {
+        stroke-dashoffset: 8px;
+    }
+}
+
+/** Monaco Editor */
+.monaco-editor .bracket-highlighting-0 {
+    color: #dbba00 !important;
+}
+.monaco-editor .scrollbar .slider {
+    border-radius: 0.5rem;
+}
+.monaco-editor .monaco-hover {
+    background-color: transparent !important;
+}
+.monaco-editor .monaco-resizable-hover {
+    border-radius: 0.625rem !important;
+    overflow: hidden;
+    background-color: oklch(from var(--color-base-100) l c h / 1);
+    padding: 0;
+    min-width: 15rem;
+    max-width: 26rem;
+}

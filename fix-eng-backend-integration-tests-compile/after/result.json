@@ -1,0 +1,15 @@
+{
+ "ok": true,
+ "failure": null,
+ "seconds": 5.5,
+ "steps": [
+  "Open the app home page"
+ ],
+ "pageErrors": [],
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-backend-integration-tests-compile/.factory/evidence/after/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-backend-integration-tests-compile/.factory/evidence/after/journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-home.png"
+ ]
+}

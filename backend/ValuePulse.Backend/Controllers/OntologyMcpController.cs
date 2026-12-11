@@ -1,0 +1,253 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Service;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.DecisionIq;
+using ValuePulse.Backend.API.Services.OntologyActions;
+using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.Models.API.Semantic;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.Graph;
+
+namespace ValuePulse.Backend.API.Controllers;
+
+/// <summary>
+/// The ontology as an MCP server (Streamable HTTP, JSON responses): outside agents list products, read an ontology,
+/// read rows, ask questions, run DecisionIQ scenarios and request actions — as the signed-in user, through the same
+/// permission checks, masking and approvals as the app. Nothing here bypasses governance: an action request still waits
+/// for an owner's approval.
+/// </summary>
+[ApiController]
+[Authorize]
+public sealed class OntologyMcpController : ControllerBase
+{
+    private const string Protocol = "2025-06-18";
+    private readonly IResourceAccessEvaluator _access;
+    private readonly IOntologyGraphExplorerService _data;
+    private readonly OntologyActionService _actions;
+    private readonly DecisionIqService _diq;
+    private readonly ArangoGraphService _arango;
+    private readonly AppDbContext _db;
+    private readonly ICurrentUserContext _user;
+
+    public OntologyMcpController(IResourceAccessEvaluator access, IOntologyGraphExplorerService data, OntologyActionService actions,
+        DecisionIqService diq, ArangoGraphService arango, AppDbContext db, ICurrentUserContext user)
+    {
+        _access = access; _data = data; _actions = actions; _diq = diq; _arango = arango; _db = db; _user = user;
+    }
+
+    private static JsonObject Schema(params (string Name, string Type, string Description, bool Required)[] props) => new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject(props.Select(p => new KeyValuePair<string, JsonNode?>(p.Name, new JsonObject
+        {
+            ["type"] = p.Type, ["description"] = p.Description,
+        }))),
+        ["required"] = new JsonArray(props.Where(p => p.Required).Select(p => (JsonNode)JsonValue.Create(p.Name)!).ToArray()),
+    };
+
+    private static readonly (string Name, string Description, JsonObject Schema)[] Tools =
+    {
+        ("list_products", "Data products (360) you can read, with whether their ontology is certified.", Schema()),
+        ("describe_ontology", "A product's ontology: entities with their attributes (owners-only ones marked), relationships with their join columns, and the actions you can request.",
+            Schema(("product_id", "integer", "Product id from list_products", true))),
+        ("get_rows", "Rows of one entity as the source has them (values you may not see are masked).",
+            Schema(("product_id", "integer", "Product id", true), ("entity", "string", "Entity key or name from describe_ontology", true), ("limit", "integer", "Rows to return (1-200, default 20)", false))),
+        ("ask", "Answer a business question over the ontology: the path traced, real counts from the source, a ranking for 'which X have the most Y', the bottom line and the SQL that ran.",
+            Schema(("product_id", "integer", "Product id", true), ("question", "string", "The question in plain words", true), ("entity", "string", "Optional entity to start from", false))),
+        ("list_scenarios", "DecisionIQ optimisation scenarios on a product, with their last result.",
+            Schema(("product_id", "integer", "Product id", true))),
+        ("run_scenario", "Run a DecisionIQ scenario (LP/MIP) and return its plan's KPIs against doing nothing.",
+            Schema(("product_id", "integer", "Product id", true), ("scenario", "string", "Scenario key from list_scenarios", true))),
+        ("request_action", "Request a governed change to one row (e.g. ground an aircraft). It waits for the product owner's approval unless the action needs none.",
+            Schema(("product_id", "integer", "Product id", true), ("action", "string", "Action id from describe_ontology", true), ("key", "string", "Value of the row's key column", true),
+                ("values", "object", "New values by column name", true), ("reason", "string", "Why (shown to the approver)", false))),
+    };
+
+    [HttpPost("/mcp")]
+    public async Task<IActionResult> Post([FromBody] JsonElement body, CancellationToken ct)
+    {
+        if (body.ValueKind == JsonValueKind.Array)
+        {
+            var results = new JsonArray();
+            foreach (var m in body.EnumerateArray())
+                if (await HandleAsync(m, ct) is { } r) results.Add(r);
+            return results.Count == 0 ? Accepted() : Content(results.ToJsonString(), "application/json");
+        }
+        var single = await HandleAsync(body, ct);
+        return single == null ? Accepted() : Content(single.ToJsonString(), "application/json");
+    }
+
+    /// <summary>Plain GET: a description, so a person who opens the URL sees what it is.</summary>
+    [HttpGet("/mcp")]
+    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Select(t => t.Name) });
+
+    private async Task<JsonNode?> HandleAsync(JsonElement msg, CancellationToken ct)
+    {
+        var id = msg.TryGetProperty("id", out var idEl) ? JsonNode.Parse(idEl.GetRawText()) : null;
+        var method = msg.TryGetProperty("method", out var m) ? m.GetString() : null;
+        if (id == null) return null; // notification (notifications/initialized ...)
+        try
+        {
+            JsonNode result = method switch
+            {
+                "initialize" => new JsonObject
+                {
+                    ["protocolVersion"] = Protocol,
+                    ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
+                    ["serverInfo"] = new JsonObject { ["name"] = "valuepulse-ontology", ["version"] = "1.0" },
+                    ["instructions"] = "Start with list_products, then describe_ontology. Use ask for questions (it returns real counts and the SQL), get_rows for rows, run_scenario for optimisation, request_action for changes (they need approval).",
+                },
+                "ping" => new JsonObject(),
+                "tools/list" => new JsonObject
+                {
+                    ["tools"] = new JsonArray(Tools.Select(t => (JsonNode)new JsonObject
+                    {
+                        ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Schema.DeepClone(),
+                    }).ToArray()),
+                },
+                "tools/call" => await CallAsync(msg.GetProperty("params"), ct),
+                _ => throw new McpError(-32601, $"Method not found: {method}"),
+            };
+            return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = result };
+        }
+        catch (McpError e)
+        {
+            return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = e.Code, ["message"] = e.Message } };
+        }
+    }
+
+    private sealed class McpError(int code, string message) : Exception(message) { public int Code { get; } = code; }
+
+    /// <summary>A tool result: the JSON as text (and structured), or an error the agent can read.</summary>
+    private static JsonObject Result(object value, bool isError = false)
+    {
+        var json = JsonSerializer.Serialize(value, new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+        return new JsonObject
+        {
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = json }),
+            ["isError"] = isError,
+        };
+    }
+
+    private async Task<JsonObject> CallAsync(JsonElement p, CancellationToken ct)
+    {
+        var name = p.GetProperty("name").GetString();
+        var args = p.TryGetProperty("arguments", out var a) ? a : default;
+        // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well)
+        var argsText = args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+            .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
+                detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);
+        string S(string k) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(k, out var v) ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText()) : null;
+        long Pid() => long.TryParse(S("product_id"), out var x) ? x : throw new McpError(-32602, "product_id is required.");
+        async Task Need(long pid, string perm)
+        {
+            if (!await _access.HasProductPermissionAsync(pid, perm, User, ct))
+                throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
+        }
+        try
+        {
+            switch (name)
+            {
+                case "list_products":
+                {
+                    var products = await _db.Products.AsNoTracking().Where(x => x.CompanyId == _user.CompanyId && x.Kit == "360" && x.Status != "deleted")
+                        .Select(x => new { x.Id, x.Name }).ToListAsync(ct);
+                    var list = new List<object>();
+                    using var quiet = ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog.Quiet(); // listing isn't reading each product
+                    foreach (var x in products)
+                        if (await _access.HasProductPermissionAsync(x.Id, "productOntologyRead", User, ct))
+                        {
+                            var o = await _arango.GetOntologyByProductIdAsync(x.Id.ToString());
+                            list.Add(new { id = x.Id, name = x.Name, certified = o?.Certification?.Status == "certified", entities = o?.Content?.Entities?.Count ?? 0 });
+                        }
+                    return Result(list);
+                }
+                case "describe_ontology":
+                {
+                    var pid = Pid(); await Need(pid, "productOntologyRead");
+                    var o = await _arango.GetOntologyByProductIdAsync(pid.ToString()) ?? throw new McpError(-32602, "That product has no ontology.");
+                    var c = o.Content;
+                    string Ent(string id) => c.Entities.FirstOrDefault(e => e.Id == id)?.Name ?? id;
+                    return Result(new
+                    {
+                        certified = o.Certification?.Status == "certified", version = o.Version,
+                        entities = c.Entities.Select(e => new
+                        {
+                            key = e.Id, e.Name, e.Description, ownersOnly = e.Access == "owners",
+                            attributes = e.KeyAttributes.Select(x => new { x.Name, x.Column, x.DataType, ownersOnly = x.Access == "owners" }),
+                        }),
+                        relationships = (c.Relationships ?? new()).Select(r => new
+                        {
+                            from = Ent(r.SourceEntityId), verb = r.RelationshipVerb, to = Ent(r.TargetEntityId),
+                            joinedOn = r.JoinColumns?.Select(j => $"{j.SourceColumn} = {j.TargetColumn}"),
+                        }),
+                        actions = (c.Actions ?? new()).Where(x => x.Enabled).Select(x => new
+                        {
+                            x.Id, x.Name, x.Description, entity = Ent(x.EntityId), x.RequiresApproval,
+                            fields = x.Fields.Select(f => new { f.Column, f.Label, f.Allowed, f.Required }),
+                        }),
+                    });
+                }
+                case "get_rows":
+                {
+                    var pid = Pid(); await Need(pid, "productQuery");
+                    var o = await _arango.GetOntologyByProductIdAsync(pid.ToString());
+                    var want = S("entity") ?? throw new McpError(-32602, "entity is required.");
+                    var e = o?.Content?.Entities?.FirstOrDefault(x => x.Id == want || string.Equals(x.Name, want, StringComparison.OrdinalIgnoreCase) || x.ShortId == want)
+                            ?? throw new McpError(-32602, $"No entity {want}.");
+                    var limit = Math.Clamp(int.TryParse(S("limit"), out var l) ? l : 20, 1, 200);
+                    var (rows, total, notice) = await _data.GetConceptDataAsync(pid.ToString(), e.Id, null, null, 0, limit);
+                    return Result(new { entity = e.Name, total, notice = notice?.Message, rows = rows?.Select(r => r.Fields) });
+                }
+                case "ask":
+                {
+                    var pid = Pid(); await Need(pid, "productQuery");
+                    var q = S("question") ?? throw new McpError(-32602, "question is required.");
+                    var r = await _data.InvestigateAsync(pid.ToString(), new InvestigationRequest { Question = q, Entity = S("entity") ?? "" }, ct);
+                    return Result(new
+                    {
+                        answer = r.Headline, r.Highlights, r.Reading, notInData = r.NotInData, warnings = r.Warnings, error = r.Error,
+                        ranking = r.Ranking == null ? null : new { r.Ranking.EntityName, r.Ranking.Label, top = r.Ranking.Rows.Select(x => new { x.Name, x.Value }) },
+                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.Filters, s.Count, s.Sql }),
+                        source = r.Source,
+                    });
+                }
+                case "list_scenarios":
+                {
+                    var pid = Pid(); await Need(pid, "productOntologyRead");
+                    var w = await _diq.GetWorkspaceAsync(pid, ct, JwtScopeClaims.HasScope(User, "roles", "rolePermissionUpdate"));
+                    return Result(w.Scenarios.Select(s => new { key = s.Key, s.Name, s.Template, s.Description, lastRun = s.LastRun }));
+                }
+                case "run_scenario":
+                {
+                    var pid = Pid(); await Need(pid, "productQuery");
+                    var key = S("scenario") ?? throw new McpError(-32602, "scenario is required.");
+                    await _diq.RequireAsync(pid, key, ScenarioAccess.Run, JwtScopeClaims.HasScope(User, "roles", "rolePermissionUpdate"), ct);
+                    var run = await _diq.RunAsync(pid, key, ct);
+                    return Result(new { run.Status, run.Engine, run.Solver, result = run.Result });
+                }
+                case "request_action":
+                {
+                    var pid = Pid(); await Need(pid, "productQuery");
+                    var values = new Dictionary<string, string?>();
+                    if (args.TryGetProperty("values", out var vals) && vals.ValueKind == JsonValueKind.Object)
+                        foreach (var kv in vals.EnumerateObject())
+                            values[kv.Name] = kv.Value.ValueKind == JsonValueKind.String ? kv.Value.GetString() : kv.Value.GetRawText();
+                    var run = await _actions.RequestAsync(pid, S("action") ?? "", new ActionRunRequest { Key = S("key") ?? "", Values = values, Reason = S("reason") }, ct);
+                    return Result(new { request = run.Key, run.Status, run.ActionName, run.KeyValue, run.Changes, run.Previous });
+                }
+                default:
+                    throw new McpError(-32602, $"Unknown tool: {name}");
+            }
+        }
+        catch (McpError) { throw; }
+        catch (UnauthorizedAccessException e) { return Result(new { error = e.Message }, true); }
+        catch (ActionException e) { return Result(new { error = e.Message }, true); }
+        catch (DecisionIqException e) { return Result(new { error = e.Message }, true); }
+    }
+}

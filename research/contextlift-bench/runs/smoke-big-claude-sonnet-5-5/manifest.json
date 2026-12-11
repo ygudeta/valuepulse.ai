@@ -1,0 +1,44 @@
+{
+ "run_id": "smoke-big-claude-sonnet-5-5",
+ "split": "smoke",
+ "arms": [
+  "C4l"
+ ],
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "evidence": [
+  "off"
+ ],
+ "repeats": 1,
+ "cap_usd": 0.2,
+ "concurrency": 2,
+ "prompt_version": "sql-v1",
+ "system_prompt": "You are a text-to-SQL system. Given a SQLite database description and a question, write one SQLite query that answers the question. Return only a JSON object with two string fields: \"sql\" (the query) and \"answer_basis\" (one sentence on which tables, columns and filters the query relies on). No markdown.",
+ "prices": {
+  "claude-sonnet-5-5": [
+   2.0,
+   10.0,
+   0.2
+  ]
+ },
+ "prices_read": "2026-11-13",
+ "settings": {
+  "claude-sonnet-5-5": {
+   "max_tokens": 2048,
+   "effort": "low",
+   "timeout_s": 120,
+   "unmatched": [
+    "temperature: provider default (Haiku 5.5 rejects sampling settings)"
+   ]
+  }
+ },
+ "python": "3.12.13",
+ "started": "2026-11-15T01:22:29.999374+00:00",
+ "mock": false,
+ "finished": "2026-11-15T01:22:33.117440+00:00",
+ "spent_usd": 0.090534,
+ "stopped_by_budget": false,
+ "records_written": 2,
+ "records_total": 2
+}

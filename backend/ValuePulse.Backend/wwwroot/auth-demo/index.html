@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="ValuePulse BFF auth demo — top-level redirect to API OAuth, cookie session on API host"
+    />
+    <title>ValuePulse — BFF sign-in (demo)</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to sign-in</a>
+    <div class="wrap">
+      <header class="brand">
+        <div class="brand-logo" aria-hidden="true">VP</div>
+        <h1>ValuePulse</h1>
+        <p>BFF demo — server-side OAuth; no provider tokens in the browser</p>
+      </header>
+
+      <main id="main" class="card" tabindex="-1">
+        <h2>Continue with</h2>
+        <p class="hint">
+          Opens the API-hosted login flow. After success you return here with an
+          <strong>httpOnly session cookie</strong> on the API origin.
+        </p>
+        <div class="btn-row">
+          <button type="button" class="btn btn--ms" id="btnGoogle">Google</button>
+          <button type="button" class="btn btn--ms" id="btnMicrosoft">Microsoft</button>
+          <button type="button" class="btn btn--github" id="btnGithub">
+            <span class="icon" aria-hidden="true"></span>
+            GitHub
+          </button>
+        </div>
+
+        <div id="status" class="status status--pending" hidden role="status"></div>
+        <div id="result" class="result"></div>
+
+        <details class="dev open">
+          <summary>Session check</summary>
+          <p class="hint">
+            Calls <code>GET /bff/session</code> with <code>credentials: 'include'</code> (CORS must allow your SPA
+            origin).
+          </p>
+          <button type="button" class="btn btn--ghost" id="btnSession">Check session</button>
+        </details>
+      </main>
+
+      <footer class="note">
+        Configure <strong>CONFIG</strong> in <code>app.js</code> · See <code>README.md</code> and
+        <code>docs/AUTH_SETUP_AND_UI.md</code>
+      </footer>
+    </div>
+    <script defer src="app.js"></script>
+  </body>
+</html>

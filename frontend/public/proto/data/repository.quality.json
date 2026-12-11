@@ -1,0 +1,232 @@
+{
+    "summary": "Multi-week analysis indicates a stable ingestion pattern with an average volume of 637K rows. We identified a recurring latency spike every Saturday which correlates with increased rule failures in 'Completeness'. Primary key integrity remains nominal at 100%.",
+    "integrity": {
+        "dates": [
+            "Feb 01",
+            "Feb 02",
+            "Feb 03",
+            "Feb 04",
+            "Feb 05",
+            "Feb 06",
+            "Feb 07",
+            "Feb 08",
+            "Feb 09",
+            "Feb 10",
+            "Feb 11",
+            "Feb 12",
+            "Feb 13",
+            "Feb 14"
+        ],
+        "freshness": [34, 31, 39, 74, 36, 82, 114, 92, 37, 32, 41, 86, 127, 103],
+        "deviation": [148, 154, 151, 159, 153, 161, 138, 144, 152, 157, 155, 160, 142, 137],
+        "stability": [11, 19, 12, 16, 11, 28, 14, 11, 24, 13, 29, 17, 11, 19]
+    },
+    "counts": {
+        "label": "rows",
+        "data": [
+            { "date": "2026-02-01T00:00:00Z", "value": 185000 },
+            { "date": "2026-02-02T00:00:00Z", "value": 219802 },
+            { "date": "2026-02-03T00:00:00Z", "value": 254604 },
+            { "date": "2026-02-04T00:00:00Z", "value": 289406 },
+            { "date": "2026-02-05T00:00:00Z", "value": 324208 },
+            { "date": "2026-02-06T00:00:00Z", "value": 359011 },
+            { "date": "2026-02-07T00:00:00Z", "value": 393813 },
+            { "date": "2026-02-08T00:00:00Z", "value": 428615 },
+            { "date": "2026-02-09T00:00:00Z", "value": 463417 },
+            { "date": "2026-02-10T00:00:00Z", "value": 498220 },
+            { "date": "2026-02-11T00:00:00Z", "value": 533022 },
+            { "date": "2026-02-12T00:00:00Z", "value": 567824 },
+            { "date": "2026-02-13T00:00:00Z", "value": 602626 },
+            { "date": "2026-02-14T00:00:00Z", "value": 637429 }
+        ]
+    },
+    "analyzed": [
+        { "label": "columns", "value": "17" },
+        { "label": "rows", "value": "637K" },
+        { "label": "checks", "value": "24" }
+    ],
+    "rules": [
+        {
+            "label": "Accuracy",
+            "note": "Data should accurately represent real-world entities. Context matters! For example, if you’re storing customer addresses, ensure they match the actual locations.",
+            "result": { "passed": 612, "failed": 8, "warning": 14, "suspicious": 3 }
+        },
+        {
+            "label": "Completeness",
+            "note": "The objective of this rule is to identify the empty, null, or missing data. This rule validates that all values are present (though not necessarily correct).",
+            "result": { "passed": 584, "failed": 42, "warning": 11, "suspicious": 0 }
+        },
+        {
+            "label": "Conformity",
+            "note": "This rule ensures that the data follows data formatting standards such as representation of dates, addresses, and allowed values.",
+            "result": { "passed": 621, "failed": 4, "warning": 12, "suspicious": 0 }
+        },
+        {
+            "label": "Consistency",
+            "note": "This rule checks that different values of the same record are in conformity with a given rule and there are no contradictions. Data consistency ensures that the same information is represented uniformly across different records.",
+            "result": { "passed": 598, "failed": 14, "warning": 19, "suspicious": 6 }
+        },
+        {
+            "label": "Timeliness",
+            "note": "This rule aims to ensure that the data is accessible in as short a time as possible. It ensures that the data is up to date.",
+            "result": { "passed": 632, "failed": 5, "warning": 0, "suspicious": 0 }
+        },
+        {
+            "label": "Uniqueness",
+            "note": "This rule checks that values aren't duplicated, for example, if there's supposed to be only one record per customer, then there aren't multiple records for the same customer.",
+            "result": { "passed": 637, "failed": 0, "warning": 0, "suspicious": 0 }
+        }
+    ],
+    "definitions": [
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d7d",
+            "name": "id",
+            "type": "primarykey",
+            "unique": { "count": "637K", "percentage": 100 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d7e",
+            "name": "account_id",
+            "type": "foreignkey",
+            "unique": { "count": "1.4K", "percentage": 0.22 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d7f",
+            "name": "campaign_id",
+            "type": "varchar",
+            "unique": { "count": "637K", "percentage": 100 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d80",
+            "name": "campaign_name",
+            "type": "varchar",
+            "unique": { "count": "582K", "percentage": 91.37 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d81",
+            "name": "description",
+            "type": "text",
+            "unique": { "count": "412K", "percentage": 64.79 },
+            "missing": { "count": "78.9K", "percentage": 12.38 },
+            "nulls": { "count": "78.9K", "percentage": 12.38 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d82",
+            "name": "start_date",
+            "type": "date",
+            "unique": { "count": "842", "percentage": 0.13 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d83",
+            "name": "end_date",
+            "type": "date",
+            "unique": { "count": "915", "percentage": 0.14 },
+            "missing": { "count": "1.2K", "percentage": 0.19 },
+            "nulls": { "count": "1.2K", "percentage": 0.19 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d84",
+            "name": "target_audience",
+            "type": "varchar",
+            "unique": { "count": "482", "percentage": 0.08 },
+            "missing": { "count": "4.2K", "percentage": 0.66 },
+            "nulls": { "count": "4.2K", "percentage": 0.66 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d85",
+            "name": "audience_segment",
+            "type": "varchar",
+            "unique": { "count": "24", "percentage": 0.003 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d86",
+            "name": "budget",
+            "type": "decimal",
+            "minimum": 150.0,
+            "maximum": 500000.0,
+            "mean": 12482.45,
+            "median": 5400.0,
+            "unique": { "count": "21.4K", "percentage": 3.36 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d87",
+            "name": "channel",
+            "type": "varchar",
+            "unique": { "count": "8", "percentage": 0.001 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d88",
+            "name": "platform",
+            "type": "varchar",
+            "unique": { "count": "12", "percentage": 0.002 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d89",
+            "name": "impressions",
+            "type": "int",
+            "minimum": 0,
+            "maximum": 12000000,
+            "mean": 452103,
+            "unique": { "count": "512K", "percentage": 80.33 },
+            "missing": { "count": "7.6K", "percentage": 1.2 },
+            "nulls": { "count": "7.6K", "percentage": 1.2 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8a",
+            "name": "clicks",
+            "type": "int",
+            "minimum": 0,
+            "maximum": 850000,
+            "mean": 12431,
+            "unique": { "count": "94.2K", "percentage": 14.78 },
+            "missing": { "count": "7.6K", "percentage": 1.2 },
+            "nulls": { "count": "7.6K", "percentage": 1.2 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8b",
+            "name": "engagement_rate",
+            "type": "float",
+            "minimum": 0.001,
+            "maximum": 0.18,
+            "mean": 0.034,
+            "median": 0.021,
+            "unique": { "count": "582K", "percentage": 91.32 },
+            "missing": { "count": "9.1K", "percentage": 1.43 },
+            "nulls": { "count": "9.1K", "percentage": 1.43 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8c",
+            "name": "status",
+            "type": "varchar",
+            "unique": { "count": "5", "percentage": 0.0008 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        },
+        {
+            "id": "b1d5f8e2-3c4a-11ee-9a12-00163e0f6d8d",
+            "name": "is_targeted",
+            "type": "boolean",
+            "unique": { "count": "2", "percentage": 0.0003 },
+            "missing": { "count": "0", "percentage": 0 },
+            "nulls": { "count": "0", "percentage": 0 }
+        }
+    ]
+}

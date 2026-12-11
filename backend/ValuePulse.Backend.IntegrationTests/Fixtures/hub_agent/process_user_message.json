@@ -1,0 +1,12 @@
+{
+  "description": "Sends a chat message via AgentHub and verifies we get a non-empty AgentMessage response.",
+  "input": {
+    "sessionId": "test-session-agent-001",
+    "productId": "test-product-001",
+    "message": "What tables are available in this repository?",
+    "threadId": null
+  },
+  "invariants": {
+    "expectedEvents": ["AgentMessage", "AgentComplete"]
+  }
+}

@@ -1,0 +1,523 @@
+# Database: european_football_2
+
+## Schema
+CREATE TABLE `Country` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`name`	TEXT UNIQUE
+);
+
+CREATE TABLE `League` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`country_id`	INTEGER,
+	`name`	TEXT UNIQUE,
+	FOREIGN KEY(`country_id`) REFERENCES `country`(`id`)
+);
+
+CREATE TABLE "Match"
+(
+    id               INTEGER
+        primary key autoincrement,
+    country_id       INTEGER
+        references Country,
+    league_id        INTEGER
+        references League,
+    season           TEXT,
+    stage            INTEGER,
+    date             TEXT,
+    match_api_id     INTEGER
+        unique,
+    home_team_api_id INTEGER
+        references Team (team_api_id),
+    away_team_api_id INTEGER
+        references Team (team_api_id),
+    home_team_goal   INTEGER,
+    away_team_goal   INTEGER,
+    home_player_X1   INTEGER,
+    home_player_X2   INTEGER,
+    home_player_X3   INTEGER,
+    home_player_X4   INTEGER,
+    home_player_X5   INTEGER,
+    home_player_X6   INTEGER,
+    home_player_X7   INTEGER,
+    home_player_X8   INTEGER,
+    home_player_X9   INTEGER,
+    home_player_X10  INTEGER,
+    home_player_X11  INTEGER,
+    away_player_X1   INTEGER,
+    away_player_X2   INTEGER,
+    away_player_X3   INTEGER,
+    away_player_X4   INTEGER,
+    away_player_X5   INTEGER,
+    away_player_X6   INTEGER,
+    away_player_X7   INTEGER,
+    away_player_X8   INTEGER,
+    away_player_X9   INTEGER,
+    away_player_X10  INTEGER,
+    away_player_X11  INTEGER,
+    home_player_Y1   INTEGER,
+    home_player_Y2   INTEGER,
+    home_player_Y3   INTEGER,
+    home_player_Y4   INTEGER,
+    home_player_Y5   INTEGER,
+    home_player_Y6   INTEGER,
+    home_player_Y7   INTEGER,
+    home_player_Y8   INTEGER,
+    home_player_Y9   INTEGER,
+    home_player_Y10  INTEGER,
+    home_player_Y11  INTEGER,
+    away_player_Y1   INTEGER,
+    away_player_Y2   INTEGER,
+    away_player_Y3   INTEGER,
+    away_player_Y4   INTEGER,
+    away_player_Y5   INTEGER,
+    away_player_Y6   INTEGER,
+    away_player_Y7   INTEGER,
+    away_player_Y8   INTEGER,
+    away_player_Y9   INTEGER,
+    away_player_Y10  INTEGER,
+    away_player_Y11  INTEGER,
+    home_player_1    INTEGER
+        references Player (player_api_id),
+    home_player_2    INTEGER
+        references Player (player_api_id),
+    home_player_3    INTEGER
+        references Player (player_api_id),
+    home_player_4    INTEGER
+        references Player (player_api_id),
+    home_player_5    INTEGER
+        references Player (player_api_id),
+    home_player_6    INTEGER
+        references Player (player_api_id),
+    home_player_7    INTEGER
+        references Player (player_api_id),
+    home_player_8    INTEGER
+        references Player (player_api_id),
+    home_player_9    INTEGER
+        references Player (player_api_id),
+    home_player_10   INTEGER
+        references Player (player_api_id),
+    home_player_11   INTEGER
+        references Player (player_api_id),
+    away_player_1    INTEGER
+        references Player (player_api_id),
+    away_player_2    INTEGER
+        references Player (player_api_id),
+    away_player_3    INTEGER
+        references Player (player_api_id),
+    away_player_4    INTEGER
+        references Player (player_api_id),
+    away_player_5    INTEGER
+        references Player (player_api_id),
+    away_player_6    INTEGER
+        references Player (player_api_id),
+    away_player_7    INTEGER
+        references Player (player_api_id),
+    away_player_8    INTEGER
+        references Player (player_api_id),
+    away_player_9    INTEGER
+        references Player (player_api_id),
+    away_player_10   INTEGER
+        references Player (player_api_id),
+    away_player_11   INTEGER
+        references Player (player_api_id),
+    goal             TEXT,
+    shoton           TEXT,
+    shotoff          TEXT,
+    foulcommit       TEXT,
+    card             TEXT,
+    "cross"          TEXT,
+    corner           TEXT,
+    possession       TEXT,
+    B365H            REAL,
+    B365D            REAL,
+    B365A            REAL,
+    BWH              REAL,
+    BWD              REAL,
+    BWA              REAL,
+    IWH              REAL,
+    IWD              REAL,
+    IWA              REAL,
+    LBH              REAL,
+    LBD              REAL,
+    LBA              REAL,
+    PSH              REAL,
+    PSD              REAL,
+    PSA              REAL,
+    WHH              REAL,
+    WHD              REAL,
+    WHA              REAL,
+    SJH              REAL,
+    SJD              REAL,
+    SJA              REAL,
+    VCH              REAL,
+    VCD              REAL,
+    VCA              REAL,
+    GBH              REAL,
+    GBD              REAL,
+    GBA              REAL,
+    BSH              REAL,
+    BSD              REAL,
+    BSA              REAL
+);
+
+CREATE TABLE `Player` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`player_api_id`	INTEGER UNIQUE,
+	`player_name`	TEXT,
+	`player_fifa_api_id`	INTEGER UNIQUE,
+	`birthday`	TEXT,
+	`height`	INTEGER,
+	`weight`	INTEGER
+);
+
+CREATE TABLE "Player_Attributes" (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`player_fifa_api_id`	INTEGER,
+	`player_api_id`	INTEGER,
+	`date`	TEXT,
+	`overall_rating`	INTEGER,
+	`potential`	INTEGER,
+	`preferred_foot`	TEXT,
+	`attacking_work_rate`	TEXT,
+	`defensive_work_rate`	TEXT,
+	`crossing`	INTEGER,
+	`finishing`	INTEGER,
+	`heading_accuracy`	INTEGER,
+	`short_passing`	INTEGER,
+	`volleys`	INTEGER,
+	`dribbling`	INTEGER,
+	`curve`	INTEGER,
+	`free_kick_accuracy`	INTEGER,
+	`long_passing`	INTEGER,
+	`ball_control`	INTEGER,
+	`acceleration`	INTEGER,
+	`sprint_speed`	INTEGER,
+	`agility`	INTEGER,
+	`reactions`	INTEGER,
+	`balance`	INTEGER,
+	`shot_power`	INTEGER,
+	`jumping`	INTEGER,
+	`stamina`	INTEGER,
+	`strength`	INTEGER,
+	`long_shots`	INTEGER,
+	`aggression`	INTEGER,
+	`interceptions`	INTEGER,
+	`positioning`	INTEGER,
+	`vision`	INTEGER,
+	`penalties`	INTEGER,
+	`marking`	INTEGER,
+	`standing_tackle`	INTEGER,
+	`sliding_tackle`	INTEGER,
+	`gk_diving`	INTEGER,
+	`gk_handling`	INTEGER,
+	`gk_kicking`	INTEGER,
+	`gk_positioning`	INTEGER,
+	`gk_reflexes`	INTEGER,
+	FOREIGN KEY(`player_fifa_api_id`) REFERENCES `Player`(`player_fifa_api_id`),
+	FOREIGN KEY(`player_api_id`) REFERENCES `Player`(`player_api_id`)
+);
+
+CREATE TABLE "Team" (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`team_api_id`	INTEGER UNIQUE,
+	`team_fifa_api_id`	INTEGER,
+	`team_long_name`	TEXT,
+	`team_short_name`	TEXT
+);
+
+CREATE TABLE `Team_Attributes` (
+	`id`	INTEGER PRIMARY KEY AUTOINCREMENT,
+	`team_fifa_api_id`	INTEGER,
+	`team_api_id`	INTEGER,
+	`date`	TEXT,
+	`buildUpPlaySpeed`	INTEGER,
+	`buildUpPlaySpeedClass`	TEXT,
+	`buildUpPlayDribbling`	INTEGER,
+	`buildUpPlayDribblingClass`	TEXT,
+	`buildUpPlayPassing`	INTEGER,
+	`buildUpPlayPassingClass`	TEXT,
+	`buildUpPlayPositioningClass`	TEXT,
+	`chanceCreationPassing`	INTEGER,
+	`chanceCreationPassingClass`	TEXT,
+	`chanceCreationCrossing`	INTEGER,
+	`chanceCreationCrossingClass`	TEXT,
+	`chanceCreationShooting`	INTEGER,
+	`chanceCreationShootingClass`	TEXT,
+	`chanceCreationPositioningClass`	TEXT,
+	`defencePressure`	INTEGER,
+	`defencePressureClass`	TEXT,
+	`defenceAggression`	INTEGER,
+	`defenceAggressionClass`	TEXT,
+	`defenceTeamWidth`	INTEGER,
+	`defenceTeamWidthClass`	TEXT,
+	`defenceDefenderLineClass`	TEXT,
+	FOREIGN KEY(`team_fifa_api_id`) REFERENCES `Team`(`team_fifa_api_id`),
+	FOREIGN KEY(`team_api_id`) REFERENCES `Team`(`team_api_id`)
+);
+
+## Business context
+semantic_models:
+  - table_name: Country
+    name: "European Football Country Reference"
+    type: Physical Table
+    measures:
+      - id: country_count
+        expr: "COUNT(ID)"
+        synonyms: [number of countries, total countries, country total]
+        desc: "Counts the number of country records in the table."
+      - id: distinct_country_name_count
+        expr: "COUNT(DISTINCT NAME)"
+        synonyms: [unique countries, distinct countries, unique country names]
+        desc: "Counts the number of unique country names."
+      - id: min_country_id
+        expr: "MIN(ID)"
+        synonyms: [lowest country key, first country id]
+        desc: "Returns the lowest country identifier in the table."
+      - id: max_country_id
+        expr: "MAX(ID)"
+        synonyms: [highest country key, last country id]
+        desc: "Returns the highest country identifier in the table."
+      - id: avg_country_name_length
+        expr: "AVG(LENGTH(NAME))"
+        synonyms: [average name length, mean country name length]
+        desc: "Average number of characters in country names."
+    dimensions:
+      - id: country_id
+        type: derived
+        logic: "ID"
+        synonyms: [country key, country code, country surrogate key]
+        role: MeasureCandidate
+      - id: country_name
+        type: derived
+        logic: "NAME"
+        synonyms: [country, nation, nation name, market]
+        role: SliceKey
+      - id: country_name_initial
+        type: derived
+        logic: "UPPER(SUBSTRING(NAME, 1, 1))"
+        synonyms: [alphabetical group, name letter, starting letter]
+        role: SliceKey
+      - id: country_name_length_band
+        type: derived
+        logic: "CASE WHEN LENGTH(NAME) <= 6 THEN 'Short' WHEN LENGTH(NAME) <= 12 THEN 'Medium' ELSE 'Long' END"
+        synonyms: [name length category, name size group]
+        role: SliceKey
+    physical_columns: # STRICT ALLOW-LIST
+      - ID (NUMBER)
+      - NAME (CLOB)
+    joins:
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.COUNTRY.ID = EUROPEAN_FOOTBALL_2.MATCH.COUNTRY_ID"
+        cardinality: many_to_one
+      - target_table: League
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.LEAGUE ON EUROPEAN_FOOTBALL_2.COUNTRY.ID = EUROPEAN_FOOTBALL_2.LEAGUE.COUNTRY_ID"
+        cardinality: many_to_one
+  - table_name: League
+    name: "European Football League Directory"
+    type: Physical Table
+    measures:
+      - id: league_count
+        expr: "COUNT(ID)"
+        synonyms: [number of leagues, total leagues, league total]
+        desc: "Total number of league records in the directory."
+      - id: distinct_league_count
+        expr: "COUNT(DISTINCT ID)"
+        synonyms: [unique leagues, distinct leagues]
+        desc: "Number of unique leagues identified by system ID."
+      - id: distinct_country_count
+        expr: "COUNT(DISTINCT COUNTRY_ID)"
+        synonyms: [countries covered, unique countries, country coverage]
+        desc: "Number of unique countries that have at least one associated..."
+      - id: leagues_per_country
+        expr: "CAST(COUNT(ID) AS REAL) / NULLIF(COUNT(DISTINCT COUNTRY_ID), 0)"
+        synonyms: [average leagues per country, league density, leagues per nation]
+        desc: "Average number of leagues per country, calculated as total l..."
+      - id: unassigned_league_count
+        expr: "SUM(CASE WHEN COUNTRY_ID IS NULL THEN 1 ELSE 0 END)"
+        synonyms: [leagues missing country, orphan leagues, no-country leagues]
+        desc: "Number of leagues with no country assigned (COUNTRY_ID is nu..."
+      - id: avg_league_name_length
+        expr: "AVG(LENGTH(NAME))"
+        synonyms: [average name length, mean league name length]
+        desc: "Average number of characters in league names, useful for dat..."
+    dimensions:
+      - id: league_id
+        type: derived
+        logic: "ID"
+        synonyms: [league key, league identifier]
+        role: MeasureCandidate
+      - id: league_name
+        type: derived
+        logic: "NAME"
+        synonyms: [competition name, league label, league title]
+        role: SliceKey
+      - id: country_id
+        type: physical
+        column: "country_id"
+        column_in_sql: "COUNTRY_ID"
+        synonyms: [nation ID, country key]
+        role: MeasureCandidate
+      - id: league_name_initial
+        type: derived
+        logic: "UPPER(SUBSTRING(NAME, 1, 1))"
+        synonyms: [name first letter, alphabetical group]
+        role: SliceKey
+      - id: league_name_length_band
+        type: derived
+        logic: "CASE WHEN LENGTH(NAME) <= 10 THEN 'Short' WHEN LENGTH(NAME) <= 20 THEN 'Medium' ELSE 'Long' END"
+        synonyms: [name length group, name size category]
+        role: SliceKey
+      - id: country_assignment_status
+        type: derived
+        logic: "CASE WHEN COUNTRY_ID IS NULL THEN 'Unassigned' ELSE 'Assigned' END"
+        synonyms: [country mapping status, country link status]
+        role: SliceKey
+    physical_columns: # STRICT ALLOW-LIST
+      - COUNTRY_ID (NUMBER)
+      - ID (NUMBER)
+      - NAME (CLOB)
+    joins:
+      - target_table: Match
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.MATCH ON EUROPEAN_FOOTBALL_2.LEAGUE.ID = EUROPEAN_FOOTBALL_2.MATCH.LEAGUE_ID"
+        cardinality: many_to_one
+      - target_table: Country
+        condition: "LEFT JOIN EUROPEAN_FOOTBALL_2.COUNTRY ON EUROPEAN_FOOTBALL_2.LEAGUE.COUNTRY_ID = EUROPEAN_FOOTBALL_2.COUNTRY.ID"
+        cardinality: many_to_one
+  - table_name: Match
+    name: "European Football Match Results"
+    type: Physical Table
+    measures:
+      - id: total_matches
+        expr: "COUNT(MATCH_API_ID)"
+        synonyms: [match count, games played, number of fixtures]
+        desc: "Count of matches played, based on the unique match identifie..."
+      - id: total_goals
+        expr: "SUM(COALESCE(HOME_TEAM_GOAL, 0) + COALESCE(AWAY_TEAM_GOAL, 0))"
+        synonyms: [goals scored, combined goals, total goals in matches]
+        desc: "Sum of all goals scored by both teams across matches."
+      - id: total_home_goals
+        expr: "SUM(HOME_TEAM_GOAL)"
+        synonyms: [home goals, goals scored at home]
+        desc: "Sum of goals scored by home teams."
+      - id: total_away_goals
+        expr: "SUM(AWAY_TEAM_GOAL)"
+        synonyms: [away goals, goals scored away]
+        desc: "Sum of goals scored by away teams."
+      - id: avg_goals_per_match
+        expr: "AVG(HOME_TEAM_GOAL + AWAY_TEAM_GOAL)"
+        synonyms: [goals per game, average match goals, scoring rate]
+        desc: "Average combined goals (home plus away) per match."
+      - id: avg_home_goals
+        expr: "AVG(HOME_TEAM_GOAL)"
+        synonyms: [home goals per match, home scoring average]
+        desc: "Average goals scored by the home team per match."
+      - id: avg_away_goals
+        expr: "AVG(AWAY_TEAM_GOAL)"
+        synonyms: [away goals per match, away scoring average]
+        desc: "Average goals scored by the away team per match."
+      - id: home_wins
+        expr: "SUM(CASE WHEN HOME_TEAM_GOAL > AWAY_TEAM_GOAL THEN 1 ELSE 0 END)"
+        synonyms: [home victories, home team wins]
+        desc: "Number of matches where the home team scored more goals than..."
+      - id: away_wins
+        expr: "SUM(CASE WHEN AWAY_TEAM_GOAL > HOME_TEAM_GOAL THEN 1 ELSE 0 END)"
+        synonyms: [away victories, away team wins, road wins]
+        desc: "Number of matches where the away team scored more goals than..."
+      - id: draws
+        expr: "SUM(CASE WHEN HOME_TEAM_GOAL = AWAY_TEAM_GOAL THEN 1 ELSE 0 END)"
+        synonyms: [tied matches, drawn games, ties]
+        desc: "Number of matches that ended with equal goals for both teams..."
+      - id: home_win_rate
+        expr: "CAST(SUM(CASE WHEN HOME_TEAM_GOAL > AWAY_TEAM_GOAL THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [home win percentage, home victory rate]
+        desc: "Share of matches won by the home team."
+      - id: away_win_rate
+        expr: "CAST(SUM(CASE WHEN AWAY_TEAM_GOAL > HOME_TEAM_GOAL THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [away win percentage, away victory rate, road win rate]
+        desc: "Share of matches won by the away team."
+      - id: draw_rate
+        expr: "CAST(SUM(CASE WHEN HOME_TEAM_GOAL = AWAY_TEAM_GOAL THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [draw percentage, tie rate]
+        desc: "Share of matches that ended in a draw."
+      - id: home_goal_difference
+        expr: "SUM(HOME_TEAM_GOAL - AWAY_TEAM_GOAL)"
+        synonyms: [home net goals, home goal margin total]
+        desc: "Net goals for the home team (home goals minus away goals) su..."
+      - id: avg_goal_margin
+        expr: "AVG(ABS(HOME_TEAM_GOAL - AWAY_TEAM_GOAL))"
+        synonyms: [average winning margin, avg score difference]
+        desc: "Average absolute difference in goals between the two teams p..."
+      - id: home_clean_sheet_rate
+        expr: "CAST(SUM(CASE WHEN AWAY_TEAM_GOAL = 0 THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [home shutout rate, home zero-concession rate]
+        desc: "Share of matches in which the home team conceded no goals."
+      - id: away_clean_sheet_rate
+        expr: "CAST(SUM(CASE WHEN HOME_TEAM_GOAL = 0 THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [away shutout rate, away zero-concession rate]
+        desc: "Share of matches in which the away team conceded no goals."
+      - id: both_teams_scored_rate
+        expr: "CAST(SUM(CASE WHEN HOME_TEAM_GOAL > 0 AND AWAY_TEAM_GOAL > 0 THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [BTTS rate, goal both ways rate]
+        desc: "Share of matches in which both teams scored at least one goa..."
+      - id: over_2_5_goals_rate
+        expr: "CAST(SUM(CASE WHEN HOME_TEAM_GOAL + AWAY_TEAM_GOAL > 2 THEN 1.0 ELSE 0 END) AS REAL) / NULLIF(COUNT(MATCH_API_ID), 0)"
+        synonyms: [over 2.5 hit rate, high scoring match rate]
+        desc: "Share of matches with more than 2.5 total goals (3 or more)."
+      - id: avg_home_win_odds_bet365
+        expr: "AVG(B365H)"
+        synonyms: [average home odds, Bet365 home price]
+        desc: "Average Bet365 decimal odds for a home win (B365H)."
+      - id: avg_draw_odds_bet365
+        expr: "AVG(B365D)"
+        synonyms: [average draw odds, Bet365 draw price]
+        desc: "Average Bet365 decimal odds for a draw (B365D)."
+      - id: avg_away_win_odds_bet365
+        expr: "AVG(B365A)"
+        synonyms: [average away odds, Bet365 away price]
+        desc: "Average Bet365 decimal odds for an away win (B365A)."
+      - id: avg_implied_home_probability
+        expr: "AVG(CAST(1 AS REAL) / NULLIF(B365H, 0))"
+        synonyms: [implied home probability, market home win chance]
+        desc: "Average market-implied probability of a home win, calculated..."
+      - id: distinct_home_teams
+        expr: "COUNT(DISTINCT HOME_TEAM_API_ID)"
+        synonyms: [home team count, unique home clubs]
+        desc: "Count of unique teams that played as the home side."
+      - id: distinct_away_teams
+        expr: "COUNT(DISTINCT AWAY_TEAM_API_ID)"
+        synonyms: [away team count, unique away clubs]
+        desc: "Count of unique teams that played as the away side."
+      - id: distinct_leagues
+        expr: "COUNT(DISTINCT LEAGUE_ID)"
+        synonyms: [league count, number of competitions]
+        desc: "Count of unique leagues represented in the matches."
+      - id: distinct_seasons
+        expr: "COUNT(DISTINCT SEASON)"
+        synonyms: [season count, number of seasons]
+        desc: "Count of unique seasons represented in the matches."
+    dimensions:
+      - id: season
+        type: physical
+        column: "season"
+        column_in_sql: "SEASON"
+        synonyms: [campaign, season label, year]
+        role: SliceKey
+      - id: season_start_year
+        type: derived
+        logic: "CAST(SUBSTRING(SEASON, 1, 4) AS REAL(4))"
+        synonyms: [season year, start year]
+        role: MeasureCandidate
+      - id: league_id
+        type: physical
+        column: "league_id"
+        column_in_sql: "LEAGUE_ID"
+        synonyms: [competition ID, league key]
+        role: MeasureCandidate
+      - id: country_id
+        type: physical
+[context trimmed to budget]
+
+## Question
+What is the average overall rating of the players born before the year 1986?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

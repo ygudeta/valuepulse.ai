@@ -1,0 +1,14 @@
+fastapi==0.165.0
+uvicorn==0.40.0
+pydantic>=2.10
+pulp==3.3.2
+highspy==1.16.0
+duckdb==2.0.1
+pyarrow==26.0.1
+pyspark-client==4.0.1
+# ortools 9.12 needs protobuf<5.30; newer grpcio-status/googleapis-common-protos need protobuf>=6.33 and broke Spark Connect
+grpcio-status==1.71.2
+googleapis-common-protos==1.69.2
+ortools==9.12.4544
+gurobipy==12.0.3
+cuopt-sh-client

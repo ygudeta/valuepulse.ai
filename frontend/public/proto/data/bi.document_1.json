@@ -1,0 +1,3934 @@
+{
+    "id": "bi.document_1.json",
+    "name": "Insights into Storefront Sales Performance",
+    "status": "active",
+    "created": "2025-01-04T19:04:32.993Z",
+    "note": "Analyzes sales trends and performance metrics across physical retail locations.",
+    "owner": {
+        "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+        "name": "Zoe Claire",
+        "email": "zoe@claire",
+        "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+        "status": "active",
+        "created": "2025-01-04T19:04:32.993Z",
+        "role": {
+            "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+            "name": "Senior"
+        },
+        "department": {
+            "id": "98765432-10fe-dcba-9876-543210abcdef",
+            "name": "Finance",
+            "symbol": "vp:i-[mdi--cash-multiple]",
+            "color": "oklch(70% 0.183 293.541)"
+        }
+    },
+    "images": {
+        "light": "/proto/images/bi/1_light.png",
+        "dark": "/proto/images/bi/1_dark.png"
+    },
+    "counts": {
+        "widgets": 10
+    },
+    "filters": [
+        {
+            "id": "1",
+            "type": "select",
+            "label": "Domain",
+            "mode": "single",
+            "options": [
+                {
+                    "id": "1",
+                    "label": "Sales",
+                    "color": "info"
+                },
+                {
+                    "id": "2",
+                    "label": "Finance",
+                    "color": "warning"
+                },
+                {
+                    "id": "3",
+                    "label": "Marketing",
+                    "color": "error"
+                },
+                {
+                    "id": "4",
+                    "label": "Purchasing",
+                    "color": "success"
+                }
+            ]
+        },
+        {
+            "id": "2",
+            "type": "date",
+            "label": "Date",
+            "mode": "date"
+        },
+        {
+            "id": "3",
+            "type": "range",
+            "label": "Loss",
+            "mode": "number"
+        }
+    ],
+    "widgets": [
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+            "type": "bar",
+            "name": "Products Created & Used",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 0,
+                "y": 0
+            },
+            "sources": [
+                { "from": "repository", "entity": "f8b1b3a0-5c7d-4e1a-8b4e-9c2f0a1b3d5e" },
+                { "from": "product", "entity": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1" },
+                { "from": "connection", "entity": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b" }
+            ],
+            "view": {
+                "type": "bar",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Period", "type": "ordinal" },
+                        { "name": "Created", "type": "number" },
+                        { "name": "Used", "type": "number" }
+                    ],
+                    "source": [
+                        ["2025 Q1", 3800, 3200],
+                        ["2025 Q2", 4900, 4100],
+                        ["2025 Q3", 2700, 1600]
+                    ]
+                }
+            },
+            "option": {
+                "backgroundColor": "transparent",
+                "grid": {
+                    "left": 0,
+                    "right": 0,
+                    "top": 0,
+                    "bottom": 18
+                },
+                "tooltip": {
+                    "trigger": "axis"
+                },
+                "xAxis": {
+                    "type": "category",
+                    "axisTick": {
+                        "show": false
+                    },
+                    "axisLabel": {
+                        "fontSize": 10
+                    },
+                    "data": ["2025 Q1", "2025 Q2", "2025 Q3"]
+                },
+                "yAxis": {
+                    "show": false
+                },
+                "series": [
+                    {
+                        "name": "Created",
+                        "data": [38, 49, 27],
+                        "type": "bar",
+                        "barGap": "10%",
+                        "barCategoryGap": "35%",
+                        "itemStyle": {
+                            "borderRadius": [5, 5, 0, 0]
+                        }
+                    },
+                    {
+                        "name": "Used",
+                        "data": [32, 41, 16],
+                        "type": "bar",
+                        "itemStyle": {
+                            "borderRadius": [5, 5, 0, 0]
+                        }
+                    }
+                ]
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Created",
+                    "color": "#5d68da"
+                },
+                {
+                    "id": 2,
+                    "name": "Used",
+                    "color": "#b2d943"
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": 2,
+                        "name": "Sum Order Total",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "Total gross revenue from orders.",
+                        "expression": "SUM(ORDER_TOTAL)",
+                        "synonym": "total sales, revenue sum",
+                        "display": "Total Sum ($)"
+                    },
+                    {
+                        "id": 4,
+                        "name": "Created Date",
+                        "flag": "dimension",
+                        "type": "date",
+                        "description": "The date the record or order was created.",
+                        "expression": "ORDER_DATE",
+                        "synonym": "creation date, order day",
+                        "display": "Created Date"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": 2,
+                        "name": "New Customer Status",
+                        "flag": "dimension",
+                        "type": "int",
+                        "description": "Binary flag indicating if the customer is new (1) or repeat (0).",
+                        "expression": "CASE WHEN IS_NEW THEN 1 ELSE 0 END",
+                        "synonym": "used status, is new flag",
+                        "display": "New vs Repeat Status"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "f81d4f3e-7c4e-4e6c-b9d6-8b1a2c3d4e5f",
+            "type": "sankey",
+            "name": "Module Sources Flow",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "f48f7ade-52b7-4780-af3b-4f6fc4ad53bb",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of data-related issues or approval requests that must be elevated to higher authority levels.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 4,
+                "y": 0
+            },
+            "sources": [
+                { "from": "product", "entity": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1" },
+                { "from": "connection", "entity": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b" }
+            ],
+            "view": {
+                "type": "sankey",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Poducts" },
+                        { "name": "Connections" },
+                        { "name": "Threads" },
+                        { "name": "Jobs" },
+                        { "name": "Explorer" },
+                        { "name": "Boards" }
+                    ],
+                    "source": [
+                        ["Poducts", "Threads", 5000000],
+                        ["Poducts", "Jobs", 3000000],
+                        ["Connections", "Explorer", 8000000],
+                        ["Poducts", "Explorer", 3000000],
+                        ["Explorer", "Threads", 1000000],
+                        ["Explorer", "Boards", 2000000]
+                    ]
+                }
+            },
+            "view0": {
+                "type": "sankey",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "ATL" },
+                        { "name": "AUS" },
+                        { "name": "DTW" },
+                        { "name": "JFK" },
+                        { "name": "BOS" },
+                        { "name": "LGA" },
+                        { "name": "LAX" },
+                        { "name": "MSP" },
+                        { "name": "SAN" },
+                        { "name": "SLC" },
+                        { "name": "SEA" },
+                        { "name": "CUN" },
+                        { "name": "LHR" },
+                        { "name": "MCO" }
+                    ],
+                    "source": [
+                        ["ATL", "AUS", 114751],
+                        ["ATL", "DTW", 108465],
+                        ["ATL", "JFK", 103055],
+                        ["ATL", "BOS", 106081],
+                        ["ATL", "LGA", 102353],
+                        ["ATL", "LAX", 106877],
+                        ["ATL", "MSP", 115117],
+                        ["ATL", "SAN", 106970],
+                        ["ATL", "SLC", 99422],
+                        ["ATL", "SEA", 104451],
+                        ["ATL", "CUN", 184982],
+                        ["ATL", "LHR", 178020],
+                        ["ATL", "MCO", 93607],
+
+                        ["AUS", "DTW", 9003],
+                        ["AUS", "JFK", 10714],
+                        ["AUS", "BOS", 10119],
+                        ["AUS", "LGA", 9148],
+                        ["AUS", "LAX", 8615],
+                        ["AUS", "MSP", 10107],
+                        ["AUS", "SAN", 8609],
+                        ["AUS", "SLC", 7925],
+                        ["AUS", "SEA", 7215],
+                        ["AUS", "CUN", 11488],
+                        ["AUS", "LHR", 16501],
+                        ["AUS", "MCO", 9301],
+
+                        ["DTW", "BOS", 21552],
+                        ["DTW", "LGA", 20326],
+                        ["DTW", "LAX", 18254],
+                        ["DTW", "MSP", 21182],
+                        ["DTW", "SAN", 19597],
+                        ["DTW", "SLC", 18510],
+                        ["DTW", "SEA", 16818],
+                        ["DTW", "LHR", 36582],
+                        ["DTW", "MCO", 15450],
+
+                        ["JFK", "LGA", 15720],
+                        ["JFK", "LAX", 18982],
+                        ["JFK", "MSP", 17074],
+                        ["JFK", "SAN", 17669],
+                        ["JFK", "SLC", 17470],
+                        ["JFK", "SEA", 16745],
+                        ["JFK", "LHR", 30209],
+                        ["JFK", "MCO", 17739],
+
+                        ["BOS", "LGA", 17665],
+                        ["BOS", "LAX", 17148],
+                        ["BOS", "MSP", 18131],
+                        ["BOS", "SAN", 22178],
+                        ["BOS", "SLC", 22098],
+                        ["BOS", "SEA", 16559],
+                        ["BOS", "CUN", 35415],
+                        ["BOS", "LHR", 29469],
+                        ["BOS", "MCO", 16521],
+
+                        ["LGA", "MSP", 16933],
+                        ["LGA", "SAN", 17919],
+                        ["LGA", "SLC", 17590],
+                        ["LGA", "SEA", 17894],
+                        ["LGA", "CUN", 30866],
+                        ["LGA", "LHR", 31854],
+                        ["LGA", "MCO", 18561],
+
+                        ["LAX", "MSP", 20752],
+                        ["LAX", "SAN", 17824],
+                        ["LAX", "SLC", 18869],
+                        ["LAX", "SEA", 20163],
+                        ["LAX", "CUN", 29095],
+                        ["LAX", "LHR", 29053],
+                        ["LAX", "MCO", 18936],
+
+                        ["MSP", "SAN", 17980],
+                        ["MSP", "SLC", 19012],
+                        ["MSP", "SEA", 19712],
+                        ["MSP", "MCO", 16233],
+
+                        ["SAN", "SLC", 7135],
+                        ["SAN", "SEA", 7246],
+                        ["SAN", "CUN", 12685],
+
+                        ["SLC", "SEA", 18917],
+                        ["SLC", "LHR", 35102],
+                        ["SLC", "MCO", 20632],
+
+                        ["SEA", "CUN", 34162],
+                        ["SEA", "MCO", 23026],
+
+                        ["CUN", "LHR", 14093],
+                        ["CUN", "MCO", 17178],
+
+                        ["LHR", "MCO", 15892]
+                    ]
+                }
+            },
+            "option": {
+                "backgroundColor": "transparent",
+                "tooltip": {
+                    "trigger": "item"
+                },
+                "series": {
+                    "type": "sankey",
+                    "layout": "none",
+                    "top": 5,
+                    "bottom": 5,
+                    "left": 7,
+                    "right": 50,
+                    "nodeWidth": 10,
+                    "nodeGap": 20,
+                    "label": {
+                        "fontSize": 10
+                    },
+                    "emphasis": {
+                        "focus": "adjacency"
+                    },
+                    "data": [
+                        {
+                            "name": "Poducts"
+                        },
+                        {
+                            "name": "Connections"
+                        },
+                        {
+                            "name": "Threads"
+                        },
+                        {
+                            "name": "Jobs"
+                        },
+                        {
+                            "name": "Explorer"
+                        },
+                        {
+                            "name": "Boards"
+                        }
+                    ],
+                    "links": [
+                        {
+                            "source": "Poducts",
+                            "target": "Threads",
+                            "value": 5
+                        },
+                        {
+                            "source": "Poducts",
+                            "target": "Jobs",
+                            "value": 3
+                        },
+                        {
+                            "source": "Connections",
+                            "target": "Explorer",
+                            "value": 8
+                        },
+                        {
+                            "source": "Poducts",
+                            "target": "Explorer",
+                            "value": 3
+                        },
+                        {
+                            "source": "Explorer",
+                            "target": "Threads",
+                            "value": 1
+                        },
+                        {
+                            "source": "Explorer",
+                            "target": "Boards",
+                            "value": 2
+                        }
+                    ]
+                }
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Products",
+                    "color": "#41be96"
+                },
+                {
+                    "id": 2,
+                    "name": "Connections",
+                    "color": "#fab143"
+                },
+                {
+                    "id": 3,
+                    "name": "Explorer",
+                    "color": "#41be96"
+                },
+                {
+                    "id": 4,
+                    "name": "Threads",
+                    "color": "#79a09e"
+                },
+                {
+                    "id": 5,
+                    "name": "Jobs",
+                    "color": "#a7cd50"
+                },
+                {
+                    "id": 6,
+                    "name": "Boards",
+                    "color": "#5d68da"
+                }
+            ],
+            "metrics": {
+                "single": [
+                    {
+                        "id": 2,
+                        "name": "Total Revenue",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "The sum of all order totals before refunds.",
+                        "expression": "SUM(ORDER_TOTAL)",
+                        "synonym": "sum, total sales",
+                        "display": "Total Revenue"
+                    },
+                    {
+                        "id": 4,
+                        "name": "Created Date",
+                        "flag": "dimension",
+                        "type": "date",
+                        "description": "The date the transaction was recorded.",
+                        "expression": "ORDER_DATE",
+                        "synonym": "order date, transaction day",
+                        "display": "Created Date"
+                    },
+                    {
+                        "id": 5,
+                        "name": "Customer Type Status",
+                        "flag": "dimension",
+                        "type": "int",
+                        "description": "Numerical status: 1 for New Customers, 0 for Existing/Repeat Customers.",
+                        "expression": "CASE WHEN IS_NEW THEN 1 ELSE 0 END",
+                        "synonym": "used status, customer flag",
+                        "display": "User Status (1=New, 0=Repeat)"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "e2c56db5-dffb-48d2-b060-d0f5a71096e0",
+            "type": "donut",
+            "name": "Request-Approval Workflows",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "0189f0c3-b21a-4eca-a973-99cecc3353f5",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Workflow status distribution for product request/approval.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 8,
+                "y": 0
+            },
+            "sources": [
+                { "from": "product", "entity": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1" },
+                { "from": "product", "entity": "random-uuid-24" },
+                { "from": "connection", "entity": "3e7c9b2a-0f7b-4c8d-9e5e-1f4b2c8a6d3f" },
+                { "from": "repository", "entity": "f8b1b3a0-5c7d-4e1a-8b4e-9c2f0a1b3d5e" }
+            ],
+            "view": {
+                "type": "donut",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Status", "type": "ordinal" },
+                        { "name": "Count", "type": "number" }
+                    ],
+                    "source": [
+                        ["Pending", 1100],
+                        ["Approved", 1900],
+                        ["Tracked", 900],
+                        ["Rejected", 1500]
+                    ]
+                }
+            },
+            "view0": {
+                "type": "pie",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "c_mktsegment",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "total_account_balance",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        ["AUTOMOBILE", 134993447484.52],
+                        ["BUILDING", 134985355163.21],
+                        ["FURNITURE", 135020232851.68],
+                        ["HOUSEHOLD", 135026956154.88],
+                        ["MACHINERY", 135022132413.76]
+                    ]
+                },
+                "tree": null,
+                "graph": null
+            },
+            "option0": {
+                "legend": {},
+                "tooltip": {},
+                "dataset": {
+                    "dimensions": ["product", "2024_Sales", "2025_Sales"],
+                    "source": [
+                        { "product": "Matcha Latte", "2024_Sales": 43.3, "2025_Sales": 85.8 },
+                        { "product": "Milk Tea", "2024_Sales": 83.1, "2025_Sales": 73.4 },
+                        { "product": "Cheese Cocoa", "2024_Sales": 86.4, "2025_Sales": 65.2 },
+                        { "product": "Walnut Brownie", "2024_Sales": 72.4, "2025_Sales": 53.9 }
+                    ]
+                },
+                "xAxis": { "type": "category" },
+                "yAxis": {},
+                "series": [
+                    { "type": "bar", "encode": { "x": "product", "y": "2024_Sales" } },
+                    { "type": "line", "encode": { "x": "product", "y": "2025_Sales" } }
+                ]
+            },
+            "option": {
+                "backgroundColor": "transparent",
+                "grid": {
+                    "left": 100,
+                    "right": 0,
+                    "top": 0
+                },
+                "title": {
+                    "text": "54",
+                    "left": "center",
+                    "top": "center",
+                    "textVerticalAlign": "middle"
+                },
+                "tooltip": {
+                    "trigger": "item"
+                },
+                "legend": {
+                    "bottom": 0,
+                    "itemWidth": 10,
+                    "itemHeight": 10
+                },
+                "series": [
+                    {
+                        "type": "pie",
+                        "center": ["50%", "45%"],
+                        "radius": ["50%", "75%"],
+                        "padAngle": 2,
+                        "itemStyle": {
+                            "borderRadius": 4
+                        },
+                        "data": [
+                            {
+                                "value": 11,
+                                "name": "Pending"
+                            },
+                            {
+                                "value": 19,
+                                "name": "Approved"
+                            },
+                            {
+                                "value": 9,
+                                "name": "Tracked"
+                            },
+                            {
+                                "value": 15,
+                                "name": "Rejected"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "optionB": {
+                "title": { "text": "Waterfall Chart", "subtext": "Living Expenses in Shenzhen" },
+                "tooltip": { "trigger": "axis", "axisPointer": { "type": "shadow" } },
+                "grid": { "left": "3%", "right": "4%", "bottom": "3%", "containLabel": true },
+                "xAxis": {
+                    "type": "category",
+                    "splitLine": { "show": false },
+                    "data": ["Total", "Rent", "Utilities", "Transportation", "Meals", "Other"]
+                },
+                "yAxis": { "type": "value" },
+                "series": [
+                    {
+                        "name": "Placeholder",
+                        "type": "bar",
+                        "stack": "Total",
+                        "itemStyle": { "borderColor": "transparent", "color": "transparent" },
+                        "emphasis": { "itemStyle": { "borderColor": "transparent", "color": "transparent" } },
+                        "data": [0, 1700, 1400, 1200, 300, 0]
+                    },
+                    {
+                        "name": "Life Cost",
+                        "type": "bar",
+                        "stack": "Total",
+                        "label": { "show": true, "position": "inside" },
+                        "data": [2900, 1200, 300, 200, 900, 300]
+                    }
+                ]
+            },
+            "optionC": {
+                "color": [
+                    "#5470c6",
+                    "#91cc75",
+                    "#fac858",
+                    "#ee6666",
+                    "#73c0de",
+                    "#3ba272",
+                    "#fc8452",
+                    "#9a60b4",
+                    "#ea7ccc"
+                ],
+                "toolbox": {
+                    "show": true,
+                    "feature": {
+                        "dataView": {
+                            "readOnly": false
+                        },
+                        "magicType": {
+                            "type": ["line", "bar", "stack"]
+                        },
+                        "restore": {},
+                        "saveAsImage": {}
+                    }
+                },
+                "grid": {
+                    "top": "12%",
+                    "left": "3%",
+                    "right": "4%",
+                    "bottom": "10%",
+                    "containLabel": true
+                },
+                "tooltip": {
+                    "trigger": "axis",
+                    "axisPointer": {
+                        "type": "shadow"
+                    }
+                },
+                "legend": {
+                    "data": [
+                        "Chick-fil-A 7th St NW",
+                        "Chick-fil-A Figueroa",
+                        "Chick-fil-A Peachtree Center",
+                        "Chick-fil-A Post Oak",
+                        "Chick-fil-A Stemmons Fwy"
+                    ],
+                    "top": "bottom",
+                    "type": "scroll"
+                },
+                "xAxis": {
+                    "type": "value"
+                },
+                "yAxis": {
+                    "type": "category",
+                    "data": [
+                        "2023-10-31",
+                        "2023-11-01",
+                        "2023-11-02",
+                        "2023-11-03",
+                        "2023-11-04",
+                        "2023-11-05",
+                        "2023-11-06",
+                        "2023-11-07",
+                        "2023-11-08",
+                        "2023-11-09",
+                        "2023-11-10",
+                        "2023-11-11",
+                        "2023-11-12",
+                        "2023-11-13",
+                        "2023-11-14",
+                        "2023-11-15",
+                        "2023-11-16",
+                        "2023-11-17",
+                        "2023-11-18",
+                        "2023-11-19"
+                    ],
+                    "name": "order_date"
+                },
+                "dataZoom": null,
+                "series": [
+                    {
+                        "name": "Chick-fil-A 7th St NW",
+                        "type": "bar",
+                        "stack": "total",
+                        "areaStyle": null,
+                        "data": [
+                            16802, 20819.22, 22123.75, 22447.19, 21238.26, 22474.87, 21792.39, 20890.22, 20187.99,
+                            22604.72, 22796.05, 21762.38, 22088.64, 21733.54, 21520.57, 21628.2, 21454.53, 21234.56,
+                            21553.73, 21789.32
+                        ],
+                        "itemStyle": {
+                            "color": "#5470c6"
+                        }
+                    },
+                    {
+                        "name": "Chick-fil-A Figueroa",
+                        "type": "bar",
+                        "stack": "total",
+                        "areaStyle": null,
+                        "data": [
+                            17071.2, 21025.31, 22125.47, 21585.78, 22010.73, 23284.83, 22389.48, 23385.66, 21295.47,
+                            21846.81, 22040.78, 21231.36, 21672.34, 22427.81, 22895.12, 22864.48, 22460.12, 22653.62,
+                            22608.26, 22049.94
+                        ],
+                        "itemStyle": {
+                            "color": "#91cc75"
+                        }
+                    },
+                    {
+                        "name": "Chick-fil-A Peachtree Center",
+                        "type": "bar",
+                        "stack": "total",
+                        "areaStyle": null,
+                        "data": [
+                            18408.22, 21818.83, 21945.16, 22905.59, 22554.17, 22362.14, 22361.17, 21222.38, 23162.48,
+                            21266.13, 22041.12, 22295.17, 22251.34, 22204.04, 22678.68, 22502.55, 22042.69, 21660.8,
+                            22849.75, 22495.22
+                        ],
+                        "itemStyle": {
+                            "color": "#fac858"
+                        }
+                    },
+                    {
+                        "name": "Chick-fil-A Post Oak",
+                        "type": "bar",
+                        "stack": "total",
+                        "areaStyle": null,
+                        "data": [
+                            17703.25, 22018.91, 21615.39, 21473.22, 21395.94, 21544.27, 23075.26, 21283.17, 20698.16,
+                            22015.14, 22664.32, 21920.42, 21289.56, 22493.87, 22213.78, 20821.81, 22346.37, 22904.61,
+                            22337.54, 21414.39
+                        ],
+                        "itemStyle": {
+                            "color": "#ee6666"
+                        }
+                    },
+                    {
+                        "name": "Chick-fil-A Stemmons Fwy",
+                        "type": "bar",
+                        "stack": "total",
+                        "areaStyle": null,
+                        "data": [
+                            17769.08, 23311.36, 20222.81, 22531.33, 20996.3, 22567.98, 21690.09, 22091.32, 22393.46,
+                            22047.2, 21050.47, 22516.5, 22303.09, 22431.23, 21322.12, 21824.23, 21040.54, 22694.91,
+                            21507.19, 21104.47
+                        ],
+                        "itemStyle": {
+                            "color": "#73c0de"
+                        }
+                    }
+                ]
+            },
+            "optionD": {
+                "series": [
+                    {
+                        "type": "sunburst",
+                        "data": [
+                            {
+                                "name": "CA",
+                                "itemStyle": {
+                                    "color": "#5470c6"
+                                },
+                                "children": [
+                                    {
+                                        "name": "Los Angeles",
+                                        "value": 16181427.1
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "DC",
+                                "itemStyle": {
+                                    "color": "#91cc75"
+                                },
+                                "children": [
+                                    {
+                                        "name": "Washington",
+                                        "value": 15825721.51
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "GA",
+                                "itemStyle": {
+                                    "color": "#fac858"
+                                },
+                                "children": [
+                                    {
+                                        "name": "Atlanta",
+                                        "value": 16144788.38
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "TX",
+                                "itemStyle": {
+                                    "color": "#ee6666"
+                                },
+                                "children": [
+                                    {
+                                        "name": "Dallas",
+                                        "value": 16149019.98
+                                    },
+                                    {
+                                        "name": "Houston",
+                                        "value": 16131598.58
+                                    }
+                                ]
+                            }
+                        ],
+                        "radius": [0, "90%"]
+                    }
+                ],
+                "backgroundColor": "transparent"
+            },
+            "series": [
+                {
+                    "id": 1,
+                    "name": "Pending",
+                    "color": "#5d68da"
+                },
+                {
+                    "id": 2,
+                    "name": "Approved",
+                    "color": "#b2d943"
+                },
+                {
+                    "id": 3,
+                    "name": "Tracked",
+                    "color": "#525171"
+                },
+                {
+                    "id": 4,
+                    "name": "Rejected",
+                    "color": "#fc9e55"
+                }
+            ],
+            "metrics": {
+                "single": [
+                    {
+                        "id": 1,
+                        "name": "Status Type",
+                        "flag": "dimension",
+                        "type": "varchar",
+                        "description": "The operational category or channel status (e.g., Delivery, DineIn).",
+                        "expression": "CHANNEL",
+                        "synonym": "status, channel type, order mode",
+                        "display": "Status Type"
+                    },
+                    {
+                        "id": 2,
+                        "name": "Order Count",
+                        "flag": "measure",
+                        "type": "int",
+                        "description": "Total number of orders processed.",
+                        "expression": "COUNT(ORDER_ID)",
+                        "synonym": "count, volume, total orders",
+                        "display": "Count"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "2f1b6e2c-9e7f-4e3f-8d3a-1f4b2e7c1a2f",
+            "type": "area",
+            "name": "Workflows Progress Over Time By Department",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "fca7c8ce-67ff-40a6-a039-2f2363637b1b",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Tracks and visualizes the status and advancement of data product requests and approvals across departments, helping teams monitor progress, identify bottlenecks, and ensure timely completion of each workflow phase.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 0,
+                "y": 4
+            },
+            "view": {
+                "type": "area",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Week", "type": "time" },
+                        { "name": "Management", "type": "number" },
+                        { "name": "Human Resource", "type": "number" },
+                        { "name": "Production", "type": "number" }
+                    ],
+                    "source": [
+                        ["2024-01-01", 2, 0, 1],
+                        ["2024-01-08", 0, 1, 0],
+                        ["2024-01-15", 1, 2, 3],
+                        ["2024-01-22", 3, 0, 9],
+                        ["2024-01-29", 7, 0, 0],
+                        ["2024-02-05", 2, 2, 0]
+                    ]
+                }
+            },
+            "viewO": {
+                "type": "area",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Week", "type": "ordinal" },
+                        { "name": "Management", "type": "number" },
+                        { "name": "Human Resource", "type": "number" },
+                        { "name": "Customer Service", "type": "number" },
+                        { "name": "Production", "type": "number" },
+                        { "name": "Sales", "type": "number" },
+                        { "name": "Finance", "type": "number" },
+                        { "name": "Marketing", "type": "number" },
+                        { "name": "Purchasing", "type": "number" }
+                    ],
+                    "source": [
+                        ["2024-W01", 2, 0, 1, 0, 1, 0, 0, 0],
+                        ["2024-W02", 0, 1, 0, 2, 0, 1, 0, 1],
+                        ["2024-W03", 1, 2, 3, 0, 1, 0, 2, 0],
+                        ["2024-W04", 3, 0, 9, 1, 2, 3, 7, 0],
+                        ["2024-W05", 7, 0, 0, 0, 9, 0, 0, 0],
+                        ["2024-W06", 2, 2, 0, 3, 0, 1, 0, 2],
+                        ["2024-W07", 1, 0, 2, 7, 0, 0, 3, 0],
+                        ["2024-W08", 0, 1, 0, 0, 3, 2, 0, 8],
+                        ["2024-W09", 3, 0, 1, 2, 0, 0, 1, 0],
+                        ["2024-W10", 6, 1, 2, 0, 2, 1, 2, 0],
+                        ["2024-W11", 0, 8, 0, 1, 7, 0, 0, 1],
+                        ["2024-W12", 1, 0, 3, 0, 0, 9, 1, 0],
+                        ["2024-W13", 0, 1, 0, 3, 1, 0, 0, 0],
+                        ["2024-W14", 2, 0, 1, 0, 0, 3, 3, 0],
+                        ["2024-W15", 1, 2, 0, 0, 3, 0, 0, 2],
+                        ["2024-W16", 0, 0, 0, 9, 0, 0, 0, 0],
+                        ["2024-W17", 0, 0, 1, 0, 1, 2, 0, 1]
+                    ]
+                }
+            },
+            "option": {
+                "backgroundColor": "transparent",
+                "tooltip": {
+                    "trigger": "axis"
+                },
+                "legend": {
+                    "data": [
+                        "Management",
+                        "Human Resource",
+                        "Customer Service",
+                        "Production",
+                        "Sales",
+                        "Finance",
+                        "Marketing",
+                        "Purchasing"
+                    ],
+                    "bottom": 0,
+                    "itemHeight": 10
+                },
+                "grid": {
+                    "left": 10,
+                    "right": 10,
+                    "top": 10,
+                    "bottom": 35,
+                    "containLabel": true
+                },
+                "xAxis": {
+                    "type": "category",
+                    "boundaryGap": false,
+                    "axisLabel": {
+                        "fontSize": 9
+                    },
+                    "axisLine": {
+                        "lineStyle": {
+                            "type": "dashed"
+                        }
+                    },
+                    "data": [
+                        "2024-W01",
+                        "2024-W02",
+                        "2024-W03",
+                        "2024-W04",
+                        "2024-W05",
+                        "2024-W06",
+                        "2024-W07",
+                        "2024-W08",
+                        "2024-W09",
+                        "2024-W10",
+                        "2024-W11",
+                        "2024-W12",
+                        "2024-W13",
+                        "2024-W14",
+                        "2024-W15",
+                        "2024-W16",
+                        "2024-W17"
+                    ]
+                },
+                "yAxis": {
+                    "type": "value",
+                    "axisLabel": {
+                        "fontSize": 9
+                    },
+                    "splitLine": {
+                        "lineStyle": {
+                            "type": "dashed"
+                        }
+                    }
+                },
+                "series": [
+                    {
+                        "name": "Management",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [2, 0, 1, 3, 7, 2, 1, 0, 3, 6, 0, 1, 0, 2, 1, 0, 0]
+                    },
+                    {
+                        "name": "Human Resource",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [0, 1, 2, 0, 0, 2, 0, 1, 0, 1, 8, 0, 1, 0, 2, 0, 0]
+                    },
+                    {
+                        "name": "Customer Service",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [1, 0, 3, 9, 0, 0, 2, 0, 1, 2, 0, 3, 0, 1, 0, 0, 1]
+                    },
+                    {
+                        "name": "Production",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [0, 2, 0, 1, 0, 3, 7, 0, 2, 0, 1, 0, 3, 0, 0, 9, 0]
+                    },
+                    {
+                        "name": "Sales",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [1, 0, 1, 2, 9, 0, 0, 3, 0, 2, 7, 0, 1, 0, 3, 0, 1]
+                    },
+                    {
+                        "name": "Finance",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 9, 0, 3, 0, 0, 2]
+                    },
+                    {
+                        "name": "Marketing",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [0, 0, 2, 7, 0, 0, 3, 0, 1, 2, 0, 1, 0, 3, 0, 0, 0]
+                    },
+                    {
+                        "name": "Purchasing",
+                        "type": "line",
+                        "stack": "Total",
+                        "smooth": true,
+                        "data": [0, 1, 0, 0, 0, 2, 0, 8, 0, 0, 1, 0, 0, 0, 2, 0, 1]
+                    }
+                ]
+            },
+            "metrics": {
+                "x": [
+                    {
+                        "id": 101,
+                        "name": "Order Timeline",
+                        "flag": "dimension",
+                        "type": "date",
+                        "description": "The date an order was placed, used for time-series analysis.",
+                        "expression": "ORDER_DATE",
+                        "synonym": "transaction date, timeline",
+                        "display": "Order Date"
+                    },
+                    {
+                        "id": 102,
+                        "name": "Geographic Region",
+                        "flag": "dimension",
+                        "type": "varchar",
+                        "description": "State level grouping for regional comparison.",
+                        "expression": "STATE_NAME",
+                        "synonym": "state, region",
+                        "display": "State"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": 201,
+                        "name": "Total Net Revenue",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "Total sales volume after accounting for refunds.",
+                        "expression": "SUM(ORDER_TOTAL - REFUND_AMT)",
+                        "synonym": "net sales, actuals",
+                        "display": "Net Sales ($)"
+                    },
+                    {
+                        "id": 202,
+                        "name": "Service Quality Score",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "The average satisfaction rating provided by customers.",
+                        "expression": "AVG(SATISFACTION_SCORE)",
+                        "synonym": "csat, rating",
+                        "display": "Avg Service Score"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_1",
+            "type": "combo",
+            "name": "SLA Compliance Rate",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 4,
+                "y": 4
+            },
+            "view": {
+                "type": "combo",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Week", "type": "ordinal" },
+                        { "name": "Sales", "type": "number" },
+                        { "name": "Finance", "type": "number" },
+                        { "name": "Marketing", "type": "number" },
+                        { "name": "Purchasing", "type": "number" }
+                    ],
+                    "source": [
+                        ["2024-W01", 5, 3, 4, 6],
+                        ["2024-W02", 8, 4, 6, 7],
+                        ["2024-W03", 12, 6, 9, 10],
+                        ["2024-W04", 15, 9, 13, 14],
+                        ["2024-W05", 18, 11, 15, 17],
+                        ["2024-W06", 22, 14, 19, 21]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_2",
+            "type": "pie",
+            "name": "Scores Of Departments",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 8,
+                "y": 4
+            },
+            "view": {
+                "type": "pie",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Department", "type": "ordinal" },
+                        { "name": "AvgDays", "type": "number" },
+                        { "name": "TargetDays", "type": "number" }
+                    ],
+                    "source": [
+                        ["Finance", 4.2, 3],
+                        ["Legal", 7.8, 5],
+                        ["HR", 2.1, 2],
+                        ["Operations", 3.5, 3],
+                        ["IT", 1.8, 2]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_3",
+            "type": "scatter",
+            "name": "Retail Performance Snapshot",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 0,
+                "y": 8
+            },
+            "view": {
+                "type": "scatter",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Location", "type": "ordinal" },
+                        { "name": "Daily", "type": "number" },
+                        { "name": "Conversion", "type": "number" },
+                        { "name": "Revenue", "type": "number" }
+                    ],
+                    "source": [
+                        ["Downtown", 1200, 1200.5, 1500],
+                        ["Airport", 2100, 400.1, 980],
+                        ["Street", 600, 2200.5, 1800],
+                        ["Park", 300, 3000.2, 1100],
+                        ["Metro", 1800, 600.8, 1350]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_4",
+            "type": "boxplot",
+            "name": "ROI on Public Campaigns",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 4,
+                "y": 8
+            },
+            "view": {
+                "type": "boxplot",
+                "dataset": {
+                    "dimensions": [{ "name": "Channel", "type": "ordinal" }],
+                    "source": [
+                        ["Social Media", 1200, 2500, 4100, 5800, 8500],
+                        ["Search Ads", 2000, 3100, 3900, 4500, 5200],
+                        ["Email Marketing", 4500, 5200, 6100, 6800, 7500],
+                        ["Video Ads", 800, 1500, 2900, 4100, 6000],
+                        ["Print Media", 200, 500, 1100, 1800, 2400]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_3",
+            "type": "bubble",
+            "name": "Growth trends across locations",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 8,
+                "y": 8
+            },
+            "view": {
+                "type": "bubble",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Year", "type": "ordinal" },
+                        { "name": "Country", "type": "ordinal" },
+                        { "name": "LifeExpectancy", "type": "number" },
+                        { "name": "Income", "type": "number" }
+                    ],
+                    "source": [
+                        [1990, "Australia", 77, 28604, 17096869],
+                        [1990, "Canada", 77.4, 31163, 27662440],
+                        [1990, "China", 68, 1516, 1154605773],
+                        [1990, "Cuba", 74.7, 13670, 10582082],
+                        [1990, "India", 57.7, 1777, 870601776],
+                        [2015, "Australia", 81.8, 44056, 23968973],
+                        [2015, "Canada", 81.7, 43294, 35939927],
+                        [2015, "China", 76.9, 13334, 1376048943],
+                        [2015, "Cuba", 78.5, 21291, 11389562],
+                        [2015, "India", 66.8, 5903, 1311050527]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_5",
+            "type": "gauge",
+            "name": "Donor Contribution Rate",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 0,
+                "y": 12
+            },
+            "view": {
+                "type": "gauge",
+                "dataset": {
+                    "dimensions": [{ "name": "Rate", "type": "number" }],
+                    "source": [[85.127879879]]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_6",
+            "type": "radar",
+            "name": "Volunteer Hours & Engagement",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 4,
+                "y": 12
+            },
+            "view": {
+                "type": "radar",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Type", "type": "ordinal" },
+                        { "name": "Sales", "type": "number" },
+                        { "name": "Admin", "type": "number" },
+                        { "name": "Info Tech", "type": "number" },
+                        { "name": "Support", "type": "number" },
+                        { "name": "Development", "type": "number" },
+                        { "name": "Marketing", "type": "number" }
+                    ],
+                    "source": [
+                        ["Allocated Budget", 4200, 3000, 20000, 35000, 50000, 18000],
+                        ["Actual Spending", 5000, 14000, 28000, 26000, 42000, 21000]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_7",
+            "type": "funnel",
+            "name": "Conversion Survey Results",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 8,
+                "y": 12
+            },
+            "view": {
+                "type": "funnel",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Stage", "type": "ordinal" },
+                        { "name": "Value", "type": "number" }
+                    ],
+                    "source": [
+                        ["Show", 10000],
+                        ["Click", 9000],
+                        ["Visit", 6000],
+                        ["Inquiry", 5000],
+                        ["Order", 4000]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_8",
+            "type": "chord",
+            "name": "Employee Well-Being & Health Survey",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 0,
+                "y": 16
+            },
+            "view": {
+                "type": "chord",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Stress" },
+                        { "name": "Sleep" },
+                        { "name": "Mental" },
+                        { "name": "Physical" },
+                        { "name": "Risk" }
+                    ],
+                    "source": [
+                        ["Stress", "Mental", 85],
+                        ["Stress", "Sleep", 70],
+                        ["Mental", "Risk", 90],
+                        ["Sleep", "Mental", 50],
+                        ["Physical", "Sleep", 60],
+                        ["Physical", "Mental", 45],
+                        ["Risk", "Stress", 95],
+                        ["Mental", "Sleep", 30],
+                        ["Physical", "Risk", 20],
+                        ["Sleep", "Stress", 40]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_9",
+            "type": "candle",
+            "name": "Long-Term Threat Outcomes",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 4,
+                "y": 16
+            },
+            "view": {
+                "type": "candle",
+                "dataset": {
+                    "dimensions": [{ "name": "Date", "type": "ordinal" }],
+                    "source1": [
+                        ["2019-10-24", 20, 34, 10, 38],
+                        ["2021-10-25", 40, 35, 30, 50],
+                        ["2023-10-26", 31, 38, 33, 44],
+                        ["2025-10-27", 38, 15, 5, 42]
+                    ],
+                    "source": [
+                        ["2003-10-03", 39.211363636363636, 74.49, 11.71, 39.044090909090905],
+                        ["2003-10-06", 39.084545454545456, 74.69, 11.91, 39.279545454545456],
+                        ["2003-10-07", 39.19454545454545, 74.42, 11.96, 39.54181818181817],
+                        ["2003-10-08", 39.59772727272728, 75.57, 12.38, 39.429545454545455],
+                        ["2003-10-09", 39.889545454545456, 77.1, 12.31, 39.75545454545455],
+                        ["2003-10-10", 39.75136363636364, 76.4, 12.29, 39.68],
+                        ["2003-10-13", 39.80181818181818, 77.4, 12.21, 39.96409090909091],
+                        ["2003-10-14", 39.89, 76.89, 12.16, 40.18909090909091],
+                        ["2003-10-15", 40.41727272727273, 78.92, 12.03, 40.14136363636364],
+                        ["2003-10-16", 39.87354545454545, 75.118, 11.86, 39.975],
+                        ["2003-10-17", 40.040909090909096, 74.74, 11.68, 39.66045454545454],
+                        ["2003-10-20", 39.79272727272727, 75.7, 11.76, 39.91045454545454],
+                        ["2003-10-21", 39.94954545454545, 76.05, 11.92, 39.85545454545455],
+                        ["2003-10-22", 39.308181818181815, 76.18, 11.7, 39.02],
+                        ["2003-10-23", 39.040909090909096, 76.14, 11.598, 39.38545454545454]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_10",
+            "type": "heatmap",
+            "name": "Customer Journey Interaction",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 8,
+                "y": 16
+            },
+            "view": {
+                "type": "heatmap",
+                "dataset": {
+                    "dimensions": [
+                        { "name": "Day", "type": "ordinal" },
+                        { "name": "Hour", "type": "ordinal" },
+                        { "name": "Value", "type": "number" }
+                    ],
+                    "source": [
+                        ["Monday", "9am", 10],
+                        ["Monday", "10am", 20],
+                        ["Monday", "11am", 50],
+                        ["Monday", "12pm", 40],
+                        ["Monday", "1pm", 30],
+                        ["Tuesday", "9am", 30],
+                        ["Tuesday", "10am", 60],
+                        ["Tuesday", "11am", 80],
+                        ["Tuesday", "12pm", 70],
+                        ["Tuesday", "1pm", 50],
+                        ["Wednesday", "9am", 20],
+                        ["Wednesday", "10am", 40],
+                        ["Wednesday", "11am", 30],
+                        ["Wednesday", "12pm", 60],
+                        ["Wednesday", "1pm", 80],
+                        ["Thursday", "9am", 50],
+                        ["Thursday", "10am", 10],
+                        ["Thursday", "11am", 90],
+                        ["Thursday", "12pm", 50],
+                        ["Thursday", "1pm", 40],
+                        ["Friday", "9am", 40],
+                        ["Friday", "10am", 70],
+                        ["Friday", "11am", 60],
+                        ["Friday", "12pm", 90],
+                        ["Friday", "1pm", 70]
+                    ]
+                }
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_11",
+            "type": "treemap",
+            "name": "Scientific Research Repository",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 4,
+                "x": 0,
+                "y": 20
+            },
+            "view": {
+                "type": "treemap",
+                "tree": [
+                    {
+                        "name": "Life",
+                        "value": 4500,
+                        "children": [
+                            {
+                                "name": "Genetics",
+                                "value": 2000,
+                                "children": [
+                                    { "name": "CRISPR", "value": 1200 },
+                                    { "name": "Genomics", "value": 800 }
+                                ]
+                            },
+                            { "name": "Biology", "value": 1500 },
+                            { "name": "Ecology", "value": 1000 }
+                        ]
+                    },
+                    {
+                        "name": "Physics",
+                        "value": 3800,
+                        "children": [
+                            {
+                                "name": "Quantum",
+                                "value": 1800,
+                                "children": [
+                                    { "name": "Computing", "value": 1000 },
+                                    { "name": "Entangle", "value": 800 }
+                                ]
+                            },
+                            { "name": "Astro", "value": 1200 },
+                            { "name": "Chemistry", "value": 800 }
+                        ]
+                    },
+                    {
+                        "name": "Formal",
+                        "value": 2700,
+                        "children": [
+                            {
+                                "name": "AI",
+                                "value": 1500,
+                                "children": [
+                                    { "name": "NLP", "value": 600 },
+                                    { "name": "Vision", "value": 500 },
+                                    { "name": "RL", "value": 400 }
+                                ]
+                            },
+                            { "name": "Crypto", "value": 700 },
+                            { "name": "Topology", "value": 500 }
+                        ]
+                    },
+                    {
+                        "name": "Social",
+                        "value": 1800,
+                        "children": [
+                            {
+                                "name": "Econ",
+                                "value": 1000,
+                                "children": [
+                                    { "name": "Macro", "value": 600 },
+                                    { "name": "Micro", "value": 400 }
+                                ]
+                            },
+                            { "name": "Business", "value": 800 }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_12",
+            "type": "sunburst",
+            "name": "Global Coffee Culture",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 6,
+                "x": 4,
+                "y": 20
+            },
+            "view": {
+                "type": "sunburst",
+                "tree": [
+                    {
+                        "name": "Africa",
+                        "children": [
+                            {
+                                "name": "Ethio",
+                                "children": [
+                                    { "name": "Buna", "value": 5 },
+                                    { "name": "Sidamo", "value": 4 }
+                                ]
+                            },
+                            {
+                                "name": "Kenya",
+                                "children": [
+                                    { "name": "AA", "value": 4 },
+                                    { "name": "Peaberry", "value": 2 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "name": "Latin",
+                        "children": [
+                            {
+                                "name": "Brazil",
+                                "children": [
+                                    { "name": "Santos", "value": 6 },
+                                    { "name": "Cerrado", "value": 4 }
+                                ]
+                            },
+                            {
+                                "name": "Colom",
+                                "children": [
+                                    { "name": "Tinto", "value": 5 },
+                                    { "name": "Supremo", "value": 3 }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "name": "Europe",
+                        "children": [
+                            {
+                                "name": "Italy",
+                                "children": [
+                                    { "name": "Espresso", "value": 6 },
+                                    { "name": "Latte", "value": 4 }
+                                ]
+                            },
+                            {
+                                "name": "Austria",
+                                "children": [{ "name": "Melange", "value": 3 }]
+                            }
+                        ]
+                    },
+                    {
+                        "name": "Asia",
+                        "children": [
+                            {
+                                "name": "SE Asia",
+                                "children": [
+                                    { "name": "Kopi", "value": 5 },
+                                    { "name": "Phin", "value": 4 }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8_13",
+            "type": "tree",
+            "name": "Flare Framework Architecture",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests that require re-submission or modification due to non-compliance, errors, or incomplete information during the initial approval process.",
+            "grid": {
+                "w": 4,
+                "h": 6,
+                "x": 8,
+                "y": 20
+            },
+            "view": {
+                "type": "tree",
+                "tree": [
+                    {
+                        "name": "flare",
+                        "children": [
+                            {
+                                "name": "analytics",
+                                "children": [
+                                    { "name": "cluster", "value": 3938 },
+                                    { "name": "graph", "value": 3534 },
+                                    { "name": "optimization", "value": 7074 }
+                                ]
+                            },
+                            {
+                                "name": "animate",
+                                "children": [
+                                    { "name": "easing", "value": 17010 },
+                                    { "name": "interpolate", "value": 1559 }
+                                ]
+                            },
+                            {
+                                "name": "vis",
+                                "children": [
+                                    { "name": "axis", "value": 24593 },
+                                    { "name": "controls", "value": 652 },
+                                    { "name": "data", "value": 20544 }
+                                ]
+                            },
+                            {
+                                "name": "data",
+                                "children": [
+                                    {
+                                        "name": "converters",
+                                        "children": [
+                                            { "name": "JSON", "value": 120 },
+                                            { "name": "GraphML", "value": 340 }
+                                        ]
+                                    },
+                                    {
+                                        "name": "operators",
+                                        "children": [
+                                            { "name": "filter", "value": 500 },
+                                            { "name": "sort", "value": 400 }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "name": "util",
+                                "children": [
+                                    {
+                                        "name": "math",
+                                        "children": [
+                                            { "name": "Dense", "value": 200 },
+                                            { "name": "IMath", "value": 241 }
+                                        ]
+                                    },
+                                    {
+                                        "name": "palette",
+                                        "children": [
+                                            { "name": "Color", "value": 80 },
+                                            { "name": "Shapes", "value": 70 }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+            "type": "kpi",
+            "name": "SLA Compliance Rate",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "fdcc5b1d-c644-4821-ad73-b08ddee46d36",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of approval requests (such as data access or data usage approvals) that are processed within the agreed-upon Service Level Agreement (SLA) timeframe.",
+            "grid": {
+                "w": 2,
+                "h": 2,
+                "x": 0,
+                "y": 24
+            },
+            "option": {
+                "value": "85.5%",
+                "trend": "up",
+                "sign": "positive",
+                "symbol": "vp:i-[mdi--gauge]"
+            },
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Status Type",
+                    "flag": "dimension",
+                    "type": "varchar"
+                },
+                {
+                    "id": 2,
+                    "name": "Request Que",
+                    "flag": "dimension",
+                    "type": "int"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar"
+                },
+                {
+                    "id": 4,
+                    "name": "Requested Date",
+                    "flag": "dimension",
+                    "type": "date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int"
+                }
+            ],
+            "metrics": {
+                "single": [
+                    {
+                        "id": 14,
+                        "name": "Refund Volume",
+                        "flag": "measure",
+                        "type": "int",
+                        "description": "Total number of refund requests in the queue.",
+                        "expression": "SUM(REFUND_FLAG)",
+                        "synonym": "request queue, returns",
+                        "display": "Refund Queue"
+                    },
+                    {
+                        "id": 15,
+                        "name": "Market Share Percentage",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "Proportion of orders from the delivery channel.",
+                        "expression": "AVG(CASE WHEN CHANNEL='Delivery' THEN 1 ELSE 0 END) * 100",
+                        "synonym": "percentage, delivery mix",
+                        "display": "Delivery %"
+                    },
+                    {
+                        "id": 16,
+                        "name": "Retention Rate",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "The rate at which customers return for repeat purchases.",
+                        "expression": "COUNT(DISTINCT REPEAT_CUST)/COUNT(DISTINCT CUST_ID)",
+                        "synonym": "rate, return rate",
+                        "display": "Repeat Rate"
+                    }
+                ]
+            },
+            "sources": [
+                { "from": "product", "entity": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1" },
+                { "from": "product", "entity": "random-uuid-24" },
+                { "from": "connection", "entity": "3e7c9b2a-0f7b-4c8d-9e5e-1f4b2c8a6d3f" }
+            ],
+            "query": "SELECT so.order_id, so.order_date, so.status, \n\tc.first_name || ' ' ||  c.last_name AS customer_name, -- Standard SQL/Postgres/Oracle concat\n\t-- MySQL concat -- CONCAT(c.first_name, ' ', c.last_name) AS customer_name, \n\tp.name AS product_name, oi.quantity, (oi.quantity * oi.unit_price_at_sale) AS line_total,\n\toi.unit_price_at_sale, e.first_name AS sales_rep_first_name, st.name AS store_name\nFROM sales_orders so -- lowercase alias\nJOIN customers c ON so.customer_id = c.customer_id\nJOIN order_items oi ON so.order_id = oi.order_id\nJOIN products p ON oi.product_id = p.product_id\nLEFT JOIN employees e ON so.employee_id = e.employee_id\nLEFT JOIN stores st ON so.store_id = st.store_id\nWHERE so.order_date BETWEEN '2023-10-01' AND '2023-10-31'\n  AND so.status = 'completed' -- Assuming status values are stored lowercase\nORDER BY so.order_date DESC, so.order_id ASC, p.name ASC;"
+        },
+        {
+            "id": "a1b2c3d4-e5f6-7890-1234-567890abcdef",
+            "type": "kpi",
+            "name": "Average Approval Time",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "c44c17f6-fc44-48bc-867d-bb779ea12dfb",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Duration it takes for data access or usage requests to be reviewed and either approved or denied, measured from the time of submission to the final decision.",
+            "grid": {
+                "w": 2,
+                "h": 2,
+                "x": 2,
+                "y": 24
+            },
+            "sources": [
+                { "from": "product", "entity": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1" },
+                { "from": "product", "entity": "random-uuid-24" },
+                { "from": "connection", "entity": "3e7c9b2a-0f7b-4c8d-9e5e-1f4b2c8a6d3f" }
+            ],
+            "option": {
+                "value": "42.3 hours",
+                "symbol": "vp:i-[mdi--chart-bubble]"
+            },
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Status Type",
+                    "flag": "dimension",
+                    "type": "varchar"
+                },
+                {
+                    "id": 2,
+                    "name": "Request Que",
+                    "flag": "dimension",
+                    "type": "int"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar"
+                },
+                {
+                    "id": 4,
+                    "name": "Requested Date",
+                    "flag": "dimension",
+                    "type": "date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int"
+                }
+            ],
+            "metrics": {
+                "single": [
+                    {
+                        "id": 4,
+                        "name": "Requested Date",
+                        "flag": "dimension",
+                        "type": "date",
+                        "description": "The date the transaction or service was requested.",
+                        "expression": "ORDER_DATE",
+                        "synonym": "transaction date, request day",
+                        "display": "Requested Date"
+                    },
+                    {
+                        "id": 5,
+                        "name": "Expiry Date",
+                        "flag": "dimension",
+                        "type": "date",
+                        "description": "The date the offer, record, or shelf-life expires.",
+                        "expression": "EXPIRY_DATE",
+                        "synonym": "valid until, end date",
+                        "display": "Expiry Date"
+                    },
+                    {
+                        "id": 6,
+                        "name": "Average Prep Time",
+                        "flag": "measure",
+                        "type": "float",
+                        "description": "Mean time taken to prepare orders in minutes.",
+                        "expression": "AVG(PREP_MINUTES)",
+                        "synonym": "average, mean wait time",
+                        "display": "Avg Prep Time (Min)"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "25fb5033-7249-4c85-8be4-6e7e0202c7b6",
+            "type": "map",
+            "name": "Stores location across southern part",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "2c0b0565-a910-4f95-8ab5-031f174b2265",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Tracks and visualizes the status and advancement of data product requests and approvals across departments, helping teams monitor progress, identify bottlenecks, and ensure timely completion of each workflow phase.",
+            "grid": {
+                "w": 6,
+                "h": 7,
+                "x": 0,
+                "y": 26
+            },
+            "option": {
+                "static": [
+                    {
+                        "id": "756ff517-dcec-4d0a-b313-987dd9d5a053",
+                        "name": "Chick-fil-A Stemmons Fwy",
+                        "color": "#5470c6",
+                        "latlon": [32.8029, -96.8353],
+                        "note": "<b>city:</b> Dallas<br/><b>SumOrderTotalUSD:</b> 49,718<br/>"
+                    },
+                    {
+                        "id": "c95cbb4a-925e-4993-8f62-ac3624415cbd",
+                        "name": "Chick-fil-A Post Oak",
+                        "color": "#91cc75",
+                        "latlon": [29.7488, -95.4603],
+                        "note": "<b>city:</b> Houston<br/><b>SumOrderTotalUSD:</b> 48,994<br/>"
+                    },
+                    {
+                        "id": "78c8eb4e-8771-4659-8215-9c797492e6fb",
+                        "name": "Chick-fil-A Figueroa",
+                        "color": "#fac858",
+                        "latlon": [34.0489, -118.2604],
+                        "note": "<b>city:</b> Los Angeles<br/><b>SumOrderTotalUSD:</b> 48,849<br/>"
+                    },
+                    {
+                        "id": "6a083510-2977-4ddb-ba8b-a1d1cbf2a885",
+                        "name": "Chick-fil-A Peachtree Center",
+                        "color": "#ee6666",
+                        "latlon": [33.759, -84.3877],
+                        "note": "<b>city:</b> Atlanta<br/><b>SumOrderTotalUSD:</b> 48,401<br/>"
+                    },
+                    {
+                        "id": "a24fa625-c81a-454b-bcaa-fb0893744e99",
+                        "name": "Chick-fil-A 7th St NW",
+                        "color": "#73c0de",
+                        "latlon": [38.8995, -77.0219],
+                        "note": "<b>city:</b> Washington<br/><b>SumOrderTotalUSD:</b> 47,717<br/>"
+                    }
+                ]
+            }
+        },
+        {
+            "id": "f81d4f3e-7c4e-4e6c-b9d6-8b1a2c3d4e5f_14",
+            "type": "graph",
+            "name": "Intelligent Product Governance",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "f48f7ade-52b7-4780-af3b-4f6fc4ad53bb",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "Percentage of data-related issues or approval requests that must be elevated to higher authority levels.",
+            "grid": {
+                "w": 6,
+                "h": 7,
+                "x": 6,
+                "y": 26
+            },
+            "sources": [
+                { "from": "product", "entity": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1" },
+                { "from": "connection", "entity": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b" }
+            ],
+            "view": {
+                "type": "graph",
+                "graph": {
+                    "categories": [
+                        { "name": "Owners" },
+                        { "name": "Product Categories" },
+                        { "name": "Data Platforms" },
+                        { "name": "Approvers" },
+                        { "name": "Custodians" }
+                    ],
+                    "nodes": [
+                        { "id": "pc1", "name": "Consumer Electronics", "value": 85, "category": 1 },
+                        { "id": "pc2", "name": "Enterprise Software", "value": 80, "category": 1 },
+                        { "id": "pc3", "name": "FinTech Solutions", "value": 75, "category": 1 },
+                        { "id": "pc4", "name": "Healthcare API", "value": 70, "category": 1 },
+                        { "id": "o1", "name": "Sarah Chen", "value": 45, "category": 0 },
+                        { "id": "o2", "name": "Marcus Vane", "value": 45, "category": 0 },
+                        { "id": "o3", "name": "Elena Rodriguez", "value": 45, "category": 0 },
+                        { "id": "o4", "name": "David Wu", "value": 45, "category": 0 },
+                        { "id": "dp1", "name": "Snowflake Core", "value": 65, "category": 2 },
+                        { "id": "dp2", "name": "Azure Data Lake", "value": 65, "category": 2 },
+                        { "id": "dp3", "name": "AWS Redshift", "value": 60, "category": 2 },
+                        { "id": "dp4", "name": "Databricks Workspace", "value": 55, "category": 2 },
+                        { "id": "dp5", "name": "Google BigQuery", "value": 50, "category": 2 },
+                        { "id": "a1", "name": "GDPR Compliance", "value": 55, "category": 3 },
+                        { "id": "a2", "name": "Executive Board", "value": 60, "category": 3 },
+                        { "id": "a3", "name": "Risk Committee", "value": 50, "category": 3 },
+                        { "id": "a4", "name": "Legal EMEA", "value": 40, "category": 3 },
+                        { "id": "a5", "name": "Security Council", "value": 50, "category": 3 },
+                        { "id": "c1", "name": "Data Integrity Team", "value": 35, "category": 4 },
+                        { "id": "c2", "name": "Security Ops", "value": 35, "category": 4 },
+                        { "id": "c3", "name": "Cloud Architecture", "value": 35, "category": 4 },
+                        { "id": "c4", "name": "DBA Group", "value": 35, "category": 4 },
+                        { "id": "c5", "name": "DevSecOps", "value": 35, "category": 4 },
+                        { "id": "c6", "name": "Metadata Registry", "value": 30, "category": 4 },
+                        { "id": "c7", "name": "Catalog Admins", "value": 30, "category": 4 }
+                    ],
+                    "links": [
+                        { "source": "pc1", "target": "o1" },
+                        { "source": "pc1", "target": "a1" },
+                        { "source": "pc1", "target": "c1" },
+                        { "source": "pc1", "target": "dp1" },
+                        { "source": "pc2", "target": "o2" },
+                        { "source": "pc2", "target": "a2" },
+                        { "source": "pc2", "target": "c2" },
+                        { "source": "pc2", "target": "dp2" },
+                        { "source": "pc3", "target": "o3" },
+                        { "source": "pc3", "target": "a1" },
+                        { "source": "pc3", "target": "c4" },
+                        { "source": "pc3", "target": "dp3" },
+                        { "source": "pc4", "target": "o4" },
+                        { "source": "pc4", "target": "a5" },
+                        { "source": "pc4", "target": "c5" },
+                        { "source": "pc4", "target": "dp5" },
+                        { "source": "dp1", "target": "dp4" },
+                        { "source": "dp2", "target": "dp4" },
+                        { "source": "dp3", "target": "dp1" },
+                        { "source": "dp5", "target": "dp2" },
+                        { "source": "c3", "target": "dp1" },
+                        { "source": "c3", "target": "dp2" },
+                        { "source": "c3", "target": "dp3" },
+                        { "source": "c3", "target": "dp5" },
+                        { "source": "c2", "target": "a5" },
+                        { "source": "c5", "target": "c2" },
+                        { "source": "c4", "target": "dp2" },
+                        { "source": "c1", "target": "c6" },
+                        { "source": "c6", "target": "c7" },
+                        { "source": "c7", "target": "dp4" },
+                        { "source": "a1", "target": "a2" },
+                        { "source": "a3", "target": "a1" },
+                        { "source": "a4", "target": "a1" },
+                        { "source": "a5", "target": "a2" },
+                        { "source": "o1", "target": "o3" },
+                        { "source": "o2", "target": "o4" },
+                        { "source": "o4", "target": "a3" },
+                        { "source": "pc1", "target": "dp4" },
+                        { "source": "pc2", "target": "dp4" }
+                    ]
+                }
+            }
+        },
+        {
+            "id": "25fb5033-7249-4c85-8be4-6e7e0202c7b6_1",
+            "type": "html",
+            "name": "Retail Performance Snapshot",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "2c0b0565-a910-4f95-8ab5-031f174b2265",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "",
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 0,
+                "y": 33
+            },
+            "option": {
+                "value": "Explore data-driven insights on storefront sales performance.  Gain a clear view of **sales trends** across locations to guide better decisions and drive growth.\n\n**Key Highlights:**\n- 📊 Revenue and transaction trends\n- 👥 Customer behavior patterns\n- 🏬 Store comparison metrics\n- 🚀 Actionable growth opportunities\n\nFor more details, check the [Full Sales Report](https://example.com/sales-report)."
+            }
+        },
+        {
+            "id": "25fb5033-7249-4c85-8be4-6e7e0202c7b6_2",
+            "type": "html",
+            "name": "Growth trends across locations",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "2c0b0565-a910-4f95-8ab5-031f174b2265",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "",
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 4,
+                "y": 33
+            },
+            "option": {
+                "value": "<img style=\"width:100%; border-radius: 0.5rem;\" src=\"/proto/images/entities/insight_01.png\" alt=\"Insight\" />"
+            }
+        },
+        {
+            "id": "25fb5033-7249-4c85-8be4-6e7e0202c7b6_3",
+            "type": "table",
+            "name": "Customer Purchase Pricing Data",
+            "created": "2025-01-04T19:04:32.993Z",
+            "semantic": "2c0b0565-a910-4f95-8ab5-031f174b2265",
+            "owner": {
+                "id": "69e16688-10ce-4ebb-aa74-fd60e6d1458f",
+                "name": "Zoe Claire",
+                "email": "zoe@claire",
+                "image": "/proto/images/users/f5a2b6967fdc64c81ed751ade8df6face362706b.jpg",
+                "status": "active",
+                "created": "2025-01-04T19:04:32.993Z",
+                "role": {
+                    "id": "b6e1c5a7-8d9f-4c3a-b0f2-e1d7a8b6c5e3",
+                    "name": "Senior"
+                },
+                "department": {
+                    "id": "98765432-10fe-dcba-9876-543210abcdef",
+                    "name": "Finance",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            },
+            "note": "This dataset lists the customers alongside the unit prices of items they purchased. It highlights individual purchase values without order details or quantities, providing a simplified view of customer-level pricing trends across transactions.",
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 8,
+                "y": 33
+            },
+            "option": {
+                "columns": ["customer_name", "unit_price_at_sale"],
+                "rows": [
+                    ["Alice Wonderland", 85],
+                    ["Mia Summers", 75],
+                    ["Bob The Builder", 20],
+                    ["Ethan Rivera", 25],
+                    ["Charlie Chaplin", 30],
+                    ["Diana Prince", 155],
+                    ["Lena Torres", 160],
+                    ["Peter Parker", 10],
+                    ["Noah Carter", 12],
+                    ["Bruce Wayne", 320],
+                    ["Oliver Stone", 350],
+                    ["Clark Kent", 120],
+                    ["Sophia Brooks", 55],
+                    ["Lucas Bennett", 30],
+                    ["Grace Hill", 150],
+                    ["Tony Stark", 29.99],
+                    ["Steve Rogers", 25],
+                    ["Logan Wright", 400],
+                    ["Natasha Romanoff", 50]
+                ]
+            }
+        }
+    ],
+    "sources": [
+        {
+            "from": "product",
+            "entity": {
+                "id": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1",
+                "status": "active",
+                "name": "Youth Anti-Vape Engagement Tracker",
+                "kit": "asset",
+                "note": "Tracks digital engagement on anti-vaping campaigns across social media.",
+                "department": {
+                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                    "name": "Management",
+                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                "repository": {
+                    "id": "f8b1b3a0-5c7d-4e1a-8b4e-9c2f0a1b3d5e",
+                    "name": "tracker",
+                    "type": "table",
+                    "path": "truthinitiative.antivape.tracker",
+                    "note": "Tracks user engagement data across various digital platforms. Contains detailed interaction logs, timestamps, campaign IDs, and user identifiers.",
+                    "figure": {
+                        "label": "rows",
+                        "value": "637K"
+                    }
+                },
+                "connection": {
+                    "id": "f8c7a5e4-1d6a-4b3b-9f2e-0c8b5d7a1e4d",
+                    "name": "Data Processing",
+                    "platform": {
+                        "key": "databricks",
+                        "label": "Databricks",
+                        "image": "/images/platforms/databricks.png",
+                        "type": "database"
+                    }
+                },
+                "certification": {
+                    "status": "certified",
+                    "created": "2025-02-04T19:04:32.993Z",
+                    "issuer": {
+                        "id": "5f4e3d2c-1b0a-9d8c-7b6a-543210fedcba",
+                        "name": "Isabella Rodriguez",
+                        "email": "isabella@rodriguez",
+                        "image": "/proto/images/users/71c427a954e142f9fc3420d974524e224992b8bb.jpg",
+                        "status": "active",
+                        "created": "2025-01-04T19:04:32.993Z",
+                        "role": {
+                            "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                            "name": "C-Level"
+                        },
+                        "department": {
+                            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                            "name": "Management",
+                            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                            "color": "oklch(82% 0.189 84.429)"
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "from": "product",
+            "entity": {
+                "id": "random-uuid-24",
+                "name": "Demographic Analysis of Tobacco Users",
+                "kit": "asset",
+                "status": "active",
+                "created": "2025-04-05T13:28:49.554Z",
+                "note": "Provides a demographic breakdown of tobacco users across different regions.",
+                "connection": {
+                    "id": "b8a7f6e5-d4c3-2b1a-0f9e-8d7c6b5a4f3e",
+                    "name": "Machine Learning",
+                    "platform": {
+                        "key": "postgresql",
+                        "label": "PostgreSQL",
+                        "image": "/images/platforms/pgsql_db.png",
+                        "type": "database"
+                    }
+                },
+                "repository": {
+                    "id": "a2c4e6f8-0d1b-4a9c-bf3d-8e7a5b4c6d9f",
+                    "name": "campaigns",
+                    "type": "dashboard",
+                    "figure": {
+                        "label": "charts",
+                        "value": "12"
+                    }
+                },
+                "certification": {
+                    "status": "pending",
+                    "created": null,
+                    "issuer": null
+                },
+                "department": {
+                    "id": "deadbeef-cafe-babe-1337-0a0b0c0d0e0f",
+                    "name": "Purchasing",
+                    "symbol": "vp:i-[mdi--cart-plus]",
+                    "color": "oklch(47% 0.114 61.907)"
+                }
+            }
+        },
+        {
+            "from": "connection",
+            "entity": {
+                "id": "3e7c9b2a-0f7b-4c8d-9e5e-1f4b2c8a6d3f",
+                "name": "Redshift analytics",
+                "status": "active",
+                "note": "Provide insights into ticket sales trends, enabling analysts to track performance metrics such as sales volume, revenue generation, and customer engagement over time. This capability is essential for making data-driven decisions that enhance marketing strategies, optimize inventory management, and improve user experience on platforms like Amazon Redshift. By leveraging advanced analytics tools and techniques, organizations can transform raw sales data into actionable insights, allowing for the identification of best-selling events, peak sales periods, and seller performance. This information can subsequently inform promotional efforts and resource allocation to maximize profitability and customer satisfaction.",
+                "platform": {
+                    "key": "amazon-redshift",
+                    "label": "Amazon Redshift",
+                    "image": "/images/platforms/amazon_redshift.png",
+                    "type": "database"
+                }
+            }
+        },
+        {
+            "from": "repository",
+            "entity": {
+                "id": "f8b1b3a0-5c7d-4e1a-8b4e-9c2f0a1b3d5e",
+                "name": "tracker",
+                "type": "table",
+                "path": "truthinitiative.antivape.tracker",
+                "note": "Tracks user engagement data across various digital platforms. Contains detailed interaction logs, timestamps, campaign IDs, and user identifiers.",
+                "figure": {
+                    "label": "rows",
+                    "value": "637K"
+                },
+                "platform": {
+                    "key": "databricks",
+                    "label": "Databricks",
+                    "image": "/images/platforms/databricks.png",
+                    "type": "database"
+                }
+            }
+        },
+        {
+            "from": "product",
+            "entity": {
+                "id": "p6q7r8s9-t0u1-v2w3-x4y5-z6a7b8c9d0e1",
+                "status": "active",
+                "name": "Youth Anti-Vape Engagement Tracker",
+                "kit": "asset",
+                "note": "Tracks digital engagement on anti-vaping campaigns across social media.",
+                "department": {
+                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                    "name": "Management",
+                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                "repository": {
+                    "id": "f8b1b3a0-5c7d-4e1a-8b4e-9c2f0a1b3d5e",
+                    "name": "tracker",
+                    "type": "table",
+                    "path": "truthinitiative.antivape.tracker",
+                    "note": "Tracks user engagement data across various digital platforms. Contains detailed interaction logs, timestamps, campaign IDs, and user identifiers.",
+                    "figure": {
+                        "label": "rows",
+                        "value": "637K"
+                    }
+                },
+                "connection": {
+                    "id": "f8c7a5e4-1d6a-4b3b-9f2e-0c8b5d7a1e4d",
+                    "name": "Data Processing",
+                    "platform": {
+                        "key": "databricks",
+                        "label": "Databricks",
+                        "image": "/images/platforms/databricks.png",
+                        "type": "database"
+                    }
+                },
+                "certification": {
+                    "status": "certified",
+                    "created": "2025-02-04T19:04:32.993Z",
+                    "issuer": {
+                        "id": "5f4e3d2c-1b0a-9d8c-7b6a-543210fedcba",
+                        "name": "Isabella Rodriguez",
+                        "email": "isabella@rodriguez",
+                        "image": "/proto/images/users/71c427a954e142f9fc3420d974524e224992b8bb.jpg",
+                        "status": "active",
+                        "created": "2025-01-04T19:04:32.993Z",
+                        "role": {
+                            "id": "f2c3a0b1-6d5e-4f4a-b8e5-1b2d7c3e9f0a",
+                            "name": "C-Level"
+                        },
+                        "department": {
+                            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                            "name": "Management",
+                            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                            "color": "oklch(82% 0.189 84.429)"
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "from": "connection",
+            "entity": {
+                "id": "4e5f6a7b-8c9d-0e1f-2a3b-4c5d6e7f8a9b",
+                "name": "Data Warehousing",
+                "status": "disabled",
+                "note": "Enables scalable and efficient storage and querying of large datasets using MPP (Massively Parallel Processing) architecture, which optimizes performance for complex analytical queries. This capability is essential in Amazon S3, allowing organizations to handle vast amounts of data seamlessly while leveraging features like distributed query execution and automatic scaling.",
+                "platform": {
+                    "key": "amazon-s3",
+                    "label": "Amazon S3",
+                    "image": "/images/platforms/amazon_s3.png",
+                    "type": "file"
+                }
+            }
+        }
+    ],
+    "semantics": [
+        {
+            "id": "fdcc5b1d-c644-4821-ad73-b08ddee46d36",
+            "name": "Indicator of SLA Commitment Compliance",
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Status Type",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "The category or state of the SLA request.",
+                    "expression": "STATUS_TYPE",
+                    "synonym": "status, state, lifecycle stage",
+                    "display": "Status Type"
+                },
+                {
+                    "id": 2,
+                    "name": "Request Que",
+                    "flag": "dimension",
+                    "type": "int",
+                    "description": "The specific queue assigned to the request.",
+                    "expression": "REQUEST_QUE",
+                    "synonym": "queue, line id, request stream",
+                    "display": "Request Queue"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "The functional domain or team responsible.",
+                    "expression": "DOMAIN_TEAM",
+                    "synonym": "department, squad, ownership group",
+                    "display": "Domain or Team"
+                },
+                {
+                    "id": 4,
+                    "name": "Requested Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "The date the request was initiated.",
+                    "expression": "REQUESTED_DATE",
+                    "synonym": "start date, submission date",
+                    "display": "Requested Date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "The date the SLA commitment expires.",
+                    "expression": "EXPIRY_DATE",
+                    "synonym": "deadline, due date, end date",
+                    "display": "Expiry Date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location",
+                    "description": "The geographical origin of the request.",
+                    "expression": "LOCATION_REGION",
+                    "synonym": "geography, site, territory",
+                    "display": "Location or Region"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total volume of requests.",
+                    "expression": "COUNT(*)",
+                    "synonym": "total, volume, quantity",
+                    "display": "Total Count"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "The aggregate total value.",
+                    "expression": "SUM(VALUE)",
+                    "synonym": "total sum, cumulative",
+                    "display": "Sum Value"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "The ratio of compliance.",
+                    "expression": "AVG(COMPLIANCE_FLAG) * 100",
+                    "synonym": "compliance rate, ratio",
+                    "display": "Compliance %"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "The frequency of requests over time.",
+                    "expression": "COUNT(*) / NULLIF(COUNT(DISTINCT DATE), 0)",
+                    "synonym": "frequency, velocity",
+                    "display": "Request Rate"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "The mean value of requests.",
+                    "expression": "AVG(VALUE)",
+                    "synonym": "mean, average value",
+                    "display": "Average Value"
+                }
+            ]
+        },
+        {
+            "id": "c44c17f6-fc44-48bc-867d-bb779ea12dfb",
+            "name": "Typical approval response time",
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Status Type",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Current status of the approval.",
+                    "expression": "STATUS_TYPE",
+                    "synonym": "approval state, stage",
+                    "display": "Status Type"
+                },
+                {
+                    "id": 2,
+                    "name": "Request Que",
+                    "flag": "dimension",
+                    "type": "int",
+                    "description": "Queue identifier for the approval.",
+                    "expression": "REQUEST_QUE",
+                    "synonym": "work queue, inbox",
+                    "display": "Request Queue"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Team handling the approval.",
+                    "expression": "DOMAIN_TEAM",
+                    "synonym": "approver group, team",
+                    "display": "Domain or Team"
+                },
+                {
+                    "id": 4,
+                    "name": "Requested Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Date approval was requested.",
+                    "expression": "REQUESTED_DATE",
+                    "synonym": "entry date",
+                    "display": "Requested Date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Date the approval window closes.",
+                    "expression": "EXPIRY_DATE",
+                    "synonym": "cutoff date",
+                    "display": "Expiry Date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location",
+                    "description": "Region where approval is processed.",
+                    "expression": "LOCATION_REGION",
+                    "synonym": "area, zone",
+                    "display": "Location or Region"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Number of approval tasks.",
+                    "expression": "COUNT(APPROVAL_ID)",
+                    "synonym": "task count",
+                    "display": "Approval Count"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total response time accumulated.",
+                    "expression": "SUM(RESPONSE_TIME)",
+                    "synonym": "total time",
+                    "display": "Total Response Time"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Percentage of approvals within target.",
+                    "expression": "AVG(WITHIN_SLA_FLAG) * 100",
+                    "synonym": "sla percentage",
+                    "display": "On-Time %"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Approval throughput rate.",
+                    "expression": "COUNT(APPROVAL_ID) / NULLIF(COUNT(DISTINCT DAY), 0)",
+                    "synonym": "throughput",
+                    "display": "Approval Rate"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Mean response time.",
+                    "expression": "AVG(RESPONSE_TIME)",
+                    "synonym": "mean response time, avg latency",
+                    "display": "Average Response Time"
+                }
+            ]
+        },
+        {
+            "id": "956ba54a-3051-4fac-ab92-43b047f68c0d",
+            "name": "Fabricated Products Currently Utilized",
+            "dimensions": [
+                {
+                    "id": 2,
+                    "name": "Used Status",
+                    "flag": "dimension",
+                    "type": "int",
+                    "description": "Binary or categorical usage status.",
+                    "expression": "USED_STATUS",
+                    "synonym": "active status, utility flag",
+                    "display": "Used Status"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Team utilizing the product.",
+                    "expression": "DOMAIN_TEAM",
+                    "synonym": "user group, department",
+                    "display": "Domain or Team"
+                },
+                {
+                    "id": 4,
+                    "name": "Created Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Date the product was fabricated.",
+                    "expression": "CREATED_DATE",
+                    "synonym": "mfg date, production date",
+                    "display": "Created Date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Product expiration date.",
+                    "expression": "EXPIRY_DATE",
+                    "synonym": "shelf life end",
+                    "display": "Expiry Date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location",
+                    "description": "Deployment location.",
+                    "expression": "LOCATION_REGION",
+                    "synonym": "facility, warehouse region",
+                    "display": "Location or Region"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Count of items.",
+                    "expression": "COUNT(PRODUCT_ID)",
+                    "synonym": "item count",
+                    "display": "Product Count"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total quantity utilized.",
+                    "expression": "SUM(QUANTITY)",
+                    "synonym": "total quantity",
+                    "display": "Total Utilized"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Utilization percentage.",
+                    "expression": "SUM(USED_QTY)/SUM(TOTAL_QTY) * 100",
+                    "synonym": "utilization rate",
+                    "display": "Utilization %"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Usage rate per period.",
+                    "expression": "SUM(QUANTITY)/COUNT(DISTINCT MONTH)",
+                    "synonym": "usage velocity",
+                    "display": "Usage Rate"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Average units per team.",
+                    "expression": "AVG(QUANTITY)",
+                    "synonym": "mean quantity",
+                    "display": "Average Quantity"
+                }
+            ]
+        },
+        {
+            "id": "f48f7ade-52b7-4780-af3b-4f6fc4ad53bb",
+            "name": "Directional Flow of Module Sources",
+            "dimensions": [
+                {
+                    "id": 2,
+                    "name": "Used Status",
+                    "flag": "dimension",
+                    "type": "int",
+                    "description": "Deployment status of the module.",
+                    "expression": "USED_STATUS",
+                    "synonym": "active, inactive",
+                    "display": "Used Status"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Owner of the module flow.",
+                    "expression": "DOMAIN_TEAM",
+                    "synonym": "flow owner",
+                    "display": "Domain or Team"
+                },
+                {
+                    "id": 4,
+                    "name": "Created Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Timestamp of flow initiation.",
+                    "expression": "CREATED_DATE",
+                    "synonym": "initiation date",
+                    "display": "Created Date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Flow termination date.",
+                    "expression": "EXPIRY_DATE",
+                    "synonym": "valid until",
+                    "display": "Expiry Date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location",
+                    "description": "Network region of the module.",
+                    "expression": "LOCATION_REGION",
+                    "synonym": "node location",
+                    "display": "Location or Region"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Count of unique flows.",
+                    "expression": "COUNT(FLOW_ID)",
+                    "synonym": "total flows",
+                    "display": "Flow Count"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total volume of data transferred.",
+                    "expression": "SUM(DATA_VOLUME)",
+                    "synonym": "total throughput",
+                    "display": "Total Flow Volume"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Success rate of flows.",
+                    "expression": "AVG(SUCCESS_FLAG) * 100",
+                    "synonym": "success ratio",
+                    "display": "Flow Success %"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Transfer rate per second.",
+                    "expression": "SUM(DATA_VOLUME)/SUM(SECONDS)",
+                    "synonym": "transfer rate",
+                    "display": "Transfer Rate"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Average flow duration.",
+                    "expression": "AVG(DURATION)",
+                    "synonym": "avg time",
+                    "display": "Average Duration"
+                }
+            ]
+        },
+        {
+            "id": "0189f0c3-b21a-4eca-a973-99cecc3353f5",
+            "name": "Workflows Handling Request Approvals",
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Status Type",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Workflow phase.",
+                    "expression": "STATUS_TYPE",
+                    "synonym": "workflow status",
+                    "display": "Status Type"
+                },
+                {
+                    "id": 2,
+                    "name": "Request Que",
+                    "flag": "dimension",
+                    "type": "int",
+                    "description": "Target approval queue.",
+                    "expression": "REQUEST_QUE",
+                    "synonym": "target queue",
+                    "display": "Request Queue"
+                },
+                {
+                    "id": 3,
+                    "name": "Domain or Team",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Department assigned to workflow.",
+                    "expression": "DOMAIN_TEAM",
+                    "synonym": "assignee team",
+                    "display": "Domain or Team"
+                },
+                {
+                    "id": 4,
+                    "name": "Requested Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Workflow trigger date.",
+                    "expression": "REQUESTED_DATE",
+                    "synonym": "trigger date",
+                    "display": "Requested Date"
+                },
+                {
+                    "id": 5,
+                    "name": "Expiry Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Workflow timeout date.",
+                    "expression": "EXPIRY_DATE",
+                    "synonym": "timeout",
+                    "display": "Expiry Date"
+                },
+                {
+                    "id": 6,
+                    "name": "Location or Region",
+                    "flag": "dimension",
+                    "type": "location",
+                    "description": "Geographic scope of workflow.",
+                    "expression": "LOCATION_REGION",
+                    "synonym": "office location",
+                    "display": "Location or Region"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Number of active workflows.",
+                    "expression": "COUNT(WORKFLOW_ID)",
+                    "synonym": "workflow volume",
+                    "display": "Workflow Count"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total steps completed.",
+                    "expression": "SUM(STEPS_COMPLETED)",
+                    "synonym": "completed steps",
+                    "display": "Total Steps"
+                },
+                {
+                    "id": 3,
+                    "name": "Percentage",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Completion rate.",
+                    "expression": "AVG(IS_COMPLETED) * 100",
+                    "synonym": "completion %",
+                    "display": "Completion Percentage"
+                },
+                {
+                    "id": 4,
+                    "name": "Rate",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Workflows per unit of time.",
+                    "expression": "COUNT(WORKFLOW_ID)/COUNT(DISTINCT WEEK)",
+                    "synonym": "velocity",
+                    "display": "Weekly Workflow Rate"
+                },
+                {
+                    "id": 5,
+                    "name": "Average",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Avg steps per workflow.",
+                    "expression": "AVG(STEPS_COUNT)",
+                    "synonym": "avg complexity",
+                    "display": "Average Steps"
+                }
+            ]
+        },
+        {
+            "id": "fca7c8ce-67ff-40a6-a039-2f2363637b1b",
+            "name": "Progress Metrics for Departmental Workflows",
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Week",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "The calendar week of progress.",
+                    "expression": "WEEK_ID",
+                    "synonym": "reporting week, period",
+                    "display": "Week"
+                },
+                {
+                    "id": 2,
+                    "name": "Department",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Organizational department.",
+                    "expression": "DEPARTMENT_NAME",
+                    "synonym": "division, dept",
+                    "display": "Department"
+                },
+                {
+                    "id": 3,
+                    "name": "Request Type",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Classification of the request.",
+                    "expression": "REQUEST_TYPE",
+                    "synonym": "category, class",
+                    "display": "Request Type"
+                },
+                {
+                    "id": 4,
+                    "name": "Priority Level",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Urgency of the workflow.",
+                    "expression": "PRIORITY_LVL",
+                    "synonym": "urgency, criticality",
+                    "display": "Priority Level"
+                },
+                {
+                    "id": 5,
+                    "name": "Channel",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Intake channel for the request.",
+                    "expression": "CHANNEL_NAME",
+                    "synonym": "source, medium",
+                    "display": "Channel"
+                },
+                {
+                    "id": 6,
+                    "name": "Location",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Site location.",
+                    "expression": "LOCATION_NAME",
+                    "synonym": "site, office",
+                    "display": "Location"
+                },
+                {
+                    "id": 7,
+                    "name": "Requester Role",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Job role of the person requesting.",
+                    "expression": "REQUESTER_ROLE",
+                    "synonym": "title, position",
+                    "display": "Requester Role"
+                },
+                {
+                    "id": 8,
+                    "name": "Status",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Current workflow status.",
+                    "expression": "STATUS",
+                    "synonym": "current state",
+                    "display": "Status"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Request Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total number of incoming requests.",
+                    "expression": "COUNT(REQUEST_ID)",
+                    "synonym": "incoming, volume",
+                    "display": "Total Requests"
+                },
+                {
+                    "id": 2,
+                    "name": "Resolved Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total number of finished requests.",
+                    "expression": "SUM(CASE WHEN STATUS='Resolved' THEN 1 ELSE 0 END)",
+                    "synonym": "completed, closed",
+                    "display": "Resolved Count"
+                },
+                {
+                    "id": 3,
+                    "name": "Average Resolution Time (Hours)",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Mean time to resolution.",
+                    "expression": "AVG(RESOLUTION_HOURS)",
+                    "synonym": "avg cycle time",
+                    "display": "Avg Resolution (Hrs)"
+                },
+                {
+                    "id": 4,
+                    "name": "SLA Breach Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Requests exceeding SLA limits.",
+                    "expression": "SUM(SLA_BREACH_FLAG)",
+                    "synonym": "missed sla, violations",
+                    "display": "SLA Breaches"
+                },
+                {
+                    "id": 5,
+                    "name": "Backlog Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total requests currently pending.",
+                    "expression": "SUM(CASE WHEN STATUS='Pending' THEN 1 ELSE 0 END)",
+                    "synonym": "queue depth",
+                    "display": "Backlog"
+                },
+                {
+                    "id": 6,
+                    "name": "First Contact Resolution Rate",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Ratio resolved on first contact.",
+                    "expression": "AVG(FCR_FLAG)",
+                    "synonym": "fcr rate",
+                    "display": "FCR Rate"
+                },
+                {
+                    "id": 7,
+                    "name": "Escalation Rate",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Ratio of escalated requests.",
+                    "expression": "AVG(ESCALATION_FLAG)",
+                    "synonym": "escalation %",
+                    "display": "Escalation Rate"
+                }
+            ]
+        },
+        {
+            "id": "2c0b0565-a910-4f95-8ab5-031f174b2265",
+            "name": "Distribution of Stores in the South",
+            "dimensions": [
+                {
+                    "id": 1,
+                    "name": "Location ID",
+                    "flag": "dimension",
+                    "type": "uuid",
+                    "description": "Unique identifier for the store.",
+                    "expression": "LOCATION_ID",
+                    "synonym": "store id, site guid",
+                    "display": "Location ID"
+                },
+                {
+                    "id": 2,
+                    "name": "Restaurant Name",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Store branding name.",
+                    "expression": "REST_NAME",
+                    "synonym": "store name, outlet title",
+                    "display": "Restaurant Name"
+                },
+                {
+                    "id": 3,
+                    "name": "City",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "City of operation.",
+                    "expression": "CITY_NAME",
+                    "synonym": "municipality",
+                    "display": "City"
+                },
+                {
+                    "id": 4,
+                    "name": "State",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "State/Province.",
+                    "expression": "STATE_NAME",
+                    "synonym": "region",
+                    "display": "State"
+                },
+                {
+                    "id": 5,
+                    "name": "Country",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Country of location.",
+                    "expression": "COUNTRY_NAME",
+                    "synonym": "nation",
+                    "display": "Country"
+                },
+                {
+                    "id": 6,
+                    "name": "Latitude",
+                    "flag": "dimension",
+                    "type": "float",
+                    "description": "North-south coordinate.",
+                    "expression": "LATITUDE",
+                    "synonym": "lat",
+                    "display": "Latitude"
+                },
+                {
+                    "id": 7,
+                    "name": "Longitude",
+                    "flag": "dimension",
+                    "type": "float",
+                    "description": "East-west coordinate.",
+                    "expression": "LONGITUDE",
+                    "synonym": "lng, long",
+                    "display": "Longitude"
+                },
+                {
+                    "id": 8,
+                    "name": "Brand",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Parent brand.",
+                    "expression": "BRAND_NAME",
+                    "synonym": "chain, banner",
+                    "display": "Brand"
+                },
+                {
+                    "id": 9,
+                    "name": "Store Type",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Format of the store.",
+                    "expression": "STORE_TYPE",
+                    "synonym": "format, outlet type",
+                    "display": "Store Type"
+                },
+                {
+                    "id": 10,
+                    "name": "Trade Area Type",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Market classification.",
+                    "expression": "TRADE_AREA",
+                    "synonym": "demographic zone",
+                    "display": "Trade Area Type"
+                },
+                {
+                    "id": 11,
+                    "name": "Color Category",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Visual/Mapping category.",
+                    "expression": "COLOR_CAT",
+                    "synonym": "map color",
+                    "display": "Color Category"
+                },
+                {
+                    "id": 12,
+                    "name": "Opening Date",
+                    "flag": "dimension",
+                    "type": "date",
+                    "description": "Store launch date.",
+                    "expression": "OPENING_DATE",
+                    "synonym": "launch date",
+                    "display": "Opening Date"
+                },
+                {
+                    "id": 13,
+                    "name": "Daypart",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Shift or time segment.",
+                    "expression": "DAYPART",
+                    "synonym": "shift segment",
+                    "display": "Daypart"
+                },
+                {
+                    "id": 14,
+                    "name": "Channel",
+                    "flag": "dimension",
+                    "type": "varchar",
+                    "description": "Sales channel (e.g., Digital).",
+                    "expression": "CHANNEL",
+                    "synonym": "sales mode",
+                    "display": "Channel"
+                }
+            ],
+            "measures": [
+                {
+                    "id": 1,
+                    "name": "Order Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total orders processed.",
+                    "expression": "COUNT(ORDER_ID)",
+                    "synonym": "transaction count",
+                    "display": "Order Count"
+                },
+                {
+                    "id": 2,
+                    "name": "Sum Order Total (USD)",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Gross revenue in USD.",
+                    "expression": "SUM(ORDER_TOTAL)",
+                    "synonym": "gross sales, total revenue",
+                    "display": "Total Sales (USD)"
+                },
+                {
+                    "id": 3,
+                    "name": "Average Order Value (USD)",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Mean value per transaction.",
+                    "expression": "AVG(ORDER_TOTAL)",
+                    "synonym": "aov, ticket average",
+                    "display": "Avg Order Value"
+                },
+                {
+                    "id": 4,
+                    "name": "Customer Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Unique customers served.",
+                    "expression": "COUNT(DISTINCT CUST_ID)",
+                    "synonym": "guest count",
+                    "display": "Customer Count"
+                },
+                {
+                    "id": 5,
+                    "name": "New Customer Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "First-time customers.",
+                    "expression": "COUNT(DISTINCT CASE WHEN IS_NEW THEN CUST_ID END)",
+                    "synonym": "new guests",
+                    "display": "New Customers"
+                },
+                {
+                    "id": 6,
+                    "name": "Repeat Customer Rate",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Ratio of returning guests.",
+                    "expression": "COUNT(DISTINCT REPEAT_CUST)/COUNT(DISTINCT CUST_ID)",
+                    "synonym": "retention rate",
+                    "display": "Repeat Rate"
+                },
+                {
+                    "id": 7,
+                    "name": "Delivery Order Share",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Ratio of delivery orders.",
+                    "expression": "AVG(CASE WHEN CHANNEL='Delivery' THEN 1 ELSE 0 END)",
+                    "synonym": "delivery %",
+                    "display": "Delivery Share"
+                },
+                {
+                    "id": 8,
+                    "name": "Dine-in Order Share",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Ratio of dine-in orders.",
+                    "expression": "AVG(CASE WHEN CHANNEL='DineIn' THEN 1 ELSE 0 END)",
+                    "synonym": "dine-in %",
+                    "display": "Dine-in Share"
+                },
+                {
+                    "id": 9,
+                    "name": "Drive-thru Order Share",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Ratio of drive-thru orders.",
+                    "expression": "AVG(CASE WHEN CHANNEL='DriveThru' THEN 1 ELSE 0 END)",
+                    "synonym": "dt %",
+                    "display": "Drive-thru Share"
+                },
+                {
+                    "id": 10,
+                    "name": "Refund Count",
+                    "flag": "measure",
+                    "type": "int",
+                    "description": "Total refund transactions.",
+                    "expression": "SUM(REFUND_FLAG)",
+                    "synonym": "returns",
+                    "display": "Refunds"
+                },
+                {
+                    "id": 11,
+                    "name": "Net Sales (USD)",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Revenue minus refunds.",
+                    "expression": "SUM(ORDER_TOTAL - REFUND_AMT)",
+                    "synonym": "net revenue",
+                    "display": "Net Sales"
+                },
+                {
+                    "id": 12,
+                    "name": "Average Prep Time (Minutes)",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Mean kitchen prep time.",
+                    "expression": "AVG(PREP_MINUTES)",
+                    "synonym": "avg wait",
+                    "display": "Avg Prep Time"
+                },
+                {
+                    "id": 13,
+                    "name": "Service Level Score",
+                    "flag": "measure",
+                    "type": "float",
+                    "description": "Aggregate quality metric.",
+                    "expression": "AVG(SATISFACTION_SCORE)",
+                    "synonym": "csat, quality score",
+                    "display": "Service Score"
+                }
+            ]
+        }
+    ]
+}

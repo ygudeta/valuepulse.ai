@@ -1,0 +1,848 @@
+[
+    {
+        "type": "database",
+        "path": "SNOWFLAKE_SAMPLE_DATA",
+        "figure": { "label": "schemas", "value": 1 },
+        "platform": { "key": "unknown", "label": "Unknown", "type": "unknown" },
+        "items": [
+            {
+                "type": "schema",
+                "path": "TPCH_SF10",
+                "figure": { "label": "tables", "value": 8 },
+                "items": [
+                    {
+                        "icon": "vp:i-[mdi--cart]",
+                        "color": "#A855F7",
+                        "friendlyName": "Customer Orders Data",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.ORDERS",
+                        "figure": { "label": "columns", "value": 9 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "0Syw6PpK1AzfNssvSOY3RP6VFihvFyIpKUABJjr95SE",
+                                "name": "O_COMMENT",
+                                "note": "Additional notes or comments related to the order."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.numeric",
+                                        "label": "A generic numeric value or measure"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "TXjtTVIXdtBGMGZ77w8g1ImDNpuVaElQ-z0_-7gaEaQ",
+                                "name": "O_SHIPPRIORITY",
+                                "note": "The priority level assigned to the shipment of the order."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "pii", "label": "PII" },
+                                    "attribute": { "key": "class.name", "label": "First name, last name, or full name" }
+                                },
+                                "rules": [],
+                                "id": "tVi6qow3rfcvTw79ukTFY0em98YD8EuZW8JipGbzz5k",
+                                "name": "O_CLERK",
+                                "note": "Identifier for the clerk responsible for processing the order."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.category",
+                                        "label": "A categorical value from a set of options"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "wwwu2hF6WDq0bVbs0ZfSAhsfyY6g7iam5C1X00kbwek",
+                                "name": "O_ORDERPRIORITY",
+                                "note": "The priority assigned to the order for processing and fulfillment."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "temporal", "label": "Temporal" },
+                                    "attribute": { "key": "class.date", "label": "Date value" }
+                                },
+                                "rules": [],
+                                "id": "57Z4Lj1JMPBDeuMzJkzvjaR2-vefy4reT4ZK3pbkrII",
+                                "name": "O_ORDERDATE",
+                                "note": "The date on which the order was placed."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "hJm5XPFUPVugOTuaf1dZng-xt0Yyo3oJjqZLs47dD9c",
+                                "name": "O_TOTALPRICE",
+                                "note": "The total monetary value of the order."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.category",
+                                        "label": "A categorical value from a set of options"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "6KNNeWc2nU_Y42_beqOqLUtlq1nTVKHIuIqhlF_KH08",
+                                "name": "O_ORDERSTATUS",
+                                "note": "The current status of the order in its processing lifecycle."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "mxElQcMrDWNzEpWxLx7SVDFIR2Ob13Lc8rH6yKzim_o",
+                                "name": "O_CUSTKEY",
+                                "note": "Unique identifier for the customer who placed the order."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "business", "label": "Business" },
+                                    "attribute": { "key": "class.order_id", "label": "Order identifiers" }
+                                },
+                                "rules": [],
+                                "id": "hq07PxKEdN4P2oLX7vDTU0GHTiEpGtWPViQvXk0cziY",
+                                "name": "O_ORDERKEY",
+                                "note": "Unique identifier for the order."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "wY-4CDA1a0RchL5915FlpZPcnPW6hkrbsgj-BM4TalU",
+                        "name": "ORDERS",
+                        "note": "This dataset captures detailed information on customer orders, enabling analysis of sales performance, order volume trends, and revenue generation. Key metrics include total orders, order values, and fulfillment timelines, supporting use cases such as demand forecasting, sales reporting, and operational efficiency improvements. It is essential for monitoring business health and optimizing order management processes."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--package-variant]",
+                        "color": "#8B5CF6",
+                        "friendlyName": "Supplier Parts Details",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.PARTSUPP",
+                        "figure": { "label": "columns", "value": 5 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "YEQLaXvaKi4C_roil7K2r474t-4kUHeSdMO66xTlAgM",
+                                "name": "PS_COMMENT",
+                                "note": "A textual remark or note related to the part or supply record."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "jx5G9h25DopkM9TpGujhHJt1cJl_Bp3eJx3HSrGKQ8o",
+                                "name": "PS_SUPPLYCOST",
+                                "note": "The monetary cost associated with supplying the part."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.numeric",
+                                        "label": "A generic numeric value or measure"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "gJbQN2hVddOGakTDslvKYcCZquihvjYmq1-X2l_BpHs",
+                                "name": "PS_AVAILQTY",
+                                "note": "The quantity of the part currently available in supply."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "fR8HTCio8ZekBJjnwLbj3AhDYJP44Yqq03Go40ARtco",
+                                "name": "PS_SUPPKEY",
+                                "note": "The unique identifier for the supplier providing the part."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "O61S4MOGhFN6eDnKM580OS5fBRbqrS6k5Ya-o4ziPnk",
+                                "name": "PS_PARTKEY",
+                                "note": "The unique identifier for the part in the inventory system."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "vFPlYzJoAS8UVhYswK5xGnbEDK2fYQUrZE2AL_k9vrk",
+                        "name": "PARTSUPP",
+                        "note": "This dataset captures detailed information about parts supplied by various suppliers, enabling analysis of supply chain efficiency and supplier performance. Key metrics include part availability, supplier delivery reliability, and cost factors associated with supplied parts. It supports use cases such as inventory optimization, supplier evaluation, and cost management within procurement operations."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--cart]",
+                        "color": "#A855F7",
+                        "friendlyName": "Order Line Item Details",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.LINEITEM",
+                        "figure": { "label": "columns", "value": 16 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "qOW14WBWOQOJcYV2W2P4wvs2j9MZcE0XOB_afxb8a6M",
+                                "name": "L_COMMENT",
+                                "note": "Additional textual comments or notes related to the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.category",
+                                        "label": "A categorical value from a set of options"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "C2PucF5gJBCjBfkkDVvnBiZofNSb-Iw7OAw-KIgP380",
+                                "name": "L_SHIPMODE",
+                                "note": "The mode or method used to ship the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "kEFt-FsItRW2P_piufUwA02SRWCPPvBkZYvFbqrBt7A",
+                                "name": "L_SHIPINSTRUCT",
+                                "note": "Special instructions or directions for shipping the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "temporal", "label": "Temporal" },
+                                    "attribute": { "key": "class.date", "label": "Date value" }
+                                },
+                                "rules": [],
+                                "id": "hW6kTM3wC82hvNf0NNtxpsfd7qSALfOwJA5w4MWs4hQ",
+                                "name": "L_RECEIPTDATE",
+                                "note": "The date the line item was received."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "temporal", "label": "Temporal" },
+                                    "attribute": { "key": "class.date", "label": "Date value" }
+                                },
+                                "rules": [],
+                                "id": "1fs0s2CYqHS6ioGcd5uaqYsx0rldym65jSB6ycZ-cTk",
+                                "name": "L_COMMITDATE",
+                                "note": "The date by which the line item must be committed or fulfilled."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "temporal", "label": "Temporal" },
+                                    "attribute": { "key": "class.date", "label": "Date value" }
+                                },
+                                "rules": [],
+                                "id": "V0IjA8SzWp38qWFfPPZWnW_heYaFz-GsbI3KFuov40g",
+                                "name": "L_SHIPDATE",
+                                "note": "The date the line item was shipped."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.status_flag",
+                                        "label": "Boolean status flag (e.g., is_active)"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "KzSkmMdwXZ9v4EWUsbL_fErDIOI_bTzAdQsx2OY9c0Y",
+                                "name": "L_LINESTATUS",
+                                "note": "The current status of the line item in the order process."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.status_flag",
+                                        "label": "Boolean status flag (e.g., is_active)"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "prAm5XVvUofM32hvl-wyrjaGYb7UrPApNIe9QACk67k",
+                                "name": "L_RETURNFLAG",
+                                "note": "Indicator whether the line item is marked for return."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "U6fSQmloMbTI8xpEsh7h8WnjL6GesGgxcgBkb7tHS38",
+                                "name": "L_TAX",
+                                "note": "The tax amount applied to the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "YmBx-SMeEZzinIbZEbCMo5LftHnQ611rcubUUzGiSWw",
+                                "name": "L_DISCOUNT",
+                                "note": "The discount amount applied to the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "Sc2Pojwsz2DFbkjeJKfk6oN_vqieVwuNxGja-02l5uI",
+                                "name": "L_EXTENDEDPRICE",
+                                "note": "The total price for the line item before tax and discount."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.numeric",
+                                        "label": "A generic numeric value or measure"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "x6hfO162yjSGmWOHcKTMXqTlovUwje8D2niKLZ_wUzw",
+                                "name": "L_QUANTITY",
+                                "note": "The number of units ordered for the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "g7F4x8LAVQfC_0rWINW3L81dJs0_w08StBbWtPBS-Jk",
+                                "name": "L_LINENUMBER",
+                                "note": "The sequential number identifying the line item within an order."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "Ww7ZpGT_1Yky1nNbQw_JLE82aEdSo-quPKAOZjVB0vY",
+                                "name": "L_SUPPKEY",
+                                "note": "The unique identifier for the supplier associated with the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "vG_MWkppnGNzXB2pLku8UxuViqKfw5RAZGyh2BFB9mg",
+                                "name": "L_PARTKEY",
+                                "note": "The unique identifier for the part or product in the line item."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "business", "label": "Business" },
+                                    "attribute": { "key": "class.order_id", "label": "Order identifiers" }
+                                },
+                                "rules": [],
+                                "id": "Fur9CSBZIqSZOn10P281Byt2AtKJqNm_VCdruKVx5Kg",
+                                "name": "L_ORDERKEY",
+                                "note": "The unique identifier for the order containing the line item."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "qNkXF_mt02DclNVZ0WHLtPVpPNTCHY8Fo5iq4IUB8FE",
+                        "name": "LINEITEM",
+                        "note": "This dataset captures detailed information about individual order line items, enabling analysis of sales performance, revenue contributions, and order fulfillment metrics. It supports KPIs such as total sales value, average order size, and product-level demand trends. Typical use cases include monitoring sales efficiency, inventory management, and customer purchasing behavior analysis."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--package]",
+                        "color": "#84CC16",
+                        "friendlyName": "Product Catalog and Details",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.PART",
+                        "figure": { "label": "columns", "value": 9 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "HeV4ptI08-_4XDVs-vZp4OBByM9RQFCjhUm7zBmeMNM",
+                                "name": "P_COMMENT",
+                                "note": "Additional textual notes or remarks related to the product."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "7N4iwhtz2TK7RjskT4ALJBTB1E0p3LxYTdJPrXMZ4_Y",
+                                "name": "P_RETAILPRICE",
+                                "note": "The standard selling price of the product to customers."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.category",
+                                        "label": "A categorical value from a set of options"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "2LN2V2AkyaxP88VWxgN5LoXSA9zhW185Vswys4V11Kc",
+                                "name": "P_CONTAINER",
+                                "note": "Type or description of the product's packaging or container."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.numeric",
+                                        "label": "A generic numeric value or measure"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "mfO432NqutHyA3uMVcTFT6K2kkXf2AYPw3ZwhRTwfas",
+                                "name": "P_SIZE",
+                                "note": "The size or quantity measure of the product, such as volume or weight."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.category",
+                                        "label": "A categorical value from a set of options"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "yfEyLg6_k8uMrEKOvSb2PXL2D_t3gn0p5cAnnHuK0Ug",
+                                "name": "P_TYPE",
+                                "note": "Category or classification type of the product."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "V_EWtPUKl0DIEg4OTZt26i7KBnVBDDomd0BipCivNB4",
+                                "name": "P_BRAND",
+                                "note": "The brand name associated with the product."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "ClNpW8GtLGHLf8SVnCDZFIdZ0VXlNE_F741_HtRSPtc",
+                                "name": "P_MFGR",
+                                "note": "The company or entity that manufactures the product."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "uzbSAQyKdmNlSdMRp-_d0lyeeoEb39mRUHFhL6LDEqA",
+                                "name": "P_NAME",
+                                "note": "The official name or title of the product."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "v5enodVUuSSMcqblB3TxTQFNUEvmQW08R3_DGgLYaEk",
+                                "name": "P_PARTKEY",
+                                "note": "A unique identifier for the product part or item."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "ZCju0MwDjE5KbNO2fSNBA7AMlUzRtsdyWK4xQw5UsM4",
+                        "name": "PART",
+                        "note": "This dataset contains detailed information about products within the supply chain, supporting analysis of inventory, procurement, and sales performance. Key metrics enabled include product counts, pricing trends, and category distributions. It is commonly used to optimize sourcing strategies, monitor stock levels, and assess product profitability."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--earth]",
+                        "color": "#A855F7",
+                        "friendlyName": "Global Regions Reference",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.REGION",
+                        "figure": { "label": "columns", "value": 3 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "kzlGF_n9ZVY6XjnVsAdib7IMoUFGNVM4CgqQ5MO0ml4",
+                                "name": "R_COMMENT",
+                                "note": "Additional textual remarks or notes related to the record."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": {
+                                        "key": "class.category",
+                                        "label": "A categorical value from a set of options"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "50uWImSUcFCwlwOzsc4LCX6PJVJnaChQjaQzowxXaKA",
+                                "name": "R_NAME",
+                                "note": "The name associated with the record, typically representing an entity or location."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "Ql1jHRKtMtuprVp58XyqE35mstbQRvHlDoRjBj_xEmk",
+                                "name": "R_REGIONKEY",
+                                "note": "A numeric identifier representing the region associated with the record."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "S0uC2sHbjioxgvF2LgB3PSKxlXnIHEAFJzGBRFVmNnM",
+                        "name": "REGION",
+                        "note": "This table provides a list of global regions, enabling analysis of sales, operations, and performance metrics by geographic area. It supports regional comparison and aggregation of key business indicators such as revenue, customer distribution, and market penetration. Typical use cases include regional sales reporting, market segmentation, and geographic trend analysis."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--flag]",
+                        "color": "#EC4899",
+                        "friendlyName": "Nation Reference Data",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.NATION",
+                        "figure": { "label": "columns", "value": 4 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "Ky6Ibct2fL7xGgsaUDkvwN6IDyhEpmIkg3gRJvO-JFg",
+                                "name": "N_COMMENT",
+                                "note": "A textual note or remark providing additional information."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "ehMi74TpvAuIsfJPM0eQePOZma2Ej1fGdVtkWcOTf3I",
+                                "name": "N_REGIONKEY",
+                                "note": "A unique numeric identifier for the region associated with the record."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "location", "label": "Location" },
+                                    "attribute": { "key": "class.country", "label": "Country names" }
+                                },
+                                "rules": [],
+                                "id": "cummMFfLNYjnFu9lMj2f05r6gNg7THN3d1b9oumIOpk",
+                                "name": "N_NAME",
+                                "note": "The name of the entity, such as a nation or region."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "UMAapXWB7FXtBBZ9Wsn4YHUcf5uJ0MgEHlEKk08Pd7o",
+                                "name": "N_NATIONKEY",
+                                "note": "A unique numeric identifier for the nation associated with the record."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "ygbC80je887EV5ttz8TOA9fjTWBLH8gy8oPZ7wdvBm0",
+                        "name": "NATION",
+                        "note": "This table contains reference data about nations, supporting analyses that require geographical or regional context. It enables tracking and reporting of business metrics by nation, such as sales performance, market penetration, or supply chain distribution. Typical use cases include segmentation, benchmarking, and regional trend analysis across different countries."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--account-group]",
+                        "color": "#06B6D4",
+                        "friendlyName": "Supplier Information",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.SUPPLIER",
+                        "figure": { "label": "columns", "value": 7 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "0m-iG4NLELJcCHpRDGsTidgWSqagisEbPv7jbTC3_3E",
+                                "name": "S_COMMENT",
+                                "note": "Additional remarks or notes related to the supplier."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "csINIYKREJJ2KQjmQp9H5buZ5GZp9DWpoJWjDjNU6bo",
+                                "name": "S_ACCTBAL",
+                                "note": "The current monetary balance of the supplier's account."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "pii", "label": "PII" },
+                                    "attribute": { "key": "class.phone_number", "label": "Phone or mobile numbers" }
+                                },
+                                "rules": [],
+                                "id": "C6n5wzWkKBbPRlr_qCWvxVfhUHsD5XYKRwzMzV6qkCI",
+                                "name": "S_PHONE",
+                                "note": "The primary contact phone number of the supplier."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "UbD8rkR5jRPrmEK7FU0MoLjF6PoxCTGGQCDesiWqmGE",
+                                "name": "S_NATIONKEY",
+                                "note": "The foreign key identifying the supplier's nation."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "location", "label": "Location" },
+                                    "attribute": {
+                                        "key": "class.street_address",
+                                        "label": "Street-level address details"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "UIaoRzNnl0dKolc9w16Ur4PUtneuDk09M2MSbD_kIM8",
+                                "name": "S_ADDRESS",
+                                "note": "The physical address of the supplier."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "pii", "label": "PII" },
+                                    "attribute": { "key": "class.name", "label": "First name, last name, or full name" }
+                                },
+                                "rules": [],
+                                "id": "ySDwtSxeQyHl0jGNSvahG13CWniieAgqgcM2uET-xNY",
+                                "name": "S_NAME",
+                                "note": "The name of the supplier."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "tIhGFznj86RRiE_Deh1j-mNEWgoMuUmJpNzbl6keuCw",
+                                "name": "S_SUPPKEY",
+                                "note": "The unique identifier for a supplier."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "TSYjZs6_iHhiV4IuqIXssyMlc-tybUItS1mZeX_5KtM",
+                        "name": "SUPPLIER",
+                        "note": "This table contains comprehensive information about suppliers, enabling analysis of supplier performance and procurement efficiency. Key metrics include supplier counts, geographic distribution, and potentially supplier reliability or cost factors. It supports analytics related to vendor management, supply chain optimization, and sourcing strategies."
+                    },
+                    {
+                        "icon": "vp:i-[mdi--account]",
+                        "color": "#F97316",
+                        "friendlyName": "Customer Information",
+                        "type": "table",
+                        "path": "SNOWFLAKE_SAMPLE_DATA.TPCH_SF10.CUSTOMER",
+                        "figure": { "label": "columns", "value": 8 },
+                        "definitions": [
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "operational", "label": "Operational" },
+                                    "attribute": { "key": "class.text", "label": "Free-form text" }
+                                },
+                                "rules": [],
+                                "id": "47Ag4kxcn45bfxtXRZ_Ph5wujQ6KuqntlSoamWyMx18",
+                                "name": "C_COMMENT",
+                                "note": "Additional textual remarks or notes associated with the customer."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "demographic", "label": "Demographic" },
+                                    "attribute": {
+                                        "key": "class.customer_segment",
+                                        "label": "Customer classification or tier"
+                                    }
+                                },
+                                "rules": [],
+                                "id": "-sx18iGmIAMATxeahdg-W1i6lXXI7oxC9Ki6UcPCnUA",
+                                "name": "C_MKTSEGMENT",
+                                "note": "The market segment classification to which the customer belongs."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "financial", "label": "Financial" },
+                                    "attribute": { "key": "class.monetary_amount", "label": "Monetary value or amount" }
+                                },
+                                "rules": [],
+                                "id": "3MwjBYtUbROqM_DXvGTvFhzij-sLOXXdrz83U__E36E",
+                                "name": "C_ACCTBAL",
+                                "note": "The current monetary balance of the customer's account."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "pii", "label": "PII" },
+                                    "attribute": { "key": "class.phone_number", "label": "Phone or mobile numbers" }
+                                },
+                                "rules": [],
+                                "id": "5RBzcw2lxpnlGahOjO9O4ku1YhuetO9B2jF8Migo3RQ",
+                                "name": "C_PHONE",
+                                "note": "The customer's phone number used for contact purposes."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "RNW3gVcnt1dvylHpX8s77W9cKWIjwo-4b6N-iNN8Jbc",
+                                "name": "C_NATIONKEY",
+                                "note": "A unique identifier representing the customer's nation or country."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "location", "label": "Location" },
+                                    "attribute": { "key": "class.address", "label": "Full mailing address" }
+                                },
+                                "rules": [],
+                                "id": "Sb1tSCNClkrPizUpieBqFjTzYccIZsFy4YfNjuXYOUY",
+                                "name": "C_ADDRESS",
+                                "note": "The street address of the customer’s residence or place of business."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "pii", "label": "PII" },
+                                    "attribute": { "key": "class.name", "label": "First name, last name, or full name" }
+                                },
+                                "rules": [],
+                                "id": "NaqkRBp8ZOp9qnFC2YoQ2Pt6H_-_MQJO3PzLOhwxHGM",
+                                "name": "C_NAME",
+                                "note": "The full name of the customer."
+                            },
+                            {
+                                "type": "varchar",
+                                "classification": {
+                                    "semantic": { "key": "identifiers", "label": "Identifiers" },
+                                    "attribute": { "key": "class.identifier", "label": "Primary or surrogate keys" }
+                                },
+                                "rules": [],
+                                "id": "7JMioKMszqK2huIr_HAa_cHwQ6DCxwSIolqOs74QvZ0",
+                                "name": "C_CUSTKEY",
+                                "note": "The unique identifier assigned to each customer."
+                            }
+                        ],
+                        "grants": [],
+                        "id": "tXm995nElLHK3BC8_jQxxWfdZOvKpH-qCURfJmVJk7Y",
+                        "name": "CUSTOMER",
+                        "note": "This table contains detailed information about customers, enabling analysis of customer demographics, segmentation, and behavior patterns. Key performance indicators such as customer count, geographic distribution, and customer lifetime value can be derived to support marketing strategies and sales performance. It is commonly used for customer profiling, targeting, and retention analytics."
+                    }
+                ],
+                "grants": [],
+                "id": "N-SJr4rtwGjwMOEcRJ2o9WrZQQJxDMlmfYHSgJ6x-_g",
+                "name": "TPCH_SF10"
+            }
+        ],
+        "grants": [],
+        "id": "S55AdGQDYkTHYq9EsurmDspDOM5knPNS27ymEcYVHiw",
+        "name": "SNOWFLAKE_SAMPLE_DATA"
+    }
+]

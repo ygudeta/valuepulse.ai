@@ -1,0 +1,632 @@
+# Database: formula_1
+
+## Schema
+CREATE TABLE circuits
+(
+    circuitId  INTEGER
+        primary key autoincrement,
+    circuitRef TEXT default '' not null,
+    name       TEXT default '' not null,
+    location   TEXT,
+    country    TEXT,
+    lat        REAL,
+    lng        REAL,
+    alt        INTEGER,
+    url        TEXT default '' not null
+        unique
+);
+
+CREATE TABLE constructorResults
+(
+    constructorResultsId INTEGER
+        primary key autoincrement,
+    raceId               INTEGER default 0 not null,
+    constructorId        INTEGER default 0 not null,
+    points               REAL,
+    status               TEXT,
+    foreign key (raceId) references races(raceId),
+    foreign key (constructorId) references constructors(constructorId)
+
+);
+
+CREATE TABLE constructorStandings
+(
+    constructorStandingsId INTEGER
+        primary key autoincrement,
+    raceId                 INTEGER default 0 not null,
+    constructorId          INTEGER default 0 not null,
+    points                 REAL   default 0 not null,
+    position               INTEGER,
+    positionText           TEXT,
+    wins                   INTEGER default 0 not null,
+    foreign key (raceId) references races(raceId),
+    foreign key (constructorId) references constructors(constructorId)
+);
+
+CREATE TABLE constructors
+(
+    constructorId  INTEGER
+        primary key autoincrement,
+    constructorRef TEXT default '' not null,
+    name           TEXT default '' not null
+        unique,
+    nationality    TEXT,
+    url            TEXT default '' not null
+);
+
+CREATE TABLE driverStandings
+(
+    driverStandingsId INTEGER
+        primary key autoincrement,
+    raceId            INTEGER default 0 not null,
+    driverId          INTEGER default 0 not null,
+    points            REAL   default 0 not null,
+    position          INTEGER,
+    positionText      TEXT,
+    wins              INTEGER default 0 not null,
+    foreign key (raceId) references races(raceId),
+    foreign key (driverId) references drivers(driverId)
+);
+
+CREATE TABLE drivers
+(
+    driverId    INTEGER
+        primary key autoincrement,
+    driverRef   TEXT default '' not null,
+    number      INTEGER,
+    code        TEXT,
+    forename    TEXT default '' not null,
+    surname     TEXT default '' not null,
+    dob         DATE,
+    nationality TEXT,
+    url         TEXT default '' not null
+        unique
+);
+
+CREATE TABLE lapTimes
+(
+    raceId       INTEGER not null,
+    driverId     INTEGER not null,
+    lap          INTEGER not null,
+    position     INTEGER,
+    time         TEXT,
+    milliseconds INTEGER,
+    primary key (raceId, driverId, lap),
+    foreign key (raceId) references races(raceId),
+    foreign key (driverId) references drivers(driverId)
+);
+
+CREATE TABLE pitStops
+(
+    raceId       INTEGER not null,
+    driverId     INTEGER not null,
+    stop         INTEGER not null,
+    lap          INTEGER not null,
+    time         TEXT    not null,
+    duration     TEXT,
+    milliseconds INTEGER,
+    primary key (raceId, driverId, stop),
+    foreign key (raceId) references races(raceId),
+    foreign key (driverId) references drivers(driverId)
+);
+
+CREATE TABLE qualifying
+(
+    qualifyId     INTEGER
+        primary key autoincrement,
+    raceId        INTEGER default 0 not null,
+    driverId      INTEGER default 0 not null,
+    constructorId INTEGER default 0 not null,
+    number        INTEGER default 0 not null,
+    position      INTEGER,
+    q1            TEXT,
+    q2            TEXT,
+    q3            TEXT,
+    foreign key (raceId) references races(raceId),
+    foreign key (driverId) references drivers(driverId),
+    foreign key (constructorId) references constructors(constructorId)
+);
+
+CREATE TABLE races
+(
+    raceId    INTEGER
+        primary key autoincrement,
+    year      INTEGER default 0            not null,
+    round     INTEGER default 0            not null,
+    circuitId INTEGER default 0            not null,
+    name      TEXT    default ''           not null,
+    date      DATE    default '0000-00-00' not null,
+    time      TEXT,
+    url       TEXT unique,
+    foreign key (year) references seasons(year),
+    foreign key (circuitId) references circuits(circuitId)
+);
+
+CREATE TABLE results
+(
+    resultId        INTEGER
+        primary key autoincrement,
+    raceId          INTEGER default 0  not null,
+    driverId        INTEGER default 0  not null,
+    constructorId   INTEGER default 0  not null,
+    number          INTEGER,
+    grid            INTEGER default 0  not null,
+    position        INTEGER,
+    positionText    TEXT    default '' not null,
+    positionOrder   INTEGER default 0  not null,
+    points          REAL   default 0  not null,
+    laps            INTEGER default 0  not null,
+    time            TEXT,
+    milliseconds    INTEGER,
+    fastestLap      INTEGER,
+    rank            INTEGER default 0,
+    fastestLapTime  TEXT,
+    fastestLapSpeed TEXT,
+    statusId        INTEGER default 0  not null,
+    foreign key (raceId) references races(raceId),
+    foreign key (driverId) references drivers(driverId),
+    foreign key (constructorId) references constructors(constructorId),
+    foreign key (statusId) references status(statusId)
+);
+
+CREATE TABLE seasons
+(
+    year INTEGER default 0  not null
+        primary key,
+    url  TEXT    default '' not null
+        unique
+);
+
+CREATE TABLE status
+(
+    statusId INTEGER
+        primary key autoincrement,
+    status   TEXT default '' not null
+);
+
+## Business context
+semantic_models:
+  - table_name: constructorResults
+    name: "Constructor Race Points Results"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - constructorid (bigint): constructor Id (confirmed by a person)
+        observed: 11,082 rows, 0% empty, 172 distinct, range 1 .. 210
+      - constructorresultsid (bigint): constructor Results Id (confirmed by a person)
+        observed: 11,082 rows, 0% empty, 11,082 distinct, range 1 .. 15579
+      - points (double precision): points (confirmed by a person)
+        observed: 11,082 rows, 0% empty, 45 distinct, range 0 .. 66
+      - raceid (bigint): race Id (confirmed by a person)
+        observed: 11,082 rows, 0% empty, 907 distinct, range 1 .. 982
+      - status (text): status (confirmed by a person)
+        observed: 11,082 rows, 99.8% empty, 1 distinct, range D .. D
+        values: 'D' (17) = Disqualified from the race
+    joins:
+      - target_table: constructors
+        condition: "LEFT JOIN constructors ON constructorresults.constructorid = constructors.constructorid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON constructorresults.raceid = races.raceid"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_race_count
+        expr: "COUNT(DISTINCT raceid)"
+        synonyms: [races covered, unique races, number of grands prix]
+        desc: "Number of unique races represented in the constructor results."
+  - table_name: constructors
+    name: "Formula 1 Constructor Reference Directory"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - constructorid (bigint): constructor Id; the unique identification number identifying constructors (confirmed by a person)
+        observed: 208 rows, 0% empty, 208 distinct, range 1 .. 210
+      - constructorref (text): Constructor Reference name (confirmed by a person)
+        observed: 208 rows, 0% empty, 208 distinct, range adams .. zakspeed
+      - name (text): full name of the constructor (confirmed by a person)
+        observed: 208 rows, 0% empty, 208 distinct, range AFM .. Zakspeed
+      - nationality (text): nationality of the constructor (confirmed by a person)
+        observed: 208 rows, 0% empty, 24 distinct, range American .. Swiss
+        values: 'British' (85) = Constructor registered in the United Kingdom; 'American' (39) = Constructor registered in the United States; 'Italian' (29) = Constructor registered in Italy; 'French' (12) = Constructor registered in France; 'German' (10) = Constructor registered in Germany; 'Japanese' (5) = Constructor registered in Japan; 'Swiss' (4) = Constructor registered in Switzerland; 'Dutch' (3) = Constructor registered in the Netherlands; 'South African' (3) = Constructor registered in South Africa; 'Russian' (2) = Constructor registered in Russia; 'Canadian' (2) = Constructor registered in Canada; 'Malaysian' (2) = Constructor registered in Malaysia; 'Brazilian' (1) = Constructor registered in Brazil; 'Belgium' (1) = Constructor registered in Belgium (label lacks '-n'); 'Irish' (1) = Constructor registered in Ireland; 'Spanish' (1) = Constructor registered in Spain; 'Mexican' (1) = Constructor registered in Mexico; 'Rhodesian' (1) = Constructor from former Rhodesia, now Zimbabwe; 'Hong Kong' (1) = Constructor registered in Hong Kong; 'Austrian' (1) = Constructor registered in Austria; 'East German' (1) = Constructor from former East Germany (GDR); 'New Zealand' (1) = Constructor registered in New Zealand; 'Australian' (1) = Constructor registered in Australia; 'Indian' (1) = Constructor registered in India
+      - url (text): the introduction website of the constructor. Values: commonsense evidence: How to find out the detailed introduction of the constructor: through its url (confirmed by a person)
+        observed: 208 rows, 0% empty, 171 distinct, range http://en.wikipedia.org/wiki/A.J._Watson .. http://en.wikipedia.org/wiki/Zakspeed
+    joins:
+      - target_table: results
+        condition: "LEFT JOIN results ON constructors.constructorid = results.constructorid"
+        cardinality: many_to_one
+      - target_table: constructorStandings
+        condition: "LEFT JOIN constructorstandings ON constructors.constructorid = constructorstandings.constructorid"
+        cardinality: many_to_one
+      - target_table: constructorResults
+        condition: "LEFT JOIN constructorresults ON constructors.constructorid = constructorresults.constructorid"
+        cardinality: many_to_one
+      - target_table: qualifying
+        condition: "LEFT JOIN qualifying ON constructors.constructorid = qualifying.constructorid"
+        cardinality: many_to_one
+  - table_name: constructorStandings
+    name: "Formula 1 Constructor Championship Standings History"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - constructorid (bigint): constructor id; id number identifying which id (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 156 distinct, range 1 .. 210
+      - constructorstandingsid (bigint): constructor Standings Id; unique identification of the constructor standing records (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 11,836 distinct, range 1 .. 26872
+      - points (double precision): how many points acquired in each race (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 436 distinct, range 0 .. 765
+      - position (bigint): position or track of circuits (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 22 distinct, range 1 .. 22
+        values: '1' (906) = Championship rank: first place; '2' (906) = Championship rank: second place; '3' (906) = Championship rank: third place; '4' (905) = Championship rank: fourth place; '5' (905) = Championship rank: fifth place; '6' (905) = Championship rank: sixth place; '7' (901) = Championship rank: seventh place; '8' (889) = Championship rank: eighth place; '9' (875) = Championship rank: ninth place; '10' (839) = Championship rank: tenth place; '11' (723) = Championship rank: eleventh place; '12' (497) = Championship rank: twelfth place; '13' (389) = Championship rank: thirteenth place; '14' (333) = Championship rank: fourteenth place; '15' (300) = Championship rank: fifteenth place; '16' (227) = Championship rank: sixteenth place; '17' (179) = Championship rank: seventeenth place; '18' (124) = Championship rank: eighteenth place; '19' (94) = Championship rank: nineteenth place; '20' (29) = Championship rank: twentieth place; '21' (3) = Championship rank: twenty-first place; '22' (1) = Championship rank: twenty-second place
+      - positiontext (text): position text. Values: same with position, not quite useful (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 23 distinct, range 1 .. E
+        values: '3' (906) = Championship standing: third place; '1' (906) = Championship standing: first place; '2' (906) = Championship standing: second place; '5' (905) = Championship standing: fifth place; '4' (905) = Championship standing: fourth place; '6' (905) = Championship standing: sixth place; '7' (901) = Championship standing: seventh place; '8' (889) = Championship standing: eighth place; '9' (875) = Championship standing: ninth place; '10' (839) = Championship standing: tenth place; '11' (706) = Championship standing: eleventh place; '12' (497) = Championship standing: twelfth place; '13' (389) = Championship standing: thirteenth place; '14' (333) = Championship standing: fourteenth place; '15' (300) = Championship standing: fifteenth place; '16' (227) = Championship standing: sixteenth place; '17' (179) = Championship standing: seventeenth place; '18' (124) = Championship standing: eighteenth place; '19' (94) = Championship standing: nineteenth place; '20' (29) = Championship standing: twentieth place; 'E' (17) = Excluded from championship standings; '21' (3) = Championship standing: twenty-first place; '22' (1) = Championship standing: twenty-second place
+      - raceid (bigint): race id; id number identifying which races (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 906 distinct, range 1 .. 982
+      - wins (bigint): wins (confirmed by a person)
+        observed: 11,836 rows, 0% empty, 20 distinct, range 0 .. 19
+        values: '0' (9,272) = No race victories recorded at this point in the season; '1' (1,019) = One cumulative race victory at this point; '2' (484) = Two cumulative race victories at this point; '3' (330) = Three cumulative race victories at this point; '4' (207) = Four cumulative race victories at this point; '5' (153) = Five cumulative race victories at this point; '6' (123) = Six cumulative race victories at this point; '7' (82) = Seven cumulative race victories at this point; '8' (56) = Eight cumulative race victories at this point; '9' (32) = Nine cumulative race victories at this point; '10' (26) = Ten cumulative race victories at this point; '11' (14) = Eleven cumulative race victories at this point; '12' (11) = Twelve cumulative race victories at this point; '13' (7) = Thirteen cumulative race victories at this point; '14' (7) = Fourteen cumulative race victories at this point; '15' (7) = Fifteen cumulative race victories at this point; '16' (3) = Sixteen cumulative race victories at this point; '17' (1) = Seventeen cumulative race victories at this point; '18' (1) = Eighteen cumulative race victories at this point; '19' (1) = Nineteen cumulative race victories at this point
+    joins:
+      - target_table: constructors
+        condition: "LEFT JOIN constructors ON constructorstandings.constructorid = constructors.constructorid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON constructorstandings.raceid = races.raceid"
+        cardinality: many_to_one
+    measures:
+      - id: wins
+        expr: "SUM(wins)"
+        synonyms: [race wins, victories, first-place finishes]
+        desc: "The cumulative number of race wins recorded for a constructor in its standings as of a given race."
+      - id: leader_standings_count
+        expr: "COUNT(CASE WHEN position = 1 THEN constructorstandingsid END)"
+        synonyms: [first place count, leader count, times in P1]
+        desc: "Number of standings records where the constructor held first place."
+  - table_name: drivers
+    name: "Formula 1 Driver Reference Directory"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - code (text): abbreviated code for drivers. Values: if "null" or empty, it means it doesn't have code (confirmed by a person)
+        observed: 840 rows, 90.1% empty, 80 distinct, range ALB .. ZON
+      - dob (text): date of birth (confirmed by a person)
+        observed: 840 rows, 0.1% empty, 821 distinct
+      - driverid (bigint): driver ID; the unique identification number identifying each driver (confirmed by a person)
+        observed: 840 rows, 0% empty, 840 distinct, range 1 .. 841
+      - driverref (text): driver reference name (confirmed by a person)
+        observed: 840 rows, 0% empty, 840 distinct, range Cannoc .. zunino
+      - forename (text): forename (confirmed by a person)
+        observed: 840 rows, 0% empty, 465 distinct
+      - nationality (text): nationality of drivers (confirmed by a person)
+        observed: 840 rows, 0% empty, 41 distinct
+      - number (bigint): number (confirmed by a person)
+        observed: 840 rows, 95.7% empty, 36 distinct, range 2 .. 99
+      - surname (text): surname (confirmed by a person)
+        observed: 840 rows, 0% empty, 784 distinct
+      - url (text): the introduction website of the drivers (confirmed by a person)
+        observed: 840 rows, 0% empty, 840 distinct, range  .. http://en.wikipedia.org/wiki/Zsolt_Baumgartner
+    joins:
+      - target_table: pitStops
+        condition: "LEFT JOIN pitstops ON drivers.driverid = pitstops.driverid"
+        cardinality: many_to_one
+      - target_table: driverStandings
+        condition: "LEFT JOIN driverstandings ON drivers.driverid = driverstandings.driverid"
+        cardinality: many_to_one
+      - target_table: results
+        condition: "LEFT JOIN results ON drivers.driverid = results.driverid"
+        cardinality: many_to_one
+      - target_table: lapTimes
+        condition: "LEFT JOIN laptimes ON drivers.driverid = laptimes.driverid"
+        cardinality: many_to_one
+      - target_table: qualifying
+        condition: "LEFT JOIN qualifying ON drivers.driverid = qualifying.driverid"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_forenames
+        expr: "COUNT(DISTINCT forename)"
+        synonyms: [unique first names, given name count]
+        desc: "Number of distinct driver given first names in the registry."
+  - table_name: driverStandings
+    name: "Formula 1 Driver Championship Standings"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - driverid (bigint): id number identifying which drivers (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 833 distinct, range 1 .. 841
+      - driverstandingsid (bigint): driver Standings Id; the unique identification number identifying driver standing records (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 31,578 distinct, range 1 .. 68460
+      - points (double precision): how many points acquired in each race (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 337 distinct, range 0 .. 397
+      - position (bigint): position or track of circuits (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 108 distinct, range 1 .. 108
+      - positiontext (text): position text. Values: same with position, not quite useful (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 109 distinct, range 1 .. D
+      - raceid (bigint): constructor Reference name; id number identifying which races (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 970 distinct, range 1 .. 982
+      - wins (bigint): wins (confirmed by a person)
+        observed: 31,578 rows, 0% empty, 14 distinct, range 0 .. 13
+        values: '0' (27,946) = No race victories recorded up to this standings snapshot.; '1' (1,898) = One cumulative race victory up to this snapshot.; '2' (744) = Two cumulative race victories up to this snapshot.; '3' (382) = Three cumulative race victories up to this snapshot.; '4' (223) = Four cumulative race victories up to this snapshot.; '5' (145) = Five cumulative race victories up to this snapshot.; '6' (116) = Six cumulative race victories up to this snapshot.; '7' (50) = Seven cumulative race victories up to this snapshot.; '8' (25) = Eight cumulative race victories up to this snapshot.; '9' (21) = Nine cumulative race victories up to this snapshot.; '10' (13) = Ten cumulative race victories up to this snapshot.; '11' (7) = Eleven cumulative race victories up to this snapshot.; '12' (5) = Twelve cumulative race victories up to this snapshot.; '13' (3) = Thirteen cumulative race victories up to this snapshot.
+    joins:
+      - target_table: drivers
+        condition: "LEFT JOIN drivers ON driverstandings.driverid = drivers.driverid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON driverstandings.raceid = races.raceid"
+        cardinality: many_to_one
+    measures:
+      - id: wins
+        expr: "SUM(wins)"
+        synonyms: [race victories, first-place finishes, total wins]
+        desc: "The cumulative number of race victories recorded for a driver in the standings."
+      - id: leader_snapshot_count
+        expr: "SUM(CASE WHEN position = 1 THEN 1 ELSE 0 END)"
+        synonyms: [leader count, times leading championship, first place snapshots]
+        desc: "Number of standings snapshots where the driver held championship position 1."
+  - table_name: circuits
+    name: "Formula 1 Circuit Reference Catalog"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - alt (bigint) [unit: m]: Values: not useful (confirmed by a person)
+        observed: 72 rows, 100% empty, 0 distinct, unit m
+      - circuitid (bigint): circuit Id; unique identification number of the circuit (confirmed by a person)
+        observed: 72 rows, 0% empty, 72 distinct, range 2 .. 73
+      - circuitref (text): circuit reference name (confirmed by a person)
+        observed: 72 rows, 0% empty, 72 distinct, range BAK .. zolder
+      - country (text): country of circuit (confirmed by a person)
+        observed: 72 rows, 0% empty, 32 distinct, range Argentina .. USA
+      - lat (double precision): latitude; latitude of location of circuit (confirmed by a person)
+        observed: 72 rows, 0% empty, 71 distinct, range -34.9272 .. 57.2653
+      - lng (double precision): longitude; longitude of location of circuit. Values: commonsense evidence: Location coordinates: (lat, lng) (confirmed by a person)
+        observed: 72 rows, 0% empty, 71 distinct, range -118.189 .. 138.927
+      - location (text): location of circuit (confirmed by a person)
+        observed: 72 rows, 0% empty, 69 distinct, range Abu Dhabi .. Zandvoort
+      - name (text): full name of circuit (confirmed by a person)
+        observed: 72 rows, 0% empty, 72 distinct, range A1-Ring .. Zolder
+      - url (text): url (confirmed by a person)
+        observed: 72 rows, 0% empty, 72 distinct, range http://en.wikipedia.org/wiki/A1-Ring .. http://en.wikipedia.org/wiki/Zolder
+    joins:
+      - target_table: races
+        condition: "LEFT JOIN races ON circuits.circuitid = races.circuitid"
+        cardinality: many_to_one
+  - table_name: lapTimes
+    name: "Formula 1 Race Lap Timing History"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - driverid (bigint): driver ID; the identification number identifying each driver (confirmed by a person)
+        observed: 420,369 rows, 0% empty, 121 distinct, range 1 .. 841
+      - lap (bigint): lap number (confirmed by a person)
+        observed: 420,369 rows, 0% empty, 78 distinct, range 1 .. 78
+      - milliseconds (bigint) [unit: ms]: milliseconds (confirmed by a person)
+        observed: 420,369 rows, 0% empty, 67,578 distinct, range 67411 .. 7507547, unit ms
+      - position (bigint): position or track of circuits (confirmed by a person)
+        observed: 420,369 rows, 0% empty, 24 distinct, range 1 .. 24
+        values: '1' (23,911) = Leading the race when lap completed; '2' (23,911) = Second place when lap completed; '3' (23,904) = Third place when lap completed; '4' (23,891) = Fourth place when lap completed; '5' (23,865) = Fifth place when lap completed; '6' (23,825) = Sixth place when lap completed; '7' (23,678) = Seventh place when lap completed; '8' (23,610) = Eighth place when lap completed; '9' (23,474) = Ninth place when lap completed; '10' (23,249) = Tenth place when lap completed; '11' (22,883) = Eleventh place when lap completed; '12' (22,355) = Twelfth place when lap completed; '13' (21,610) = Thirteenth place when lap completed; '14' (20,739) = Fourteenth place when lap completed; '15' (19,707) = Fifteenth place when lap completed; '16' (18,134) = Sixteenth place when lap completed; '17' (16,264) = Seventeenth place when lap completed; '18' (13,673) = Eighteenth place when lap completed; '19' (10,942) = Nineteenth place when lap completed; '20' (7,709) = Twentieth place when lap completed; '21' (4,655) = Twenty-first place when lap completed; '22' (2,701) = Twenty-second place when lap completed; '23' (1,116) = Twenty-third place when lap completed; '24' (563) = Twenty-fourth place when lap completed
+      - raceid (bigint): race ID; the identification number identifying race (confirmed by a person)
+        observed: 420,369 rows, 0% empty, 389 distinct, range 1 .. 982
+      - time (text) [unit: mm:ss.SSS]: lap time. Values: in minutes / seconds / ... (confirmed by a person)
+        observed: 420,369 rows, 0% empty, 67,578 distinct, range 10:32.179 .. 9:45.712, format time (m:ss or h:mm:ss), unit mm:ss.SSS
+    joins:
+      - target_table: drivers
+        condition: "LEFT JOIN drivers ON laptimes.driverid = drivers.driverid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON laptimes.raceid = races.raceid"
+        cardinality: many_to_one
+  - table_name: races
+    name: "Formula 1 Race Calendar History"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - circuitid (bigint): Circuit Id (confirmed by a person)
+        observed: 976 rows, 0% empty, 72 distinct, range 1 .. 73
+      - date (text): duration time (confirmed by a person)
+        observed: 976 rows, 0% empty, 976 distinct, range 1950-05-13 .. 2017-11-26, format YYYY-MM-DD
+      - name (text): name of the race (confirmed by a person)
+        observed: 976 rows, 0% empty, 42 distinct, range Abu Dhabi Grand Prix .. United States Grand Prix West
+      - raceid (bigint): race ID; the unique identification number identifying the race (confirmed by a person)
+        observed: 976 rows, 0% empty, 976 distinct, range 1 .. 988
+      - round (bigint): round (confirmed by a person)
+        observed: 976 rows, 0% empty, 21 distinct, range 1 .. 21
+        values: '1' (68) = Season's first race of the year; '7' (68) = Season's seventh race of the year; '6' (68) = Season's sixth race of the year; '4' (68) = Season's fourth race of the year; '2' (68) = Season's second race of the year; '5' (68) = Season's fifth race of the year; '3' (68) = Season's third race of the year; '8' (66) = Season's eighth race of the year; '9' (61) = Season's ninth race of the year; '10' (56) = Season's tenth race of the year; '11' (52) = Season's eleventh race of the year; '12' (48) = Season's twelfth race of the year; '13' (46) = Season's thirteenth race of the year; '14' (45) = Season's fourteenth race of the year; '15' (43) = Season's fifteenth race of the year; '16' (38) = Season's sixteenth race of the year; '17' (20) = Season's seventeenth race of the year; '18' (12) = Season's eighteenth race of the year; '19' (9) = Season's nineteenth race of the year; '20' (3) = Season's twentieth race of the year; '21' (1) = Season's twenty-first race of the year
+      - time (text): time of the location (confirmed by a person)
+        observed: 976 rows, 74.9% empty, 20 distinct
+      - url (text): introduction of races (confirmed by a person)
+        observed: 976 rows, 0% empty, 976 distinct, range http://en.wikipedia.org/wiki/1950_Belgian_Grand_Prix .. https://en.wikipedia.org/wiki/2017_United_States_Grand_Prix
+      - year (bigint): year (confirmed by a person)
+        observed: 976 rows, 0% empty, 68 distinct, range 1950 .. 2017
+    joins:
+      - target_table: pitStops
+        condition: "LEFT JOIN pitstops ON races.raceid = pitstops.raceid"
+        cardinality: many_to_one
+      - target_table: driverStandings
+        condition: "LEFT JOIN driverstandings ON races.raceid = driverstandings.raceid"
+        cardinality: many_to_one
+      - target_table: results
+        condition: "LEFT JOIN results ON races.raceid = results.raceid"
+        cardinality: many_to_one
+      - target_table: circuits
+        condition: "LEFT JOIN circuits ON races.circuitid = circuits.circuitid"
+        cardinality: many_to_one
+      - target_table: lapTimes
+        condition: "LEFT JOIN laptimes ON races.raceid = laptimes.raceid"
+        cardinality: many_to_one
+      - target_table: constructorStandings
+        condition: "LEFT JOIN constructorstandings ON races.raceid = constructorstandings.raceid"
+        cardinality: many_to_one
+      - target_table: constructorResults
+        condition: "LEFT JOIN constructorresults ON races.raceid = constructorresults.raceid"
+        cardinality: many_to_one
+      - target_table: qualifying
+        condition: "LEFT JOIN qualifying ON races.raceid = qualifying.raceid"
+        cardinality: many_to_one
+      - target_table: seasons
+        condition: "LEFT JOIN seasons ON races.year = seasons.year"
+        cardinality: many_to_one
+    measures:
+      - id: race_name_count
+        expr: "COUNT(DISTINCT name)"
+        synonyms: [distinct race names, event name count, grand prix names]
+        desc: "Number of distinct Grand Prix event names used across the selection."
+  - table_name: results
+    name: "Formula 1 Race Results History"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - constructorid (bigint): constructor Id; the identification number identifying which constructors (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 207 distinct, range 1 .. 210
+      - driverid (bigint): driver ID; the identification number identifying the driver (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 840 distinct, range 1 .. 841
+      - fastestlap (bigint): fastest lap; fastest lap number (confirmed by a person)
+        observed: 23,657 rows, 77.7% empty, 77 distinct, range 2 .. 78
+      - fastestlapspeed (text) [unit: km/h]: fastest Lap Speed. Values: (km / h) (confirmed by a person)
+        observed: 23,657 rows, 77.7% empty, 5,045 distinct, range 100.615 .. 91.610, unit km/h
+      - fastestlaptime (text) [unit: mm:ss.SSS]: fastest Lap Time. Values: faster (smaller in the value) "fastestLapTime" leads to higher rank (smaller is higher rank) (confirmed by a person)
+        observed: 23,657 rows, 77.7% empty, 4,955 distinct, range 1:07.411 .. 3:22.300, format time (m:ss or h:mm:ss), unit mm:ss.SSS
+      - grid (bigint): the number identifying the area where cars are set into a grid formation in order to start the race. (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 35 distinct, range 0 .. 34
+      - laps (bigint): lap number (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 172 distinct, range 0 .. 200
+      - milliseconds (bigint) [unit: milliseconds]: the actual finishing time of drivers in milliseconds. Values: the actual finishing time of drivers (confirmed by a person)
+        observed: 23,657 rows, 74.8% empty, 5,923 distinct, range 1474899 .. 15090540, unit milliseconds
+      - number (bigint): number (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 128 distinct, range 0 .. 208
+      - points (double precision): points (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 33 distinct, range 0 .. 50
+      - position (bigint): The finishing position or track of circuits (confirmed by a person)
+        observed: 23,657 rows, 44.5% empty, 33 distinct, range 1 .. 33
+      - positionorder (bigint): position order; the finishing order of positions (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 39 distinct, range 1 .. 39
+      - positiontext (text): position text. Values: not quite useful (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 39 distinct, range 1 .. W
+      - raceid (bigint): race ID; the identification number identifying the race (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 970 distinct, range 1 .. 982
+      - rank (bigint): starting rank positioned by fastest lap speed (confirmed by a person)
+        observed: 23,657 rows, 77.1% empty, 25 distinct, range 0 .. 24
+        values: '5' (256) = Fifth-quickest fastest lap in the race; '4' (256) = Fourth-quickest fastest lap in the race; '6' (256) = Sixth-quickest fastest lap in the race; '3' (256) = Third-quickest fastest lap in the race; '2' (256) = Second-quickest fastest lap in the race; '1' (256) = Quickest fastest lap in the race; '9' (255) = Ninth-quickest fastest lap in the race; '7' (255) = Seventh-quickest fastest lap in the race; '10' (255) = Tenth-quickest fastest lap in the race; '12' (255) = Twelfth-quickest fastest lap in the race; '11' (255) = Eleventh-quickest fastest lap in the race; '13' (255) = Thirteenth-quickest fastest lap in the race; '14' (254) = Fourteenth-quickest fastest lap in the race; '8' (254) = Eighth-quickest fastest lap in the race; '15' (254) = Fifteenth-quickest fastest lap in the race; '16' (253) = Sixteenth-quickest fastest lap in the race; '17' (247) = Seventeenth-quickest fastest lap in the race; '18' (242) = Eighteenth-quickest fastest lap in the race; '19' (223) = Nineteenth-quickest fastest lap in the race; '20' (195) = Twentieth-quickest fastest lap in the race; '0' (143) = No fastest-lap ranking recorded, likely no lap time set; '21' (121) = Twenty-first-quickest fastest lap in the race; '22' (90) = Twenty-second-quickest fastest lap in the race; '23' (42) = Twenty-third-quickest fastest lap in the race; '24' (27) = Twenty-fourth-quickest fastest lap in the race
+      - resultid (bigint): Result ID; the unique identification number identifying race result (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 23,657 distinct, range 1 .. 23661
+      - statusid (bigint): status Id. Values: its category description appear in the table status (confirmed by a person)
+        observed: 23,657 rows, 0% empty, 132 distinct, range 1 .. 136
+      - time (text) [unit: seconds]: finish time. Values: commonsense evidence: 1. if the value exists, it means the driver finished the race. 2. Only the time of the champion shows in the format of "minutes: seconds.millionsecond", the time of the other drivers shows as "seconds.millionsecond" , which means their actual time is the time of the champion adding the value in this cell. (confirmed by a person)
+        observed: 23,657 rows, 74.8% empty, 5,755 distinct, range + 1:06.7 .. 4:04:39.537, unit seconds
+    joins:
+      - target_table: constructors
+        condition: "LEFT JOIN constructors ON results.constructorid = constructors.constructorid"
+        cardinality: many_to_one
+      - target_table: status
+        condition: "LEFT JOIN status ON results.statusid = status.statusid"
+        cardinality: many_to_one
+      - target_table: drivers
+        condition: "LEFT JOIN drivers ON results.driverid = drivers.driverid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON results.raceid = races.raceid"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_races
+        expr: "COUNT(DISTINCT raceid)"
+        synonyms: [race count, number of grands prix, events count]
+        desc: "Number of unique race events represented in the results."
+      - id: wins
+        expr: "COUNT(CASE WHEN position = 1 THEN resultid END)"
+        synonyms: [race wins, victories, first place finishes]
+        desc: "Number of results with official classified finishing position 1."
+      - id: pole_positions
+        expr: "COUNT(CASE WHEN grid = 1 THEN resultid END)"
+        synonyms: [poles, pole starts, first grid slot starts]
+        desc: "Number of results that started from grid slot 1."
+  - table_name: pitStops
+    name: "Formula 1 Pit Stop Performance Data"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - driverid (bigint): driver ID; the identification number identifying each driver (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 54 distinct, range 1 .. 841
+      - duration (text) [unit: seconds]: duration time. Values: seconds/ (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 4,713 distinct, range 12.897 .. 59.555, unit seconds
+      - lap (bigint): lap number (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 73 distinct, range 1 .. 74
+      - milliseconds (bigint) [unit: ms]: milliseconds (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 4,713 distinct, range 12897 .. 2011266, unit ms
+      - raceid (bigint): race ID; the identification number identifying race (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 131 distinct, range 841 .. 982
+      - stop (bigint): stop number (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 6 distinct, range 1 .. 6
+        values: '1' (2,680) = First pit stop made by the driver in the race; '2' (2,097) = Second pit stop made by the driver in the race; '3' (966) = Third pit stop made by the driver in the race; '4' (251) = Fourth pit stop made by the driver in the race; '5' (63) = Fifth pit stop made by the driver in the race; '6' (13) = Sixth pit stop made by the driver in the race
+      - time (text): time. Values: exact time (confirmed by a person)
+        observed: 6,070 rows, 0% empty, 4,872 distinct
+    joins:
+      - target_table: drivers
+        condition: "LEFT JOIN drivers ON pitstops.driverid = drivers.driverid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON pitstops.raceid = races.raceid"
+        cardinality: many_to_one
+    measures:
+      - id: first_stop_count
+        expr: "COUNT(CASE WHEN stop = 1 THEN 1 END)"
+        synonyms: [one-stop count, first pit stops, first stops]
+        desc: "Number of pit stop records that are a driver's first stop in a race."
+  - table_name: seasons
+    name: "Formula 1 Season History"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - url (text): website link of season race introduction (confirmed by a person)
+        observed: 68 rows, 0% empty, 68 distinct, range http://en.wikipedia.org/wiki/1950_Formula_One_season .. https://en.wikipedia.org/wiki/2017_Formula_One_season
+      - year (bigint): race ID; the unique identification number identifying the race (confirmed by a person)
+        observed: 68 rows, 0% empty, 68 distinct, range 1950 .. 2017
+    joins:
+      - target_table: races
+        condition: "LEFT JOIN races ON seasons.year = races.year"
+        cardinality: many_to_one
+    measures:
+      - id: first_season_year
+        expr: "MIN(year)"
+        synonyms: [earliest season, start year, first year of competition]
+        desc: "Earliest season year in the selected data."
+  - table_name: qualifying
+    name: "Formula 1 Qualifying Session Results"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - constructorid (bigint): constructor id (confirmed by a person)
+        observed: 7,397 rows, 0% empty, 41 distinct, range 1 .. 210
+      - driverid (bigint): driver Id; the identification number identifying each driver (confirmed by a person)
+        observed: 7,397 rows, 0% empty, 151 distinct, range 1 .. 841
+      - number (bigint): number (confirmed by a person)
+        observed: 7,397 rows, 0% empty, 48 distinct, range 0 .. 99
+      - position (bigint): position or track of circuit (confirmed by a person)
+        observed: 7,397 rows, 0% empty, 28 distinct, range 1 .. 28
+        values: '8' (339) = Eighth-fastest qualifier in the session; '10' (339) = Tenth-fastest qualifier in the session; '9' (339) = Ninth-fastest qualifier in the session; '7' (339) = Seventh-fastest qualifier in the session; '15' (339) = Fifteenth-fastest qualifier in the session; '6' (339) = Sixth-fastest qualifier in the session; '3' (339) = Third-fastest qualifier in the session; '17' (339) = Seventeenth-fastest qualifier in the session; '13' (339) = Thirteenth-fastest qualifier in the session; '1' (339) = Fastest qualifier, pole position on the starting grid; '5' (339) = Fifth-fastest qualifier in the session; '18' (339) = Eighteenth-fastest qualifier in the session; '2' (339) = Second-fastest qualifier in the session; '16' (339) = Sixteenth-fastest qualifier in the session; '11' (339) = Eleventh-fastest qualifier in the session; '4' (339) = Fourth-fastest qualifier in the session; '12' (339) = Twelfth-fastest qualifier in the session; '14' (339) = Fourteenth-fastest qualifier in the session; '19' (333) = Nineteenth-fastest qualifier in the session; '20' (328) = Twentieth-fastest qualifier in the session; '21' (214) = Twenty-first-fastest qualifier in the session; '22' (206) = Twenty-second-fastest qualifier in the session; '23' (90) = Twenty-third-fastest qualifier in the session; '24' (82) = Twenty-fourth-fastest qualifier in the session; '26' (20) = Twenty-sixth-fastest qualifier in the session; '25' (20) = Twenty-fifth-fastest qualifier in the session; '27' (1) = Twenty-seventh-fastest qualifier in the session; '28' (1) = Twenty-eighth-fastest qualifier in the session
+      - q1 (text) [unit: minutes]: qualifying 1; time in qualifying 1. Values: in minutes / seconds / ... commonsense evidence: Q1 lap times determine pole position and the order of the front 10 positions on the grid. The slowest driver in Q1 starts 10th, the next starts ninth and so on. All 20 F1 drivers participate in the first period, called Q1, with each trying to set the fastest time possible. Those in the top 15 move on to the next period of qualifying, called Q2. The five slowest drivers are eliminated and will start the r... (confirmed by a person)
+        observed: 7,397 rows, 1.6% empty, 6,635 distinct, range 16:42.640 .. 2:33.885, format time (m:ss or h:mm:ss), unit minutes
+      - q2 (text) [unit: minutes]: qualifying 2; time in qualifying 2. Values: in minutes / seconds / ... commonsense evidence: only top 15 in the q1 has the record of q2 Q2 is slightly shorter but follows the same format. Drivers try to put down their best times to move on to Q1 as one of the 10 fastest cars. The five outside of the top 10 are eliminated and start the race from 11th to 15th based on their best lap time. (confirmed by a person)
+        observed: 7,397 rows, 51.5% empty, 3,403 distinct, range  .. 2:12.470, unit minutes
+      - q3 (text) [unit: minutes]: qualifying 3; time in qualifying 3. Values: in minutes / seconds / ... commonsense evidence: only top 10 in the q2 has the record of q3 (confirmed by a person)
+        observed: 7,397 rows, 71% empty, 2,066 distinct, range  .. 2:09.776, unit minutes
+      - qualifyid (bigint): qualify Id; the unique identification number identifying qualifying. Values: How does F1 Sprint qualifying work? Sprint qualifying is essentially a short-form Grand Prix  a race that is one-third the number of laps of the main event on Sunday. However, the drivers are battling for positions on the grid for the start of Sunday's race. (confirmed by a person)
+        observed: 7,397 rows, 0% empty, 7,397 distinct, range 1 .. 7419
+      - raceid (bigint): race Id; the identification number identifying each race (confirmed by a person)
+        observed: 7,397 rows, 0% empty, 339 distinct, range 1 .. 982
+    joins:
+      - target_table: constructors
+        condition: "LEFT JOIN constructors ON qualifying.constructorid = constructors.constructorid"
+        cardinality: many_to_one
+      - target_table: drivers
+        condition: "LEFT JOIN drivers ON qualifying.driverid = drivers.driverid"
+        cardinality: many_to_one
+      - target_table: races
+        condition: "LEFT JOIN races ON qualifying.raceid = races.raceid"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_races
+        expr: "COUNT(DISTINCT raceid)"
+        synonyms: [race count, grands prix, race weekends]
+        desc: "Number of unique race events with qualifying results."
+  - table_name: status
+    name: "Race Finish Status Reference"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - status (text): full name of status (confirmed by a person)
+        observed: 134 rows, 0% empty, 134 distinct, range +1 Lap .. Withdrew
+      - statusid (bigint): status ID; the unique identification number identifying status (confirmed by a person)
+        observed: 134 rows, 0% empty, 134 distinct, range 1 .. 136
+    joins:
+      - target_table: results
+        condition: "LEFT JOIN results ON status.statusid = results.statusid"
+        cardinality: many_to_one
+
+## Question
+Which year was the first Singapore Grand Prix?
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

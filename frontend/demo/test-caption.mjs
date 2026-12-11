@@ -1,0 +1,10 @@
+import { open, caption, click } from "./harness.mjs";
+const [tok, out] = process.argv.slice(2);
+const { browser, page } = await open({ base: "https://azure.valuepulse.ai", tokenFile: tok, width: 1440, height: 810 });
+await page.goto("https://azure.valuepulse.ai/", { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(4000);
+await page.mouse.move(700, 400, { steps: 10 });
+await caption(page, "PulseIQ · ask in plain English, across governed data products");
+await page.waitForTimeout(800);
+await page.screenshot({ path: out });
+await browser.close(); process.exit(0);

@@ -1,0 +1,861 @@
+{
+    "core": [
+        {
+            "name": "Executive Management",
+            "short": "MGT",
+            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+            "color": "oklch(70% 0.191 22.216)"
+        },
+        {
+            "name": "Finance",
+            "short": "FIN",
+            "symbol": "vp:i-[mdi--currency-usd]",
+            "color": "oklch(76% 0.177 163.223)"
+        },
+        {
+            "name": "Human Resources",
+            "short": "HR",
+            "symbol": "vp:i-[mdi--account-group]",
+            "color": "oklch(70% 0.165 254.624)"
+        },
+        {
+            "name": "Sales",
+            "short": "SLS",
+            "symbol": "vp:i-[mdi--sale]",
+            "color": "oklch(82% 0.189 84.429)"
+        },
+        {
+            "name": "Marketing",
+            "short": "MKT",
+            "symbol": "vp:i-[mdi--bullhorn]",
+            "color": "oklch(74% 0.238 322.16)"
+        },
+        {
+            "name": "Customer Experience",
+            "short": "CX",
+            "symbol": "vp:i-[mdi--account-heart]",
+            "color": "oklch(74% 0.238 322.16)"
+        },
+        {
+            "name": "Legal & Compliance",
+            "short": "LEG",
+            "symbol": "vp:i-[mdi--scale-balance]",
+            "color": "oklch(70% 0.183 293.541)"
+        },
+        {
+            "name": "Risk Management",
+            "short": "RM",
+            "symbol": "vp:i-[mdi--shield-check]",
+            "color": "oklch(78% 0.154 211.53)"
+        },
+        {
+            "name": "Procurement",
+            "short": "PRC",
+            "symbol": "vp:i-[mdi--cart-plus]",
+            "color": "oklch(47% 0.114 61.907)"
+        },
+        {
+            "name": "Operations",
+            "short": "OPS",
+            "symbol": "vp:i-[mdi--tools]",
+            "color": "oklch(84% 0.238 128.85)"
+        },
+        {
+            "name": "Information Technology",
+            "short": "IT",
+            "symbol": "vp:i-[mdi--laptop]",
+            "color": "oklch(70% 0.165 254.624)"
+        },
+        {
+            "name": "Data & Analytics",
+            "short": "DA",
+            "symbol": "vp:i-[mdi--chart-bar]",
+            "color": "oklch(78% 0.154 211.53)"
+        },
+        {
+            "name": "Strategy & Planning",
+            "short": "STR",
+            "symbol": "vp:i-[mdi--target]",
+            "color": "oklch(70% 0.183 293.541)"
+        }
+    ],
+    "industries": [
+        {
+            "key": "airlines",
+            "label": "Airlines",
+            "symbol": "vp:i-[mdi--airplane]",
+            "domains": [
+                {
+                    "name": "Flight Operations",
+                    "short": "FOP",
+                    "symbol": "vp:i-[mdi--airplane]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Network & Scheduling",
+                    "short": "NET",
+                    "symbol": "vp:i-[mdi--calendar]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Revenue Management",
+                    "short": "REV",
+                    "symbol": "vp:i-[mdi--finance]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Crew Management",
+                    "short": "CRW",
+                    "symbol": "vp:i-[mdi--account-tie]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Maintenance & Engineering",
+                    "short": "MRO",
+                    "symbol": "vp:i-[mdi--wrench]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Ground & Airport Operations",
+                    "short": "GND",
+                    "symbol": "vp:i-[mdi--airport]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Cargo",
+                    "short": "CGO",
+                    "symbol": "vp:i-[mdi--package-variant-closed]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Loyalty Program",
+                    "short": "LOY",
+                    "symbol": "vp:i-[mdi--star]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Safety & Security",
+                    "short": "SAF",
+                    "symbol": "vp:i-[mdi--shield-airplane]",
+                    "color": "oklch(70% 0.191 22.216)"
+                }
+            ]
+        },
+        {
+            "key": "car-rental",
+            "label": "Car Rental",
+            "symbol": "vp:i-[mdi--car]",
+            "domains": [
+                {
+                    "name": "Fleet Management",
+                    "short": "FLT",
+                    "symbol": "vp:i-[mdi--car]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Reservations",
+                    "short": "RES",
+                    "symbol": "vp:i-[mdi--calendar-check]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Pricing & Yield",
+                    "short": "PRY",
+                    "symbol": "vp:i-[mdi--tag]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Branch Operations",
+                    "short": "BRO",
+                    "symbol": "vp:i-[mdi--store]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Vehicle Maintenance",
+                    "short": "VMT",
+                    "symbol": "vp:i-[mdi--car-wrench]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Damage & Claims",
+                    "short": "DMG",
+                    "symbol": "vp:i-[mdi--alert]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Remarketing & Vehicle Sales",
+                    "short": "RMK",
+                    "symbol": "vp:i-[mdi--cash]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Loyalty Program",
+                    "short": "LOY",
+                    "symbol": "vp:i-[mdi--star]",
+                    "color": "oklch(74% 0.238 322.16)"
+                }
+            ]
+        },
+        {
+            "key": "high-tech",
+            "label": "High Tech / SaaS",
+            "symbol": "vp:i-[mdi--laptop]",
+            "domains": [
+                {
+                    "name": "Product Management",
+                    "short": "PM",
+                    "symbol": "vp:i-[mdi--package-variant-closed]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Engineering",
+                    "short": "ENG",
+                    "symbol": "vp:i-[mdi--xml]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Customer Success",
+                    "short": "CS",
+                    "symbol": "vp:i-[mdi--handshake]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Revenue Operations",
+                    "short": "ROP",
+                    "symbol": "vp:i-[mdi--finance]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Cloud Operations",
+                    "short": "COP",
+                    "symbol": "vp:i-[mdi--cloud]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Security",
+                    "short": "SEC",
+                    "symbol": "vp:i-[mdi--shield-lock]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Partnerships",
+                    "short": "PTN",
+                    "symbol": "vp:i-[mdi--handshake]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Support",
+                    "short": "SUP",
+                    "symbol": "vp:i-[mdi--headset]",
+                    "color": "oklch(82% 0.189 84.429)"
+                }
+            ]
+        },
+        {
+            "key": "manufacturing",
+            "label": "Manufacturing",
+            "symbol": "vp:i-[mdi--factory]",
+            "domains": [
+                {
+                    "name": "Production",
+                    "short": "PRD",
+                    "symbol": "vp:i-[mdi--factory]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Quality Assurance",
+                    "short": "QA",
+                    "symbol": "vp:i-[mdi--check-decagram]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Plant Maintenance",
+                    "short": "PMT",
+                    "symbol": "vp:i-[mdi--wrench]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Supply Chain",
+                    "short": "SC",
+                    "symbol": "vp:i-[mdi--truck-delivery]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Inventory & Warehousing",
+                    "short": "INV",
+                    "symbol": "vp:i-[mdi--warehouse]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Engineering & R&D",
+                    "short": "RND",
+                    "symbol": "vp:i-[mdi--flask]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Health, Safety & Environment",
+                    "short": "HSE",
+                    "symbol": "vp:i-[mdi--hard-hat]",
+                    "color": "oklch(84% 0.238 128.85)"
+                },
+                {
+                    "name": "Demand Planning",
+                    "short": "DP",
+                    "symbol": "vp:i-[mdi--chart-timeline-variant]",
+                    "color": "oklch(70% 0.165 254.624)"
+                }
+            ]
+        },
+        {
+            "key": "healthcare",
+            "label": "Healthcare",
+            "symbol": "vp:i-[mdi--hospital-building]",
+            "domains": [
+                {
+                    "name": "Clinical Operations",
+                    "short": "CLN",
+                    "symbol": "vp:i-[mdi--stethoscope]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Patient Access",
+                    "short": "PAC",
+                    "symbol": "vp:i-[mdi--calendar-check]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Revenue Cycle",
+                    "short": "RCM",
+                    "symbol": "vp:i-[mdi--cash-multiple]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Nursing",
+                    "short": "NUR",
+                    "symbol": "vp:i-[mdi--mother-nurse]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Pharmacy",
+                    "short": "PHM",
+                    "symbol": "vp:i-[mdi--pill]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Laboratory",
+                    "short": "LAB",
+                    "symbol": "vp:i-[mdi--test-tube]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Medical Records",
+                    "short": "HIM",
+                    "symbol": "vp:i-[mdi--file-document]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Quality & Patient Safety",
+                    "short": "QPS",
+                    "symbol": "vp:i-[mdi--shield-check]",
+                    "color": "oklch(84% 0.238 128.85)"
+                },
+                {
+                    "name": "Population Health",
+                    "short": "POP",
+                    "symbol": "vp:i-[mdi--account-group]",
+                    "color": "oklch(82% 0.189 84.429)"
+                }
+            ]
+        },
+        {
+            "key": "pharma",
+            "label": "Pharma / Life Sciences",
+            "symbol": "vp:i-[mdi--pill]",
+            "domains": [
+                {
+                    "name": "Research & Development",
+                    "short": "RND",
+                    "symbol": "vp:i-[mdi--flask]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Clinical Trials",
+                    "short": "CTR",
+                    "symbol": "vp:i-[mdi--clipboard-pulse]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Regulatory Affairs",
+                    "short": "REG",
+                    "symbol": "vp:i-[mdi--file-certificate]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Pharmacovigilance",
+                    "short": "PV",
+                    "symbol": "vp:i-[mdi--shield-alert]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Manufacturing",
+                    "short": "MFG",
+                    "symbol": "vp:i-[mdi--factory]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Medical Affairs",
+                    "short": "MED",
+                    "symbol": "vp:i-[mdi--stethoscope]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Market Access",
+                    "short": "MAC",
+                    "symbol": "vp:i-[mdi--earth]",
+                    "color": "oklch(76% 0.177 163.223)"
+                }
+            ]
+        },
+        {
+            "key": "retail-cpg",
+            "label": "Retail / CPG",
+            "symbol": "vp:i-[mdi--store]",
+            "domains": [
+                {
+                    "name": "Merchandising",
+                    "short": "MER",
+                    "symbol": "vp:i-[mdi--tag]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Store Operations",
+                    "short": "STO",
+                    "symbol": "vp:i-[mdi--store]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "E-commerce",
+                    "short": "ECM",
+                    "symbol": "vp:i-[mdi--web]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Category Management",
+                    "short": "CAT",
+                    "symbol": "vp:i-[mdi--shape]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Pricing & Promotions",
+                    "short": "PRP",
+                    "symbol": "vp:i-[mdi--sale]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Supply Chain",
+                    "short": "SC",
+                    "symbol": "vp:i-[mdi--truck-delivery]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Inventory",
+                    "short": "INV",
+                    "symbol": "vp:i-[mdi--warehouse]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Loyalty Program",
+                    "short": "LOY",
+                    "symbol": "vp:i-[mdi--star]",
+                    "color": "oklch(76% 0.177 163.223)"
+                }
+            ]
+        },
+        {
+            "key": "banking",
+            "label": "Banking",
+            "symbol": "vp:i-[mdi--bank]",
+            "domains": [
+                {
+                    "name": "Retail Banking",
+                    "short": "RBK",
+                    "symbol": "vp:i-[mdi--bank]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Commercial Lending",
+                    "short": "LND",
+                    "symbol": "vp:i-[mdi--handshake]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Treasury",
+                    "short": "TRY",
+                    "symbol": "vp:i-[mdi--safe]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Credit Risk",
+                    "short": "CR",
+                    "symbol": "vp:i-[mdi--shield-alert]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Fraud",
+                    "short": "FRD",
+                    "symbol": "vp:i-[mdi--incognito]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Payments",
+                    "short": "PAY",
+                    "symbol": "vp:i-[mdi--credit-card]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Wealth Management",
+                    "short": "WM",
+                    "symbol": "vp:i-[mdi--piggy-bank]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Regulatory Reporting",
+                    "short": "RRP",
+                    "symbol": "vp:i-[mdi--file-document]",
+                    "color": "oklch(47% 0.114 61.907)"
+                }
+            ]
+        },
+        {
+            "key": "insurance",
+            "label": "Insurance",
+            "symbol": "vp:i-[mdi--shield-check]",
+            "domains": [
+                {
+                    "name": "Underwriting",
+                    "short": "UW",
+                    "symbol": "vp:i-[mdi--file-sign]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Claims",
+                    "short": "CLM",
+                    "symbol": "vp:i-[mdi--alert]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Actuarial",
+                    "short": "ACT",
+                    "symbol": "vp:i-[mdi--calculator]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Policy Administration",
+                    "short": "POL",
+                    "symbol": "vp:i-[mdi--file-document]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Distribution & Agents",
+                    "short": "DST",
+                    "symbol": "vp:i-[mdi--account-tie]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Reinsurance",
+                    "short": "RI",
+                    "symbol": "vp:i-[mdi--shield-check]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Fraud",
+                    "short": "FRD",
+                    "symbol": "vp:i-[mdi--incognito]",
+                    "color": "oklch(70% 0.191 22.216)"
+                }
+            ]
+        },
+        {
+            "key": "energy-utilities",
+            "label": "Energy & Utilities",
+            "symbol": "vp:i-[mdi--lightning-bolt]",
+            "domains": [
+                {
+                    "name": "Generation",
+                    "short": "GEN",
+                    "symbol": "vp:i-[mdi--lightning-bolt]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Transmission & Distribution",
+                    "short": "TND",
+                    "symbol": "vp:i-[mdi--transmission-tower]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Grid Operations",
+                    "short": "GRD",
+                    "symbol": "vp:i-[mdi--transmission-tower]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Asset Management",
+                    "short": "AST",
+                    "symbol": "vp:i-[mdi--wrench]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Metering & Billing",
+                    "short": "MTR",
+                    "symbol": "vp:i-[mdi--meter-electric]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Field Services",
+                    "short": "FLD",
+                    "symbol": "vp:i-[mdi--account-hard-hat]",
+                    "color": "oklch(84% 0.238 128.85)"
+                },
+                {
+                    "name": "Trading",
+                    "short": "TRD",
+                    "symbol": "vp:i-[mdi--swap-horizontal]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Health, Safety & Environment",
+                    "short": "HSE",
+                    "symbol": "vp:i-[mdi--hard-hat]",
+                    "color": "oklch(70% 0.191 22.216)"
+                }
+            ]
+        },
+        {
+            "key": "logistics",
+            "label": "Supply Chain & Logistics",
+            "symbol": "vp:i-[mdi--truck-delivery]",
+            "domains": [
+                {
+                    "name": "Transportation",
+                    "short": "TRN",
+                    "symbol": "vp:i-[mdi--truck]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Warehousing",
+                    "short": "WHS",
+                    "symbol": "vp:i-[mdi--warehouse]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Fleet Management",
+                    "short": "FLT",
+                    "symbol": "vp:i-[mdi--truck]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Freight Brokerage",
+                    "short": "FRB",
+                    "symbol": "vp:i-[mdi--handshake]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Last-Mile Delivery",
+                    "short": "LMD",
+                    "symbol": "vp:i-[mdi--truck-delivery]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Customs & Trade",
+                    "short": "CUS",
+                    "symbol": "vp:i-[mdi--passport]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Network Planning",
+                    "short": "NET",
+                    "symbol": "vp:i-[mdi--map-marker-path]",
+                    "color": "oklch(76% 0.177 163.223)"
+                }
+            ]
+        },
+        {
+            "key": "cybersecurity",
+            "label": "Cybersecurity",
+            "symbol": "vp:i-[mdi--shield-lock]",
+            "domains": [
+                {
+                    "name": "Security Operations",
+                    "short": "SOC",
+                    "symbol": "vp:i-[mdi--shield-check]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Threat Intelligence",
+                    "short": "TI",
+                    "symbol": "vp:i-[mdi--radar]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Identity & Access",
+                    "short": "IAM",
+                    "symbol": "vp:i-[mdi--key]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Vulnerability Management",
+                    "short": "VUL",
+                    "symbol": "vp:i-[mdi--bug]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Incident Response",
+                    "short": "IR",
+                    "symbol": "vp:i-[mdi--alert]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Governance, Risk & Compliance",
+                    "short": "GRC",
+                    "symbol": "vp:i-[mdi--scale-balance]",
+                    "color": "oklch(78% 0.154 211.53)"
+                }
+            ]
+        },
+        {
+            "key": "telecom",
+            "label": "Telecommunications",
+            "symbol": "vp:i-[mdi--antenna]",
+            "domains": [
+                {
+                    "name": "Network Operations",
+                    "short": "NOC",
+                    "symbol": "vp:i-[mdi--lan]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Subscriber Management",
+                    "short": "SUB",
+                    "symbol": "vp:i-[mdi--account-group]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Billing",
+                    "short": "BIL",
+                    "symbol": "vp:i-[mdi--receipt]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Field Engineering",
+                    "short": "FLD",
+                    "symbol": "vp:i-[mdi--account-hard-hat]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Spectrum & Planning",
+                    "short": "SPC",
+                    "symbol": "vp:i-[mdi--antenna]",
+                    "color": "oklch(78% 0.154 211.53)"
+                },
+                {
+                    "name": "Churn & Retention",
+                    "short": "CHN",
+                    "symbol": "vp:i-[mdi--heart]",
+                    "color": "oklch(70% 0.191 22.216)"
+                }
+            ]
+        },
+        {
+            "key": "hospitality",
+            "label": "Hospitality & Travel",
+            "symbol": "vp:i-[mdi--bed]",
+            "domains": [
+                {
+                    "name": "Reservations",
+                    "short": "RES",
+                    "symbol": "vp:i-[mdi--calendar-check]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Front Office",
+                    "short": "FO",
+                    "symbol": "vp:i-[mdi--bell]",
+                    "color": "oklch(82% 0.189 84.429)"
+                },
+                {
+                    "name": "Housekeeping",
+                    "short": "HSK",
+                    "symbol": "vp:i-[mdi--broom]",
+                    "color": "oklch(84% 0.238 128.85)"
+                },
+                {
+                    "name": "Food & Beverage",
+                    "short": "FNB",
+                    "symbol": "vp:i-[mdi--silverware-fork-knife]",
+                    "color": "oklch(70% 0.191 22.216)"
+                },
+                {
+                    "name": "Revenue Management",
+                    "short": "REV",
+                    "symbol": "vp:i-[mdi--finance]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Events",
+                    "short": "EVT",
+                    "symbol": "vp:i-[mdi--party-popper]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Loyalty Program",
+                    "short": "LOY",
+                    "symbol": "vp:i-[mdi--star]",
+                    "color": "oklch(70% 0.183 293.541)"
+                }
+            ]
+        },
+        {
+            "key": "public-sector",
+            "label": "Public Sector & Education",
+            "symbol": "vp:i-[mdi--bank]",
+            "domains": [
+                {
+                    "name": "Program Management",
+                    "short": "PGM",
+                    "symbol": "vp:i-[mdi--clipboard-list]",
+                    "color": "oklch(70% 0.165 254.624)"
+                },
+                {
+                    "name": "Grants",
+                    "short": "GRT",
+                    "symbol": "vp:i-[mdi--hand-coin]",
+                    "color": "oklch(76% 0.177 163.223)"
+                },
+                {
+                    "name": "Citizen & Student Services",
+                    "short": "SVC",
+                    "symbol": "vp:i-[mdi--account-group]",
+                    "color": "oklch(74% 0.238 322.16)"
+                },
+                {
+                    "name": "Admissions & Enrollment",
+                    "short": "ENR",
+                    "symbol": "vp:i-[mdi--school]",
+                    "color": "oklch(70% 0.183 293.541)"
+                },
+                {
+                    "name": "Facilities",
+                    "short": "FAC",
+                    "symbol": "vp:i-[mdi--office-building]",
+                    "color": "oklch(47% 0.114 61.907)"
+                },
+                {
+                    "name": "Public Safety",
+                    "short": "PS",
+                    "symbol": "vp:i-[mdi--police-badge]",
+                    "color": "oklch(70% 0.191 22.216)"
+                }
+            ]
+        }
+    ]
+}

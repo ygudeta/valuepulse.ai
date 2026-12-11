@@ -1,0 +1,4673 @@
+{
+  "id": "B3",
+  "kind": "board",
+  "product": 136,
+  "prompt": "Build a constructor performance dashboard for the 2010-2017 seasons: points per season for the top 5 constructors, race wins by constructor, and each constructor\u0027s share of podium finishes.",
+  "repeat": 1,
+  "providerId": "lms2lcl9dv",
+  "model": "composer-2.5",
+  "seconds": 129.2,
+  "error": null,
+  "startedUtc": "2026-11-14T15:27:33.699408Z",
+  "calls": [
+    {
+      "component": "prompt-refinement-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14964,
+      "input": 25520,
+      "output": 2478,
+      "cacheRead": 448
+    },
+    {
+      "component": "dashboard-suggestion-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 29440,
+      "input": 34072,
+      "output": 5897,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 9399,
+      "input": 10536,
+      "output": 1582,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10889,
+      "input": 10323,
+      "output": 1668,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 22257,
+      "input": 14552,
+      "output": 2723,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 25755,
+      "input": 14370,
+      "output": 2081,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 34176,
+      "input": 12139,
+      "output": 2626,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-sql-generation-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 38917,
+      "input": 33229,
+      "output": 3634,
+      "cacheRead": 18048
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6918,
+      "input": 3598,
+      "output": 328,
+      "cacheRead": 448
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 6954,
+      "input": 3587,
+      "output": 360,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13431,
+      "input": 3579,
+      "output": 236,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 14907,
+      "input": 3581,
+      "output": 355,
+      "cacheRead": 448
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 11470,
+      "input": 3577,
+      "output": 318,
+      "cacheRead": 384
+    },
+    {
+      "component": "chart-directive-refinement",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 13612,
+      "input": 3630,
+      "output": 363,
+      "cacheRead": 384
+    },
+    {
+      "component": "icon-selection-tool",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 10977,
+      "input": 6301,
+      "output": 992,
+      "cacheRead": 384
+    },
+    {
+      "component": "dashboard-analyst",
+      "model": "composer-2.5",
+      "provider": "lms2lcl9dv",
+      "ok": true,
+      "error": null,
+      "latencyMs": 12938,
+      "input": 5908,
+      "output": 2405,
+      "cacheRead": 384
+    }
+  ],
+  "result": {
+    "id": "eefb42e7-1076-4581-9110-38e367c598dd",
+    "name": "AI Generated Dashboard",
+    "pages": [
+      {
+        "id": "championship",
+        "name": "Championship"
+      },
+      {
+        "id": "race-performance",
+        "name": "Race Performance"
+      },
+      {
+        "id": "strategy-operations",
+        "name": "Strategy \u0026 Operations"
+      }
+    ],
+    "filters": [
+      {
+        "id": "GF_Constructor_Nationality",
+        "type": "select",
+        "label": "Constructor Nationality",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "American",
+            "label": "American"
+          },
+          {
+            "id": "Australian",
+            "label": "Australian"
+          },
+          {
+            "id": "Austrian",
+            "label": "Austrian"
+          },
+          {
+            "id": "Belgium",
+            "label": "Belgium"
+          },
+          {
+            "id": "Brazilian",
+            "label": "Brazilian"
+          },
+          {
+            "id": "British",
+            "label": "British"
+          },
+          {
+            "id": "Canadian",
+            "label": "Canadian"
+          },
+          {
+            "id": "Dutch",
+            "label": "Dutch"
+          },
+          {
+            "id": "East German",
+            "label": "East German"
+          },
+          {
+            "id": "French",
+            "label": "French"
+          },
+          {
+            "id": "German",
+            "label": "German"
+          },
+          {
+            "id": "Hong Kong",
+            "label": "Hong Kong"
+          },
+          {
+            "id": "Indian",
+            "label": "Indian"
+          },
+          {
+            "id": "Irish",
+            "label": "Irish"
+          },
+          {
+            "id": "Italian",
+            "label": "Italian"
+          },
+          {
+            "id": "Japanese",
+            "label": "Japanese"
+          },
+          {
+            "id": "Malaysian",
+            "label": "Malaysian"
+          },
+          {
+            "id": "Mexican",
+            "label": "Mexican"
+          },
+          {
+            "id": "New Zealand",
+            "label": "New Zealand"
+          },
+          {
+            "id": "Rhodesian",
+            "label": "Rhodesian"
+          },
+          {
+            "id": "Russian",
+            "label": "Russian"
+          },
+          {
+            "id": "South African",
+            "label": "South African"
+          },
+          {
+            "id": "Spanish",
+            "label": "Spanish"
+          },
+          {
+            "id": "Swiss",
+            "label": "Swiss"
+          }
+        ]
+      },
+      {
+        "id": "GF_Driver_Nationality",
+        "type": "select",
+        "label": "Driver Nationality",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "American",
+            "label": "American"
+          },
+          {
+            "id": "American-Italian",
+            "label": "American-Italian"
+          },
+          {
+            "id": "Argentine",
+            "label": "Argentine"
+          },
+          {
+            "id": "Argentine-Italian",
+            "label": "Argentine-Italian"
+          },
+          {
+            "id": "Australian",
+            "label": "Australian"
+          },
+          {
+            "id": "Austrian",
+            "label": "Austrian"
+          },
+          {
+            "id": "Belgian",
+            "label": "Belgian"
+          },
+          {
+            "id": "Brazilian",
+            "label": "Brazilian"
+          },
+          {
+            "id": "British",
+            "label": "British"
+          },
+          {
+            "id": "Canadian",
+            "label": "Canadian"
+          },
+          {
+            "id": "Chilean",
+            "label": "Chilean"
+          },
+          {
+            "id": "Colombian",
+            "label": "Colombian"
+          },
+          {
+            "id": "Czech",
+            "label": "Czech"
+          },
+          {
+            "id": "Danish",
+            "label": "Danish"
+          },
+          {
+            "id": "Dutch",
+            "label": "Dutch"
+          },
+          {
+            "id": "East German",
+            "label": "East German"
+          },
+          {
+            "id": "Finnish",
+            "label": "Finnish"
+          },
+          {
+            "id": "French",
+            "label": "French"
+          },
+          {
+            "id": "German",
+            "label": "German"
+          },
+          {
+            "id": "Hungarian",
+            "label": "Hungarian"
+          },
+          {
+            "id": "Indian",
+            "label": "Indian"
+          },
+          {
+            "id": "Indonesian",
+            "label": "Indonesian"
+          },
+          {
+            "id": "Irish",
+            "label": "Irish"
+          },
+          {
+            "id": "Italian",
+            "label": "Italian"
+          },
+          {
+            "id": "Japanese",
+            "label": "Japanese"
+          },
+          {
+            "id": "Liechtensteiner",
+            "label": "Liechtensteiner"
+          },
+          {
+            "id": "Malaysian",
+            "label": "Malaysian"
+          },
+          {
+            "id": "Mexican",
+            "label": "Mexican"
+          },
+          {
+            "id": "Monegasque",
+            "label": "Monegasque"
+          },
+          {
+            "id": "New Zealander",
+            "label": "New Zealander"
+          },
+          {
+            "id": "Polish",
+            "label": "Polish"
+          },
+          {
+            "id": "Portuguese",
+            "label": "Portuguese"
+          },
+          {
+            "id": "Rhodesian",
+            "label": "Rhodesian"
+          },
+          {
+            "id": "Russian",
+            "label": "Russian"
+          },
+          {
+            "id": "South African",
+            "label": "South African"
+          },
+          {
+            "id": "Spanish",
+            "label": "Spanish"
+          },
+          {
+            "id": "Swedish",
+            "label": "Swedish"
+          },
+          {
+            "id": "Swiss",
+            "label": "Swiss"
+          },
+          {
+            "id": "Thai",
+            "label": "Thai"
+          },
+          {
+            "id": "Uruguayan",
+            "label": "Uruguayan"
+          },
+          {
+            "id": "Venezuelan",
+            "label": "Venezuelan"
+          }
+        ]
+      },
+      {
+        "id": "GF_Race_Name",
+        "type": "select",
+        "label": "Grand Prix",
+        "note": "AI Suggested Global Filter",
+        "mode": "multi",
+        "page": null,
+        "options": [
+          {
+            "id": "Abu Dhabi Grand Prix",
+            "label": "Abu Dhabi Grand Prix"
+          },
+          {
+            "id": "Argentine Grand Prix",
+            "label": "Argentine Grand Prix"
+          },
+          {
+            "id": "Australian Grand Prix",
+            "label": "Australian Grand Prix"
+          },
+          {
+            "id": "Austrian Grand Prix",
+            "label": "Austrian Grand Prix"
+          },
+          {
+            "id": "Azerbaijan Grand Prix",
+            "label": "Azerbaijan Grand Prix"
+          },
+          {
+            "id": "Bahrain Grand Prix",
+            "label": "Bahrain Grand Prix"
+          },
+          {
+            "id": "Belgian Grand Prix",
+            "label": "Belgian Grand Prix"
+          },
+          {
+            "id": "Brazilian Grand Prix",
+            "label": "Brazilian Grand Prix"
+          },
+          {
+            "id": "British Grand Prix",
+            "label": "British Grand Prix"
+          },
+          {
+            "id": "Caesars Palace Grand Prix",
+            "label": "Caesars Palace Grand Prix"
+          },
+          {
+            "id": "Canadian Grand Prix",
+            "label": "Canadian Grand Prix"
+          },
+          {
+            "id": "Chinese Grand Prix",
+            "label": "Chinese Grand Prix"
+          },
+          {
+            "id": "Dallas Grand Prix",
+            "label": "Dallas Grand Prix"
+          },
+          {
+            "id": "Detroit Grand Prix",
+            "label": "Detroit Grand Prix"
+          },
+          {
+            "id": "Dutch Grand Prix",
+            "label": "Dutch Grand Prix"
+          },
+          {
+            "id": "European Grand Prix",
+            "label": "European Grand Prix"
+          },
+          {
+            "id": "French Grand Prix",
+            "label": "French Grand Prix"
+          },
+          {
+            "id": "German Grand Prix",
+            "label": "German Grand Prix"
+          },
+          {
+            "id": "Hungarian Grand Prix",
+            "label": "Hungarian Grand Prix"
+          },
+          {
+            "id": "Indian Grand Prix",
+            "label": "Indian Grand Prix"
+          },
+          {
+            "id": "Indianapolis 500",
+            "label": "Indianapolis 500"
+          },
+          {
+            "id": "Italian Grand Prix",
+            "label": "Italian Grand Prix"
+          },
+          {
+            "id": "Japanese Grand Prix",
+            "label": "Japanese Grand Prix"
+          },
+          {
+            "id": "Korean Grand Prix",
+            "label": "Korean Grand Prix"
+          },
+          {
+            "id": "Luxembourg Grand Prix",
+            "label": "Luxembourg Grand Prix"
+          },
+          {
+            "id": "Malaysian Grand Prix",
+            "label": "Malaysian Grand Prix"
+          },
+          {
+            "id": "Mexican Grand Prix",
+            "label": "Mexican Grand Prix"
+          },
+          {
+            "id": "Monaco Grand Prix",
+            "label": "Monaco Grand Prix"
+          },
+          {
+            "id": "Moroccan Grand Prix",
+            "label": "Moroccan Grand Prix"
+          },
+          {
+            "id": "Pacific Grand Prix",
+            "label": "Pacific Grand Prix"
+          },
+          {
+            "id": "Pescara Grand Prix",
+            "label": "Pescara Grand Prix"
+          },
+          {
+            "id": "Portuguese Grand Prix",
+            "label": "Portuguese Grand Prix"
+          },
+          {
+            "id": "Russian Grand Prix",
+            "label": "Russian Grand Prix"
+          },
+          {
+            "id": "San Marino Grand Prix",
+            "label": "San Marino Grand Prix"
+          },
+          {
+            "id": "Singapore Grand Prix",
+            "label": "Singapore Grand Prix"
+          },
+          {
+            "id": "South African Grand Prix",
+            "label": "South African Grand Prix"
+          },
+          {
+            "id": "Spanish Grand Prix",
+            "label": "Spanish Grand Prix"
+          },
+          {
+            "id": "Swedish Grand Prix",
+            "label": "Swedish Grand Prix"
+          },
+          {
+            "id": "Swiss Grand Prix",
+            "label": "Swiss Grand Prix"
+          },
+          {
+            "id": "Turkish Grand Prix",
+            "label": "Turkish Grand Prix"
+          },
+          {
+            "id": "United States Grand Prix",
+            "label": "United States Grand Prix"
+          },
+          {
+            "id": "United States Grand Prix West",
+            "label": "United States Grand Prix West"
+          }
+        ]
+      }
+    ],
+    "widgets": [
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 34966.5,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#6366F1",
+          "symbol": "vp:i-[mdi--trophy-award]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.827361Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_total_constructor_points",
+            "name": "kpi_total_constructor_points",
+            "expression": "SUM(COALESCE(points, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Constructor Points",
+            "description": "Total championship points awarded across all constructor race results, with NULL points treated as zero",
+            "synonym": [
+              "Total Constructor Points"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_total_constructor_points",
+              "name": "Total Constructor Points",
+              "type": "number",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(points, 0))",
+              "description": "Total championship points awarded across all constructor race results, with NULL points treated as zero",
+              "display": "Total Constructor Points",
+              "synonym": "Total Constructor Points",
+              "sqlAlias": "total_constructor_points",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    cr.\u0022constructorid\u0022,\n    cr.\u0022raceid\u0022,\n    cr.\u0022points\u0022\n  FROM formula_1.public.constructorresults cr\n  LEFT JOIN formula_1.public.constructors c ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races r ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT SUM(COALESCE(\u0022points\u0022, 0)) AS total_constructor_points\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT total_constructor_points\n  FROM cte_aggregation\n)\nSELECT * FROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    cr.\u0022constructorid\u0022,\n    cr.\u0022raceid\u0022,\n    cr.\u0022points\u0022\n  FROM formula_1.public.constructorresults cr\n  LEFT JOIN formula_1.public.constructors c ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races r ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT SUM(COALESCE(\u0022points\u0022, 0)) AS total_constructor_points\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT total_constructor_points\n  FROM cte_aggregation\n)\nSELECT * FROM final_select",
+        "layoutRole": "Hero",
+        "insight": "How many championship points have constructors earned across race results in the current filter scope?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "40b36704-cb6a-46e0-bc33-2d8fbbc4e30b",
+        "name": "Total Constructor Points",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 7.4509124704291985,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#10B981",
+          "symbol": "vp:i-[mdi--sort]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.832515Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 4,
+          "y": 4
+        },
+        "semantic": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "average_position",
+            "name": "average_position",
+            "expression": "AVG(position)",
+            "flag": "measure",
+            "type": "DOUBLE PRECISION",
+            "label": "Championship Position",
+            "description": "Average numeric championship position across the selected standings records; lower is better.",
+            "synonym": [
+              "mean position",
+              "avg rank",
+              "average standing",
+              "Championship Position"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "average_position",
+              "name": "Championship Position",
+              "type": "DOUBLE PRECISION",
+              "flag": "measure",
+              "expression": "AVG(position)",
+              "description": "Average numeric championship position across the selected standings records; lower is better.",
+              "display": "Championship Position",
+              "synonym": "mean position, avg rank, average standing, Championship Position",
+              "sqlAlias": "championship_position",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    cs.\u0022position\u0022,\n    cs.\u0022constructorid\u0022,\n    cs.\u0022raceid\u0022\n  FROM formula_1.public.constructorstandings cs\n  LEFT JOIN formula_1.public.constructors c ON cs.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races r ON cs.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT AVG(\u0022position\u0022) AS championship_position\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT championship_position\n  FROM cte_aggregation\n)\nSELECT * FROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    cs.\u0022position\u0022,\n    cs.\u0022constructorid\u0022,\n    cs.\u0022raceid\u0022\n  FROM formula_1.public.constructorstandings cs\n  LEFT JOIN formula_1.public.constructors c ON cs.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races r ON cs.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT AVG(\u0022position\u0022) AS championship_position\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT championship_position\n  FROM cte_aggregation\n)\nSELECT * FROM final_select",
+        "layoutRole": "Hero",
+        "insight": "What is the average constructor championship standing position across standings snapshots (lower is better)?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "7470c1fb-273a-454d-8d2a-8f6c57ec1adc",
+        "name": "Championship Position",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 38.55181918412348,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F59E0B",
+          "symbol": "vp:i-[mdi--division]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.833188Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 8,
+          "y": 4
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_average_points_per_race",
+            "name": "points_per_race",
+            "expression": "SUM(points) * 1.0 / NULLIF(COUNT(DISTINCT raceid), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Points per Race",
+            "description": "Total points divided by the number of distinct races, indicating average points scored per Grand Prix across all teams in scope.",
+            "synonym": [
+              "points per Grand Prix",
+              "average points per event",
+              "race points average"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_average_points_per_race",
+              "name": "Constructor Points per Race",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(points, 0)) / NULLIF(COUNT(DISTINCT raceid), 0)",
+              "description": "Total points divided by the number of distinct races, indicating average points scored per Grand Prix across all teams in scope.",
+              "display": "Points per Race",
+              "synonym": "points per Grand Prix, average points per event, race points average",
+              "sqlAlias": "points_per_race",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    cr.\u0022constructorid\u0022,\n    cr.\u0022raceid\u0022,\n    cr.\u0022points\u0022\n  FROM formula_1.public.constructorresults cr\n  LEFT JOIN formula_1.public.constructors c ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races r ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT SUM(COALESCE(\u0022points\u0022, 0)) / NULLIF(COUNT(DISTINCT \u0022raceid\u0022), 0) AS points_per_race\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT points_per_race\n  FROM cte_aggregation\n)\nSELECT * FROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    cr.\u0022constructorid\u0022,\n    cr.\u0022raceid\u0022,\n    cr.\u0022points\u0022\n  FROM formula_1.public.constructorresults cr\n  LEFT JOIN formula_1.public.constructors c ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races r ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT SUM(COALESCE(\u0022points\u0022, 0)) / NULLIF(COUNT(DISTINCT \u0022raceid\u0022), 0) AS points_per_race\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT points_per_race\n  FROM cte_aggregation\n)\nSELECT * FROM final_select",
+        "layoutRole": "Hero",
+        "insight": "What is the mean constructor points awarded per distinct race in scope?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "503a92c0-9052-44cb-8402-ff59147d1b58",
+        "name": "Constructor Points per Race",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {
+          "columns": [
+            "season",
+            "championship_points"
+          ],
+          "rows": [
+            [
+              "1,956",
+              "49"
+            ],
+            [
+              "1,958",
+              "179"
+            ],
+            [
+              "1,959",
+              "130"
+            ],
+            [
+              "1,960",
+              "157"
+            ],
+            [
+              "1,961",
+              "151"
+            ],
+            [
+              "1,962",
+              "194"
+            ],
+            [
+              "1,963",
+              "216"
+            ],
+            [
+              "1,964",
+              "201"
+            ],
+            [
+              "1,965",
+              "209"
+            ],
+            [
+              "1,966",
+              "177"
+            ],
+            [
+              "1,967",
+              "228"
+            ],
+            [
+              "1,968",
+              "265"
+            ],
+            [
+              "1,969",
+              "218"
+            ],
+            [
+              "1,970",
+              "292"
+            ],
+            [
+              "1,971",
+              "229"
+            ],
+            [
+              "1,972",
+              "264"
+            ],
+            [
+              "1,973",
+              "319"
+            ],
+            [
+              "1,974",
+              "315"
+            ],
+            [
+              "1,975",
+              "282.5"
+            ],
+            [
+              "1,976",
+              "349"
+            ],
+            [
+              "1,977",
+              "397"
+            ],
+            [
+              "1,978",
+              "343"
+            ],
+            [
+              "1,979",
+              "376"
+            ],
+            [
+              "1,980",
+              "350"
+            ],
+            [
+              "1,981",
+              "375"
+            ],
+            [
+              "1,982",
+              "399"
+            ],
+            [
+              "1,983",
+              "369"
+            ],
+            [
+              "1,984",
+              "383.5"
+            ],
+            [
+              "1,985",
+              "400"
+            ],
+            [
+              "1,986",
+              "400"
+            ],
+            [
+              "1,987",
+              "398"
+            ],
+            [
+              "1,988",
+              "400"
+            ],
+            [
+              "1,989",
+              "400"
+            ],
+            [
+              "1,990",
+              "400"
+            ],
+            [
+              "1,991",
+              "403"
+            ],
+            [
+              "1,992",
+              "416"
+            ],
+            [
+              "1,993",
+              "416"
+            ],
+            [
+              "1,994",
+              "416"
+            ],
+            [
+              "1,995",
+              "442"
+            ],
+            [
+              "1,996",
+              "416"
+            ],
+            [
+              "1,997",
+              "442"
+            ],
+            [
+              "1,998",
+              "416"
+            ],
+            [
+              "1,999",
+              "416"
+            ],
+            [
+              "2,000",
+              "442"
+            ],
+            [
+              "2,001",
+              "442"
+            ],
+            [
+              "2,002",
+              "442"
+            ],
+            [
+              "2,003",
+              "624"
+            ],
+            [
+              "2,004",
+              "702"
+            ],
+            [
+              "2,005",
+              "749"
+            ],
+            [
+              "2,006",
+              "702"
+            ],
+            [
+              "2,007",
+              "663"
+            ],
+            [
+              "2,008",
+              "702"
+            ],
+            [
+              "2,009",
+              "643.5"
+            ],
+            [
+              "2,010",
+              "1,919"
+            ],
+            [
+              "2,011",
+              "1,919"
+            ],
+            [
+              "2,012",
+              "2,020"
+            ],
+            [
+              "2,013",
+              "1,919"
+            ],
+            [
+              "2,014",
+              "2,026"
+            ],
+            [
+              "2,015",
+              "1,919"
+            ],
+            [
+              "2,016",
+              "2,121"
+            ],
+            [
+              "2,017",
+              "1,414"
+            ]
+          ]
+        },
+        "view": null,
+        "type": "table",
+        "created": "2026-11-14T15:29:42.834903Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [
+          {
+            "id": "season_year",
+            "name": "season_year",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "Season Year",
+            "description": "Championship season year in which the race was held.",
+            "synonym": [
+              "season",
+              "championship year",
+              "year"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "points",
+            "name": "points",
+            "expression": "SUM(points)",
+            "flag": "measure",
+            "type": "double precision",
+            "label": "Championship Points",
+            "description": "The number of points awarded to a participant for performance in a race or event.",
+            "synonym": [
+              "score",
+              "points awarded",
+              "championship points"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "season_year",
+              "name": "Season",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "year",
+              "description": "Championship season year in which the race was held.",
+              "display": "Season Year",
+              "synonym": "season, championship year, year",
+              "sqlAlias": "season"
+            },
+            {
+              "id": "points",
+              "name": "Championship Points",
+              "type": "double precision",
+              "flag": "measure",
+              "expression": "SUM(points)",
+              "description": "The number of points awarded to a participant for performance in a race or event.",
+              "display": "Championship Points",
+              "synonym": "score, points awarded, championship points",
+              "sqlAlias": "championship_points",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022year\u0022 AS \u0022year\u0022,\n    cr.\u0022points\u0022 AS \u0022points\u0022\n  FROM formula_1.public.constructorresults AS cr\n  LEFT JOIN formula_1.public.races AS r\n    ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022year\u0022 AS \u0022season\u0022,\n    SUM(cte_cleaning.\u0022points\u0022) AS \u0022championship_points\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022year\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022season\u0022,\n    cte_aggregation.\u0022championship_points\u0022\n  FROM cte_aggregation\n  ORDER BY cte_aggregation.\u0022season\u0022 ASC\n)\nSELECT\n  final_select.\u0022season\u0022,\n  final_select.\u0022championship_points\u0022\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022year\u0022 AS \u0022year\u0022,\n    cr.\u0022points\u0022 AS \u0022points\u0022\n  FROM formula_1.public.constructorresults AS cr\n  LEFT JOIN formula_1.public.races AS r\n    ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022year\u0022 AS \u0022season\u0022,\n    SUM(cte_cleaning.\u0022points\u0022) AS \u0022championship_points\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022year\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022season\u0022,\n    cte_aggregation.\u0022championship_points\u0022\n  FROM cte_aggregation\n  ORDER BY cte_aggregation.\u0022season\u0022 ASC\n)\nSELECT\n  final_select.\u0022season\u0022,\n  final_select.\u0022championship_points\u0022\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "Which direction is aggregate constructor race points taking by championship season?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "bef1426f-e29f-42cd-a74e-cd86f7a0f7ac",
+        "name": "Constructor Championship Points by Season",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "treemap",
+          "dataset": null,
+          "tree": [
+            {
+              "name": "Ferrari",
+              "value": 1725,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "McLaren",
+              "value": 1595,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Williams",
+              "value": 934,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Mercedes",
+              "value": 636,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Red Bull",
+              "value": 474,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Team Lotus",
+              "value": 374,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Renault",
+              "value": 352,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Benetton",
+              "value": 220,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Brabham",
+              "value": 179,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Tyrrell",
+              "value": 166,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Lotus-Climax",
+              "value": 126,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "BRM",
+              "value": 98,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Brawn",
+              "value": 95,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Ligier",
+              "value": 84,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Lotus-Ford",
+              "value": 69,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Cooper-Climax",
+              "value": 63,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Matra-Ford",
+              "value": 61,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Brabham-Repco",
+              "value": 48,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Jordan",
+              "value": 32,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Wolf",
+              "value": 31,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Vanwall",
+              "value": 26,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Lotus F1",
+              "value": 22,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Cooper",
+              "value": 21,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "March",
+              "value": 19,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "McLaren-Ford",
+              "value": 17,
+              "children": [],
+              "collapsed": null
+            }
+          ],
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "treemap",
+        "created": "2026-11-14T15:29:42.836673Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 4,
+          "y": 6
+        },
+        "semantic": "dA0TnP_GCR41BWlppXhKv9HEDgzbEh9kFeFiHHPFQ3Y",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "wins",
+            "name": "wins",
+            "expression": "SUM(wins)",
+            "flag": "measure",
+            "type": "bigint",
+            "label": "Wins",
+            "description": "The cumulative number of race victories recorded for a constructor in the championship standings at a given point.",
+            "synonym": [
+              "race wins",
+              "victories",
+              "win count"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ],
+          "y": [
+            {
+              "id": "wins",
+              "name": "Race Wins",
+              "type": "bigint",
+              "flag": "measure",
+              "expression": "SUM(wins)",
+              "description": "The cumulative number of race victories recorded for a constructor in the championship standings at a given point.",
+              "display": "Wins",
+              "synonym": "race wins, victories, win count",
+              "sqlAlias": "race_wins",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    formula_1.public.constructorstandings.\u0022wins\u0022 AS \u0022wins\u0022,\n    j_constructors.\u0022name\u0022 AS \u0022constructors_constructor_name\u0022\n  FROM formula_1.public.constructorstandings\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.constructorstandings.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races AS r\n    ON formula_1.public.constructorstandings.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR j_constructors.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022constructors_constructor_name\u0022 AS \u0022constructors_constructor_name\u0022,\n    SUM(cte_cleaning.\u0022wins\u0022) AS \u0022race_wins\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022constructors_constructor_name\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022constructors_constructor_name\u0022,\n    cte_aggregation.\u0022race_wins\u0022\n  FROM cte_aggregation\n  ORDER BY cte_aggregation.\u0022race_wins\u0022 DESC\n  LIMIT 25\n)\nSELECT\n  final_select.\u0022constructors_constructor_name\u0022,\n  final_select.\u0022race_wins\u0022\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    formula_1.public.constructorstandings.\u0022wins\u0022 AS \u0022wins\u0022,\n    j_constructors.\u0022name\u0022 AS \u0022constructors_constructor_name\u0022\n  FROM formula_1.public.constructorstandings\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.constructorstandings.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races AS r\n    ON formula_1.public.constructorstandings.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR j_constructors.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022constructors_constructor_name\u0022 AS \u0022constructors_constructor_name\u0022,\n    SUM(cte_cleaning.\u0022wins\u0022) AS \u0022race_wins\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022constructors_constructor_name\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022constructors_constructor_name\u0022,\n    cte_aggregation.\u0022race_wins\u0022\n  FROM cte_aggregation\n  ORDER BY cte_aggregation.\u0022race_wins\u0022 DESC\n  LIMIT 25\n)\nSELECT\n  final_select.\u0022constructors_constructor_name\u0022,\n  final_select.\u0022race_wins\u0022\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "Ferrari 1,725 (23%) and McLaren 1,595 (21%) lead six named teams totaling 7,467.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "d8952302-dd26-421e-bdf3-7344d94f57ce",
+        "name": "Top Constructors by Race Wins (Standings Snapshots)",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "treemap",
+          "dataset": null,
+          "tree": [
+            {
+              "name": "German",
+              "value": 3889,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Italian",
+              "value": 8474,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "New Zealand",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Swiss",
+              "value": 509,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Dutch",
+              "value": 1,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "American",
+              "value": 146,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Spanish",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Belgium",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Canadian",
+              "value": 79,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Japanese",
+              "value": 447.5,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Indian",
+              "value": 924,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Brazilian",
+              "value": 44,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "South African",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Irish",
+              "value": 291,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "French",
+              "value": 1978,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Mexican",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Rhodesian",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Hong Kong",
+              "value": 2,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Austrian",
+              "value": 3750.5,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Malaysian",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "British",
+              "value": 14429.5,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Australian",
+              "value": 0,
+              "children": [],
+              "collapsed": null
+            },
+            {
+              "name": "Russian",
+              "value": 2,
+              "children": [],
+              "collapsed": null
+            }
+          ],
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "treemap",
+        "created": "2026-11-14T15:29:42.837176Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 8,
+          "y": 6
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [
+          {
+            "id": "j_constructors_nationality",
+            "name": "Constructor Nationality",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor Nationality",
+            "description": "j_constructors.nationality",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_total_constructor_points",
+            "name": "kpi_total_constructor_points",
+            "expression": "SUM(COALESCE(points, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Total Constructor Points",
+            "description": "Total championship points awarded across all constructor race results, with NULL points treated as zero",
+            "synonym": [
+              "Total Constructor Points"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_constructors_nationality",
+              "name": "Constructor Nationality",
+              "type": "text",
+              "flag": "dimension",
+              "expression": "j_constructors.nationality",
+              "sqlAlias": "constructors_nationality"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_total_constructor_points",
+              "name": "Total Constructor Points",
+              "type": "number",
+              "flag": "measure",
+              "expression": "SUM(COALESCE(points, 0))",
+              "description": "Total championship points awarded across all constructor race results, with NULL points treated as zero",
+              "display": "Total Constructor Points",
+              "synonym": "Total Constructor Points",
+              "sqlAlias": "total_constructor_points",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    j_constructors.\u0022nationality\u0022 AS \u0022constructors_nationality\u0022,\n    formula_1.public.constructorresults.\u0022points\u0022 AS \u0022points\u0022\n  FROM formula_1.public.constructorresults\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.constructorresults.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races AS r\n    ON formula_1.public.constructorresults.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR j_constructors.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022constructors_nationality\u0022 AS \u0022constructors_nationality\u0022,\n    SUM(COALESCE(cte_cleaning.\u0022points\u0022, 0)) AS \u0022total_constructor_points\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022constructors_nationality\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022constructors_nationality\u0022,\n    cte_aggregation.\u0022total_constructor_points\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022constructors_nationality\u0022,\n  final_select.\u0022total_constructor_points\u0022\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    j_constructors.\u0022nationality\u0022 AS \u0022constructors_nationality\u0022,\n    formula_1.public.constructorresults.\u0022points\u0022 AS \u0022points\u0022\n  FROM formula_1.public.constructorresults\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.constructorresults.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races AS r\n    ON formula_1.public.constructorresults.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR j_constructors.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022constructors_nationality\u0022 AS \u0022constructors_nationality\u0022,\n    SUM(COALESCE(cte_cleaning.\u0022points\u0022, 0)) AS \u0022total_constructor_points\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022constructors_nationality\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022constructors_nationality\u0022,\n    cte_aggregation.\u0022total_constructor_points\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022constructors_nationality\u0022,\n  final_select.\u0022total_constructor_points\u0022\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "British teams account for 14,430 points, 41% of 34,967 constructor points.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "c6342026-2828-4927-b2f0-b29c4434c161",
+        "name": "Constructor Points Share by Team Nationality",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 0.1239379464851841,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#F43F5E",
+          "symbol": "vp:i-[mdi--podium]",
+          "format": "percent",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.837688Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 0,
+          "y": 3
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_podium_rate",
+            "name": "podium_rate",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(COUNT(resultid), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Podium Rate",
+            "description": "Share of race results that finished in the top three.",
+            "synonym": [
+              "podium percentage",
+              "podium ratio",
+              "top three rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_podium_rate",
+              "name": "Podium Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN positionorder \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0)",
+              "description": "Share of race results that finished in the top three.",
+              "display": "Podium Rate",
+              "synonym": "podium percentage, podium ratio, top three rate",
+              "sqlAlias": "podium_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022positionorder\u0022\n  FROM formula_1.public.results AS r\n  LEFT JOIN formula_1.public.races AS ra ON r.\u0022raceid\u0022 = ra.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c ON r.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE (0 = 0 OR ra.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    SUM(CASE WHEN cc.\u0022positionorder\u0022 \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0) AS podium_rate\n  FROM cte_cleaning AS cc\n),\nfinal_select AS (\n  SELECT\n    ca.podium_rate\n  FROM cte_aggregation AS ca\n)\nSELECT\n  fs.podium_rate\nFROM final_select AS fs",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022positionorder\u0022\n  FROM formula_1.public.results AS r\n  LEFT JOIN formula_1.public.races AS ra ON r.\u0022raceid\u0022 = ra.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c ON r.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR ra.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    SUM(CASE WHEN cc.\u0022positionorder\u0022 \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0) AS podium_rate\n  FROM cte_cleaning AS cc\n),\nfinal_select AS (\n  SELECT\n    ca.podium_rate\n  FROM cte_aggregation AS ca\n)\nSELECT\n  fs.podium_rate\nFROM final_select AS fs",
+        "layoutRole": "Hero",
+        "insight": "What share of race entries finished on the podium?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "f74ed78a-6091-4c69-b07d-3c88658448fe",
+        "name": "Podium Rate",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 0.44502684194952874,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#3B82F6",
+          "symbol": "vp:i-[mdi--exit-run]",
+          "format": "percent",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.83823Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 4,
+          "y": 3
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "not_classified_rate",
+            "name": "not_classified_rate",
+            "expression": "COUNT(CASE WHEN position IS NULL THEN resultid END) * 1.0 / NULLIF(COUNT(resultid), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Retirement Rate",
+            "description": "Share of race results with no official finishing position.",
+            "synonym": [
+              "DNF rate",
+              "retirement rate",
+              "attrition rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "not_classified_rate",
+              "name": "Retirement Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "COUNT(CASE WHEN position IS NULL THEN resultid END) * 1.0 / NULLIF(COUNT(resultid), 0)",
+              "description": "Share of race results with no official finishing position.",
+              "display": "Retirement Rate",
+              "synonym": "DNF rate, retirement rate, attrition rate",
+              "sqlAlias": "retirement_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022position\u0022,\n    r.\u0022resultid\u0022\n  FROM formula_1.public.results AS r\n  LEFT JOIN formula_1.public.races AS ra ON r.\u0022raceid\u0022 = ra.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c ON r.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE (0 = 0 OR ra.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    COUNT(CASE WHEN cc.\u0022position\u0022 IS NULL THEN cc.\u0022resultid\u0022 END) * 1.0 / NULLIF(COUNT(cc.\u0022resultid\u0022), 0) AS retirement_rate\n  FROM cte_cleaning AS cc\n),\nfinal_select AS (\n  SELECT\n    ca.retirement_rate\n  FROM cte_aggregation AS ca\n)\nSELECT\n  fs.retirement_rate\nFROM final_select AS fs",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022position\u0022,\n    r.\u0022resultid\u0022\n  FROM formula_1.public.results AS r\n  LEFT JOIN formula_1.public.races AS ra ON r.\u0022raceid\u0022 = ra.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c ON r.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR ra.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    COUNT(CASE WHEN cc.\u0022position\u0022 IS NULL THEN cc.\u0022resultid\u0022 END) * 1.0 / NULLIF(COUNT(cc.\u0022resultid\u0022), 0) AS retirement_rate\n  FROM cte_cleaning AS cc\n),\nfinal_select AS (\n  SELECT\n    ca.retirement_rate\n  FROM cte_aggregation AS ca\n)\nSELECT\n  fs.retirement_rate\nFROM final_select AS fs",
+        "layoutRole": "Hero",
+        "insight": "What share of race results ended without a classified finishing position?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "de101be4-def3-44e3-8798-84507cc1ceef",
+        "name": "Retirement Rate",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 7.775306573234824,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#06B6D4",
+          "symbol": "vp:i-[mdi--numeric]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.838625Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 2,
+          "x": 8,
+          "y": 3
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "average_finish_position",
+            "name": "average_finish_position",
+            "expression": "AVG(position)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Average Finishing Position",
+            "description": "Average official finishing position across classified results only.",
+            "synonym": [
+              "mean finish",
+              "avg finishing position",
+              "average finish",
+              "Average Finishing Position"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "average_finish_position",
+              "name": "Average Finishing Position",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "AVG(position)",
+              "description": "Average official finishing position across classified results only.",
+              "display": "Average Finishing Position",
+              "synonym": "mean finish, avg finishing position, average finish, Average Finishing Position",
+              "sqlAlias": "average_finishing_position",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022position\u0022\n  FROM formula_1.public.results AS r\n  LEFT JOIN formula_1.public.races AS ra ON r.\u0022raceid\u0022 = ra.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c ON r.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE (0 = 0 OR ra.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    AVG(cc.\u0022position\u0022) AS average_finishing_position\n  FROM cte_cleaning AS cc\n),\nfinal_select AS (\n  SELECT\n    ca.average_finishing_position\n  FROM cte_aggregation AS ca\n)\nSELECT\n  fs.average_finishing_position\nFROM final_select AS fs",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022position\u0022\n  FROM formula_1.public.results AS r\n  LEFT JOIN formula_1.public.races AS ra ON r.\u0022raceid\u0022 = ra.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c ON r.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR ra.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    AVG(cc.\u0022position\u0022) AS average_finishing_position\n  FROM cte_cleaning AS cc\n),\nfinal_select AS (\n  SELECT\n    ca.average_finishing_position\n  FROM cte_aggregation AS ca\n)\nSELECT\n  fs.average_finishing_position\nFROM final_select AS fs",
+        "layoutRole": "Hero",
+        "insight": "What is the mean official finishing position across classified results?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "84f35274-1b6f-41fd-99b0-377a7aa9d506",
+        "name": "Average Finishing Position",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {
+          "columns": [
+            "season",
+            "podium_rate"
+          ],
+          "rows": [
+            [
+              "1,950",
+              "13.8%"
+            ],
+            [
+              "1,951",
+              "15.6%"
+            ],
+            [
+              "1,952",
+              "11.2%"
+            ],
+            [
+              "1,953",
+              "11.8%"
+            ],
+            [
+              "1,954",
+              "12.6%"
+            ],
+            [
+              "1,955",
+              "15.0%"
+            ],
+            [
+              "1,956",
+              "15.3%"
+            ],
+            [
+              "1,957",
+              "14.6%"
+            ],
+            [
+              "1,958",
+              "13.7%"
+            ],
+            [
+              "1,959",
+              "13.8%"
+            ],
+            [
+              "1,960",
+              "13.9%"
+            ],
+            [
+              "1,961",
+              "11.0%"
+            ],
+            [
+              "1,962",
+              "12.1%"
+            ],
+            [
+              "1,963",
+              "11.8%"
+            ],
+            [
+              "1,964",
+              "14.6%"
+            ],
+            [
+              "1,965",
+              "14.6%"
+            ],
+            [
+              "1,966",
+              "16.3%"
+            ],
+            [
+              "1,967",
+              "16.1%"
+            ],
+            [
+              "1,968",
+              "15.5%"
+            ],
+            [
+              "1,969",
+              "18.6%"
+            ],
+            [
+              "1,970",
+              "13.3%"
+            ],
+            [
+              "1,971",
+              "12.6%"
+            ],
+            [
+              "1,972",
+              "11.7%"
+            ],
+            [
+              "1,973",
+              "12.6%"
+            ],
+            [
+              "1,974",
+              "10.3%"
+            ],
+            [
+              "1,975",
+              "11.6%"
+            ],
+            [
+              "1,976",
+              "11.1%"
+            ],
+            [
+              "1,977",
+              "10.7%"
+            ],
+            [
+              "1,978",
+              "10.2%"
+            ],
+            [
+              "1,979",
+              "11.2%"
+            ],
+            [
+              "1,980",
+              "11.0%"
+            ],
+            [
+              "1,981",
+              "10.0%"
+            ],
+            [
+              "1,982",
+              "10.3%"
+            ],
+            [
+              "1,983",
+              "10.6%"
+            ],
+            [
+              "1,984",
+              "11.2%"
+            ],
+            [
+              "1,985",
+              "11.8%"
+            ],
+            [
+              "1,986",
+              "11.7%"
+            ],
+            [
+              "1,987",
+              "11.5%"
+            ],
+            [
+              "1,988",
+              "9.7%"
+            ],
+            [
+              "1,989",
+              "7.7%"
+            ],
+            [
+              "1,990",
+              "8.9%"
+            ],
+            [
+              "1,991",
+              "8.9%"
+            ],
+            [
+              "1,992",
+              "10.0%"
+            ],
+            [
+              "1,993",
+              "11.7%"
+            ],
+            [
+              "1,994",
+              "10.8%"
+            ],
+            [
+              "1,995",
+              "12.2%"
+            ],
+            [
+              "1,996",
+              "14.1%"
+            ],
+            [
+              "1,997",
+              "13.6%"
+            ],
+            [
+              "1,998",
+              "13.8%"
+            ],
+            [
+              "1,999",
+              "13.6%"
+            ],
+            [
+              "2,000",
+              "13.7%"
+            ],
+            [
+              "2,001",
+              "13.6%"
+            ],
+            [
+              "2,002",
+              "14.1%"
+            ],
+            [
+              "2,003",
+              "15.0%"
+            ],
+            [
+              "2,004",
+              "15.0%"
+            ],
+            [
+              "2,005",
+              "15.2%"
+            ],
+            [
+              "2,006",
+              "13.6%"
+            ],
+            [
+              "2,007",
+              "13.6%"
+            ],
+            [
+              "2,008",
+              "14.7%"
+            ],
+            [
+              "2,009",
+              "15.0%"
+            ],
+            [
+              "2,010",
+              "12.5%"
+            ],
+            [
+              "2,011",
+              "12.5%"
+            ],
+            [
+              "2,012",
+              "12.5%"
+            ],
+            [
+              "2,013",
+              "13.6%"
+            ],
+            [
+              "2,014",
+              "14.0%"
+            ],
+            [
+              "2,015",
+              "15.1%"
+            ],
+            [
+              "2,016",
+              "13.6%"
+            ],
+            [
+              "2,017",
+              "15.0%"
+            ]
+          ]
+        },
+        "view": null,
+        "type": "table",
+        "created": "2026-11-14T15:29:42.839119Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 0,
+          "y": 5
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "season_year",
+            "name": "season_year",
+            "type": "INTEGER",
+            "flag": "dimension",
+            "label": "Season Year",
+            "description": "Championship season year in which the race was held.",
+            "synonym": [
+              "season",
+              "championship year",
+              "year"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_podium_rate",
+            "name": "podium_rate",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(COUNT(resultid), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Podium Rate",
+            "description": "Share of race results that finished in the top three.",
+            "synonym": [
+              "podium percentage",
+              "podium ratio",
+              "top three rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "season_year",
+              "name": "Season",
+              "type": "INTEGER",
+              "flag": "dimension",
+              "expression": "year",
+              "description": "Championship season year in which the race was held.",
+              "display": "Season Year",
+              "synonym": "season, championship year, year",
+              "sqlAlias": "season"
+            },
+            {
+              "id": "kpi_podium_rate",
+              "name": "Podium Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN positionorder \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0)",
+              "description": "Share of race results that finished in the top three.",
+              "display": "Podium Rate",
+              "synonym": "podium percentage, podium ratio, top three rate",
+              "sqlAlias": "podium_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022positionorder\u0022 AS \u0022positionorder\u0022,\n    j_races.\u0022year\u0022 AS \u0022year\u0022\n  FROM formula_1.public.\u0022results\u0022 AS r\n  LEFT JOIN formula_1.public.\u0022races\u0022 AS j_races\n    ON r.\u0022raceid\u0022 = j_races.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.\u0022constructors\u0022 AS j_constructors\n    ON r.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  WHERE (0 = 0 OR j_races.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR j_constructors.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022year\u0022 AS \u0022season\u0022,\n    SUM(CASE WHEN cte_cleaning.\u0022positionorder\u0022 \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0) AS \u0022podium_rate\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022year\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022season\u0022 AS \u0022season\u0022,\n    cte_aggregation.\u0022podium_rate\u0022 AS \u0022podium_rate\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022season\u0022,\n  final_select.\u0022podium_rate\u0022\nFROM final_select\nORDER BY final_select.\u0022season\u0022 ASC",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    r.\u0022positionorder\u0022 AS \u0022positionorder\u0022,\n    j_races.\u0022year\u0022 AS \u0022year\u0022\n  FROM formula_1.public.\u0022results\u0022 AS r\n  LEFT JOIN formula_1.public.\u0022races\u0022 AS j_races\n    ON r.\u0022raceid\u0022 = j_races.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.\u0022constructors\u0022 AS j_constructors\n    ON r.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR j_races.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR j_constructors.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022year\u0022 AS \u0022season\u0022,\n    SUM(CASE WHEN cte_cleaning.\u0022positionorder\u0022 \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0) AS \u0022podium_rate\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022year\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022season\u0022 AS \u0022season\u0022,\n    cte_aggregation.\u0022podium_rate\u0022 AS \u0022podium_rate\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022season\u0022,\n  final_select.\u0022podium_rate\u0022\nFROM final_select\nORDER BY final_select.\u0022season\u0022 ASC",
+        "layoutRole": "Supporting",
+        "insight": "Is podium frequency improving or declining season over season?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "104bf224-3031-47ef-b970-b73734990579",
+        "name": "Podium Rate Trend by Season",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "constructors_constructor_name",
+                "type": "ordinal",
+                "displayName": "Constructor"
+              },
+              {
+                "name": "podium_rate",
+                "type": "number",
+                "displayName": "Podium Rate",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                "Brawn",
+                0.4411764705882353
+              ],
+              [
+                "Mercedes",
+                0.4298245614035088
+              ],
+              [
+                "Matra-Ford",
+                0.375
+              ],
+              [
+                "Ferrari",
+                0.34398496240601506
+              ],
+              [
+                "Brabham-Repco",
+                0.3246753246753247
+              ],
+              [
+                "Red Bull",
+                0.29916317991631797
+              ],
+              [
+                "Epperly",
+                0.29411764705882354
+              ],
+              [
+                "McLaren",
+                0.2907625542467452
+              ],
+              [
+                "Deidt",
+                0.25
+              ],
+              [
+                "Williams",
+                0.22896854425749816
+              ],
+              [
+                "Watson",
+                0.22727272727272727
+              ],
+              [
+                "Vanwall",
+                0.19718309859154928
+              ],
+              [
+                "Benetton",
+                0.19615384615384615
+              ],
+              [
+                "Lotus-Ford",
+                0.1953125
+              ],
+              [
+                "McLaren-Ford",
+                0.1839080459770115
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T15:29:42.839534Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 4,
+          "y": 5
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_podium_rate",
+            "name": "podium_rate",
+            "expression": "COUNT(CASE WHEN position \u003C= 3 THEN resultid END) * 1.0 / NULLIF(COUNT(resultid), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Podium Rate",
+            "description": "Share of race results that finished in the top three.",
+            "synonym": [
+              "podium percentage",
+              "podium ratio",
+              "top three rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "j_constructors_constructor_name",
+              "name": "Constructor",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "j_constructors.name",
+              "sqlAlias": "constructors_constructor_name"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_podium_rate",
+              "name": "Podium Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN positionorder \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0)",
+              "description": "Share of race results that finished in the top three.",
+              "display": "Podium Rate",
+              "synonym": "podium percentage, podium ratio, top three rate",
+              "sqlAlias": "podium_rate",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    formula_1.public.results.\u0022positionorder\u0022 AS \u0022positionorder\u0022,\n    j_constructors.\u0022name\u0022 AS \u0022constructors_constructor_name\u0022\n  FROM formula_1.public.results\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.results.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.\u0022races\u0022 AS j_races\n    ON formula_1.public.results.\u0022raceid\u0022 = j_races.\u0022raceid\u0022\n  WHERE (0 = 0 OR j_races.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR j_constructors.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022constructors_constructor_name\u0022 AS \u0022constructors_constructor_name\u0022,\n    SUM(CASE WHEN cte_cleaning.\u0022positionorder\u0022 \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0) AS \u0022podium_rate\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022constructors_constructor_name\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022constructors_constructor_name\u0022 AS \u0022constructors_constructor_name\u0022,\n    cte_aggregation.\u0022podium_rate\u0022 AS \u0022podium_rate\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022constructors_constructor_name\u0022,\n  final_select.\u0022podium_rate\u0022\nFROM final_select\nORDER BY final_select.\u0022podium_rate\u0022 DESC\nLIMIT 25",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    formula_1.public.results.\u0022positionorder\u0022 AS \u0022positionorder\u0022,\n    j_constructors.\u0022name\u0022 AS \u0022constructors_constructor_name\u0022\n  FROM formula_1.public.results\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.results.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.\u0022races\u0022 AS j_races\n    ON formula_1.public.results.\u0022raceid\u0022 = j_races.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR j_races.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR j_constructors.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022constructors_constructor_name\u0022 AS \u0022constructors_constructor_name\u0022,\n    SUM(CASE WHEN cte_cleaning.\u0022positionorder\u0022 \u003C= 3 THEN 1 ELSE 0 END)::DOUBLE PRECISION / NULLIF(COUNT(*), 0) AS \u0022podium_rate\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022constructors_constructor_name\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022constructors_constructor_name\u0022 AS \u0022constructors_constructor_name\u0022,\n    cte_aggregation.\u0022podium_rate\u0022 AS \u0022podium_rate\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022constructors_constructor_name\u0022,\n  final_select.\u0022podium_rate\u0022\nFROM final_select\nORDER BY final_select.\u0022podium_rate\u0022 DESC\nLIMIT 25",
+        "layoutRole": "Supporting",
+        "insight": "Brawn leads at 44.1%; McLaren-Ford is lowest shown at 18.4%.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "5ae37056-7e6f-4774-958b-96ee487b6eac",
+        "name": "Constructors by Podium Rate",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "scatter",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "j_constructors_constructor_name",
+                "type": "ordinal",
+                "displayName": "J constructors constructor name"
+              },
+              {
+                "name": "average_grid_position",
+                "type": "number",
+                "displayName": "Average Grid Position",
+                "format": "number"
+              },
+              {
+                "name": "average_finish_position",
+                "type": "number",
+                "displayName": "average_finish_position",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Lotus-Ford",
+                7.953125,
+                4.610169491525424
+              ],
+              [
+                "Matra-Ford",
+                6.8,
+                3.655172413793103
+              ],
+              [
+                "Marussia",
+                19.788990825688074,
+                17.19148936170213
+              ],
+              [
+                "McLaren",
+                7.647241165530069,
+                5.36993699369937
+              ],
+              [
+                "Cooper-Ford",
+                0,
+                null
+              ],
+              [
+                "LDS",
+                17.75,
+                11
+              ],
+              [
+                "Vanwall",
+                6.338028169014085,
+                4.185185185185186
+              ],
+              [
+                "Stewart",
+                12.571428571428571,
+                8.375
+              ],
+              [
+                "Onyx",
+                9.903846153846153,
+                9.375
+              ],
+              [
+                "Andrea Moda",
+                1.7333333333333332,
+                null
+              ],
+              [
+                "HWM",
+                14.765957446808512,
+                10.277777777777777
+              ],
+              [
+                "Maserati",
+                11.869266055045872,
+                6.424242424242424
+              ],
+              [
+                "Embassy Hill",
+                16.210526315789476,
+                10.636363636363637
+              ],
+              [
+                "Lotus-Maserati",
+                15,
+                null
+              ],
+              [
+                "March",
+                13.677480916030534,
+                9.191387559808613
+              ],
+              [
+                "Veritas",
+                19.88888888888889,
+                10.857142857142858
+              ],
+              [
+                "Cooper-BRM",
+                15.238095238095239,
+                4.625
+              ],
+              [
+                "Toleman",
+                9.977099236641221,
+                7.769230769230769
+              ],
+              [
+                "Lotus-BRM",
+                11.413223140495868,
+                8.533333333333333
+              ],
+              [
+                "Jordan",
+                11.948,
+                8.56
+              ],
+              [
+                "Aston Butterworth",
+                9,
+                null
+              ],
+              [
+                "Arzani-Volpini",
+                0,
+                null
+              ],
+              [
+                "Cooper-Borgward",
+                16.333333333333336,
+                11.5
+              ],
+              [
+                "Caterham",
+                19.232142857142858,
+                16.670454545454543
+              ],
+              [
+                "BRP",
+                11.473684210526315,
+                7.2
+              ],
+              [
+                "March-Alfa Romeo",
+                20,
+                12
+              ],
+              [
+                "BRM",
+                10.651245551601424,
+                6.724137931034483
+              ],
+              [
+                "Snowberger",
+                22,
+                null
+              ],
+              [
+                "Lancia",
+                6.909090909090909,
+                4.333333333333334
+              ],
+              [
+                "Moore",
+                15.666666666666666,
+                8
+              ],
+              [
+                "MBM",
+                0,
+                null
+              ],
+              [
+                "De Tomaso",
+                9.857142857142858,
+                null
+              ],
+              [
+                "Ensign",
+                13.188311688311687,
+                9.863636363636363
+              ],
+              [
+                "Team Lotus",
+                11.043628013777267,
+                6.523148148148148
+              ],
+              [
+                "Matra",
+                10.112676056338028,
+                7.116279069767441
+              ],
+              [
+                "AFM",
+                21.142857142857142,
+                11.5
+              ],
+              [
+                "Eagle-Weslake",
+                8.238095238095239,
+                4.333333333333334
+              ],
+              [
+                "Olson",
+                30,
+                23
+              ],
+              [
+                "Sauber",
+                13.140136054421768,
+                10.030549898167006
+              ],
+              [
+                "Haas F1 Team",
+                13.8,
+                11.943396226415095
+              ],
+              [
+                "Lotus F1",
+                10.818181818181818,
+                8.608695652173914
+              ],
+              [
+                "March-Ford",
+                15.837209302325581,
+                6.6875
+              ],
+              [
+                "Gordini",
+                12.892156862745098,
+                7.153846153846153
+              ],
+              [
+                "Sherman",
+                22,
+                9.5
+              ],
+              [
+                "Ferrari",
+                6.343515037593985,
+                4.593413978494624
+              ],
+              [
+                "Lotus-Climax",
+                8.770562770562771,
+                6.921052631578947
+              ],
+              [
+                "Brabham-Ford",
+                9.655172413793103,
+                5.923076923076923
+              ],
+              [
+                "Brabham-Alfa Romeo",
+                10.864406779661017,
+                7.8
+              ],
+              [
+                "Virgin",
+                21.223684210526315,
+                17.877551020408163
+              ],
+              [
+                "Christensen",
+                18.5,
+                18
+              ],
+              [
+                "Tecno",
+                19.727272727272727,
+                6
+              ],
+              [
+                "Lola",
+                15.703030303030303,
+                9.666666666666668
+              ],
+              [
+                "Honda",
+                11.263157894736842,
+                9.186274509803921
+              ],
+              [
+                "Zakspeed",
+                13.067669172932332,
+                10.16
+              ],
+              [
+                "Protos",
+                24,
+                null
+              ],
+              [
+                "McGuire",
+                0,
+                null
+              ],
+              [
+                "Spyker",
+                20.85294117647059,
+                15.9
+              ],
+              [
+                "Nichels",
+                7.75,
+                9
+              ],
+              [
+                "Euro Brun",
+                5.9868421052631575,
+                13
+              ],
+              [
+                "McLaren-Ford",
+                9.10344827586207,
+                4.82
+              ],
+              [
+                "Ewing",
+                19.333333333333336,
+                23.333333333333336
+              ],
+              [
+                "Toro Rosso",
+                13.709090909090909,
+                11.549079754601227
+              ],
+              [
+                "Stebro",
+                10.5,
+                7
+              ],
+              [
+                "Rae",
+                29,
+                22
+              ],
+              [
+                "Connaught",
+                15.148148148148147,
+                8.941176470588236
+              ],
+              [
+                "Dunn",
+                27.333333333333336,
+                13
+              ],
+              [
+                "ATS",
+                12.771604938271604,
+                10.444444444444445
+              ],
+              [
+                "Frazer Nash",
+                13,
+                12.5
+              ],
+              [
+                "Porsche",
+                10.416666666666668,
+                8.589285714285714
+              ],
+              [
+                "Life",
+                0,
+                null
+              ],
+              [
+                "Emeryson",
+                7.545454545454546,
+                11
+              ],
+              [
+                "Mercedes",
+                5.280701754385965,
+                4.628865979381443
+              ],
+              [
+                "Merzario",
+                7.1875,
+                null
+              ],
+              [
+                "Jaguar",
+                13.047058823529412,
+                9.421052631578947
+              ],
+              [
+                "Shadow-Ford",
+                8.538461538461538,
+                7.2
+              ],
+              [
+                "Renault",
+                8.963470319634704,
+                7.335680751173709
+              ],
+              [
+                "Pawl",
+                18,
+                null
+              ],
+              [
+                "Brawn",
+                5.11764705882353,
+                4.0625
+              ],
+              [
+                "Bugatti",
+                18,
+                null
+              ],
+              [
+                "RE",
+                0,
+                null
+              ],
+              [
+                "Prost",
+                14.412121212121212,
+                9.58888888888889
+              ],
+              [
+                "Phillips",
+                14.285714285714286,
+                6
+              ],
+              [
+                "Boro",
+                15.125,
+                10.5
+              ],
+              [
+                "Dallara",
+                15.229166666666666,
+                9.580645161290324
+              ],
+              [
+                "Lotus-Pratt \u0026amp; Whitney",
+                19.666666666666664,
+                8
+              ],
+              [
+                "McLaren-BRM",
+                12,
+                6
+              ],
+              [
+                "Minardi",
+                17.950892857142858,
+                11.649006622516557
+              ],
+              [
+                "Behra-Porsche",
+                15,
+                11
+              ],
+              [
+                "Meskowski",
+                23,
+                12
+              ],
+              [
+                "Bellasi",
+                7.666666666666667,
+                null
+              ],
+              [
+                "MF1",
+                17.785714285714285,
+                13.5
+              ],
+              [
+                "Pankratz",
+                11,
+                17
+              ],
+              [
+                "Bromme",
+                24.6,
+                null
+              ],
+              [
+                "Brabham",
+                9.957703927492446,
+                6.769230769230769
+              ],
+              [
+                "Cooper-OSCA",
+                14,
+                null
+              ],
+              [
+                "Wolf",
+                11.835443037974683,
+                7.121212121212122
+              ],
+              [
+                "Spyker MF1",
+                19.125,
+                15.4
+              ],
+              [
+                "De Tomaso-Osca",
+                19.333333333333336,
+                null
+              ],
+              [
+                "Eagle-Climax",
+                8.846153846153847,
+                5.666666666666666
+              ],
+              [
+                "OSCA",
+                13.25,
+                11.333333333333332
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "scatter",
+        "created": "2026-11-14T15:29:42.840023Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 4,
+          "h": 5,
+          "x": 8,
+          "y": 5
+        },
+        "semantic": "TbZgDkN858lJ2CuU7FXFpOa81VnNGGt2ddphPfOKvUU",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "average_grid_position",
+            "name": "average_grid_position",
+            "expression": "AVG(grid)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Average Grid Position",
+            "description": "Average starting grid position across all results.",
+            "synonym": [
+              "avg starting position",
+              "mean grid slot",
+              "average qualifying position"
+            ]
+          },
+          {
+            "id": "average_finish_position",
+            "name": "average_finish_position",
+            "expression": "AVG(position)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Average Finishing Position",
+            "description": "Average official finishing position across classified results only.",
+            "synonym": [
+              "mean finish",
+              "avg finishing position",
+              "average finish",
+              "Average Finishing Position"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "average_grid_position",
+              "name": "Average Grid Position",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "AVG(grid)",
+              "description": "Average starting grid position across all results.",
+              "display": "Average Grid Position",
+              "synonym": "avg starting position, mean grid slot, average qualifying position",
+              "sqlAlias": "average_grid_position",
+              "format": "number"
+            }
+          ],
+          "y": [
+            {
+              "id": "average_finish_position",
+              "name": "average_finish_position",
+              "type": "numeric",
+              "flag": "measure",
+              "expression": "AVG(position)",
+              "description": "Average official finishing position across classified results only.",
+              "display": "Average Finishing Position",
+              "synonym": "mean finish, avg finishing position, average finish, Average Finishing Position",
+              "sqlAlias": "average_finish_position",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    j_constructors.\u0022name\u0022 AS \u0022j_constructors_constructor_name\u0022,\n    formula_1.public.results.\u0022grid\u0022 AS \u0022grid\u0022,\n    formula_1.public.results.\u0022position\u0022 AS \u0022position\u0022\n  FROM formula_1.public.results\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.results.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.\u0022races\u0022 AS j_races\n    ON formula_1.public.results.\u0022raceid\u0022 = j_races.\u0022raceid\u0022\n  WHERE (0 = 0 OR j_races.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR j_constructors.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022j_constructors_constructor_name\u0022 AS \u0022j_constructors_constructor_name\u0022,\n    AVG(cte_cleaning.\u0022grid\u0022) AS \u0022average_grid_position\u0022,\n    AVG(cte_cleaning.\u0022position\u0022) AS \u0022average_finish_position\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022j_constructors_constructor_name\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022j_constructors_constructor_name\u0022 AS \u0022j_constructors_constructor_name\u0022,\n    cte_aggregation.\u0022average_grid_position\u0022 AS \u0022average_grid_position\u0022,\n    cte_aggregation.\u0022average_finish_position\u0022 AS \u0022average_finish_position\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022j_constructors_constructor_name\u0022,\n  final_select.\u0022average_grid_position\u0022,\n  final_select.\u0022average_finish_position\u0022\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    j_constructors.\u0022name\u0022 AS \u0022j_constructors_constructor_name\u0022,\n    formula_1.public.results.\u0022grid\u0022 AS \u0022grid\u0022,\n    formula_1.public.results.\u0022position\u0022 AS \u0022position\u0022\n  FROM formula_1.public.results\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.results.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.\u0022races\u0022 AS j_races\n    ON formula_1.public.results.\u0022raceid\u0022 = j_races.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR j_races.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR j_constructors.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.\u0022j_constructors_constructor_name\u0022 AS \u0022j_constructors_constructor_name\u0022,\n    AVG(cte_cleaning.\u0022grid\u0022) AS \u0022average_grid_position\u0022,\n    AVG(cte_cleaning.\u0022position\u0022) AS \u0022average_finish_position\u0022\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.\u0022j_constructors_constructor_name\u0022\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.\u0022j_constructors_constructor_name\u0022 AS \u0022j_constructors_constructor_name\u0022,\n    cte_aggregation.\u0022average_grid_position\u0022 AS \u0022average_grid_position\u0022,\n    cte_aggregation.\u0022average_finish_position\u0022 AS \u0022average_finish_position\u0022\n  FROM cte_aggregation\n)\nSELECT\n  final_select.\u0022j_constructors_constructor_name\u0022,\n  final_select.\u0022average_grid_position\u0022,\n  final_select.\u0022average_finish_position\u0022\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "100 constructors plotted; Olson shows average grid 30 versus finishes near 23 for top outliers.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "b9d3bc2d-71a7-446f-ad3b-f940d19bafa5",
+        "name": "Grid Position vs Finishing Position by Constructor",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 23.3495,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#8B5CF6",
+          "symbol": "vp:i-[mdi--timer]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.840584Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 0,
+          "y": 4
+        },
+        "semantic": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_median_pit_stop_duration_seconds",
+            "name": "kpi_median_pit_stop_duration_seconds",
+            "expression": "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY milliseconds) / 1000.0",
+            "flag": "measure",
+            "type": "number",
+            "label": "Average Pit Stop Duration",
+            "description": "Median pit stop duration in seconds, which is robust to outlier stops such as red-flag or penalty stops",
+            "synonym": [
+              "Average Pit Stop Duration"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_median_pit_stop_duration_seconds",
+              "name": "Average Pit Stop Duration",
+              "type": "number",
+              "flag": "measure",
+              "expression": "PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY milliseconds) / 1000.0",
+              "description": "Median pit stop duration in seconds, which is robust to outlier stops such as red-flag or penalty stops",
+              "display": "Average Pit Stop Duration",
+              "synonym": "Average Pit Stop Duration",
+              "sqlAlias": "average_pit_stop_duration",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    ps.\u0022milliseconds\u0022\n  FROM formula_1.public.pitstops AS ps\n  LEFT JOIN formula_1.public.races AS r\n    ON ps.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.qualifying AS q\n    ON ps.\u0022raceid\u0022 = q.\u0022raceid\u0022\n    AND ps.\u0022driverid\u0022 = q.\u0022driverid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE\n    (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n    AND ps.\u0022milliseconds\u0022 IS NOT NULL\n),\ncte_aggregation AS (\n  SELECT\n    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY cte_cleaning.\u0022milliseconds\u0022) / 1000.0 AS average_pit_stop_duration\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.average_pit_stop_duration\n  FROM cte_aggregation\n)\nSELECT\n  final_select.average_pit_stop_duration\nFROM final_select;",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    ps.\u0022milliseconds\u0022\n  FROM formula_1.public.pitstops AS ps\n  LEFT JOIN formula_1.public.races AS r\n    ON ps.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.qualifying AS q\n    ON ps.\u0022raceid\u0022 = q.\u0022raceid\u0022\n    AND ps.\u0022driverid\u0022 = q.\u0022driverid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE\n    ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n    AND ps.\u0022milliseconds\u0022 IS NOT NULL\n),\ncte_aggregation AS (\n  SELECT\n    PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY cte_cleaning.\u0022milliseconds\u0022) / 1000.0 AS average_pit_stop_duration\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.average_pit_stop_duration\n  FROM cte_aggregation\n)\nSELECT\n  final_select.average_pit_stop_duration\nFROM final_select;",
+        "layoutRole": "Hero",
+        "insight": "What is the median pit stop duration in seconds (robust to outlier stops)?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "91530635-6ce9-4a2e-982c-1264b94f1df4",
+        "name": "Average Pit Stop Duration",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 2.2640805669526296,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#EC4899",
+          "symbol": "vp:i-[mdi--counter]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.840968Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 3,
+          "y": 4
+        },
+        "semantic": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "avg_stops_per_driver_race",
+            "name": "avg_stops_per_driver_race",
+            "expression": "COUNT(*) * 1.0 / NULLIF(COUNT(DISTINCT CONCAT(raceid, \u0027-\u0027, driverid)), 0)",
+            "flag": "measure",
+            "type": "DECIMAL",
+            "label": "Stops per Race",
+            "description": "Average number of pit stops per driver-race combination.",
+            "synonym": [
+              "stops per race",
+              "average number of pit stops",
+              "pit frequency"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "avg_stops_per_driver_race",
+              "name": "Stops per Race",
+              "type": "DECIMAL",
+              "flag": "measure",
+              "expression": "COUNT(*) * 1.0 / NULLIF(COUNT(DISTINCT CONCAT(raceid, \u0027-\u0027, driverid)), 0)",
+              "description": "Average number of pit stops per driver-race combination.",
+              "display": "Stops per Race",
+              "synonym": "stops per race, average number of pit stops, pit frequency",
+              "sqlAlias": "stops_per_race",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    ps.\u0022raceid\u0022,\n    ps.\u0022driverid\u0022\n  FROM formula_1.public.pitstops AS ps\n  LEFT JOIN formula_1.public.races AS r\n    ON ps.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.qualifying AS q\n    ON ps.\u0022raceid\u0022 = q.\u0022raceid\u0022\n    AND ps.\u0022driverid\u0022 = q.\u0022driverid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE\n    (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    COUNT(*) * 1.0 / NULLIF(COUNT(DISTINCT CONCAT(cte_cleaning.\u0022raceid\u0022, \u0027-\u0027, cte_cleaning.\u0022driverid\u0022)), 0) AS stops_per_race\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.stops_per_race\n  FROM cte_aggregation\n)\nSELECT\n  final_select.stops_per_race\nFROM final_select;",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    ps.\u0022raceid\u0022,\n    ps.\u0022driverid\u0022\n  FROM formula_1.public.pitstops AS ps\n  LEFT JOIN formula_1.public.races AS r\n    ON ps.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.qualifying AS q\n    ON ps.\u0022raceid\u0022 = q.\u0022raceid\u0022\n    AND ps.\u0022driverid\u0022 = q.\u0022driverid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE\n    ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    COUNT(*) * 1.0 / NULLIF(COUNT(DISTINCT CONCAT(cte_cleaning.\u0022raceid\u0022, \u0027-\u0027, cte_cleaning.\u0022driverid\u0022)), 0) AS stops_per_race\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.stops_per_race\n  FROM cte_aggregation\n)\nSELECT\n  final_select.stops_per_race\nFROM final_select;",
+        "layoutRole": "Hero",
+        "insight": "How many pit stops does each driver-race combination average?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "621efde1-69d2-4dda-9620-167bbc9b89fc",
+        "name": "Stops per Race",
+        "note": null
+      },
+      {
+        "$type": "Kpi",
+        "option": {
+          "value": 11.490469109098283,
+          "trend": "neutral",
+          "sign": null,
+          "color": "#14B8A6",
+          "symbol": "vp:i-[mdi--sort]",
+          "format": "number",
+          "compare": null
+        },
+        "type": "kpi",
+        "created": "2026-11-14T15:29:42.841467Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 6,
+          "y": 4
+        },
+        "semantic": "pGiJoxW-I5BZVtzpqCdSh4NejIe3a6W1i3KjwNi8Cvo",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_average_qualifying_position_by_constructor",
+            "name": "kpi_average_qualifying_position_by_constructor",
+            "expression": "AVG(COALESCE(position, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Average Qualifying Position",
+            "description": "Mean qualifying finishing position and entry count per constructor, a measure of team qualifying pace",
+            "synonym": [
+              "Average Qualifying Position"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_average_qualifying_position_by_constructor",
+              "name": "Average Qualifying Position",
+              "type": "number",
+              "flag": "measure",
+              "expression": "AVG(COALESCE(position, 0))",
+              "description": "Mean qualifying finishing position and entry count per constructor, a measure of team qualifying pace",
+              "display": "Average Qualifying Position",
+              "synonym": "Average Qualifying Position",
+              "sqlAlias": "average_qualifying_position",
+              "format": "number"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    q.\u0022position\u0022\n  FROM formula_1.public.qualifying AS q\n  LEFT JOIN formula_1.public.races AS r\n    ON q.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE\n    (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    AVG(COALESCE(cte_cleaning.\u0022position\u0022, 0)) AS average_qualifying_position\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.average_qualifying_position\n  FROM cte_aggregation\n)\nSELECT\n  final_select.average_qualifying_position\nFROM final_select;",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    q.\u0022position\u0022\n  FROM formula_1.public.qualifying AS q\n  LEFT JOIN formula_1.public.races AS r\n    ON q.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE\n    ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    AVG(COALESCE(cte_cleaning.\u0022position\u0022, 0)) AS average_qualifying_position\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.average_qualifying_position\n  FROM cte_aggregation\n)\nSELECT\n  final_select.average_qualifying_position\nFROM final_select;",
+        "layoutRole": "Hero",
+        "insight": "What is the mean qualifying position across all qualifying entries?",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "10fab17d-d9df-4e0c-9a58-bee1b42f9a20",
+        "name": "Average Qualifying Position",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "bar",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "stop_duration_band",
+                "type": "ordinal",
+                "displayName": "Stop Duration Band"
+              },
+              {
+                "name": "pit_stops",
+                "type": "number",
+                "displayName": "Pit Stops",
+                "format": "number"
+              }
+            ],
+            "source": [
+              [
+                "Under 20 Seconds",
+                495
+              ],
+              [
+                "20 to 25 Seconds",
+                3722
+              ],
+              [
+                "25 to 30 Seconds",
+                1150
+              ],
+              [
+                "30 Seconds or More",
+                703
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "bar",
+        "created": "2026-11-14T15:29:42.841936Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 0,
+          "y": 6
+        },
+        "semantic": "3Qo9Ey7fAqiEQJbJOsHv_9TO5Dma2Z4JkojtrVk_ZY8",
+        "dimensions": [
+          {
+            "id": "stop_duration_band",
+            "name": "stop_duration_band",
+            "type": "STRING",
+            "flag": "dimension",
+            "label": "Stop Duration Band",
+            "description": "Categorizes each pit stop by its elapsed milliseconds into speed bands for performance comparison.",
+            "synonym": [
+              "stop speed band",
+              "pit time category",
+              "stop performance tier"
+            ]
+          }
+        ],
+        "measures": [
+          {
+            "id": "total_pit_stops",
+            "name": "total_pit_stops",
+            "expression": "COUNT(*)",
+            "flag": "measure",
+            "type": "BIGINT",
+            "label": "Total Pit Stops",
+            "description": "Count of recorded pit stop events.",
+            "synonym": [
+              "number of pit stops",
+              "stop count",
+              "pit stop events"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "stop_duration_band",
+              "name": "Stop Duration Band",
+              "type": "STRING",
+              "flag": "dimension",
+              "expression": "CASE WHEN milliseconds \u003C 20000 THEN \u0027Under 20 Seconds\u0027 WHEN milliseconds \u003C 25000 THEN \u002720 to 25 Seconds\u0027 WHEN milliseconds \u003C 30000 THEN \u002725 to 30 Seconds\u0027 ELSE \u002730 Seconds or More\u0027 END",
+              "description": "Categorizes each pit stop by its elapsed milliseconds into speed bands for performance comparison.",
+              "display": "Stop Duration Band",
+              "synonym": "stop speed band, pit time category, stop performance tier",
+              "sqlAlias": "stop_duration_band"
+            }
+          ],
+          "y": [
+            {
+              "id": "total_pit_stops",
+              "name": "Pit Stops",
+              "type": "BIGINT",
+              "flag": "measure",
+              "expression": "COUNT(*)",
+              "description": "Count of recorded pit stop events.",
+              "display": "Total Pit Stops",
+              "synonym": "number of pit stops, stop count, pit stop events",
+              "sqlAlias": "pit_stops",
+              "format": "number"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    ps.\u0022milliseconds\u0022,\n    ps.\u0022raceid\u0022,\n    ps.\u0022driverid\u0022\n  FROM formula_1.public.pitstops AS ps\n  LEFT JOIN formula_1.public.races AS r\n    ON ps.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.qualifying AS q\n    ON ps.\u0022raceid\u0022 = q.\u0022raceid\u0022\n    AND ps.\u0022driverid\u0022 = q.\u0022driverid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ps.\u0022milliseconds\u0022 IS NOT NULL\n    AND (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    CASE\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 20000 THEN \u0027Under 20 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 25000 THEN \u002720 to 25 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 30000 THEN \u002725 to 30 Seconds\u0027\n      ELSE \u002730 Seconds or More\u0027\n    END AS stop_duration_band,\n    COUNT(*) AS pit_stops\n  FROM cte_cleaning\n  GROUP BY\n    CASE\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 20000 THEN \u0027Under 20 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 25000 THEN \u002720 to 25 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 30000 THEN \u002725 to 30 Seconds\u0027\n      ELSE \u002730 Seconds or More\u0027\n    END\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.stop_duration_band,\n    cte_aggregation.pit_stops\n  FROM cte_aggregation\n  ORDER BY\n    CASE cte_aggregation.stop_duration_band\n      WHEN \u0027Under 20 Seconds\u0027 THEN 1\n      WHEN \u002720 to 25 Seconds\u0027 THEN 2\n      WHEN \u002725 to 30 Seconds\u0027 THEN 3\n      ELSE 4\n    END\n)\nSELECT\n  final_select.stop_duration_band,\n  final_select.pit_stops\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    ps.\u0022milliseconds\u0022,\n    ps.\u0022raceid\u0022,\n    ps.\u0022driverid\u0022\n  FROM formula_1.public.pitstops AS ps\n  LEFT JOIN formula_1.public.races AS r\n    ON ps.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.qualifying AS q\n    ON ps.\u0022raceid\u0022 = q.\u0022raceid\u0022\n    AND ps.\u0022driverid\u0022 = q.\u0022driverid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON q.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ps.\u0022milliseconds\u0022 IS NOT NULL\n    AND ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    CASE\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 20000 THEN \u0027Under 20 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 25000 THEN \u002720 to 25 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 30000 THEN \u002725 to 30 Seconds\u0027\n      ELSE \u002730 Seconds or More\u0027\n    END AS stop_duration_band,\n    COUNT(*) AS pit_stops\n  FROM cte_cleaning\n  GROUP BY\n    CASE\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 20000 THEN \u0027Under 20 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 25000 THEN \u002720 to 25 Seconds\u0027\n      WHEN cte_cleaning.\u0022milliseconds\u0022 \u003C 30000 THEN \u002725 to 30 Seconds\u0027\n      ELSE \u002730 Seconds or More\u0027\n    END\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.stop_duration_band,\n    cte_aggregation.pit_stops\n  FROM cte_aggregation\n  ORDER BY\n    CASE cte_aggregation.stop_duration_band\n      WHEN \u0027Under 20 Seconds\u0027 THEN 1\n      WHEN \u002720 to 25 Seconds\u0027 THEN 2\n      WHEN \u002725 to 30 Seconds\u0027 THEN 3\n      ELSE 4\n    END\n)\nSELECT\n  final_select.stop_duration_band,\n  final_select.pit_stops\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "3,722 stops sit in 20 to 25 seconds; 495 under 20 seconds and 703 at 30 seconds or more.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "7dfdd189-5c93-4a6e-9a8b-a39535e11ecb",
+        "name": "Pit Stop Duration Distribution",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "scatter",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "j_constructors_constructor_name",
+                "type": "ordinal",
+                "displayName": "J constructors constructor name"
+              },
+              {
+                "name": "kpi_average_qualifying_position_by_constructor",
+                "type": "number",
+                "displayName": "kpi_average_qualifying_position_by_constructor",
+                "format": "number"
+              },
+              {
+                "name": "kpi_top_10_qualifying_rate_by_constructor",
+                "type": "number",
+                "displayName": "kpi_top_10_qualifying_rate_by_constructor",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                "Marussia",
+                20.279661016949152,
+                0
+              ],
+              [
+                "McLaren",
+                7.847407407407408,
+                0.7066666666666667
+              ],
+              [
+                "Stewart",
+                13.7,
+                0.2
+              ],
+              [
+                "Jordan",
+                12.189873417721518,
+                0.42616033755274263
+              ],
+              [
+                "Caterham",
+                19.758928571428573,
+                0
+              ],
+              [
+                "Team Lotus",
+                20.4,
+                0.03333333333333333
+              ],
+              [
+                "Sauber",
+                13.803370786516854,
+                0.20973782771535582
+              ],
+              [
+                "Haas F1 Team",
+                13.814285714285713,
+                0.14285714285714288
+              ],
+              [
+                "Lotus F1",
+                10.746753246753247,
+                0.512987012987013
+              ],
+              [
+                "Ferrari",
+                5.926253687315635,
+                0.8687315634218289
+              ],
+              [
+                "Virgin",
+                21.315789473684212,
+                0
+              ],
+              [
+                "Honda",
+                12.179245283018867,
+                0.330188679245283
+              ],
+              [
+                "Spyker",
+                20.97058823529412,
+                0
+              ],
+              [
+                "Toro Rosso",
+                13.738041002277903,
+                0.2255125284738041
+              ],
+              [
+                "Mercedes",
+                5.117056856187292,
+                0.8729096989966556
+              ],
+              [
+                "Jaguar",
+                12.182926829268293,
+                0.2926829268292683
+              ],
+              [
+                "Renault",
+                9.872448979591837,
+                0.5841836734693877
+              ],
+              [
+                "Brawn",
+                4.823529411764706,
+                0.8823529411764706
+              ],
+              [
+                "Prost",
+                14.28,
+                0.16
+              ],
+              [
+                "Minardi",
+                18.3781512605042,
+                0.004201680672268907
+              ],
+              [
+                "MF1",
+                18.214285714285715,
+                0
+              ],
+              [
+                "Spyker MF1",
+                19.375,
+                0
+              ],
+              [
+                "BMW Sauber",
+                9.028571428571428,
+                0.6642857142857143
+              ],
+              [
+                "Toyota",
+                9.864,
+                0.584
+              ],
+              [
+                "Simtek",
+                23.783783783783782,
+                0
+              ],
+              [
+                "Pacific",
+                22.875,
+                0
+              ],
+              [
+                "Tyrrell",
+                15.027027027027028,
+                0.1081081081081081
+              ],
+              [
+                "Force India",
+                12.327913279132792,
+                0.3631436314363144
+              ],
+              [
+                "Red Bull",
+                6.953781512605041,
+                0.7436974789915966
+              ],
+              [
+                "Benetton",
+                7.34375,
+                0.7734375000000001
+              ],
+              [
+                "Ligier",
+                14.294871794871796,
+                0.16666666666666666
+              ],
+              [
+                "Forti",
+                22.463414634146343,
+                0
+              ],
+              [
+                "Footwork",
+                16.576923076923077,
+                0.05128205128205129
+              ],
+              [
+                "BAR",
+                9.578512396694215,
+                0.5867768595041323
+              ],
+              [
+                "Manor Marussia",
+                19.333333333333336,
+                0
+              ],
+              [
+                "Super Aguri",
+                19.064102564102562,
+                0.012820512820512822
+              ],
+              [
+                "Larrousse",
+                21.533333333333335,
+                0
+              ],
+              [
+                "HRT",
+                22.94782608695652,
+                0
+              ],
+              [
+                "Lotus",
+                19.19736842105263,
+                0
+              ],
+              [
+                "Williams",
+                9.223042836041358,
+                0.58493353028065
+              ],
+              [
+                "Arrows",
+                15.961538461538462,
+                0.05769230769230769
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "scatter",
+        "created": "2026-11-14T15:29:42.842389Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 6,
+          "h": 5,
+          "x": 6,
+          "y": 6
+        },
+        "semantic": "pGiJoxW-I5BZVtzpqCdSh4NejIe3a6W1i3KjwNi8Cvo",
+        "dimensions": [
+          {
+            "id": "j_constructors_constructor_name",
+            "name": "Constructor",
+            "type": null,
+            "flag": "dimension",
+            "label": "Constructor",
+            "description": "j_constructors.name",
+            "synonym": []
+          }
+        ],
+        "measures": [
+          {
+            "id": "kpi_average_qualifying_position_by_constructor",
+            "name": "kpi_average_qualifying_position_by_constructor",
+            "expression": "AVG(COALESCE(position, 0))",
+            "flag": "measure",
+            "type": "number",
+            "label": "Average Qualifying Position",
+            "description": "Mean qualifying finishing position and entry count per constructor, a measure of team qualifying pace",
+            "synonym": [
+              "Average Qualifying Position"
+            ]
+          },
+          {
+            "id": "kpi_top_10_qualifying_rate_by_constructor",
+            "name": "kpi_top_10_qualifying_rate_by_constructor",
+            "expression": "SUM(CASE WHEN COALESCE(position, 99) \u003C= 10 THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(*), 0)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Top-10 Qualifying Rate by Constructor",
+            "description": "Share of each constructor\u0027s qualifying entries that finished in the top 10 positions",
+            "synonym": [
+              "Top-10 Qualifying Rate by Constructor"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [
+            {
+              "id": "kpi_average_qualifying_position_by_constructor",
+              "name": "kpi_average_qualifying_position_by_constructor",
+              "type": "numeric",
+              "flag": "measure",
+              "expression": "AVG(COALESCE(position, 0))",
+              "description": "Mean qualifying finishing position and entry count per constructor, a measure of team qualifying pace",
+              "display": "Average Qualifying Position",
+              "synonym": "Average Qualifying Position",
+              "sqlAlias": "kpi_average_qualifying_position_by_constructor",
+              "format": "number"
+            }
+          ],
+          "y": [
+            {
+              "id": "kpi_top_10_qualifying_rate_by_constructor",
+              "name": "kpi_top_10_qualifying_rate_by_constructor",
+              "type": "numeric",
+              "flag": "measure",
+              "expression": "SUM(CASE WHEN COALESCE(position, 99) \u003C= 10 THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(*), 0)",
+              "description": "Share of each constructor\u0027s qualifying entries that finished in the top 10 positions",
+              "display": "Top-10 Qualifying Rate by Constructor",
+              "synonym": "Top-10 Qualifying Rate by Constructor",
+              "sqlAlias": "kpi_top_10_qualifying_rate_by_constructor",
+              "format": "percent"
+            }
+          ],
+          "single": []
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    formula_1.public.qualifying.\u0022position\u0022,\n    j_constructors.\u0022name\u0022 AS j_constructors_constructor_name\n  FROM formula_1.public.qualifying\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.qualifying.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races AS r\n    ON formula_1.public.qualifying.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR j_constructors.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.j_constructors_constructor_name,\n    AVG(COALESCE(cte_cleaning.\u0022position\u0022, 0)) AS kpi_average_qualifying_position_by_constructor,\n    SUM(CASE WHEN COALESCE(cte_cleaning.\u0022position\u0022, 99) \u003C= 10 THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(*), 0) AS kpi_top_10_qualifying_rate_by_constructor\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.j_constructors_constructor_name\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.j_constructors_constructor_name,\n    cte_aggregation.kpi_average_qualifying_position_by_constructor,\n    cte_aggregation.kpi_top_10_qualifying_rate_by_constructor\n  FROM cte_aggregation\n)\nSELECT\n  final_select.j_constructors_constructor_name,\n  final_select.kpi_average_qualifying_position_by_constructor,\n  final_select.kpi_top_10_qualifying_rate_by_constructor\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    formula_1.public.qualifying.\u0022position\u0022,\n    j_constructors.\u0022name\u0022 AS j_constructors_constructor_name\n  FROM formula_1.public.qualifying\n  LEFT JOIN formula_1.public.constructors AS j_constructors\n    ON formula_1.public.qualifying.\u0022constructorid\u0022 = j_constructors.\u0022constructorid\u0022\n  LEFT JOIN formula_1.public.races AS r\n    ON formula_1.public.qualifying.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR j_constructors.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    cte_cleaning.j_constructors_constructor_name,\n    AVG(COALESCE(cte_cleaning.\u0022position\u0022, 0)) AS kpi_average_qualifying_position_by_constructor,\n    SUM(CASE WHEN COALESCE(cte_cleaning.\u0022position\u0022, 99) \u003C= 10 THEN 1 ELSE 0 END) * 1.0 / NULLIF(COUNT(*), 0) AS kpi_top_10_qualifying_rate_by_constructor\n  FROM cte_cleaning\n  GROUP BY cte_cleaning.j_constructors_constructor_name\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.j_constructors_constructor_name,\n    cte_aggregation.kpi_average_qualifying_position_by_constructor,\n    cte_aggregation.kpi_top_10_qualifying_rate_by_constructor\n  FROM cte_aggregation\n)\nSELECT\n  final_select.j_constructors_constructor_name,\n  final_select.kpi_average_qualifying_position_by_constructor,\n  final_select.kpi_top_10_qualifying_rate_by_constructor\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "Brawn 88.2% top-10 qualifying rate; Simtek averages 23.78 qualifying position among 41 constructors.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "25060156-e102-4989-89c8-a62097bcdeb1",
+        "name": "Qualifying Pace vs Top-10 Qualifying Rate by Constructor",
+        "note": null
+      },
+      {
+        "$type": "Chart",
+        "option": {},
+        "view": {
+          "type": "gauge",
+          "dataset": {
+            "dimensions": [
+              {
+                "name": "disqualification_rate",
+                "type": "number",
+                "displayName": "Disqualification Rate",
+                "format": "percent"
+              }
+            ],
+            "source": [
+              [
+                0.0015340191301209168
+              ]
+            ]
+          },
+          "tree": null,
+          "graph": null,
+          "encode": null,
+          "emphasis": null
+        },
+        "type": "gauge",
+        "created": "2026-11-14T15:29:42.842831Z",
+        "owner": {
+          "id": null,
+          "status": null,
+          "name": null,
+          "image": null,
+          "email": null,
+          "isBO": false,
+          "role": null,
+          "company": null,
+          "department": null,
+          "permissions": []
+        },
+        "grid": {
+          "w": 3,
+          "h": 2,
+          "x": 9,
+          "y": 4
+        },
+        "semantic": "naV3oc8RMfvxG8CwmFpWUaNFezELlA3zVvsVw2eB2Sk",
+        "dimensions": [],
+        "measures": [
+          {
+            "id": "kpi_disqualification_rate",
+            "name": "kpi_disqualification_rate",
+            "expression": "CAST(SUM(CASE WHEN UPPER(TRIM(COALESCE(status, \u0027\u0027))) = \u0027D\u0027 OR LOWER(COALESCE(status, \u0027\u0027)) LIKE \u0027%disq%\u0027 THEN 1 ELSE 0 END) AS DOUBLE PRECISION) / NULLIF(COUNT(*), 0)",
+            "flag": "measure",
+            "type": "number",
+            "label": "Disqualification Rate",
+            "description": "Share of constructor race result records flagged as disqualified, based on a status value of D or a status containing disq",
+            "synonym": [
+              "Disqualification Rate"
+            ]
+          }
+        ],
+        "metrics": {
+          "x": [],
+          "y": [],
+          "single": [
+            {
+              "id": "kpi_disqualification_rate",
+              "name": "Disqualification Rate",
+              "type": "float",
+              "flag": "measure",
+              "expression": "CAST(SUM(CASE WHEN UPPER(TRIM(COALESCE(status, \u0027\u0027))) = \u0027D\u0027 OR LOWER(COALESCE(status, \u0027\u0027)) LIKE \u0027%disq%\u0027 THEN 1 ELSE 0 END) AS DOUBLE PRECISION) / NULLIF(COUNT(*), 0)",
+              "description": "Share of constructor race result records flagged as disqualified, based on a status value of D or a status containing disq",
+              "display": "Disqualification Rate",
+              "synonym": "Disqualification Rate",
+              "sqlAlias": "disqualification_rate",
+              "format": "percent"
+            }
+          ]
+        },
+        "series": [],
+        "query": "WITH cte_cleaning AS (\n  SELECT\n    cr.\u0022status\u0022\n  FROM formula_1.public.constructorresults AS cr\n  LEFT JOIN formula_1.public.races AS r\n    ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE (0 = 0 OR r.\u0022name\u0022 IN (NULL))\n    AND (0 = 0 OR c.\u0022nationality\u0022 IN (NULL))\n),\ncte_aggregation AS (\n  SELECT\n    CAST(SUM(CASE WHEN UPPER(TRIM(COALESCE(cte_cleaning.\u0022status\u0022, \u0027\u0027))) = \u0027D\u0027 OR LOWER(COALESCE(cte_cleaning.\u0022status\u0022, \u0027\u0027)) LIKE \u0027%disq%\u0027 THEN 1 ELSE 0 END) AS DOUBLE PRECISION) / NULLIF(COUNT(*), 0) AS disqualification_rate\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.disqualification_rate\n  FROM cte_aggregation\n)\nSELECT\n  final_select.disqualification_rate\nFROM final_select",
+        "queryTemplate": "WITH cte_cleaning AS (\n  SELECT\n    cr.\u0022status\u0022\n  FROM formula_1.public.constructorresults AS cr\n  LEFT JOIN formula_1.public.races AS r\n    ON cr.\u0022raceid\u0022 = r.\u0022raceid\u0022\n  LEFT JOIN formula_1.public.constructors AS c\n    ON cr.\u0022constructorid\u0022 = c.\u0022constructorid\u0022\n  WHERE ({{GF_Race_Name_ACTIVE}} = 0 OR r.\u0022name\u0022 IN ({{GF_Race_Name_VALUES}}))\n    AND ({{GF_Constructor_Nationality_ACTIVE}} = 0 OR c.\u0022nationality\u0022 IN ({{GF_Constructor_Nationality_VALUES}}))\n),\ncte_aggregation AS (\n  SELECT\n    CAST(SUM(CASE WHEN UPPER(TRIM(COALESCE(cte_cleaning.\u0022status\u0022, \u0027\u0027))) = \u0027D\u0027 OR LOWER(COALESCE(cte_cleaning.\u0022status\u0022, \u0027\u0027)) LIKE \u0027%disq%\u0027 THEN 1 ELSE 0 END) AS DOUBLE PRECISION) / NULLIF(COUNT(*), 0) AS disqualification_rate\n  FROM cte_cleaning\n),\nfinal_select AS (\n  SELECT\n    cte_aggregation.disqualification_rate\n  FROM cte_aggregation\n)\nSELECT\n  final_select.disqualification_rate\nFROM final_select",
+        "layoutRole": "Supporting",
+        "insight": "No summary metrics were provided for this gauge in the dashboard feed.",
+        "sources": [
+          {
+            "from": "product",
+            "entity": {
+              "assets": [],
+              "id": 136,
+              "name": "Formula 1 360",
+              "note": "Unifies Formula One race results, qualifying, pit stops, lap times and standings to analyse driver and team performance across seasons.",
+              "chatContext": null,
+              "status": "active",
+              "kit": "360",
+              "certification": {
+                "status": "pending",
+                "created": null,
+                "issuer": null
+              },
+              "department": {
+                "id": "vp_001df154-e638-40c2-a75d-4cd340c51871",
+                "name": "Network \u0026 Scheduling",
+                "short": "NET",
+                "symbol": "vp:i-[mdi--calendar]",
+                "color": "oklch(78% 0.154 211.53)"
+              },
+              "symbol": null,
+              "color": null,
+              "permissions": []
+            }
+          }
+        ],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "50241d19-866b-4be6-b50a-c5008a7a0576",
+        "name": "Disqualification Rate",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003EChampionship\u003C/h2\u003E\u003Cp\u003EPart of \u003Cstrong\u003EAI Generated Dashboard\u003C/strong\u003E.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Formula 1 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EBritish-led constructor points (41%) and Ferrari\u2013McLaren win-share dominance define the view; pit-stop durations are heavily concentrated in the 20\u201325s band, which shapes how you read that chart.\u003C/li\u003E\u003Cli\u003EFerrari 1,725 (23%) and McLaren 1,595 (21%) lead six named teams totaling 7,467.\u003C/li\u003E\u003Cli\u003EBritish teams account for 14,430 points, 41% of 34,967 constructor points.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "06dfcfef-e341-4b27-be36-b48fd8898413",
+        "name": "Championship",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Constructor Points\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ETotal championship points awarded across all constructor race results, with NULL points treated as zero\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EChampionship Position\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage numeric championship position across the selected standings records; lower is better.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EPoints per Race\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ETotal points divided by the number of distinct races, indicating average points scored per Grand Prix across all teams in scope.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EChampionship Points\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EThe number of points awarded to a participant for performance in a race or event.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EWins\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EThe cumulative number of race victories recorded for a constructor in the championship standings at a given point.\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 11
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": "championship",
+        "id": "b4fae2d8-9d23-445f-b637-4a83d4825564",
+        "name": "About these numbers",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003ERace Performance\u003C/h2\u003E\u003Cp\u003EPart of \u003Cstrong\u003EAI Generated Dashboard\u003C/strong\u003E.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Formula 1 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003EBrawn leads at 44.1%; McLaren-Ford is lowest shown at 18.4%.\u003C/li\u003E\u003Cli\u003E100 constructors plotted; Olson shows average grid 30 versus finishes near 23 for top outliers.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 3,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "e8fe0ac2-ede4-4f5d-8ca7-54046f74d794",
+        "name": "Race Performance",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EPodium Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of race results that finished in the top three.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ERetirement Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of race results with no official finishing position.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Finishing Position\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage official finishing position across classified results only.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Grid Position\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage starting grid position across all results.\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 10
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": "race-performance",
+        "id": "87b87613-3197-4e73-ac11-39a625ca6d0a",
+        "name": "About these numbers",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch2\u003EStrategy \u0026amp; Operations\u003C/h2\u003E\u003Cp\u003EPart of \u003Cstrong\u003EAI Generated Dashboard\u003C/strong\u003E.\u003C/p\u003E\u003Cp\u003E\u003Csmall\u003E\u003Cstrong\u003ESource:\u003C/strong\u003E Formula 1 360\u003C/small\u003E\u003C/p\u003E\u003Ch3\u003EKey takeaways\u003C/h3\u003E\u003Cul\u003E\u003Cli\u003E3,722 stops sit in 20 to 25 seconds; 495 under 20 seconds and 703 at 30 seconds or more.\u003C/li\u003E\u003Cli\u003EBrawn 88.2% top-10 qualifying rate; Simtek averages 23.78 qualifying position among 41 constructors.\u003C/li\u003E\u003Cli\u003ENo summary metrics were provided for this gauge in the dashboard feed.\u003C/li\u003E\u003C/ul\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 4,
+          "x": 0,
+          "y": 0
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryHeader",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "78ca2152-4162-49a4-98b1-0d8d813debb2",
+        "name": "Strategy \u0026 Operations",
+        "note": null
+      },
+      {
+        "$type": "html",
+        "option": {
+          "value": "\u003Ch3\u003EAbout these numbers\u003C/h3\u003E\u003Ctable\u003E\u003Ctbody\u003E\u003Ctr\u003E\u003Cth\u003EMetric\u003C/th\u003E\u003Cth\u003EWhat it means\u003C/th\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Pit Stop Duration\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EMedian pit stop duration in seconds, which is robust to outlier stops such as red-flag or penalty stops\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EStops per Race\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EAverage number of pit stops per driver-race combination.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EAverage Qualifying Position\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EMean qualifying finishing position and entry count per constructor, a measure of team qualifying pace\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETotal Pit Stops\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003ECount of recorded pit stop events.\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003ETop-10 Qualifying Rate by Constructor\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of each constructor\u0026#39;s qualifying entries that finished in the top 10 positions\u003C/td\u003E\u003C/tr\u003E\u003Ctr\u003E\u003Ctd\u003E\u003Cstrong\u003EDisqualification Rate\u003C/strong\u003E\u003C/td\u003E\u003Ctd\u003EShare of constructor race result records flagged as disqualified, based on a status value of D or a status containing disq\u003C/td\u003E\u003C/tr\u003E\u003C/tbody\u003E\u003C/table\u003E\u003Cp\u003E\u003Csmall\u003EFilters at the top narrow every chart on this page. Click a bar or slice to filter by it.\u003C/small\u003E\u003C/p\u003E"
+        },
+        "type": "html",
+        "created": "0001-01-01T00:00:00",
+        "owner": null,
+        "grid": {
+          "w": 12,
+          "h": 5,
+          "x": 0,
+          "y": 11
+        },
+        "semantic": null,
+        "dimensions": null,
+        "measures": null,
+        "metrics": null,
+        "series": null,
+        "query": null,
+        "queryTemplate": null,
+        "layoutRole": "StoryFooter",
+        "insight": null,
+        "sources": [],
+        "config": null,
+        "display": null,
+        "page": "strategy-operations",
+        "id": "b1eb735b-1c03-46b6-a559-3b9ac4886623",
+        "name": "About these numbers",
+        "note": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,286 @@
+{
+    "domain": "Airport Operations",
+    "description": "Comprehensive ontology for airport operations covering terminal management, airside coordination, passenger flow, baggage handling, security checkpoints, gate operations, and stakeholder collaboration. Models the complex ecosystem of airport infrastructure, assets, and operational workflows.",
+    "entities": [
+        {
+            "id": "ent_terminal",
+            "name": "Terminal",
+            "description": "Physical terminal building with passenger processing facilities and operational zones.",
+            "type": "Location",
+            "symbol": "vp:i-[mdi--office-building]",
+            "color": "var(--color-primary)",
+            "tables": ["terminal_table_placeholder"],
+            "attributes": [
+                { "name": "Terminal ID", "type": "string", "description": "Terminal identifier (A, B, C, etc.)" },
+                { "name": "Capacity", "type": "number", "description": "Maximum passenger capacity per hour" },
+                { "name": "Utilization", "type": "number", "description": "Current utilization percentage" },
+                { "name": "Gates", "type": "number", "description": "Number of gates in terminal" }
+            ]
+        },
+        {
+            "id": "ent_gate",
+            "name": "Gate",
+            "description": "Aircraft parking position with boarding bridge for passenger boarding and deplaning.",
+            "type": "Asset",
+            "symbol": "vp:i-[mdi--gate]",
+            "color": "var(--color-success)",
+            "tables": ["gate_table_placeholder"],
+            "attributes": [
+                { "name": "Gate Number", "type": "string", "description": "Unique gate identifier" },
+                { "name": "Status", "type": "string", "description": "Occupied, Available, or Maintenance" },
+                { "name": "Aircraft Type", "type": "string", "description": "Compatible aircraft size" },
+                { "name": "Utilization", "type": "number", "description": "Daily utilization percentage" }
+            ]
+        },
+        {
+            "id": "ent_security_checkpoint",
+            "name": "Security Checkpoint",
+            "description": "TSA screening facility with throughput and wait time tracking.",
+            "type": "Location",
+            "symbol": "vp:i-[mdi--security]",
+            "color": "var(--color-warning)",
+            "tables": ["security_table_placeholder"],
+            "attributes": [
+                { "name": "Checkpoint ID", "type": "string", "description": "Unique checkpoint identifier" },
+                { "name": "Wait Time", "type": "number", "description": "Average wait time in minutes" },
+                { "name": "Throughput", "type": "number", "description": "Passengers per hour" },
+                { "name": "Lanes Open", "type": "number", "description": "Active screening lanes" }
+            ]
+        },
+        {
+            "id": "ent_passenger_flow",
+            "name": "Passenger Flow",
+            "description": "Passenger movement through terminal stages from check-in to boarding.",
+            "type": "Event",
+            "symbol": "vp:i-[mdi--account-arrow-right]",
+            "color": "var(--color-info)",
+            "tables": ["passenger_flow_placeholder"],
+            "attributes": [
+                { "name": "Flow ID", "type": "string", "description": "Unique flow record identifier" },
+                { "name": "Stage", "type": "string", "description": "Check-in, Security, Gate, Boarded" },
+                { "name": "Passenger Count", "type": "number", "description": "Number of passengers at stage" },
+                { "name": "Timestamp", "type": "datetime", "description": "Flow measurement time" }
+            ]
+        },
+        {
+            "id": "ent_baggage_system",
+            "name": "Baggage Handling System",
+            "description": "Automated baggage processing and routing infrastructure.",
+            "type": "System",
+            "symbol": "vp:i-[mdi--briefcase]",
+            "color": "var(--color-secondary)",
+            "tables": ["baggage_table_placeholder"],
+            "attributes": [
+                { "name": "System ID", "type": "string", "description": "BHS identifier" },
+                { "name": "Processing Rate", "type": "number", "description": "Bags per hour capacity" },
+                { "name": "SLA Performance", "type": "number", "description": "On-time delivery percentage" },
+                { "name": "Status", "type": "string", "description": "Operational status" }
+            ]
+        },
+        {
+            "id": "ent_airside_asset",
+            "name": "Airside Asset",
+            "description": "Ground support equipment including tugs, GPUs, belt loaders, and bridges.",
+            "type": "Asset",
+            "symbol": "vp:i-[mdi--truck-cargo-container]",
+            "color": "var(--color-accent)",
+            "tables": ["airside_asset_placeholder"],
+            "attributes": [
+                { "name": "Asset ID", "type": "string", "description": "Unique asset identifier" },
+                { "name": "Asset Type", "type": "string", "description": "GPU, Tow, Bridge, Cart, Tug, Belt" },
+                { "name": "Availability", "type": "number", "description": "Uptime percentage" },
+                { "name": "Utilization", "type": "number", "description": "Usage percentage" },
+                { "name": "Event Count", "type": "number", "description": "Service events performed" }
+            ]
+        },
+        {
+            "id": "ent_turnaround",
+            "name": "Aircraft Turnaround",
+            "description": "Complete aircraft ground handling process from arrival to departure.",
+            "type": "Process",
+            "symbol": "vp:i-[mdi--airplane]",
+            "color": "var(--color-primary)",
+            "tables": ["turnaround_table_placeholder"],
+            "attributes": [
+                { "name": "Turnaround ID", "type": "string", "description": "Unique turnaround identifier" },
+                { "name": "Duration", "type": "number", "description": "Total turnaround time in minutes" },
+                {
+                    "name": "Flight Category",
+                    "type": "string",
+                    "description": "Domestic/International, Narrow/Wide body"
+                },
+                { "name": "Complexity Score", "type": "number", "description": "Operational complexity rating" },
+                { "name": "On-Time", "type": "boolean", "description": "Departed within scheduled window" }
+            ]
+        },
+        {
+            "id": "ent_runway",
+            "name": "Runway",
+            "description": "Aircraft takeoff and landing surface with slot management.",
+            "type": "Asset",
+            "symbol": "vp:i-[mdi--motorway]",
+            "color": "var(--color-info)",
+            "tables": ["runway_table_placeholder"],
+            "attributes": [
+                { "name": "Runway ID", "type": "string", "description": "Runway designation" },
+                { "name": "Length", "type": "number", "description": "Runway length in feet" },
+                { "name": "Slot Utilization", "type": "number", "description": "Time slot usage percentage" },
+                { "name": "Operations Per Hour", "type": "number", "description": "Takeoff/landing capacity" }
+            ]
+        },
+        {
+            "id": "ent_stakeholder",
+            "name": "Stakeholder",
+            "description": "Airport operational stakeholder including airlines, TSA, ground handlers, and teams.",
+            "type": "Organization",
+            "symbol": "vp:i-[mdi--account-group]",
+            "color": "var(--color-warning)",
+            "tables": ["stakeholder_table_placeholder"],
+            "attributes": [
+                { "name": "Stakeholder ID", "type": "string", "description": "Unique stakeholder identifier" },
+                { "name": "Name", "type": "string", "description": "Organization or team name" },
+                { "name": "Type", "type": "string", "description": "Team, System, or Partner" },
+                { "name": "SLA Compliance", "type": "number", "description": "Service level compliance rate" }
+            ]
+        },
+        {
+            "id": "ent_flight_operation",
+            "name": "Flight Operation",
+            "description": "Individual flight arrival or departure operation at the airport.",
+            "type": "Event",
+            "symbol": "vp:i-[mdi--airplane]",
+            "color": "var(--color-success)",
+            "tables": ["flight_ops_placeholder"],
+            "attributes": [
+                { "name": "Operation ID", "type": "string", "description": "Unique flight operation identifier" },
+                { "name": "Flight Number", "type": "string", "description": "Airline flight number" },
+                { "name": "Direction", "type": "string", "description": "Arrival or Departure" },
+                { "name": "Scheduled Time", "type": "datetime", "description": "Planned operation time" },
+                { "name": "Actual Time", "type": "datetime", "description": "Real operation time" },
+                { "name": "Status", "type": "string", "description": "On-Time, Delayed, Cancelled" }
+            ]
+        }
+    ],
+    "edges": [
+        {
+            "source": "ent_terminal",
+            "target": "ent_gate",
+            "label": "CONTAINS",
+            "inverse": "LOCATED_IN",
+            "description": "Terminal contains multiple gates for aircraft operations",
+            "cardinality": "OneToMany"
+        },
+        {
+            "source": "ent_terminal",
+            "target": "ent_security_checkpoint",
+            "label": "HAS_CHECKPOINT",
+            "inverse": "SERVES",
+            "description": "Terminal has security checkpoints for passenger screening",
+            "cardinality": "OneToMany"
+        },
+        {
+            "source": "ent_passenger_flow",
+            "target": "ent_terminal",
+            "label": "FLOWS_THROUGH",
+            "inverse": "PROCESSES",
+            "description": "Passengers flow through terminal stages",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_passenger_flow",
+            "target": "ent_security_checkpoint",
+            "label": "PASSES_THROUGH",
+            "inverse": "SCREENS",
+            "description": "Passenger flow passes through security screening",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_passenger_flow",
+            "target": "ent_gate",
+            "label": "BOARDS_AT",
+            "inverse": "RECEIVES_PASSENGERS",
+            "description": "Passengers board aircraft at assigned gate",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_flight_operation",
+            "target": "ent_gate",
+            "label": "USES_GATE",
+            "inverse": "HOSTS",
+            "description": "Flight operation is assigned to a specific gate",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_flight_operation",
+            "target": "ent_runway",
+            "label": "USES_RUNWAY",
+            "inverse": "SERVES",
+            "description": "Flight uses runway for takeoff or landing",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_turnaround",
+            "target": "ent_flight_operation",
+            "label": "SERVICES",
+            "inverse": "REQUIRES",
+            "description": "Turnaround process services flight between arrival and departure",
+            "cardinality": "OneToOne"
+        },
+        {
+            "source": "ent_turnaround",
+            "target": "ent_gate",
+            "label": "OCCURS_AT",
+            "inverse": "HOSTS_TURNAROUND",
+            "description": "Turnaround process occurs at gate position",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_turnaround",
+            "target": "ent_airside_asset",
+            "label": "USES_ASSET",
+            "inverse": "SUPPORTS",
+            "description": "Turnaround utilizes ground support equipment",
+            "cardinality": "ManyToMany"
+        },
+        {
+            "source": "ent_baggage_system",
+            "target": "ent_terminal",
+            "label": "OPERATES_IN",
+            "inverse": "HOUSES",
+            "description": "Baggage handling system operates within terminal",
+            "cardinality": "ManyToOne"
+        },
+        {
+            "source": "ent_baggage_system",
+            "target": "ent_flight_operation",
+            "label": "PROCESSES_FOR",
+            "inverse": "USES_BHS",
+            "description": "Baggage system processes luggage for flights",
+            "cardinality": "OneToMany"
+        },
+        {
+            "source": "ent_stakeholder",
+            "target": "ent_terminal",
+            "label": "OPERATES",
+            "inverse": "MANAGED_BY",
+            "description": "Stakeholders operate terminal facilities and services",
+            "cardinality": "ManyToMany"
+        },
+        {
+            "source": "ent_stakeholder",
+            "target": "ent_flight_operation",
+            "label": "COORDINATES",
+            "inverse": "COORDINATED_BY",
+            "description": "Stakeholders coordinate flight operations",
+            "cardinality": "ManyToMany"
+        },
+        {
+            "source": "ent_stakeholder",
+            "target": "ent_airside_asset",
+            "label": "MANAGES",
+            "inverse": "MANAGED_BY",
+            "description": "Ground handlers manage airside equipment",
+            "cardinality": "OneToMany"
+        }
+    ]
+}

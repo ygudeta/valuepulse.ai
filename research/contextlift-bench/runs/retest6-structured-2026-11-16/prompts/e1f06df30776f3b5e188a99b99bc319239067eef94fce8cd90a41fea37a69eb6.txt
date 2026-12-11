@@ -1,0 +1,332 @@
+# Database: thrombosis_prediction
+
+## Schema
+CREATE TABLE Examination
+(
+    ID                 INTEGER          null,
+    `Examination Date` DATE         null,
+    `aCL IgG`          REAL        null,
+    `aCL IgM`          REAL        null,
+    ANA                INTEGER          null,
+    `ANA Pattern`      TEXT null,
+    `aCL IgA`          INTEGER          null,
+    Diagnosis          TEXT null,
+    KCT                TEXT null,
+    RVVT              TEXT null,
+    LAC                TEXT null,
+    Symptoms           TEXT null,
+    Thrombosis         INTEGER          null,
+    foreign key (ID) references Patient (ID)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE Laboratory
+(
+    ID        INTEGER  default 0            not null,
+    Date      DATE default '0000-00-00' not null,
+    GOT       INTEGER                       null,
+    GPT       INTEGER                        null,
+    LDH       INTEGER                        null,
+    ALP       INTEGER                        null,
+    TP        REAL             null,
+    ALB       REAL             null,
+    UA        REAL             null,
+    UN        INTEGER                       null,
+    CRE       REAL             null,
+    `T-BIL`   REAL             null,
+    `T-CHO`   INTEGER                       null,
+    TG        INTEGER                       null,
+    CPK       INTEGER                       null,
+    GLU       INTEGER                       null,
+    WBC       REAL             null,
+    RBC       REAL             null,
+    HGB       REAL             null,
+    HCT       REAL             null,
+    PLT       INTEGER                       null,
+    PT        REAL             null,
+    APTT      INTEGER                       null,
+    FG        REAL             null,
+    PIC       INTEGER                       null,
+    TAT       INTEGER                       null,
+    TAT2      INTEGER                       null,
+    `U-PRO`   TEXT              null,
+    IGG       INTEGER                       null,
+    IGA       INTEGER                       null,
+    IGM       INTEGER                       null,
+    CRP       TEXT              null,
+    RA        TEXT              null,
+    RF        TEXT              null,
+    C3        INTEGER                       null,
+    C4        INTEGER                       null,
+    RNP       TEXT              null,
+    SM        TEXT              null,
+    SC170     TEXT              null,
+    SSA       TEXT              null,
+    SSB       TEXT              null,
+    CENTROMEA TEXT              null,
+    DNA       TEXT              null,
+    `DNA-II`  INTEGER                       null,
+    primary key (ID, Date),
+        foreign key (ID) references Patient (ID)
+            on update cascade on delete cascade
+);
+
+CREATE TABLE Patient
+(
+    ID           INTEGER default 0 not null
+        primary key,
+    SEX          TEXT  null,
+    Birthday     DATE          null,
+    Description  DATE          null,
+    `First Date` DATE          null,
+    Admission    TEXT  null,
+    Diagnosis    TEXT  null
+);
+
+## Business context
+semantic_models:
+  - table_name: Examination
+    name: "Patient Clinical Examination Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - aCL IgA (bigint) · anticardiolipin IgA antibody level
+        observed: 806 rows, 0% empty, 52 distinct
+      - aCL IgG (double precision) · anticardiolipin IgG antibody level
+        observed: 806 rows, 0% empty, 115 distinct
+      - aCL IgM (double precision) · anticardiolipin IgM antibody level
+        observed: 806 rows, 0% empty, 140 distinct
+      - ana (bigint) · antinuclear antibody level
+        observed: 806 rows, 4.7% empty, 8 distinct
+        rule: About 5% empty; 8 distinct integer values.
+      - ANA Pattern (text) · antinuclear antibody staining pattern
+        observed: 806 rows, 32.4% empty, 15 distinct
+        rule: About 32% empty; empty likely means no pattern was recorded rather than a negative result.
+      - diagnosis (text) · assigned clinical diagnosis
+        observed: 806 rows, 41.1% empty, 181 distinct
+        rule: About 41% empty; 181 distinct free-text values, so group with care.
+      - Examination Date (text) · examination and test date
+        observed: 806 rows, 1.2% empty, 475 distinct
+        rule: Stored as text; about 1% empty, so parse as a date before ordering or filtering by time.
+      - id (bigint) · patient identifier linking records
+        observed: 806 rows, 4.5% empty, 763 distinct, range 14872 .. 9334040
+        rule: About 4.5% empty and 763 distinct values across 806 rows, so one patient can have multiple examination rows.
+        points to: many rows here → one patient row (join patient.id)
+      - kct (text) · kaolin clotting time test result
+        observed: 806 rows, 81.9% empty, 2 distinct
+        rule: Two distinct text values; about 82% empty, so most rows lack this test result.
+      - lac (text) · lupus anticoagulant test result
+        observed: 806 rows, 72.5% empty, 2 distinct
+        rule: Two distinct text values; about 72% empty, so filter on non-null rows before comparing outcomes.
+      - rvvt (text) · Russell's viper venom time result
+        observed: 806 rows, 81.9% empty, 2 distinct
+        rule: Two distinct text values; about 82% empty, so most rows lack this test result.
+      - symptoms (text) · reported clinical symptoms description
+        observed: 806 rows, 90.1% empty, 39 distinct
+        rule: Free text; about 90% of rows are empty, so empty means no symptoms recorded.
+      - thrombosis (bigint) · coded thrombosis severity level
+        observed: 806 rows, 0% empty, 4 distinct
+        rule: Coded integer with 4 distinct levels; no documented scale direction, so treat as categorical unless otherwise confirmed.
+    joins:
+      - target_table: Patient
+        condition: "LEFT JOIN patient ON examination.id = patient.id"
+        cardinality: many_to_one
+    measures:
+      - id: distinct_patients
+        expr: "COUNT(DISTINCT id)"
+        synonyms: [unique patients, patient count, number of patients]
+        desc: "Count of unique patient identifiers (id) with at least one examination record."
+  - table_name: Laboratory
+    name: "Patient Laboratory Test Results"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - alb (double precision) · Serum albumin concentration [unit: g/dL]
+        observed: 13,908 rows, 20.4% empty, 39 distinct, unit g/dL
+      - alp (bigint) · Alkaline phosphatase activity [unit: U/L]
+        observed: 13,908 rows, 19.8% empty, 532 distinct, unit U/L
+      - aptt (bigint) · Activated partial thromboplastin time [unit: seconds]
+        observed: 13,908 rows, 99.6% empty, 27 distinct, unit seconds
+        rule: About 99.6% empty; very sparse coverage.
+      - c3 (bigint) · Serum complement C3 level [unit: mg/dL]
+        observed: 13,908 rows, 60.7% empty, 151 distinct, unit mg/dL
+        rule: About 61% empty; blanks mean not measured, not zero.
+      - c4 (bigint) · Serum complement C4 level [unit: mg/dL]
+        observed: 13,908 rows, 60.7% empty, 62 distinct, unit mg/dL
+        rule: About 61% empty; blanks mean not measured, not zero.
+      - centromea (text) · Anti-centromere antibody result
+        observed: 13,908 rows, 99.9% empty, 2 distinct
+        rule: Mostly empty; only two distinct categorical values.
+      - cpk (bigint) · Creatine phosphokinase level [unit: U/L]
+        observed: 13,908 rows, 63.9% empty, 463 distinct, unit U/L
+        rule: About 64% empty; blanks mean not measured, not zero.
+      - cre (double precision) · Serum creatinine concentration [unit: mg/dL]
+        observed: 13,908 rows, 19.1% empty, 65 distinct, unit mg/dL
+      - crp (text) · C-reactive protein level [unit: mg/dL]
+        observed: 13,908 rows, 17.6% empty, 211 distinct, unit mg/dL
+        rule: Stored as text; cast to numeric before numeric comparisons.
+      - date (text) · Lab test date
+        observed: 13,908 rows, 0% empty, 3,723 distinct
+        rule: Stored as text; parse as dates before ordering or date filtering.
+      - dna (text) · DNA antibody test result
+        observed: 13,908 rows, 99.5% empty, 66 distinct
+        rule: Mostly empty; values are categorical text, not numeric.
+      - DNA-II (bigint) · DNA-II immunology test result
+        observed: 13,908 rows, 100% empty, 0 distinct
+        rule: All values are empty (0 distinct), so the column has no usable data.
+      - fg (double precision) · Fibrinogen concentration [unit: mg/dL]
+        observed: 13,908 rows, 96.7% empty, 279 distinct, unit mg/dL
+        rule: About 97% empty; blanks mean not measured, not zero.
+      - glu (bigint) · Blood glucose concentration [unit: mg/dL]
+        observed: 13,908 rows, 87.7% empty, 208 distinct, unit mg/dL
+        rule: About 88% empty; blanks mean not measured, not zero.
+      - got (bigint) · Aspartate aminotransferase activity [unit: U/L]
+        observed: 13,908 rows, 18.9% empty, 218 distinct, unit U/L
+      - gpt (bigint) · Alanine aminotransferase activity [unit: U/L]
+        observed: 13,908 rows, 18.9% empty, 302 distinct, unit U/L
+      - hct (double precision) · Hematocrit percentage [unit: %]
+        observed: 13,908 rows, 13.1% empty, 363 distinct, unit %
+      - hgb (double precision) · Hemoglobin concentration [unit: g/dL]
+        observed: 13,908 rows, 13.1% empty, 138 distinct, unit g/dL
+      - id (bigint) · Patient record identifier
+        observed: 13,908 rows, 0% empty, 302 distinct
+        rule: Only 302 distinct values across all rows, so it repeats and appears to identify patients, not single tests.
+        points to: many rows here → one patient row (join patient.id)
+      - iga (bigint) · Immunoglobulin A serum level [unit: mg/dL]
+        observed: 13,908 rows, 80.7% empty, 682 distinct, unit mg/dL
+        rule: About 81% empty; blanks mean not measured, not zero.
+      - igg (bigint) · Immunoglobulin G serum level [unit: mg/dL]
+        observed: 13,908 rows, 80.7% empty, 1,516 distinct, unit mg/dL
+        rule: About 81% empty; blanks mean not measured, not zero.
+      - igm (bigint) · Immunoglobulin M serum level [unit: mg/dL]
+        observed: 13,908 rows, 80.7% empty, 487 distinct, unit mg/dL
+        rule: About 81% empty; blanks mean not measured, not zero.
+      - ldh (bigint) · Lactate dehydrogenase activity [unit: U/L]
+        observed: 13,908 rows, 18.7% empty, 917 distinct, unit U/L
+      - pic (bigint) · Plasmin-inhibitor complex result
+        observed: 13,908 rows, 99.5% empty, 63 distinct
+        rule: About 99.5% empty; very sparse coverage.
+      - plt (bigint) · Platelet count [unit: 10^9/L]
+        observed: 13,908 rows, 18.8% empty, 657 distinct, unit 10^9/L
+      - pt (double precision) · Prothrombin time in seconds [unit: seconds]
+        observed: 13,908 rows, 95.5% empty, 104 distinct, unit seconds
+        rule: About 96% empty; blanks mean not measured, not zero.
+      - ra (text) · RA-related immunology test result
+        observed: 13,908 rows, 79.5% empty, 5 distinct
+        rule: About 80% empty; categorical text values.
+      - rbc (double precision) · Red blood cell count [unit: 10^12/L]
+        observed: 13,908 rows, 13.1% empty, 56 distinct, unit 10^12/L
+      - rf (text) · Rheumatoid factor test result [unit: IU/mL]
+        observed: 13,908 rows, 76% empty, 903 distinct, unit IU/mL
+        rule: Stored as text; cast to numeric before numeric comparisons.
+      - rnp (text) · Anti-RNP antibody test result
+        observed: 13,908 rows, 99% empty, 8 distinct
+        rule: Mostly empty; categorical text values.
+      - sc170 (text) · Scl-70 antibody test result
+        observed: 13,908 rows, 99.8% empty, 5 distinct
+        rule: Mostly empty; categorical text values.
+      - sm (text) · Anti-Smith antibody test result
+        observed: 13,908 rows, 99.1% empty, 5 distinct
+        rule: Mostly empty; categorical text values.
+      - ssa (text) · Anti-SSA (Ro) antibody result
+        observed: 13,908 rows, 99.3% empty, 7 distinct
+        rule: Mostly empty; categorical text values.
+      - ssb (text) · Anti-SSB (Ro) antibody result
+        observed: 13,908 rows, 99.3% empty, 6 distinct
+        rule: Mostly empty; categorical text values.
+      - T-BIL (double precision) · Total bilirubin concentration [unit: mg/dL]
+        observed: 13,908 rows, 30.8% empty, 40 distinct, unit mg/dL
+      - T-CHO (bigint) · Total cholesterol concentration [unit: mg/dL]
+        observed: 13,908 rows, 23.3% empty, 325 distinct, unit mg/dL
+      - tat (bigint) · TAT coagulation test result
+        observed: 13,908 rows, 99% empty, 82 distinct
+        rule: About 99% empty; very sparse coverage.
+      - tat2 (bigint) · TAT2 coagulation test result
+        observed: 13,908 rows, 99.1% empty, 60 distinct
+        rule: About 99% empty; very sparse coverage.
+      - tg (bigint) · Triglyceride concentration [unit: mg/dL]
+        observed: 13,908 rows, 53.7% empty, 392 distinct, unit mg/dL
+        rule: About 54% empty; blanks mean not measured, not zero.
+      - tp (double precision) · Total serum protein concentration [unit: g/dL]
+        observed: 13,908 rows, 20.1% empty, 62 distinct, unit g/dL
+      - U-PRO (text) · Urine protein test result [unit: mg/dL]
+        observed: 13,908 rows, 30.5% empty, 16 distinct, unit mg/dL
+        rule: Stored as text; values are categorical, not numeric.
+      - ua (double precision) · Serum uric acid concentration [unit: mg/dL]
+        observed: 13,908 rows, 20.2% empty, 132 distinct, unit mg/dL
+      - un (bigint) · Blood urea nitrogen level [unit: mg/dL]
+        observed: 13,908 rows, 19.2% empty, 108 distinct, unit mg/dL
+      - wbc (double precision) · White blood cell count [unit: 10^9/L]
+        observed: 13,908 rows, 13.1% empty, 217 distinct, unit 10^9/L
+    joins:
+      - target_table: Patient
+        condition: "LEFT JOIN patient ON laboratory.id = patient.id"
+        cardinality: many_to_one
+    measures:
+      - id: avg_ldh
+        expr: "AVG(ldh)"
+        synonyms: [mean LDH, average lactate dehydrogenase]
+        desc: "Average lactate dehydrogenase activity in U/L, a general marker of tissue damage."
+      - id: ldh
+        expr: "AVG(ldh)"
+        synonyms: [LDH, lactic dehydrogenase, LD]
+        desc: "Measured lactate dehydrogenase enzyme activity, a general marker of tissue damage."
+      - id: distinct_record_ids
+        expr: "COUNT(DISTINCT id)"
+        synonyms: [distinct IDs, unique IDs, distinct patients (if id is patient key)]
+        desc: "Number of distinct values in the id column. The id is documented as a per-record key, but only 302 distinct values appear across 13,908 rows, so it may represent a patient-level identifier. Confirm be..."
+  - table_name: Patient
+    name: "Patient Thrombosis Risk Records"
+    type: Physical Table
+    profile: # what each column holds (STRICT ALLOW-LIST of columns)
+      - admission (text) · hospital admission status
+        observed: 1,238 rows, 0% empty, 4 distinct
+      - birthday (text) · patient date of birth
+        observed: 1,238 rows, 0.1% empty, 1,193 distinct
+        rule: Can identify individuals when combined with other data; treat as sensitive.
+      - description (text) · free-text record narrative
+        observed: 1,238 rows, 17.4% empty, 97 distinct
+      - diagnosis (text) · assigned medical diagnosis
+        observed: 1,238 rows, 0% empty, 220 distinct
+      - First Date (text) · first recorded event date
+        observed: 1,238 rows, 20.3% empty, 797 distinct, range 1972-08-02 .. 1998-08-28, format YYYY-MM-DD
+        rule: About 20% of rows are blank; filter out nulls before date-range analysis.
+      - id (bigint) · unique system record identifier
+        observed: 1,238 rows, 0% empty, 1,238 distinct, range 2110 .. 5845877
+        rule: Unique on every row, so usable as a row key.
+        points to: many rows here → one examination row (join examination.id); many rows here → one laboratory row (join laboratory.id)
+      - sex (text) · biological sex recorded
+        observed: 1,238 rows, 0% empty, 3 distinct
+        values: 'F' (1,023) = Female patient; 'M' (202) = Male patient; '' (13)
+        rule: Empty string (13 rows) means blank, not a third category; otherwise only F or M.
+    joins:
+      - target_table: Examination
+        condition: "LEFT JOIN examination ON patient.id = examination.id"
+        cardinality: many_to_one
+      - target_table: Laboratory
+        condition: "LEFT JOIN laboratory ON patient.id = laboratory.id"
+        cardinality: many_to_one
+    measures:
+      - id: patient_count
+        expr: "COUNT(DISTINCT id)"
+        synonyms: [total patients, cohort size, patient total, number of patients]
+        desc: "Number of distinct patient records in the table."
+      - id: female_patient_count
+        expr: "COUNT(DISTINCT CASE WHEN sex = 'F' THEN id END)"
+        synonyms: [female patients, women count, female cohort]
+        desc: "Number of patients whose recorded sex is 'F' (Female patient)."
+      - id: male_patient_count
+        expr: "COUNT(DISTINCT CASE WHEN sex = 'M' THEN id END)"
+        synonyms: [male patients, men count, male cohort]
+        desc: "Number of patients whose recorded sex is 'M' (Male patient)."
+      - id: female_patient_share
+        expr: "COUNT(DISTINCT CASE WHEN sex = 'F' THEN id END) * 1.0 / NULLIF(COUNT(DISTINCT id), 0)"
+        synonyms: [female percentage, female mix, percent female]
+        desc: "Share of all patients whose recorded sex is 'F' (Female patient)."
+      - id: unknown_sex_patient_count
+        expr: "COUNT(DISTINCT CASE WHEN sex IS NULL OR sex = '' THEN id END)"
+        synonyms: [missing sex count, blank sex records]
+        desc: "Number of patients with an empty sex value."
+
+## Question
+Provide the ID and age of patient with lactate dehydrogenase (LDH) between 100-300 index above the normal range.
+
+Respond with JSON only: {"sql": "...", "answer_basis": "..."}

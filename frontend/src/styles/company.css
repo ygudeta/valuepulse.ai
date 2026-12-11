@@ -1,0 +1,281 @@
+/** IndustryPicker: industry dropdown (+ AI for custom industries) that fills in suggested domains */
+.IndustryPicker {
+    @apply vp:grid vp:gap-3;
+    [data-hint] {
+        @apply vp:-mt-2 vp:text-sm vp:opacity-70;
+    }
+    [data-custom] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+        input {
+            @apply vp:min-w-56;
+        }
+    }
+    [data-message] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:rounded-field vp:px-3 vp:py-2 vp:text-sm;
+        &[data-tone="success"] {
+            @apply vp:bg-success/10 vp:text-success;
+        }
+        &[data-tone="info"] {
+            @apply vp:bg-info/10 vp:text-info;
+        }
+        &[data-tone="error"] {
+            @apply vp:bg-error/10 vp:text-error;
+        }
+        span {
+            @apply vp:flex-1;
+        }
+    }
+}
+
+/** Domains just added from industry suggestions (not saved yet) */
+.CompanyUpdate [data-new-domain] {
+    @apply vp:rounded-field vp:ring-2 vp:ring-success/40;
+}
+
+/** Back office → Usage (per organisation) */
+[data-tenant-usage] {
+    [data-usage-head] {
+        @apply vp:mt-2 vp:mb-4 vp:flex vp:flex-wrap vp:items-end vp:justify-between vp:gap-4;
+        h2 {
+            @apply vp:text-xl vp:font-semibold;
+        }
+        p {
+            @apply vp:text-sm vp:text-base-content/65;
+        }
+    }
+    [data-usage-period] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm;
+        button {
+            @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/12 vp:px-3 vp:py-1 vp:hover:border-primary/50;
+            &[data-active] {
+                @apply vp:border-primary vp:bg-primary/8 vp:text-primary;
+            }
+        }
+        label {
+            @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:text-base-content/65;
+        }
+        input {
+            @apply vp:input vp:input-sm vp:w-36;
+        }
+    }
+    [data-usage-tiles] {
+        @apply vp:mb-4 vp:grid vp:grid-cols-2 vp:gap-3 vp:md:grid-cols-3 vp:xl:grid-cols-6;
+    }
+    [data-usage-tile] {
+        @apply vp:flex vp:flex-col vp:gap-0.5 vp:rounded-xl vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-3;
+        small {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+        b {
+            @apply vp:text-2xl vp:font-semibold vp:tabular-nums;
+        }
+        span {
+            @apply vp:text-xs vp:text-base-content/60;
+        }
+    }
+    [data-loading] {
+        @apply vp:opacity-60 vp:transition-opacity;
+    }
+    [data-usage-table] {
+        th {
+            @apply vp:cursor-pointer vp:whitespace-nowrap vp:select-none;
+            &[data-sorted] {
+                @apply vp:text-primary;
+            }
+        }
+        [data-num] {
+            @apply vp:text-right vp:tabular-nums;
+        }
+        td small {
+            @apply vp:block vp:text-xs vp:text-base-content/55;
+        }
+        [data-usage-row] {
+            @apply vp:cursor-pointer vp:hover:bg-base-200/60;
+            &[data-open] {
+                @apply vp:bg-base-200/60;
+            }
+        }
+        [data-usage-detail] td {
+            @apply vp:bg-base-200/30 vp:px-5 vp:py-3 vp:text-left;
+        }
+        dl {
+            @apply vp:grid vp:grid-cols-2 vp:gap-x-6 vp:gap-y-1 vp:text-sm vp:sm:grid-cols-4 vp:lg:grid-cols-6;
+            dt {
+                @apply vp:text-xs vp:text-base-content/55;
+            }
+            dd {
+                @apply vp:font-medium vp:tabular-nums;
+            }
+        }
+    }
+    [data-usage-platforms] {
+        @apply vp:mt-3 vp:flex vp:flex-wrap vp:items-center vp:gap-1.5 vp:text-xs;
+        small {
+            @apply vp:mr-1 vp:text-base-content/55;
+        }
+        span {
+            @apply vp:rounded-full vp:border vp:border-base-content/12 vp:px-2 vp:py-0.5;
+        }
+    }
+    [data-usage-note] {
+        @apply vp:mt-3 vp:text-xs vp:text-base-content/55;
+    }
+}
+
+/** Back office → Billing */
+[data-billing] {
+    [data-billing-head] {
+        @apply vp:mt-2 vp:mb-4;
+        h2 {
+            @apply vp:text-xl vp:font-semibold;
+        }
+        p {
+            @apply vp:text-sm vp:text-base-content/65;
+        }
+    }
+    [data-billing-section] {
+        @apply vp:mb-8;
+    }
+    [data-section-head] {
+        @apply vp:mb-3 vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-3;
+        h3 {
+            @apply vp:text-base vp:font-semibold;
+        }
+        > small {
+            @apply vp:text-xs vp:text-base-content/65;
+        }
+    }
+    [data-empty] {
+        @apply vp:rounded-xl vp:border vp:border-dashed vp:border-base-content/15 vp:p-4 vp:text-sm vp:text-base-content/60;
+    }
+    [data-plans] {
+        @apply vp:grid vp:gap-3 vp:sm:grid-cols-2 vp:xl:grid-cols-3;
+    }
+    [data-plan] {
+        @apply vp:flex vp:flex-col vp:gap-2 vp:rounded-xl vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-4;
+        &[data-archived="true"] {
+            @apply vp:opacity-55;
+        }
+        header {
+            @apply vp:flex vp:items-baseline vp:justify-between vp:gap-2;
+            b {
+                @apply vp:text-base;
+            }
+            span {
+                @apply vp:text-lg vp:font-semibold vp:tabular-nums;
+            }
+            small {
+                @apply vp:text-xs vp:font-normal vp:text-base-content/55;
+            }
+        }
+        > p {
+            @apply vp:text-xs vp:text-base-content/65;
+        }
+        ul {
+            @apply vp:flex vp:grow vp:flex-col vp:gap-1 vp:text-sm;
+            small {
+                @apply vp:text-base-content/55;
+            }
+        }
+        footer {
+            @apply vp:flex vp:items-center vp:justify-between vp:border-t vp:border-base-content/8 vp:pt-2 vp:text-xs vp:text-base-content/60;
+        }
+    }
+    table {
+        [data-num] {
+            @apply vp:text-right vp:tabular-nums;
+        }
+        td small {
+            @apply vp:block vp:text-xs vp:text-base-content/55;
+        }
+    }
+    [data-orgs] {
+        select {
+            @apply vp:select vp:select-sm vp:w-56;
+        }
+        input {
+            @apply vp:input vp:input-sm vp:w-20 vp:text-right;
+        }
+        [data-estimate] {
+            @apply vp:cursor-pointer vp:font-semibold vp:tabular-nums vp:underline vp:decoration-dotted vp:underline-offset-4 vp:disabled:cursor-default vp:disabled:no-underline;
+        }
+    }
+    [data-statement] {
+        @apply vp:cursor-pointer vp:hover:bg-base-200/60;
+    }
+    [data-detail] > td {
+        @apply vp:bg-base-200/30 vp:px-5 vp:py-3 vp:text-left;
+    }
+    [data-lines] {
+        @apply vp:w-full vp:text-sm;
+        th {
+            @apply vp:pb-1 vp:text-left vp:text-xs vp:font-medium vp:text-base-content/55;
+        }
+        td {
+            @apply vp:py-1 vp:text-left;
+            &[data-num] {
+                @apply vp:text-right;
+            }
+        }
+    }
+    [data-statement-tools] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+        select {
+            @apply vp:select vp:select-sm vp:w-44;
+        }
+    }
+    tfoot td {
+        @apply vp:font-semibold;
+    }
+}
+
+[data-plan-editor] {
+    fieldset {
+        @apply vp:flex vp:flex-col vp:gap-3;
+    }
+    label {
+        @apply vp:flex vp:flex-col vp:gap-1 vp:text-xs vp:text-base-content/65;
+        input {
+            @apply vp:input vp:input-sm vp:w-full vp:text-sm vp:text-base-content;
+        }
+    }
+    [data-plan-row] {
+        @apply vp:flex vp:flex-wrap vp:gap-3;
+        label {
+            @apply vp:w-32;
+            &[data-grow] {
+                @apply vp:min-w-48 vp:grow;
+            }
+        }
+    }
+    h4 {
+        @apply vp:mt-2 vp:text-sm vp:font-semibold;
+    }
+    [data-rates] {
+        @apply vp:w-full vp:text-sm;
+        th {
+            @apply vp:pb-1 vp:text-left vp:text-xs vp:font-medium vp:text-base-content/55;
+        }
+        td {
+            @apply vp:py-1 vp:pr-2;
+        }
+        input {
+            @apply vp:input vp:input-sm vp:w-24;
+        }
+        [data-per] {
+            @apply vp:flex vp:items-center vp:gap-1.5;
+            small {
+                @apply vp:text-xs vp:whitespace-nowrap vp:text-base-content/55;
+            }
+        }
+    }
+    [data-add-rate] {
+        @apply vp:select vp:select-sm vp:w-60;
+    }
+    [data-hint] {
+        @apply vp:text-xs vp:text-base-content/55;
+    }
+    [data-error] {
+        @apply vp:text-sm vp:text-error;
+    }
+}

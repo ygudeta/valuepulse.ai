@@ -1,0 +1,2890 @@
+{
+    "thread": null,
+    "schedule": {
+        "cron": "0 0 * * 7",
+        "timezone": "",
+        "mode": "simple"
+    },
+    "widgets": [
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 5.6,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#06B6D4",
+                "symbol": "vp:i-[mdi--finance]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:21:32.3368855Z",
+            "owner": null,
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 0,
+                "y": 0
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [],
+            "measures": [
+                {
+                    "id": "aa5d7fe9-a9c7-4154-943d-42f5885e7b9b",
+                    "name": "total_traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                },
+                {
+                    "id": "1d5f291b-162c-47e7-8d95-54833b5d18ed",
+                    "name": "total_traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "total_traffic_weight",
+                        "name": "total_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "total_traffic_weight",
+                        "name": "total_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT SUM(cte_source_39.`traffic_weight`) AS total_traffic_weight FROM cte_source_39 WHERE (0 = 0 OR cte_source_39.`store_id` IN (NULL)) AND (0 = 0 OR cte_source_39.`city` IN (NULL)) AND (0 = 0 OR cte_source_39.`state` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT SUM(cte_source_39.`traffic_weight`) AS total_traffic_weight FROM cte_source_39 WHERE ({{GF_store_id_ACTIVE}} = 0 OR cte_source_39.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR cte_source_39.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR cte_source_39.`state` IN ({{GF_state_VALUES}})) LIMIT 1",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "5f2c1987-9960-4f1a-b6b7-1b6d39e8c774",
+            "name": "Total Traffic Volume",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 1.12,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#F59E0B",
+                "symbol": "vp:i-[mdi--database]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:21:32.3369261Z",
+            "owner": null,
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 3,
+                "y": 0
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [],
+            "measures": [
+                {
+                    "id": "9ee4ed4a-1c8e-4c5b-afaa-a3c08646c26b",
+                    "name": "average_traffic_weight_per_store",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                },
+                {
+                    "id": "970afed9-f3f0-4918-a75c-7c6d8abfefe3",
+                    "name": "average_traffic_weight_per_store",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "average_traffic_weight_per_store",
+                        "name": "average_traffic_weight_per_store",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "average_traffic_weight_per_store",
+                        "name": "average_traffic_weight_per_store",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT SUM(cte_source_39.`traffic_weight`) * 1.0 / NULLIF(COUNT(DISTINCT cte_source_39.`store_id`), 0) AS average_traffic_weight_per_store FROM cte_source_39 WHERE (0 = 0 OR cte_source_39.`store_id` IN (NULL)) AND (0 = 0 OR cte_source_39.`city` IN (NULL)) AND (0 = 0 OR cte_source_39.`state` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT SUM(cte_source_39.`traffic_weight`) * 1.0 / NULLIF(COUNT(DISTINCT cte_source_39.`store_id`), 0) AS average_traffic_weight_per_store FROM cte_source_39 WHERE ({{GF_store_id_ACTIVE}} = 0 OR cte_source_39.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR cte_source_39.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR cte_source_39.`state` IN ({{GF_state_VALUES}})) LIMIT 1",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "bae9f765-4034-4c01-881f-7d61a71a9016",
+            "name": "Average Traffic per Store",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 1.4,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#F43F5E",
+                "symbol": "vp:i-[mdi--counter]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:21:32.3369394Z",
+            "owner": null,
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 6,
+                "y": 0
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [],
+            "measures": [
+                {
+                    "id": "c0cc4a24-9777-4ef3-90cf-73cfa01b1ca7",
+                    "name": "max_traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                },
+                {
+                    "id": "51801b72-b17e-4a10-96cb-089384c4dc4e",
+                    "name": "max_traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "max_traffic_weight",
+                        "name": "max_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "max_traffic_weight",
+                        "name": "max_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT MAX(cte_source_39.`traffic_weight`) AS max_traffic_weight FROM cte_source_39 WHERE (0 = 0 OR cte_source_39.`store_id` IN (NULL)) AND (0 = 0 OR cte_source_39.`city` IN (NULL)) AND (0 = 0 OR cte_source_39.`state` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT MAX(cte_source_39.`traffic_weight`) AS max_traffic_weight FROM cte_source_39 WHERE ({{GF_store_id_ACTIVE}} = 0 OR cte_source_39.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR cte_source_39.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR cte_source_39.`state` IN ({{GF_state_VALUES}})) LIMIT 1",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "af8e9680-06c9-43da-b819-76dc30e92ffa",
+            "name": "Max Traffic by Store",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 0.9,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#6366F1",
+                "symbol": "vp:i-[mdi--finance]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:21:32.3369511Z",
+            "owner": null,
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 9,
+                "y": 0
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [],
+            "measures": [
+                {
+                    "id": "fdd8455c-b10e-4cc3-bbb9-87d6d6579f6e",
+                    "name": "min_traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                },
+                {
+                    "id": "dcf0ab4e-f7e6-491d-adbc-365de44a03b9",
+                    "name": "min_traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "min_traffic_weight",
+                        "name": "min_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "min_traffic_weight",
+                        "name": "min_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT MIN(`cte_source_39`.`traffic_weight`) AS `min_traffic_weight` FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`store_id` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT MIN(`cte_source_39`.`traffic_weight`) AS `min_traffic_weight` FROM `cte_source_39` WHERE ({{GF_store_id_ACTIVE}} = 0 OR `cte_source_39`.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) LIMIT 1",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "50581365-cc61-4bcc-a236-e341adf78307",
+            "name": "Min Traffic by Store",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "boxplot",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "city",
+                            "type": "ordinal"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "Atlanta",
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4
+                        ],
+                        [
+                            "Dallas",
+                            1.1,
+                            1.1,
+                            1.1,
+                            1.1,
+                            1.1
+                        ],
+                        [
+                            "Houston",
+                            1.2,
+                            1.2,
+                            1.2,
+                            1.2,
+                            1.2
+                        ],
+                        [
+                            "Los Angeles",
+                            1,
+                            1,
+                            1,
+                            1,
+                            1
+                        ],
+                        [
+                            "Washington",
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "boxplot",
+            "created": "2026-03-11T16:21:32.3369638Z",
+            "owner": null,
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 0,
+                "y": 2
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [
+                {
+                    "id": "09bf8828-1122-460c-9120-d57d8bceaac0",
+                    "name": "city",
+                    "type": null,
+                    "flag": "dimension",
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "measures": [
+                {
+                    "id": "be9fc73e-4d75-4a28-b3e8-740ba75cfacb",
+                    "name": "traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "city",
+                        "name": "city",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [
+                {
+                    "id": "city",
+                    "name": "city",
+                    "color": "#507AF2"
+                }
+            ],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`city` AS `city`, `cte_source_39`.`traffic_weight` AS `traffic_weight` FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`store_id` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) LIMIT 100",
+            "queryTemplate": "SELECT `cte_source_39`.`city` AS `city`, `cte_source_39`.`traffic_weight` AS `traffic_weight` FROM `cte_source_39` WHERE ({{GF_store_id_ACTIVE}} = 0 OR `cte_source_39`.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) LIMIT 100",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "dba09134-daf6-4da5-b2ef-7364301913e0",
+            "name": "Traffic Distribution by City",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "boxplot",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "state",
+                            "type": "ordinal"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "CA",
+                            1,
+                            1,
+                            1,
+                            1,
+                            1
+                        ],
+                        [
+                            "DC",
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9
+                        ],
+                        [
+                            "GA",
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4
+                        ],
+                        [
+                            "TX",
+                            1.1,
+                            1.1,
+                            1.1,
+                            1.2,
+                            1.2
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "boxplot",
+            "created": "2026-03-11T16:21:32.3369799Z",
+            "owner": null,
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 4,
+                "y": 2
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [
+                {
+                    "id": "96662ff1-1f95-4ea6-8a78-1115b27f658b",
+                    "name": "state",
+                    "type": null,
+                    "flag": "dimension",
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "measures": [
+                {
+                    "id": "33e5124b-471f-4959-be0e-19e75844616c",
+                    "name": "traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "state",
+                        "name": "state",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [
+                {
+                    "id": "state",
+                    "name": "state",
+                    "color": "#29B7FD"
+                }
+            ],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`state` AS `state`, `cte_source_39`.`traffic_weight` AS `traffic_weight` FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`store_id` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) LIMIT 100",
+            "queryTemplate": "SELECT `cte_source_39`.`state` AS `state`, `cte_source_39`.`traffic_weight` AS `traffic_weight` FROM `cte_source_39` WHERE ({{GF_store_id_ACTIVE}} = 0 OR `cte_source_39`.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) LIMIT 100",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "d1e4a0a5-7d4e-42d4-b2b0-4283491d1a42",
+            "name": "Traffic Distribution by State",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "pie",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "store_name",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "traffic_weight",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "Chick-fil-A Peachtree Center",
+                            1.4
+                        ],
+                        [
+                            "Chick-fil-A Post Oak",
+                            1.2
+                        ],
+                        [
+                            "Chick-fil-A Stemmons Fwy",
+                            1.1
+                        ],
+                        [
+                            "Chick-fil-A Figueroa",
+                            1
+                        ],
+                        [
+                            "Chick-fil-A 7th St NW",
+                            0.9
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "pie",
+            "created": "2026-03-11T16:21:32.3369886Z",
+            "owner": null,
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 8,
+                "y": 2
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [
+                {
+                    "id": "9284db78-7fd9-4496-8236-36e2c5dcfb80",
+                    "name": "store_name",
+                    "type": null,
+                    "flag": "dimension",
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "measures": [
+                {
+                    "id": "b41a8bb9-4fd2-4b3b-a298-10f29dd94139",
+                    "name": "traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "store_name",
+                        "name": "store_name",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [
+                {
+                    "id": "Chick-fil-A Peachtree Center",
+                    "name": "Chick-fil-A Peachtree Center",
+                    "color": "#15B882"
+                },
+                {
+                    "id": "Chick-fil-A Post Oak",
+                    "name": "Chick-fil-A Post Oak",
+                    "color": "#F2A329"
+                },
+                {
+                    "id": "Chick-fil-A Stemmons Fwy",
+                    "name": "Chick-fil-A Stemmons Fwy",
+                    "color": "#AD7DFF"
+                },
+                {
+                    "id": "Chick-fil-A Figueroa",
+                    "name": "Chick-fil-A Figueroa",
+                    "color": "#BFE11F"
+                },
+                {
+                    "id": "Chick-fil-A 7th St NW",
+                    "name": "Chick-fil-A 7th St NW",
+                    "color": "#ED6187"
+                }
+            ],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT cte_source_39.`store_name` AS store_name, SUM(cte_source_39.`traffic_weight`) AS traffic_weight FROM cte_source_39 WHERE (0 = 0 OR cte_source_39.`store_id` IN (NULL)) AND (0 = 0 OR cte_source_39.`city` IN (NULL)) AND (0 = 0 OR cte_source_39.`state` IN (NULL)) GROUP BY cte_source_39.`store_name` ORDER BY traffic_weight DESC LIMIT 25",
+            "queryTemplate": "SELECT cte_source_39.`store_name` AS store_name, SUM(cte_source_39.`traffic_weight`) AS traffic_weight FROM cte_source_39 WHERE ({{GF_store_id_ACTIVE}} = 0 OR cte_source_39.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR cte_source_39.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR cte_source_39.`state` IN ({{GF_state_VALUES}})) GROUP BY cte_source_39.`store_name` ORDER BY traffic_weight DESC LIMIT 25",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "9671e6b7-0c6e-4420-b721-94d549d14ffb",
+            "name": "Top 10 Stores by Traffic",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "heatmap",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "city",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "state",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "traffic_weight",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "Atlanta",
+                            "GA",
+                            1.4
+                        ],
+                        [
+                            "Houston",
+                            "TX",
+                            1.2
+                        ],
+                        [
+                            "Dallas",
+                            "TX",
+                            1.1
+                        ],
+                        [
+                            "Los Angeles",
+                            "CA",
+                            1
+                        ],
+                        [
+                            "Washington",
+                            "DC",
+                            0.9
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "heatmap",
+            "created": "2026-03-11T16:21:32.3369971Z",
+            "owner": null,
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 0,
+                "y": 7
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [
+                {
+                    "id": "0f2579bb-0a5d-4517-bff5-653c53841a04",
+                    "name": "city",
+                    "type": null,
+                    "flag": "dimension",
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "measures": [
+                {
+                    "id": "9990fd6d-39f2-43c2-a5d4-d57d78e99830",
+                    "name": "traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                },
+                {
+                    "id": "bb28e12c-a562-4bfc-856d-3580cbfc0641",
+                    "name": "state",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "city",
+                        "name": "city",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "state",
+                        "name": "state",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [
+                {
+                    "id": "traffic_weight",
+                    "name": "traffic_weight",
+                    "color": "#507AF2"
+                }
+            ],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT cte_source_39.`city` AS city, cte_source_39.`state` AS state, SUM(cte_source_39.`traffic_weight`) AS traffic_weight FROM cte_source_39 WHERE (0 = 0 OR cte_source_39.`store_id` IN (NULL)) AND (0 = 0 OR cte_source_39.`city` IN (NULL)) AND (0 = 0 OR cte_source_39.`state` IN (NULL)) GROUP BY cte_source_39.`city`, cte_source_39.`state` ORDER BY traffic_weight DESC LIMIT 25",
+            "queryTemplate": "SELECT cte_source_39.`city` AS city, cte_source_39.`state` AS state, SUM(cte_source_39.`traffic_weight`) AS traffic_weight FROM cte_source_39 WHERE ({{GF_store_id_ACTIVE}} = 0 OR cte_source_39.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR cte_source_39.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR cte_source_39.`state` IN ({{GF_state_VALUES}})) GROUP BY cte_source_39.`city`, cte_source_39.`state` ORDER BY traffic_weight DESC LIMIT 25",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "e183ffb9-d6a4-4025-8cb5-f2be1433f127",
+            "name": "Traffic by City and State",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "boxplot",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "state",
+                            "type": "ordinal"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "CA",
+                            1,
+                            1,
+                            1,
+                            1,
+                            1
+                        ],
+                        [
+                            "DC",
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9
+                        ],
+                        [
+                            "GA",
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4
+                        ],
+                        [
+                            "TX",
+                            1.1,
+                            1.1,
+                            1.1,
+                            1.2,
+                            1.2
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "boxplot",
+            "created": "2026-03-11T16:21:32.3370097Z",
+            "owner": null,
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 8,
+                "y": 7
+            },
+            "semantic": "cte_source_39",
+            "dimensions": [
+                {
+                    "id": "9c7afb79-f308-4410-8b5a-f074726871f0",
+                    "name": "state",
+                    "type": null,
+                    "flag": "dimension",
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "measures": [
+                {
+                    "id": "e206d1ff-594e-449a-84a9-85614e761dcb",
+                    "name": "traffic_weight",
+                    "expression": null,
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": null,
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "state",
+                        "name": "state",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [
+                {
+                    "id": "state",
+                    "name": "state",
+                    "color": "#29B7FD"
+                }
+            ],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT cte_source_39.`state` AS `state`, cte_source_39.`traffic_weight` AS `traffic_weight` FROM cte_source_39 WHERE (0 = 0 OR cte_source_39.`store_id` IN (NULL)) AND (0 = 0 OR cte_source_39.`city` IN (NULL)) AND (0 = 0 OR cte_source_39.`state` IN (NULL)) LIMIT 500",
+            "queryTemplate": "SELECT cte_source_39.`state` AS `state`, cte_source_39.`traffic_weight` AS `traffic_weight` FROM cte_source_39 WHERE ({{GF_store_id_ACTIVE}} = 0 OR cte_source_39.`store_id` IN ({{GF_store_id_VALUES}})) AND ({{GF_city_ACTIVE}} = 0 OR cte_source_39.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR cte_source_39.`state` IN ({{GF_state_VALUES}})) LIMIT 500",
+            "layoutRole": null,
+            "insight": null,
+            "sources": [],
+            "config": null,
+            "id": "a620dc84-7860-4954-9267-31e01c045917",
+            "name": "Traffic Weight Boxplot by State",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 5.6,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#8B5CF6",
+                "symbol": "vp:i-[mdi--calculator]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:39:45.6688955Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 0,
+                "y": 12
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "Total Traffic Weight",
+                    "expression": "SUM(traffic_weight)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                },
+                {
+                    "id": "total_traffic_weight",
+                    "name": "total_traffic_weight",
+                    "expression": "total_traffic_weight",
+                    "flag": "measure",
+                    "type": null,
+                    "label": "total_traffic_weight",
+                    "description": "Visual Reference",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "total_traffic_weight",
+                        "name": "total_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "total_traffic_weight",
+                        "name": "total_traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT SUM(`cte_source_39`.`traffic_weight`) AS total_traffic_weight FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT SUM(`cte_source_39`.`traffic_weight`) AS total_traffic_weight FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) LIMIT 1",
+            "layoutRole": "Hero",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "305419d6-06a1-4e5a-822b-6a5534e6d7c3",
+            "name": "Total Traffic Weight",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 1.1199999999999999,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#F43F5E",
+                "symbol": "vp:i-[mdi--finance]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:39:45.8253811Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 3,
+                "y": 12
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "avg_traffic_weight_per_store",
+                    "name": "Average Traffic Weight per Store",
+                    "expression": "SUM(traffic_weight) / NULLIF(COUNT(DISTINCT store_id),0)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                },
+                {
+                    "id": "average_traffic_weight_per_store",
+                    "name": "average_traffic_weight_per_store",
+                    "expression": "average_traffic_weight_per_store",
+                    "flag": "measure",
+                    "type": null,
+                    "label": "average_traffic_weight_per_store",
+                    "description": "Visual Reference",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "average_traffic_weight_per_store",
+                        "name": "average_traffic_weight_per_store",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "average_traffic_weight_per_store",
+                        "name": "average_traffic_weight_per_store",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT SUM(`cte_source_39`.`traffic_weight`) * 1.0 / NULLIF(COUNT(DISTINCT `cte_source_39`.`store_id`), 0) AS average_traffic_weight_per_store FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT SUM(`cte_source_39`.`traffic_weight`) * 1.0 / NULLIF(COUNT(DISTINCT `cte_source_39`.`store_id`), 0) AS average_traffic_weight_per_store FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) LIMIT 1",
+            "layoutRole": "Hero",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "24adb9c7-31f8-4e14-a6b8-3fe12d956ceb",
+            "name": "Average Traffic Weight per Store",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 1.4,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#10B981",
+                "symbol": "vp:i-[mdi--map-marker]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:39:45.8948217Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 6,
+                "y": 12
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "max_traffic_weight",
+                    "name": "Max Traffic Weight by Store",
+                    "expression": "MAX(traffic_weight)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                },
+                {
+                    "id": "max_traffic_weight_by_store",
+                    "name": "max_traffic_weight_by_store",
+                    "expression": "max_traffic_weight_by_store",
+                    "flag": "measure",
+                    "type": null,
+                    "label": "max_traffic_weight_by_store",
+                    "description": "Visual Reference",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "max_traffic_weight_by_store",
+                        "name": "max_traffic_weight_by_store",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "max_traffic_weight_by_store",
+                        "name": "max_traffic_weight_by_store",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT MAX(`cte_source_39`.`traffic_weight`) AS max_traffic_weight_by_store FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT MAX(`cte_source_39`.`traffic_weight`) AS max_traffic_weight_by_store FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) LIMIT 1",
+            "layoutRole": "Hero",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "77a5147c-2c73-4535-a2f5-96c08552f3cd",
+            "name": "Max Traffic Weight by Store",
+            "note": null
+        },
+        {
+            "$type": "Kpi",
+            "option": {
+                "value": 5,
+                "trend": "neutral",
+                "sign": null,
+                "color": "#EC4899",
+                "symbol": "vp:i-[mdi--decimal]"
+            },
+            "type": "kpi",
+            "created": "2026-03-11T16:39:45.9631533Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 3,
+                "h": 2,
+                "x": 9,
+                "y": 12
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "store_count",
+                    "name": "Store Count",
+                    "expression": "COUNT(DISTINCT store_id)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [],
+                "y": [
+                    {
+                        "id": "store_count",
+                        "name": "store_count",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": [
+                    {
+                        "id": "store_count",
+                        "name": "store_count",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ]
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT COUNT(DISTINCT `cte_source_39`.`store_id`) AS `store_count` FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) LIMIT 1",
+            "queryTemplate": "SELECT COUNT(DISTINCT `cte_source_39`.`store_id`) AS `store_count` FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) LIMIT 1",
+            "layoutRole": "Hero",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "38f3ec08-57e7-4cb9-b5e8-b80f302e9a7b",
+            "name": "Store Count",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "pie",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "city",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "traffic_weight",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "Atlanta",
+                            1.4
+                        ],
+                        [
+                            "Houston",
+                            1.2
+                        ],
+                        [
+                            "Dallas",
+                            1.1
+                        ],
+                        [
+                            "Los Angeles",
+                            1
+                        ],
+                        [
+                            "Washington",
+                            0.9
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "pie",
+            "created": "2026-03-11T16:39:46.0310089Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 0,
+                "y": 14
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "Traffic Weight",
+                    "expression": "SUM(traffic_weight)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "city",
+                        "name": "city",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`city` AS `city`, SUM(`cte_source_39`.`traffic_weight`) AS `traffic_weight` FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) GROUP BY `cte_source_39`.`city` ORDER BY `traffic_weight` DESC LIMIT 25",
+            "queryTemplate": "SELECT `cte_source_39`.`city` AS `city`, SUM(`cte_source_39`.`traffic_weight`) AS `traffic_weight` FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) GROUP BY `cte_source_39`.`city` ORDER BY `traffic_weight` DESC LIMIT 25",
+            "layoutRole": "Trends",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "439e84d4-971a-4d72-a851-ce07f26c3620",
+            "name": "Traffic Weight by City (Top 10)",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "boxplot",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "state",
+                            "type": "ordinal"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "CA",
+                            1,
+                            1,
+                            1,
+                            1,
+                            1
+                        ],
+                        [
+                            "DC",
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9,
+                            0.9
+                        ],
+                        [
+                            "GA",
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4,
+                            1.4
+                        ],
+                        [
+                            "TX",
+                            2.3,
+                            2.3,
+                            2.3,
+                            2.3,
+                            2.3
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "boxplot",
+            "created": "2026-03-11T16:39:46.097268Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 4,
+                "y": 14
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "Traffic Weight",
+                    "expression": "traffic_weight",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "state",
+                        "name": "state",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`state` AS `state`, SUM(`cte_source_39`.`traffic_weight`) AS `traffic_weight` FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) GROUP BY `cte_source_39`.`state`",
+            "queryTemplate": "SELECT `cte_source_39`.`state` AS `state`, SUM(`cte_source_39`.`traffic_weight`) AS `traffic_weight` FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) GROUP BY `cte_source_39`.`state`",
+            "layoutRole": "Trends",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "cf122a3d-490d-4290-9a76-7cb4911a2d12",
+            "name": "Traffic Weight Distribution by State",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "pie",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "country",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "traffic_weight",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "USA",
+                            5.6000000000000005
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "pie",
+            "created": "2026-03-11T16:39:46.1635537Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 4,
+                "h": 5,
+                "x": 8,
+                "y": 14
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "Traffic Weight",
+                    "expression": "SUM(traffic_weight)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "country",
+                        "name": "country",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`country` AS country, SUM(`cte_source_39`.`traffic_weight`) AS traffic_weight FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) GROUP BY `cte_source_39`.`country`",
+            "queryTemplate": "SELECT `cte_source_39`.`country` AS country, SUM(`cte_source_39`.`traffic_weight`) AS traffic_weight FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) GROUP BY `cte_source_39`.`country`",
+            "layoutRole": "Trends",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "6aa79608-4759-48fc-ba22-92395dc6cc81",
+            "name": "Traffic Weight Composition by Country",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {},
+            "view": {
+                "type": "pie",
+                "dataset": {
+                    "dimensions": [
+                        {
+                            "name": "store_name",
+                            "type": "ordinal"
+                        },
+                        {
+                            "name": "traffic_weight",
+                            "type": "number"
+                        }
+                    ],
+                    "source": [
+                        [
+                            "Chick-fil-A Peachtree Center",
+                            1.4
+                        ],
+                        [
+                            "Chick-fil-A Post Oak",
+                            1.2
+                        ],
+                        [
+                            "Chick-fil-A Stemmons Fwy",
+                            1.1
+                        ],
+                        [
+                            "Chick-fil-A Figueroa",
+                            1
+                        ],
+                        [
+                            "Chick-fil-A 7th St NW",
+                            0.9
+                        ]
+                    ]
+                },
+                "tree": null,
+                "graph": null,
+                "encode": null
+            },
+            "type": "pie",
+            "created": "2026-03-11T16:39:46.2298039Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 6,
+                "h": 5,
+                "x": 0,
+                "y": 19
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "Traffic Weight",
+                    "expression": "SUM(traffic_weight)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "store_name",
+                        "name": "store_name",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "traffic_weight",
+                        "name": "traffic_weight",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`store_name` AS store_name, SUM(`cte_source_39`.`traffic_weight`) AS traffic_weight FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) GROUP BY `cte_source_39`.`store_name` ORDER BY traffic_weight DESC LIMIT 25",
+            "queryTemplate": "SELECT `cte_source_39`.`store_name` AS store_name, SUM(`cte_source_39`.`traffic_weight`) AS traffic_weight FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) GROUP BY `cte_source_39`.`store_name` ORDER BY traffic_weight DESC LIMIT 25",
+            "layoutRole": "Drivers",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "0debfe77-8ec9-4e44-b4a5-8f24acc26364",
+            "name": "Store Traffic Weight Ranking",
+            "note": null
+        },
+        {
+            "$type": "Chart",
+            "option": {
+                "static": [
+                    {
+                        "id": "a63e5928-65e2-4f6e-9aa2-aa358088b8db",
+                        "name": "Location",
+                        "note": "<b>traffic_weight:</b> 1.20<br/>",
+                        "color": "#6366F1",
+                        "symbol": "vp:i-[mdi--map-marker]",
+                        "latlon": [
+                            29.7488,
+                            -95.4603
+                        ]
+                    },
+                    {
+                        "id": "67570c22-0981-4c38-9a43-25de4a7ade35",
+                        "name": "Location",
+                        "note": "<b>traffic_weight:</b> 1.10<br/>",
+                        "color": "#10B981",
+                        "symbol": "vp:i-[mdi--map-marker]",
+                        "latlon": [
+                            32.8029,
+                            -96.8353
+                        ]
+                    },
+                    {
+                        "id": "1b2f095c-92ae-47cf-b9e2-6a71b62b021a",
+                        "name": "Location",
+                        "note": "<b>traffic_weight:</b> 1.40<br/>",
+                        "color": "#F59E0B",
+                        "symbol": "vp:i-[mdi--map-marker]",
+                        "latlon": [
+                            33.759,
+                            -84.3877
+                        ]
+                    },
+                    {
+                        "id": "85694f96-1742-43c2-b0d7-616707bab118",
+                        "name": "Location",
+                        "note": "<b>traffic_weight:</b> 1<br/>",
+                        "color": "#F43F5E",
+                        "symbol": "vp:i-[mdi--map-marker]",
+                        "latlon": [
+                            34.0489,
+                            -118.2604
+                        ]
+                    },
+                    {
+                        "id": "31ab2eff-324f-4f55-91f5-99a37af11b38",
+                        "name": "Location",
+                        "note": "<b>traffic_weight:</b> 0.90<br/>",
+                        "color": "#3B82F6",
+                        "symbol": "vp:i-[mdi--map-marker]",
+                        "latlon": [
+                            38.8995,
+                            -77.0219
+                        ]
+                    }
+                ]
+            },
+            "view": null,
+            "type": "map",
+            "created": "2026-03-11T16:39:46.2962789Z",
+            "owner": {
+                "id": null,
+                "status": null,
+                "name": null,
+                "image": null,
+                "email": null,
+                "role": null,
+                "company": null,
+                "department": null
+            },
+            "grid": {
+                "w": 6,
+                "h": 5,
+                "x": 6,
+                "y": 19
+            },
+            "semantic": "cte_source_39",
+            "dimensions": null,
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "Traffic Weight",
+                    "expression": "SUM(traffic_weight)",
+                    "flag": "measure",
+                    "type": null,
+                    "label": null,
+                    "description": "AI Derived Metric",
+                    "synonym": []
+                },
+                {
+                    "id": "latitude",
+                    "name": "latitude",
+                    "expression": "latitude",
+                    "flag": "measure",
+                    "type": null,
+                    "label": "latitude",
+                    "description": "Visual Reference",
+                    "synonym": []
+                }
+            ],
+            "metrics": {
+                "x": [
+                    {
+                        "id": "longitude",
+                        "name": "longitude",
+                        "type": null,
+                        "flag": "dimension"
+                    }
+                ],
+                "y": [
+                    {
+                        "id": "latitude",
+                        "name": "latitude",
+                        "type": null,
+                        "flag": "measure"
+                    }
+                ],
+                "single": []
+            },
+            "series": [],
+            "query": "WITH \ncte_source_39 AS (\n    SELECT * from `industry_datasets`.`chick_fil_a`.`store`\n)\nSELECT `cte_source_39`.`latitude` AS latitude, `cte_source_39`.`longitude` AS longitude, SUM(`cte_source_39`.`traffic_weight`) AS traffic_weight FROM `cte_source_39` WHERE (0 = 0 OR `cte_source_39`.`city` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`state` IN (NULL)) AND (0 = 0 OR `cte_source_39`.`country` IN (NULL)) GROUP BY `cte_source_39`.`latitude`, `cte_source_39`.`longitude` LIMIT 500",
+            "queryTemplate": "SELECT `cte_source_39`.`latitude` AS latitude, `cte_source_39`.`longitude` AS longitude, SUM(`cte_source_39`.`traffic_weight`) AS traffic_weight FROM `cte_source_39` WHERE ({{GF_city_ACTIVE}} = 0 OR `cte_source_39`.`city` IN ({{GF_city_VALUES}})) AND ({{GF_state_ACTIVE}} = 0 OR `cte_source_39`.`state` IN ({{GF_state_VALUES}})) AND ({{GF_country_ACTIVE}} = 0 OR `cte_source_39`.`country` IN ({{GF_country_VALUES}})) GROUP BY `cte_source_39`.`latitude`, `cte_source_39`.`longitude` LIMIT 500",
+            "layoutRole": "Drivers",
+            "insight": null,
+            "sources": [
+                {
+                    "from": "query",
+                    "entity": {
+                        "id": "39",
+                        "created": "2026-03-11T11:25:00.437758",
+                        "name": "Query Chick Fil A",
+                        "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                        "pinned": true,
+                        "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                        "repository": null,
+                        "source": {
+                            "from": "product",
+                            "entity": {
+                                "assets": [],
+                                "id": "189",
+                                "name": "Chick 360",
+                                "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                                "status": "active",
+                                "kit": "360",
+                                "certification": {
+                                    "status": "pending",
+                                    "created": null,
+                                    "issuer": null
+                                },
+                                "department": {
+                                    "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                                    "name": "Management",
+                                    "short": "MGT",
+                                    "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                                    "color": "oklch(70% 0.191 22.216)"
+                                }
+                            }
+                        },
+                        "semantic": null
+                    }
+                }
+            ],
+            "config": null,
+            "id": "6c4c573e-77f6-4c25-9027-f6ad3c0e6a79",
+            "name": "Store Traffic Weight Geospatial Map",
+            "note": null
+        }
+    ],
+    "sources": [
+        {
+            "from": "query",
+            "entity": {
+                "id": "39",
+                "created": "2026-03-11T11:25:00.437758",
+                "name": "Query Chick Fil A",
+                "note": "This query retrieves all available data from the Chick-fil-A store dataset, providing a complete overview of store-related information for analysis or reporting purposes.",
+                "pinned": true,
+                "input": "SELECT * from `industry_datasets`.`chick_fil_a`.`store` ;",
+                "repository": null,
+                "source": {
+                    "from": "product",
+                    "entity": {
+                        "id": "189",
+                        "status": "active",
+                        "name": "Chick 360",
+                        "kit": "360",
+                        "note": "Integrates store, product, order, employee, and customer data to optimize operations and drive cross-functional revenue growth and efficiency.",
+                        "department": {
+                            "id": "9a3f1c4d-1d0d-4c87-9b84-7c4c2d41c43a",
+                            "name": "Management",
+                            "short": "MGT",
+                            "symbol": "vp:i-[mdi--briefcase-account-outline]",
+                            "color": "oklch(70% 0.191 22.216)"
+                        },
+                        "repository": null,
+                        "connection": null,
+                        "certification": {
+                            "status": "pending",
+                            "created": null,
+                            "issuer": null
+                        }
+                    }
+                },
+                "semantic": {
+                    "dimensions": [
+                        {
+                            "name": "store_id",
+                            "label": "Store ID",
+                            "description": "The unique identifier for a retail store location.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "store_id",
+                            "sourceColumn": "store_id",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "identifiers",
+                                "attributeKey": "class.identifier",
+                                "categoryLabel": "Identifiers",
+                                "attributeLabel": "Primary or surrogate keys"
+                            },
+                            "synonyms": [
+                                "store number",
+                                "store code",
+                                "location ID"
+                            ]
+                        },
+                        {
+                            "name": "store_name",
+                            "label": "Store Name",
+                            "description": "The official name of the retail store.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "store_name",
+                            "sourceColumn": "store_name",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "operational",
+                                "attributeKey": "class.text",
+                                "categoryLabel": "Operational",
+                                "attributeLabel": "Free-form text"
+                            },
+                            "synonyms": [
+                                "store title",
+                                "branch name",
+                                "outlet name"
+                            ]
+                        },
+                        {
+                            "name": "address",
+                            "label": "Address",
+                            "description": "The physical street address of the store location.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "address",
+                            "sourceColumn": "address",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "location",
+                                "attributeKey": "class.address",
+                                "categoryLabel": "Location",
+                                "attributeLabel": "Full mailing address"
+                            },
+                            "synonyms": [
+                                "street address",
+                                "location address",
+                                "store address"
+                            ]
+                        },
+                        {
+                            "name": "city",
+                            "label": "City",
+                            "description": "The city where the store is located.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "city",
+                            "sourceColumn": "city",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "location",
+                                "attributeKey": "class.city",
+                                "categoryLabel": "Location",
+                                "attributeLabel": "City names"
+                            },
+                            "synonyms": [
+                                "municipality",
+                                "town",
+                                "urban area"
+                            ]
+                        },
+                        {
+                            "name": "state",
+                            "label": "State",
+                            "description": "The state or province where the store is located.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "state",
+                            "sourceColumn": "state",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "location",
+                                "attributeKey": "class.state_province",
+                                "categoryLabel": "Location",
+                                "attributeLabel": "State or province names"
+                            },
+                            "synonyms": [
+                                "region",
+                                "province",
+                                "territory"
+                            ]
+                        },
+                        {
+                            "name": "country",
+                            "label": "Country",
+                            "description": "The country where the store is situated.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "country",
+                            "sourceColumn": "country",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "location",
+                                "attributeKey": "class.country",
+                                "categoryLabel": "Location",
+                                "attributeLabel": "Country names"
+                            },
+                            "synonyms": [
+                                "nation",
+                                "country name",
+                                "sovereign state"
+                            ]
+                        },
+                        {
+                            "name": "latitude",
+                            "label": "Latitude",
+                            "description": "The geographical latitude coordinate of the store location.",
+                            "dataType": "DOUBLE",
+                            "isTimeHierarchy": false,
+                            "expression": "latitude",
+                            "sourceColumn": "latitude",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "location",
+                                "attributeKey": "class.location",
+                                "categoryLabel": "Location",
+                                "attributeLabel": "Geographic location (lat/long, GPS)"
+                            },
+                            "synonyms": [
+                                "lat",
+                                "geographic latitude",
+                                "GPS latitude"
+                            ]
+                        },
+                        {
+                            "name": "longitude",
+                            "label": "Longitude",
+                            "description": "The geographical longitude coordinate of the store location.",
+                            "dataType": "DOUBLE",
+                            "isTimeHierarchy": false,
+                            "expression": "longitude",
+                            "sourceColumn": "longitude",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "location",
+                                "attributeKey": "class.location",
+                                "categoryLabel": "Location",
+                                "attributeLabel": "Geographic location (lat/long, GPS)"
+                            },
+                            "synonyms": [
+                                "long",
+                                "geographic longitude",
+                                "GPS longitude"
+                            ]
+                        },
+                        {
+                            "name": "timezone",
+                            "label": "Timezone",
+                            "description": "The time zone in which the store operates.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "timezone",
+                            "sourceColumn": "timezone",
+                            "sourceColumns": [],
+                            "derivationType": "Physical",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "temporal",
+                                "attributeKey": "class.timezone",
+                                "categoryLabel": "Temporal",
+                                "attributeLabel": "Timezone information"
+                            },
+                            "synonyms": [
+                                "time zone",
+                                "local time zone",
+                                "tz"
+                            ]
+                        }
+                    ],
+                    "measures": [
+                        {
+                            "name": "traffic_weight",
+                            "label": "Traffic Weight",
+                            "description": "A numeric value representing the relative traffic volume or importance of the store location.",
+                            "dataType": "DOUBLE",
+                            "expression": "traffic_weight",
+                            "isValid": true,
+                            "classification": {
+                                "categoryKey": "operational",
+                                "attributeKey": "class.numeric",
+                                "categoryLabel": "Operational",
+                                "attributeLabel": "A generic numeric value or measure"
+                            },
+                            "synonyms": [
+                                "foot traffic weight",
+                                "store traffic score",
+                                "traffic index"
+                            ]
+                        }
+                    ],
+                    "columns": [
+                        {
+                            "name": "store_id",
+                            "label": "Store ID",
+                            "description": "The unique identifier for a retail store location.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "store_id",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "store_name",
+                            "label": "Store Name",
+                            "description": "The official name of the retail store.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "store_name",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "address",
+                            "label": "Address",
+                            "description": "The physical street address of the store location.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "address",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "city",
+                            "label": "City",
+                            "description": "The city where the store is located.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "city",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "state",
+                            "label": "State",
+                            "description": "The state or province where the store is located.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "state",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "country",
+                            "label": "Country",
+                            "description": "The country where the store is situated.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "country",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "latitude",
+                            "label": "Latitude",
+                            "description": "The geographical latitude coordinate of the store location.",
+                            "dataType": "DOUBLE",
+                            "isTimeHierarchy": false,
+                            "expression": "latitude",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "longitude",
+                            "label": "Longitude",
+                            "description": "The geographical longitude coordinate of the store location.",
+                            "dataType": "DOUBLE",
+                            "isTimeHierarchy": false,
+                            "expression": "longitude",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "timezone",
+                            "label": "Timezone",
+                            "description": "The time zone in which the store operates.",
+                            "dataType": "STRING",
+                            "isTimeHierarchy": false,
+                            "expression": "timezone",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        },
+                        {
+                            "name": "traffic_weight",
+                            "label": "Traffic Weight",
+                            "description": "A numeric value representing the relative traffic volume or importance of the store location.",
+                            "dataType": "DOUBLE",
+                            "isTimeHierarchy": false,
+                            "expression": "traffic_weight",
+                            "sourceColumn": null,
+                            "sourceColumns": [],
+                            "derivationType": null,
+                            "isValid": true,
+                            "classification": null,
+                            "synonyms": []
+                        }
+                    ]
+                }
+            }
+        }
+    ],
+    "semantics": [
+        {
+            "id": "cte_source_39",
+            "name": "Query Chick Fil A",
+            "type": "virtual",
+            "dimensions": [
+                {
+                    "id": "store_id",
+                    "name": "store_id",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "Store ID",
+                    "description": "The unique identifier for a retail store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "store_name",
+                    "name": "store_name",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "Store Name",
+                    "description": "The official name of the retail store.",
+                    "synonym": []
+                },
+                {
+                    "id": "address",
+                    "name": "address",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "Address",
+                    "description": "The physical street address of the store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "city",
+                    "name": "city",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "City",
+                    "description": "The city where the store is located.",
+                    "synonym": []
+                },
+                {
+                    "id": "state",
+                    "name": "state",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "State",
+                    "description": "The state or province where the store is located.",
+                    "synonym": []
+                },
+                {
+                    "id": "country",
+                    "name": "country",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "Country",
+                    "description": "The country where the store is situated.",
+                    "synonym": []
+                },
+                {
+                    "id": "latitude",
+                    "name": "latitude",
+                    "type": "DOUBLE",
+                    "flag": "dimension",
+                    "label": "Latitude",
+                    "description": "The geographical latitude coordinate of the store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "longitude",
+                    "name": "longitude",
+                    "type": "DOUBLE",
+                    "flag": "dimension",
+                    "label": "Longitude",
+                    "description": "The geographical longitude coordinate of the store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "timezone",
+                    "name": "timezone",
+                    "type": "STRING",
+                    "flag": "dimension",
+                    "label": "Timezone",
+                    "description": "The time zone in which the store operates.",
+                    "synonym": []
+                }
+            ],
+            "columns": [
+                {
+                    "id": "store_id",
+                    "name": "store_id",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "Store ID",
+                    "description": "The unique identifier for a retail store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "store_name",
+                    "name": "store_name",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "Store Name",
+                    "description": "The official name of the retail store.",
+                    "synonym": []
+                },
+                {
+                    "id": "address",
+                    "name": "address",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "Address",
+                    "description": "The physical street address of the store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "city",
+                    "name": "city",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "City",
+                    "description": "The city where the store is located.",
+                    "synonym": []
+                },
+                {
+                    "id": "state",
+                    "name": "state",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "State",
+                    "description": "The state or province where the store is located.",
+                    "synonym": []
+                },
+                {
+                    "id": "country",
+                    "name": "country",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "Country",
+                    "description": "The country where the store is situated.",
+                    "synonym": []
+                },
+                {
+                    "id": "latitude",
+                    "name": "latitude",
+                    "type": "DOUBLE",
+                    "flag": "column",
+                    "label": "Latitude",
+                    "description": "The geographical latitude coordinate of the store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "longitude",
+                    "name": "longitude",
+                    "type": "DOUBLE",
+                    "flag": "column",
+                    "label": "Longitude",
+                    "description": "The geographical longitude coordinate of the store location.",
+                    "synonym": []
+                },
+                {
+                    "id": "timezone",
+                    "name": "timezone",
+                    "type": "STRING",
+                    "flag": "column",
+                    "label": "Timezone",
+                    "description": "The time zone in which the store operates.",
+                    "synonym": []
+                },
+                {
+                    "id": "traffic_weight",
+                    "name": "traffic_weight",
+                    "type": "DOUBLE",
+                    "flag": "column",
+                    "label": "Traffic Weight",
+                    "description": "A numeric value representing the relative traffic volume or importance of the store location.",
+                    "synonym": []
+                }
+            ],
+            "measures": [
+                {
+                    "id": "traffic_weight",
+                    "name": "traffic_weight",
+                    "expression": "traffic_weight",
+                    "flag": "measure",
+                    "type": "DOUBLE",
+                    "label": "Traffic Weight",
+                    "description": "A numeric value representing the relative traffic volume or importance of the store location.",
+                    "synonym": []
+                }
+            ],
+            "source": {
+                "from": "query",
+                "entity": "39"
+            }
+        }
+    ],
+    "filters": [
+        {
+            "id": "GF_store_id",
+            "type": "select",
+            "label": "Store ID",
+            "note": "AI Suggested Global Filter",
+            "mode": "multi",
+            "options": [
+                {
+                    "id": "ATL-CFA-PEACHTREE",
+                    "label": "ATL-CFA-PEACHTREE"
+                },
+                {
+                    "id": "DAL-CFA-STEMMONS",
+                    "label": "DAL-CFA-STEMMONS"
+                },
+                {
+                    "id": "DC-CFA-7TH-NW",
+                    "label": "DC-CFA-7TH-NW"
+                },
+                {
+                    "id": "HOU-CFA-POST-OAK",
+                    "label": "HOU-CFA-POST-OAK"
+                },
+                {
+                    "id": "LA-CFA-FIGUEROA",
+                    "label": "LA-CFA-FIGUEROA"
+                }
+            ]
+        },
+        {
+            "id": "GF_city",
+            "type": "select",
+            "label": "City",
+            "note": "AI Suggested Global Filter",
+            "mode": "multi",
+            "options": [
+                {
+                    "id": "Atlanta",
+                    "label": "Atlanta"
+                },
+                {
+                    "id": "Dallas",
+                    "label": "Dallas"
+                },
+                {
+                    "id": "Houston",
+                    "label": "Houston"
+                },
+                {
+                    "id": "Los Angeles",
+                    "label": "Los Angeles"
+                },
+                {
+                    "id": "Washington",
+                    "label": "Washington"
+                }
+            ]
+        },
+        {
+            "id": "GF_state",
+            "type": "select",
+            "label": "State",
+            "note": "AI Suggested Global Filter",
+            "mode": "multi",
+            "options": [
+                {
+                    "id": "CA",
+                    "label": "CA"
+                },
+                {
+                    "id": "DC",
+                    "label": "DC"
+                },
+                {
+                    "id": "GA",
+                    "label": "GA"
+                },
+                {
+                    "id": "TX",
+                    "label": "TX"
+                }
+            ]
+        },
+        {
+            "id": "GF_country",
+            "type": "select",
+            "label": "Country",
+            "note": "AI Suggested Global Filter",
+            "mode": "multi",
+            "options": [
+                {
+                    "id": "USA",
+                    "label": "USA"
+                }
+            ]
+        }
+    ],
+    "globalFilterCandidates": [
+        {
+            "id": "GF_store_id",
+            "label": "Store ID",
+            "semanticTarget": {
+                "tableId": "cte_source_39",
+                "tableName": "cte_source_39",
+                "columnName": "store_id",
+                "dataType": "string"
+            }
+        },
+        {
+            "id": "GF_city",
+            "label": "City",
+            "semanticTarget": {
+                "tableId": "cte_source_39",
+                "tableName": "cte_source_39",
+                "columnName": "city",
+                "dataType": "string"
+            }
+        },
+        {
+            "id": "GF_state",
+            "label": "State",
+            "semanticTarget": {
+                "tableId": "cte_source_39",
+                "tableName": "cte_source_39",
+                "columnName": "state",
+                "dataType": "string"
+            }
+        },
+        {
+            "id": "GF_country",
+            "label": "Country",
+            "semanticTarget": {
+                "tableId": "cte_source_39",
+                "tableName": "`cte_source_39`",
+                "columnName": "country",
+                "dataType": "string"
+            }
+        }
+    ],
+    "images": {
+        "light": "https://valuepulse.blob.core.windows.net/maincontainer/board_b87503fd_light_b2b02ea7.png?sv=2018-03-28&sr=b&sig=__SET_VIA_ENV_OR_USER_SECRETS__&st=2026-03-11T16%3A33%3A42Z&se=2026-03-11T16%3A48%3A42Z&sp=r",
+        "dark": "https://valuepulse.blob.core.windows.net/maincontainer/board_b87503fd_dark_5603c022.png?sv=2018-03-28&sr=b&sig=__SET_VIA_ENV_OR_USER_SECRETS__&st=2026-03-11T16%3A33%3A42Z&se=2026-03-11T16%3A48%3A42Z&sp=r"
+    },
+    "status": "Active",
+    "created": "2026-03-11T16:21:32.4104609Z",
+    "owner": null,
+    "counts": null,
+    "id": null,
+    "name": "Store Traffic by Location",
+    "note": "AI Generated Strategic Dashboard"
+}

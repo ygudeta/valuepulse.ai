@@ -5849,4 +5849,8 @@ export const $L = {
     l6796: "Metrics",
     l6797: "Not certified, not used",
     l6798: "Nothing was used.",
+    l6799: "PulseIQ answers only from certified data products, glossary terms and metrics, or says it can't. Off by default.",
+    l6800: "Off",
+    l6801: "On for everyone",
+    l6802: "Let people choose",
 };

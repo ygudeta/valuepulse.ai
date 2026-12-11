@@ -34,6 +34,8 @@ public sealed class GovernanceSettingsDoc : ArangoVertex
     [JsonPropertyName("directory")] public EntraDirectoryState? Directory { get; set; }
     /// <summary>The connected Google Workspace directory, or null.</summary>
     [JsonPropertyName("googleDirectory")] public GoogleDirectoryState? GoogleDirectory { get; set; }
+    /// <summary>PulseIQ "Certified sources only" company default: off | on | choose. Null = never set (configuration fallback, then off).</summary>
+    [JsonPropertyName("certifiedSourcesMode")] public string? CertifiedSourcesMode { get; set; }
     [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -162,6 +164,21 @@ public sealed class GovernanceSettingsService
         var doc = await GetAsync(companyId);
         doc.Key = $"c{companyId}";
         doc.AccessDefault = accessDefault == "closed" ? "closed" : "open";
+        doc.UpdatedBy = by;
+        doc.UpdatedAt = DateTime.UtcNow;
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    /// <summary>Saves the PulseIQ "Certified sources only" company default (off | on | choose).</summary>
+    public async Task<GovernanceSettingsDoc> SaveCertifiedSourcesAsync(long companyId, string mode, string? by)
+    {
+        await EnsureAsync();
+        Cache.TryRemove(companyId, out _);
+        var doc = await GetAsync(companyId);
+        doc.Key = $"c{companyId}";
+        doc.CertifiedSourcesMode = mode is "on" or "choose" ? mode : "off";
         doc.UpdatedBy = by;
         doc.UpdatedAt = DateTime.UtcNow;
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);

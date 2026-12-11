@@ -23,7 +23,7 @@ export const certifiedSources = {
         if (res?.mode) {
             certifiedSources.mode = res.mode;
             m.redraw();
-        }
+        } else certifiedSources.loaded = false; // couldn't read it: ask again on the next redraw instead of hiding the mode for good
     },
 };
 
@@ -701,9 +701,11 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                             data-research-toggle
                                             data-certified-toggle
                                             aria-pressed={isCertified ? "true" : "false"}
-                                            disabled={certifiedLocked}
+                                            // locked stays focusable (a disabled button can't be reached by keyboard or read out)
+                                            aria-disabled={certifiedLocked ? "true" : undefined}
+                                            aria-label={certifiedLocked ? `${$L.l6790}. ${$L.l6792}` : $L.l6790}
                                             title={certifiedLocked ? $L.l6792 : $L.l6791}
-                                            onclick={() => (annex.certified = !isCertified)}
+                                            onclick={() => !certifiedLocked && (annex.certified = !isCertified)}
                                         >
                                             <i class="vp:i-[hugeicons--checkmark-badge-01]" />
                                             <span>{$L.l6790}</span>

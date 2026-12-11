@@ -104,6 +104,17 @@ namespace ValuePulse.Backend.API.Hubs
                 request.Mode = SearchMode.Enterprise;
             if (!Can("pulseiqConnectors")) request.Connectors = null;
 
+            // "Certified sources only": web pages, documents, apps and routed answers can't be certified, so under the mode
+            // (company On, or the chat's own toggle under "Let people choose") only a question pinned to one data product
+            // goes on, and the orchestrator's gate then checks that product.
+            var companyMode = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.NormalizeMode(
+                await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+                    Context.GetHttpContext()!.RequestServices, Context.User?.FindFirst("company_id")?.Value));
+            if (Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Effective(companyMode, request.CertifiedOnly ?? false)
+                && (request.Mode != SearchMode.Source || !string.IsNullOrEmpty(request.Work)))
+                return AgentHub.CertifiedRefusalConversation(request.Query,
+                    "Web pages, documents and apps aren't certified sources. Ask this about a certified data product instead.");
+
             try
             {
                 // a chat shared with this person continues in their own copy
@@ -452,8 +463,8 @@ namespace ValuePulse.Backend.API.Hubs
             // deep research is a planned, multi-step analysis: never the single-KPI fast lane
             // (and not under "Certified sources only": the pre-computed KPI may not be certified)
             var certifiedMode = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.NormalizeMode(
-                ValuePulse.Backend.API.Controllers.CertifiedSourcesController.ConfiguredMode(
-                    Context.GetHttpContext()?.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>(), Context.User?.FindFirst("company_id")?.Value));
+                await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+                    Context.GetHttpContext()!.RequestServices, Context.User?.FindFirst("company_id")?.Value));
             var certifiedMaybe = certifiedMode == Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.On
                 || (certifiedMode == Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Choose && request.CertifiedOnly != false);
             var cachedKpi = request.Research || certifiedMaybe ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);

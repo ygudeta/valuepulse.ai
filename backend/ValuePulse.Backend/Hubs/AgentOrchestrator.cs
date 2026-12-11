@@ -106,8 +106,8 @@ public class AgentOrchestrator
         // Off clears it, "Let people choose" keeps what the chat's toggle set for this question
         using (var scope = _scopes.CreateScope())
         {
-            var mode = ValuePulse.Backend.API.Controllers.CertifiedSourcesController.ConfiguredMode(
-                scope.ServiceProvider.GetService<Microsoft.Extensions.Configuration.IConfiguration>(), context.TenantId > 0 ? context.TenantId.ToString() : null);
+            var mode = await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+                scope.ServiceProvider, context.TenantId > 0 ? context.TenantId.ToString() : null);
             context.CertifiedOnly = CertifiedSourcesPolicy.Effective(mode, context.CertifiedOnly);
         }
         _timing.Value = new Dictionary<string, long>();
@@ -388,6 +388,12 @@ public class AgentOrchestrator
                     break;
 
                 // --- CHAT GROUP ---
+                case Intent.GeneralChat when context.CertifiedOnly:
+                case Intent.Unknown when context.CertifiedOnly:
+                    // the model would answer from its own knowledge, with no certified source behind it
+                    result = CertifiedRefusal(context, "This isn't a question about the data in a certified product, and a general answer wouldn't come from certified sources.", null);
+                    break;
+
                 case Intent.GeneralChat:
                 case Intent.Unknown:
                 default:

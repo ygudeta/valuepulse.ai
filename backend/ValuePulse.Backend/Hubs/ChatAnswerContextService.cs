@@ -183,7 +183,10 @@ public sealed class ChatAnswerContextService
 
         var uncertified = rows.Where(r => !CertifiedSourcesPolicy.IsCertifiedProduct(r.Status, CertifiedSourcesPolicy.CertificationStatusOf(r.CertificationJson))).ToList();
         info.Products = rows.Except(uncertified).Select(r => Clean(r.Name)).ToList();
-        var glossaryCertified = rows.Any(r => CertifiedSourcesPolicy.IsCertifiedGlossaryJson(r.GlossaryGovernanceJson));
+        // the glossary's sign-off belongs to the chat's own certified product (not to any asset that happens to have one):
+        // an unsigned or stale glossary never certifies a term, whatever else is attached
+        var glossaryCertified = rows.Any(r => r.Id == productId && !uncertified.Contains(r)
+            && CertifiedSourcesPolicy.IsCertifiedGlossaryJson(r.GlossaryGovernanceJson));
 
         var certifiedKpis = (k?.SavedKpis ?? new()).Where(x => x.Certified).Select(x => Normalize(x.Expression)).Where(x => x.Length > 0).ToHashSet();
         var semanticSource = (context.SemanticViews ?? new()).SelectMany(v => v.Measures ?? new())

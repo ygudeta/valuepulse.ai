@@ -129,7 +129,7 @@ namespace ValuePulse.Backend.API.Hubs
             // 🚀 FAST-LANE: PRE-COMPUTED KPI INTERCEPT
             // =========================================================================
             // (not under "Certified sources only": the pre-computed KPI may not be certified, so the question takes the normal, checked path)
-            var companyCertifiedMode = CompanyCertifiedMode();
+            var companyCertifiedMode = await CompanyCertifiedModeAsync();
             var maybeCertified = CertifiedSourcesPolicy.NormalizeMode(companyCertifiedMode) != CertifiedSourcesPolicy.Off && request.CertifiedOnly != false;
             var cachedKpi = maybeCertified ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
             if (cachedKpi != null)
@@ -225,10 +225,29 @@ namespace ValuePulse.Backend.API.Hubs
         /// needs an owner-approved migration, see the ticket's Ruling): read from configuration, with an optional
         /// per-company value PulseIQ:CertifiedSourcesMode:{companyId}. Unset = off.
         /// </summary>
-        private string? CompanyCertifiedMode()
+        private async Task<string?> CompanyCertifiedModeAsync()
         {
-            var config = Context.GetHttpContext()?.RequestServices.GetService<Microsoft.Extensions.Configuration.IConfiguration>();
-            return ValuePulse.Backend.API.Controllers.CertifiedSourcesController.ConfiguredMode(config, Context.User?.FindFirstValue("company_id"));
+            var services = Context.GetHttpContext()?.RequestServices;
+            return services == null ? null
+                : await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(services, Context.User?.FindFirstValue("company_id"));
+        }
+
+        /// <summary>The plain refusal for a KPI run while "Certified sources only" is on.</summary>
+        public static Conversation CertifiedKpiRefusal(OrchestrationContext context) =>
+            CertifiedRefusalConversation(context.Message, "A suggested KPI's query was composed by AI, not taken from a certified metric.");
+
+        /// <summary>The plain "I can't answer this from certified data" reply, with Reasoning showing the mode on and nothing used.</summary>
+        public static Conversation CertifiedRefusalConversation(string? question, string reason)
+        {
+            return new Conversation
+            {
+                Type = "response",
+                Chunks = new List<FormatCompoundBaseDto>
+                {
+                    new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(CertifiedSourcesPolicy.RefusalText(reason, new List<string>())) },
+                    new FormatAnswerContextDto { Data = new AnswerContext { Question = question, Certified = new CertifiedSourcesInfo { Refused = true, Reason = reason, NotUsed = new List<string>() } } },
+                }
+            };
         }
 
         /// <summary>A table opened in Explorer: the same check as the table's own endpoints.</summary>
@@ -339,7 +358,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (context.ConversationHistory.All(m => m.Content != request.Message))
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
-            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(CompanyCertifiedMode(), request.CertifiedOnly ?? context.CertifiedOnly);
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(await CompanyCertifiedModeAsync(), request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             var result = await _orchestrator.ProcessAsync(context);
@@ -367,6 +386,12 @@ namespace ValuePulse.Backend.API.Hubs
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
+
+            // "Certified sources only": a suggested KPI's SQL was composed by AI, not taken from a certified metric, so under
+            // the mode (company On, or the chat's own toggle) it doesn't run: the same plain refusal as in the chat.
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(await CompanyCertifiedModeAsync(), context.CertifiedOnly);
+            if (context.CertifiedOnly)
+                return CertifiedKpiRefusal(context);
 
             await JoinSessionGroupAndWireProgressAsync(context);
             await context.ReportProgressAsync("Understanding your question...", "working", null);

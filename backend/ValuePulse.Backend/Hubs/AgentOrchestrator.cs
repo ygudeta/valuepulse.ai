@@ -572,6 +572,14 @@ public class AgentOrchestrator
         public long ProductId { get; init; }
     }
 
+    /// <summary>The last executed SQL, only if it was produced for <paramref name="previousUserMessage"/> (the immediately
+    /// preceding user turn); otherwise null so unrelated filters are never carried.</summary>
+    public static string? PreviousTurnSql(SqlContext? state, string? previousUserMessage)
+    {
+        if (state == null || string.IsNullOrWhiteSpace(state.LastExecutedSql) || string.IsNullOrWhiteSpace(previousUserMessage)) return null;
+        return string.Equals(state.LastExecutedSqlQuestion?.Trim(), previousUserMessage.Trim(), StringComparison.Ordinal) ? state.LastExecutedSql : null;
+    }
+
     /// <summary>Starts the SQL engine on this chat's product (without its summary: that is written alongside the chart).
     /// Null when the chat isn't about a product, the engine is off (PULSEIQ_SQL_ENGINE=off) or traces go first.</summary>
     private EngineStart? StartEngine(OrchestrationContext context)
@@ -583,11 +591,14 @@ public class AgentOrchestrator
         var previous = context.ConversationHistory?
             .Where(h => string.Equals(h.Role, "user", StringComparison.OrdinalIgnoreCase) && !string.Equals(h.Content, context.Message, StringComparison.Ordinal))
             .Select(h => h.Content).LastOrDefault();
+        // only carry the previous SQL when it answered the immediately preceding user turn (not an older data answer
+        // followed by general chat)
+        var previousSql = PreviousTurnSql(context.SqlState, previous);
         var scope = _scopes.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
         var cts = new CancellationTokenSource();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false, showMeasure: true, previousSql: context.SqlState?.LastExecutedSql));
+        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false, showMeasure: true, previousSql: previousSql));
         return new EngineStart { Task = task, Scope = scope, Engine = engine, Cts = cts, Clock = clock, ProductId = productId.Value };
     }
 
@@ -721,7 +732,7 @@ public class AgentOrchestrator
             tabs ??= TableTabs();
             // the same Ontology, Lineage and Data Quality tabs as every PulseIQ answer (after the chart: the lookups share
             // the request's database context, which isn't safe to use from two tasks at once)
-            if (context.SqlState != null) context.SqlState.LastExecutedSql = a.Sql;
+            if (context.SqlState != null) { context.SqlState.LastExecutedSql = a.Sql; context.SqlState.LastExecutedSqlQuestion = context.Message; }
             try
             {
                 var extrasClock = System.Diagnostics.Stopwatch.StartNew();

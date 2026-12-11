@@ -93,4 +93,16 @@ public class FollowUpKeepsFiltersTests
         line.Should().Contain("earlier question is not available").And.Contain("reading");
         FollowUpContext.NoEarlierQuestion.Should().Contain("No earlier question was available");
     }
+
+    // the SQL is only carried when it answered the immediately preceding user turn
+    [Fact]
+    public void Previous_sql_is_used_only_when_it_answered_the_previous_user_turn()
+    {
+        var state = new Valuepulse.Backend.Agents.Pipeline.SqlContext { LastExecutedSql = Cancelled, LastExecutedSqlQuestion = "How many flights were cancelled in total?" };
+        AgentOrchestrator.PreviousTurnSql(state, "How many flights were cancelled in total?").Should().Be(Cancelled);
+        // a general-chat turn came in between: the stored SQL belongs to an older turn
+        AgentOrchestrator.PreviousTurnSql(state, "thanks, what can you do?").Should().BeNull();
+        AgentOrchestrator.PreviousTurnSql(state, null).Should().BeNull();
+        AgentOrchestrator.PreviousTurnSql(null, "x").Should().BeNull();
+    }
 }

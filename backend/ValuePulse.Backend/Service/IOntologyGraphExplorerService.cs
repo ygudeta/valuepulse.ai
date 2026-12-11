@@ -26,6 +26,8 @@ namespace ValuePulse.Backend.API.Service
 
         /// <summary>Ontology-grounded SQL answer: entities the question needs, several candidate queries, the result most agree on.</summary>
         Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true);
+        /// <summary>What a data product holds (entities, relationships, row counts, starter questions), for "tell me about the data".</summary>
+        Task<ProductOverview> DescribeProductAsync(string productId, string question, CancellationToken ct = default);
         /// <summary>The one- or two-sentence answer for a result <see cref="AnswerWithSqlAsync"/> returned with summarize: false.</summary>
         Task<string> SummarizeSqlAnswerAsync(SqlEngineAnswer answer, CancellationToken ct = default);
         Task<ConceptDataResult> GetInvestigationStepRowsAsync(string productId, string investigationId, int step, int skip = 0, int limit = 50);

@@ -87,8 +87,11 @@ namespace Valuepulse.Backend.Agents.Tools
                 {
                     FriendlyName = view?.Provenance?.SourceTable ?? t.TableVertex.Name,
                     ActualName = t.TableVertex.FullName,
-                    Description = $"{t.ColumnVertices?.Count ?? 0} columns ({dimCount} dimensions, {measureCount} measures)",
-                    ColumnCount = t.ColumnVertices?.Count ?? 0
+                    // the scoped metadata doesn't always carry the column list: count the semantic view's fields then
+                    Description = t.ColumnVertices is { Count: > 0 } cols
+                        ? $"{cols.Count} columns ({dimCount} dimensions, {measureCount} measures)"
+                        : $"{dimCount} dimensions, {measureCount} measures",
+                    ColumnCount = t.ColumnVertices is { Count: > 0 } c ? c.Count : dimCount + measureCount
                 };
             }).ToList();
 
@@ -104,7 +107,8 @@ namespace Valuepulse.Backend.Agents.Tools
 
             return new RichAgentResult
             {
-                Summary = $"Your database has **{cards.Count}** table(s) available for analysis.",
+                // the summary is shown as HTML, not Markdown
+                Summary = $"Your database has <b>{cards.Count}</b> table{(cards.Count == 1 ? "" : "s")} available for analysis.",
                 MainOutput = new TableListComponent { Tables = cards },
                 Suggestions = suggestions
             };
@@ -140,10 +144,22 @@ namespace Valuepulse.Backend.Agents.Tools
                     Description = !string.IsNullOrEmpty(description) ? description : $"{role} ({col.DataType})"
                 };
             }).ToList() ?? new List<ColumnDetail>();
+            // the scoped metadata doesn't always carry the column list: the semantic view's dimensions and measures then
+            if (columns.Count == 0 && view != null)
+                columns = (view.Dimensions ?? new()).Select(d => (d.Name, d.Label, d.Description, d.DataType, Role: "Dimension"))
+                    .Concat((view.Measures ?? new()).Select(m => (m.Name, m.Label, m.Description, m.DataType, Role: "Measure")))
+                    .Select(x => new ColumnDetail
+                    {
+                        FriendlyName = string.IsNullOrWhiteSpace(x.Label) ? x.Name : x.Label,
+                        ActualName = x.Name,
+                        DataType = x.DataType ?? "unknown",
+                        Description = string.IsNullOrWhiteSpace(x.Description) ? $"{x.Role} ({x.DataType})" : x.Description,
+                    }).ToList();
 
             return new RichAgentResult
             {
-                Summary = $"**{table.TableVertex.FullName}** has {columns.Count} columns.",
+                // the summary is shown as HTML, not Markdown
+                Summary = $"<b>{System.Net.WebUtility.HtmlEncode(table.TableVertex.FullName)}</b> has {columns.Count} columns.",
                 MainOutput = new TableSchemaComponent
                 {
                     FriendlyTableName = table.TableVertex.Name,

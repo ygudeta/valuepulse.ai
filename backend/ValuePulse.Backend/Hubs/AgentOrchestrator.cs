@@ -354,7 +354,9 @@ public class AgentOrchestrator
                 case Intent.SchemaExploration:
                     await ReportStep(context, "Exploring database schema...");
                     //await context.ReportProgressAsync("Exploring available data...", "working", null);
-                    result = await _explorationAgent.ExecuteAsync(context);
+                    // a chat about a data product: what the product holds, from its ontology; a question about one table or
+                    // its columns (and chats without a product) go to the schema tools
+                    result = await ProductOverviewAsync(context) ?? await _explorationAgent.ExecuteAsync(context);
                     break;
 
                 // --- CHAT GROUP ---
@@ -513,6 +515,52 @@ public class AgentOrchestrator
         await context.ReportProgressAsync(thought.Steps[0].Title, "success", thought);
     }
 
+    /// <summary>
+    /// "Tell me about the data" in a product chat: a short description, the entities (rows, columns) and how they relate,
+    /// and starter questions, all from the product's ontology. Null when there's no product, the question is about one
+    /// table or column, or the overview fails (the schema tools answer then).
+    /// </summary>
+    private async Task<OrchestrationResult?> ProductOverviewAsync(OrchestrationContext context)
+    {
+        var productId = ProductOf(context);
+        if (productId == null) return null;
+        ValuePulse.Backend.API.Service.ProductOverview o;
+        try
+        {
+            await context.ReportProgressAsync("Reading the product's ontology...", "working", null);
+            using var scope = _scopes.CreateScope();
+            var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
+            o = await engine.DescribeProductAsync(productId.Value.ToString(), context.Message);
+        }
+        catch (Exception ex)
+        {
+            if (ProviderUnavailable(ex)) throw;
+            _logger.LogInformation(ex, "Product overview skipped for product {Product}", productId);
+            return null;
+        }
+        if (o == null || !o.Success) return null;
+        await context.ReportProgressAsync($"Found {o.Entities.Count} entities and {o.Links.Count} relationships", "success", null);
+        FormatTableDto Table(List<string> columns, IEnumerable<List<string>> rows)
+        {
+            var r = rows.ToList();
+            return new FormatTableDto { Data = new FormatTableDto.ViewTableDto { Columns = columns, Rows = r, Limit = r.Count } };
+        }
+        var entities = Table(new() { "Entity", "Rows", "Columns", "Table", "Description" },
+            o.Entities.Select(e => new List<string> { e.Name, e.Rows is long n ? n.ToString("N0") : "", e.Columns.ToString(), e.Table ?? "", e.Description ?? "" }));
+        var links = Table(new() { "From", "Relationship", "To" }, o.Links.Select(l => new List<string> { l.From, l.Verb ?? "", l.To }));
+        var chunks = new AgentResponseBuilder()
+            .WithHtml(HtmlText(o.Summary ?? ""))
+            .AddTabs(o.Links.Count > 0 ? new List<FormatCompoundBaseDto> { entities, links } : new List<FormatCompoundBaseDto> { entities },
+                     o.Links.Count > 0 ? new List<string> { "Entities", "Relationships" } : new List<string> { "Entities" })
+            .WithSuggestions(o.Questions.Select(q => new SuggestedAction { DisplayText = q, Payload = q }), "Try asking")
+            .Build();
+        return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+    }
+
+    /// <summary>Text for an HTML chunk: markup escaped, but apostrophes and quotes kept as they are (the chat renders
+    /// entities like &amp;#39; literally).</summary>
+    private static string HtmlText(string? s) => System.Net.WebUtility.HtmlEncode(s ?? "").Replace("&#39;", "'").Replace("&quot;", "\"");
+
     /// <summary>A SQL engine run started ahead of its answer (alongside routing), with its own scope.</summary>
     private sealed class EngineStart
     {
@@ -618,7 +666,7 @@ public class AgentOrchestrator
                 Data = new List<FormatCompoundBaseDto> { table, new FormatSqlDto { Data = a.Sql } },
                 Widget = new AnswerWidgetDto { Title = a.Question, Sql = a.Sql, ChartType = "table", Columns = a.Columns },
             };
-            string Reading() => string.IsNullOrWhiteSpace(a.Reading) ? "" : $"<small>{System.Net.WebUtility.HtmlEncode(a.Reading)}</small>";
+            string Reading() => string.IsNullOrWhiteSpace(a.Reading) ? "" : $"<small>{HtmlText(a.Reading)}</small>";
 
             // the table and the query on screen now; the summary and the chart follow
             if (!context.IsBranch && !string.IsNullOrEmpty(context.ConnectionId))
@@ -669,7 +717,7 @@ public class AgentOrchestrator
             Mark("path_engine", 1);
             var chunks = new List<FormatCompoundBaseDto>
             {
-                new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(a.Summary ?? "") + (Reading() == "" ? "" : "<br>" + Reading()) },
+                new FormatHtmlDto { Data = HtmlText(a.Summary ?? "") + (Reading() == "" ? "" : "<br>" + Reading()) },
                 tabs,
             };
             return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
@@ -958,7 +1006,7 @@ public class AgentOrchestrator
                 var threadKey = Guid.NewGuid().ToString();
                 var provisional = System.Text.RegularExpressions.Regex.Replace(context.Message ?? "", @"\s+", " ").Trim();
                 // without a leading "@Product name" mention: the question itself
-                var mention = System.Text.RegularExpressions.Regex.Match(provisional, @"^@.+?\s(?=(What|Which|Who|Whom|Whose|How|List|Show|Give|Find|Count|Name|When|Where|Why|Is|Are|Was|Were|Do|Does|Did|Can|Calculate|Provide|State|Identify|Please|Among|In|For|Of|On)\b)");
+                var mention = System.Text.RegularExpressions.Regex.Match(provisional, @"^@.+?\s(?=(What|Which|Who|Whom|Whose|How|List|Show|Give|Find|Count|Name|When|Where|Why|Is|Are|Was|Were|Do|Does|Did|Can|Calculate|Provide|State|Identify|Please|Among|In|For|Of|On|Tell|Give|Explain)\b)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (mention.Success && provisional.Length > mention.Length) provisional = provisional[mention.Length..];
                 var newThread = new ThreadVertex
                 {

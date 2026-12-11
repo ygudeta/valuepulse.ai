@@ -30,6 +30,9 @@ namespace ValuePulse.Backend.API.Service
         public int Ran { get; set; }
         public int Agreeing { get; set; }
         public Dictionary<string, long> Timings { get; set; } = new();
+        /// <summary>The entities the chosen query reads and the joins between them (plus neighbours), for the thinking panel.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview Preview { get; set; }
         /// <summary>The chosen query's result as executed (columns with types), for the chart and table views.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public ValuePulse.Backend.Models.API.Explorer.QueryModel Query { get; set; }
@@ -169,6 +172,8 @@ namespace ValuePulse.Backend.API.Service
                 answer.Rows = chosen.Rows;
                 answer.Query = chosen.Query;
                 if (answer.Query != null) { answer.Query.Input = chosen.Draft.Sql; answer.Query.ExecutedSql ??= chosen.Draft.Sql; }
+                try { answer.Preview = EnginePreview(catalog, scoped, chosen.Draft.Sql, chosen.Draft.Reading); }
+                catch (Exception ex) { _logger.LogDebug(ex, "SQL engine: no ontology preview"); }
 
                 // 5. say the answer in words (callers that show the table first write it alongside the chart instead)
                 if (summarize)
@@ -586,6 +591,59 @@ RESULT ({a.Rows.Count}{(a.Rows.Count >= EngineRowCap ? "+" : "")} rows):
                 _logger.LogInformation(ex, "SQL engine: summary skipped");
                 return a.Rows.Count == 0 ? "No matching data was found." : $"{a.Rows.Count:N0} rows.";
             }
+        }
+
+        /// <summary>The ontology picture of an engine answer: the entities whose tables the query reads (in the order the query
+        /// names them), the checked joins between them, and up to six neighbouring entities.</summary>
+        private static ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview EnginePreview(Catalog catalog, Catalog scoped, string sql, string reading)
+        {
+            var preview = new ValuePulse.Backend.Models.API.Semantic.OntologyTracePreview { Reading = reading };
+            int Position(CatalogEntity e)
+            {
+                var bare = e.TableName?.Split('.').Last().Trim('"', '`', '[', ']');
+                if (string.IsNullOrWhiteSpace(bare)) return -1;
+                var m = Regex.Match(sql, $@"(?<![\w]){Regex.Escape(bare)}(?![\w])", RegexOptions.IgnoreCase);
+                return m.Success ? m.Index : -1;
+            }
+            var used = scoped.Entities.Select(e => (e, pos: Position(e))).Where(x => x.pos >= 0).OrderBy(x => x.pos).Select(x => x.e).ToList();
+            if (used.Count == 0) return preview;
+            // the panel draws numbered steps left to right: number the longest chain of joined entities (a branch such as
+            // Colour - Superhero - Publisher becomes that chain), the other entities the query reads sit around it
+            var adj = used.ToDictionary(e => e, _ => new HashSet<CatalogEntity>());
+            foreach (var l in catalog.Links.Where(l => adj.ContainsKey(l.From) && adj.ContainsKey(l.To) && l.From != l.To)) { adj[l.From].Add(l.To); adj[l.To].Add(l.From); }
+            List<CatalogEntity> best = new() { used[0] };
+            void Walk(List<CatalogEntity> path)
+            {
+                if (path.Count > best.Count) best = path.ToList();
+                foreach (var n in adj[path[^1]].Where(n => !path.Contains(n))) { path.Add(n); Walk(path); path.RemoveAt(path.Count - 1); }
+            }
+            if (used.Count <= 12) foreach (var start in used) Walk(new List<CatalogEntity> { start });
+            var step = 0;
+            foreach (var e in best)
+                preview.Nodes.Add(new ValuePulse.Backend.Models.API.Semantic.OntologyTraceNode
+                    { Id = e.Entity.Id, Name = e.Entity.Name, Table = e.TableName, Step = ++step, Symbol = e.Entity.Symbol, Color = e.Entity.Color });
+            foreach (var e in used.Where(e => !best.Contains(e)))
+                preview.Nodes.Add(new ValuePulse.Backend.Models.API.Semantic.OntologyTraceNode
+                    { Id = e.Entity.Id, Name = e.Entity.Name, Table = e.TableName, Symbol = e.Entity.Symbol, Color = e.Entity.Color });
+            var onPath = used.ToHashSet();
+            foreach (var l in catalog.Links.Where(l => onPath.Contains(l.From) && onPath.Contains(l.To)))
+                preview.Edges.Add(new ValuePulse.Backend.Models.API.Semantic.OntologyTraceEdge
+                {
+                    From = l.From.Entity.Id, To = l.To.Entity.Id, Label = Humanize(l.Verb), OnPath = true,
+                    Keys = string.Join(", ", LinkPairs(l.To, l.From, l.Rel).Select(p => $"{l.From.TableName}.{p.RightCol} = {l.To.TableName}.{p.LeftCol}")),
+                });
+            var neighbours = new HashSet<CatalogEntity>();
+            foreach (var l in catalog.Links)
+            {
+                var inFrom = onPath.Contains(l.From); var inTo = onPath.Contains(l.To);
+                if (inFrom == inTo) continue;
+                var other = inFrom ? l.To : l.From;
+                if (!neighbours.Contains(other) && neighbours.Count >= 6) continue;
+                if (neighbours.Add(other))
+                    preview.Nodes.Add(new ValuePulse.Backend.Models.API.Semantic.OntologyTraceNode { Id = other.Entity.Id, Name = other.Entity.Name, Table = other.TableName, Symbol = other.Entity.Symbol, Color = other.Entity.Color });
+                preview.Edges.Add(new ValuePulse.Backend.Models.API.Semantic.OntologyTraceEdge { From = l.From.Entity.Id, To = l.To.Entity.Id, Label = Humanize(l.Verb) });
+            }
+            return preview;
         }
 
         // ------------------------------------------------------------------ looking at the data

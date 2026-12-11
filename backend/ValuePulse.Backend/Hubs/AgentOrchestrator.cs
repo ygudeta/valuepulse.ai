@@ -716,6 +716,20 @@ public class AgentOrchestrator
             var tabs = await chartTask;
             Mark("chart", chartClock.ElapsedMilliseconds);
             tabs ??= TableTabs();
+            // the same Ontology, Lineage and Data Quality tabs as every PulseIQ answer (after the chart: the lookups share
+            // the request's database context, which isn't safe to use from two tasks at once)
+            if (context.SqlState != null) context.SqlState.LastExecutedSql = a.Sql;
+            try
+            {
+                var extrasClock = System.Diagnostics.Stopwatch.StartNew();
+                var (answerContext, repo, quality) = await AnswerExtrasAsync(context, a.Sql);
+                tabs.Names ??= new List<string>();
+                if (answerContext != null) { tabs.Data.Add(new FormatAnswerContextDto { Data = answerContext }); tabs.Names.Add("Ontology"); }
+                if (repo != null) { tabs.Data.Add(new FormatLineageDto { Data = repo }); tabs.Names.Add("Lineage"); }
+                if (quality != null) { tabs.Data.Add(new FormatQualityDto { Data = quality }); tabs.Names.Add("Data Quality"); }
+                Mark("extras", extrasClock.ElapsedMilliseconds);
+            }
+            catch (Exception ex) when (!ProviderUnavailable(ex)) { _logger.LogInformation(ex, "SQL engine answer: no ontology/lineage tabs"); }
             Mark("path_engine", 1);
             var chunks = new List<FormatCompoundBaseDto>
             {
@@ -841,13 +855,14 @@ public class AgentOrchestrator
         return trimmed;
     }
 
-    private async Task AttachLineageInfo(OrchestrationContext context, RichAgentResult richResult, OrchestrationResult orchestrationResult, string? explicitTableKey = null)
+    /// <summary>The Ontology (answer context), Lineage and Data Quality data for an answer's SQL.</summary>
+    private async Task<(AnswerContext? Answer, ValuePulse.Backend.Models.API.Repository.RepositoryBase? Repo, RepositoryQuality? Quality)> AnswerExtrasAsync(
+        OrchestrationContext context, string? sql, string? explicitTableKey = null)
     {
         string? tableKey = NormalizeExplicitTableKey(explicitTableKey);
 
         // the tables the executed SQL reads: the Lineage tab shows the first, the Context tab all of them
         var executedTables = new List<string>();
-        var sql = context.SqlState?.LastExecutedSql;
         if (!string.IsNullOrEmpty(sql))
         {
             try
@@ -906,6 +921,12 @@ public class AgentOrchestrator
             }
         }
 
+        return (answer, repo, quality);
+    }
+
+    private async Task AttachLineageInfo(OrchestrationContext context, RichAgentResult richResult, OrchestrationResult orchestrationResult, string? explicitTableKey = null)
+    {
+        var (answer, repo, quality) = await AnswerExtrasAsync(context, context.SqlState?.LastExecutedSql, explicitTableKey);
         if (repo != null || answer != null)
         {
             orchestrationResult.Output = new QueryResultWithLineage

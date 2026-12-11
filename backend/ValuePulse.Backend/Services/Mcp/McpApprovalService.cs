@@ -93,10 +93,21 @@ public class McpApprovalService
         return rows;
     }
 
-    public async Task<McpPendingDoc> GetAsync(string key)
+    // storage, apply and audit steps are separate so the decision rules can be tested without a database
+    protected virtual async Task<McpPendingDoc?> LoadAsync(string key)
     {
         await EnsureAsync();
-        var d = await _arango.GetVertexByKeyAsync<McpPendingDoc>(Collection, key);
+        return await _arango.GetVertexByKeyAsync<McpPendingDoc>(Collection, key);
+    }
+
+    protected virtual Task SaveAsync(McpPendingDoc d) => _arango.UpsertVertexAsync(Collection, d.Key, d);
+
+    protected virtual Task AuditDecisionAsync(McpPendingDoc d, string action, string detail, CancellationToken ct) =>
+        _audit.WriteAsync(d.CompanyId, ResourceKind(d.Kind), d.ResourceId, _user.UserId, ToolOf(d.Kind) + "." + action, true, "app", detail: detail, collapse: false, ct: ct);
+
+    public async Task<McpPendingDoc> GetAsync(string key)
+    {
+        var d = await LoadAsync(key);
         if (d == null || d.CompanyId != _user.CompanyId || d.OwnerId != _user.UserId) throw new McpApprovalException(404, "That request was not found.");
         return d;
     }
@@ -110,12 +121,11 @@ public class McpApprovalService
         if (viaIntegration) throw new McpApprovalException(403, "Approve this in the app, signed in as the owner. Only your own signed-in app session can; an API or MCP token can't approve its own requests.");
         var d = await GetAsync(key);
         if (d.Status != "pending") throw new McpApprovalException(409, $"This request is already {d.Status}.");
-        var kindRes = ResourceKind(d.Kind);
         if (d.ExpiresAt <= DateTime.UtcNow)
         {
             d.Status = "expired"; d.DecidedAt = DateTime.UtcNow;
-            await _arango.UpsertVertexAsync(Collection, d.Key, d);
-            await _audit.WriteAsync(d.CompanyId, kindRes, d.ResourceId, _user.UserId, ToolOf(d.Kind) + ".expired", true, "app", detail: $"approval={d.Key}; id={d.ResourceId}", collapse: false, ct: ct);
+            await SaveAsync(d);
+            await AuditDecisionAsync(d, "expired", $"approval={d.Key}; id={d.ResourceId}", ct);
             throw new McpApprovalException(410, "This request expired after 7 days. Nothing was shared; ask for it again.");
         }
         if (approve)
@@ -126,13 +136,12 @@ public class McpApprovalService
         d.Status = approve ? "approved" : "rejected";
         d.DecidedAt = DateTime.UtcNow;
         d.Note = note;
-        await _arango.UpsertVertexAsync(Collection, d.Key, d);
-        await _audit.WriteAsync(d.CompanyId, kindRes, d.ResourceId, _user.UserId, ToolOf(d.Kind) + (approve ? ".approved" : ".rejected"), true, "app",
-            detail: Detail(d), collapse: false, ct: ct);
+        await SaveAsync(d);
+        await AuditDecisionAsync(d, approve ? "approved" : "rejected", Detail(d), ct);
         return d;
     }
 
-    private async Task ApplyAsync(McpPendingDoc d, CancellationToken ct)
+    protected virtual async Task ApplyAsync(McpPendingDoc d, CancellationToken ct)
     {
         if (d.Kind == "dashboard_share")
         {

@@ -614,7 +614,7 @@ public sealed class DecisionIqService
                 CreatedById = who.Id,
                 CreatedAt = DateTime.UtcNow,
                 // new scenarios: the product's users can look, the owner and the people added can change and run
-                Access = "product",
+                Access = req.PrivateDraft ? "restricted" : "product",
                 GeneralLevel = ScenarioAccess.View,
             };
         }

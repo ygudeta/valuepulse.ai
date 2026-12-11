@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ValuePulse.Backend.API.Controllers;
+using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.Mcp;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 
@@ -206,6 +207,111 @@ public class McpBuildToolsTests
         var c = new McpApprovalsController(new McpApprovalService(null!, null!, null!, null!, null!)) { ControllerContext = new ControllerContext { HttpContext = http } };
         var res = await c.Approve("abc", null, CancellationToken.None) as ObjectResult;
         res!.StatusCode.Should().Be(403);
+    }
+
+    // ---- A9 / A11: approve applies the recorded change, reject and expiry apply nothing; each is audited ----
+
+    private class FakeUser : DispatchProxy
+    {
+        public long Id { get; set; }
+        protected override object? Invoke(MethodInfo? m, object?[]? args) => m!.Name switch
+        {
+            "get_UserId" => Id, "get_CompanyId" => 3L, "get_RoleId" => 1L, _ => throw new NotSupportedException(m.Name),
+        };
+    }
+
+    private sealed class StoredApprovals : McpApprovalService
+    {
+        public StoredApprovals(long userId, McpPendingDoc doc) : base(null!, null!, null!, null!, User(userId)) => Doc = doc;
+        private static ICurrentUserContext User(long id)
+        {
+            var u = DispatchProxy.Create<ICurrentUserContext, FakeUser>();
+            ((FakeUser)(object)u).Id = id;
+            return u;
+        }
+        public McpPendingDoc Doc { get; }
+        public List<string> Applied { get; } = new();
+        public List<string> Audit { get; } = new();
+        protected override Task<McpPendingDoc?> LoadAsync(string key) => Task.FromResult<McpPendingDoc?>(key == Doc.Key ? Doc : null);
+        protected override Task SaveAsync(McpPendingDoc d) => Task.CompletedTask;
+        protected override Task ApplyAsync(McpPendingDoc d, CancellationToken ct) { Applied.Add(string.Join(",", d.Change.Select(c => c.Key + ":" + c.Value))); return Task.CompletedTask; }
+        protected override Task AuditDecisionAsync(McpPendingDoc d, string action, string detail, CancellationToken ct) { Audit.Add(action + "|" + detail); return Task.CompletedTask; }
+    }
+
+    private static McpPendingDoc Pending(long owner = 7, DateTime? expires = null) => new()
+    {
+        Key = "p1", CompanyId = 3, OwnerId = owner, Kind = "dashboard_share", ResourceId = "board1", ResourceName = "factory-test board",
+        Change = new() { ["level"] = "view" }, ExpiresAt = expires ?? DateTime.UtcNow.AddDays(1),
+    };
+
+    [Fact]
+    public async Task The_owner_approving_applies_exactly_the_recorded_change_and_audits_it()
+    {
+        var s = new StoredApprovals(7, Pending());
+        var d = await s.DecideAsync("p1", true, false, null, CancellationToken.None);
+        d.Status.Should().Be("approved");
+        d.DecidedAt.Should().NotBeNull();
+        s.Applied.Should().Equal("level:view");
+        s.Audit.Should().ContainSingle().Which.Should().StartWith("approved|").And.Contain("approval=p1").And.Contain("change=level:view");
+    }
+
+    [Fact]
+    public async Task The_owner_rejecting_applies_nothing_and_audits_it()
+    {
+        var s = new StoredApprovals(7, Pending());
+        var d = await s.DecideAsync("p1", false, false, "not now", CancellationToken.None);
+        d.Status.Should().Be("rejected");
+        s.Applied.Should().BeEmpty();
+        s.Audit.Should().ContainSingle().Which.Should().StartWith("rejected|");
+    }
+
+    [Fact]
+    public async Task An_expired_request_applies_nothing_is_marked_expired_and_refused()
+    {
+        var s = new StoredApprovals(7, Pending(expires: DateTime.UtcNow.AddMinutes(-1)));
+        var act = () => s.DecideAsync("p1", true, false, null, CancellationToken.None);
+        (await act.Should().ThrowAsync<McpApprovalException>()).Which.Status.Should().Be(410);
+        s.Doc.Status.Should().Be("expired");
+        s.Applied.Should().BeEmpty();
+        s.Audit.Should().ContainSingle().Which.Should().StartWith("expired|");
+    }
+
+    [Fact]
+    public async Task Someone_who_is_not_the_owner_cannot_decide_and_nothing_is_applied()
+    {
+        var s = new StoredApprovals(8, Pending(owner: 7));
+        var act = () => s.DecideAsync("p1", true, false, null, CancellationToken.None);
+        (await act.Should().ThrowAsync<McpApprovalException>()).Which.Status.Should().Be(404);
+        s.Applied.Should().BeEmpty();
+        s.Doc.Status.Should().Be("pending");
+    }
+
+    [Fact]
+    public async Task A_decided_request_cannot_be_decided_again()
+    {
+        var s = new StoredApprovals(7, Pending());
+        await s.DecideAsync("p1", true, false, null, CancellationToken.None);
+        var act = () => s.DecideAsync("p1", true, false, null, CancellationToken.None);
+        (await act.Should().ThrowAsync<McpApprovalException>()).Which.Status.Should().Be(409);
+        s.Applied.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task The_controller_approves_for_a_cookie_session_and_refuses_the_same_person_with_a_bearer_header()
+    {
+        var s = new StoredApprovals(7, Pending());
+        ControllerContext Ctx(string? bearer)
+        {
+            var http = new DefaultHttpContext { User = Principal("Cookies", "user") };
+            if (bearer != null) http.Request.Headers.Authorization = bearer;
+            return new ControllerContext { HttpContext = http };
+        }
+        var refused = await new McpApprovalsController(s) { ControllerContext = Ctx("Bearer abc") }.Approve("p1", null, CancellationToken.None) as ObjectResult;
+        refused!.StatusCode.Should().Be(403);
+        s.Applied.Should().BeEmpty();
+        var ok = await new McpApprovalsController(s) { ControllerContext = Ctx(null) }.Approve("p1", null, CancellationToken.None) as OkObjectResult;
+        ok.Should().NotBeNull();
+        s.Applied.Should().Equal("level:view");
     }
 
     // ---- A7 / A8 at the handler: sharing never applied, only recorded as pending ----

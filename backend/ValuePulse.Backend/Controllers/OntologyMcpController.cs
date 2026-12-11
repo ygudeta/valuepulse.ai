@@ -425,7 +425,7 @@ public sealed class OntologyMcpController : ControllerBase
                     var key = S("scenario") ?? throw new McpError(-32602, "scenario is required.");
                     await _diq.RequireAsync(pid, key, ScenarioAccess.Run, JwtScopeClaims.HasScope(User, "roles", "rolePermissionUpdate"), ct);
                     var run = await _diq.RunAsync(pid, key, ct);
-                    return Result(new { run.Status, run.Engine, run.Solver, result = run.Result });
+                    return Result(new { run.Status, run.Engine, run.Solver, error = run.Error, result = run.Result });
                 }
                 case "request_action":
                 {
@@ -443,7 +443,7 @@ public sealed class OntologyMcpController : ControllerBase
                 {
                     var pid = Pid(); await Need(pid, "productQuery");
                     var (template, sname, description, parameters) = McpBuildInputs.Scenario(args);
-                    var saved = await _diq.SaveScenarioAsync(pid, null, new ScenarioSaveRequest { Name = sname, Template = template, Description = description, Params = parameters }, ct);
+                    var saved = await _diq.SaveScenarioAsync(pid, null, new ScenarioSaveRequest { Name = sname, Template = template, Description = description, Params = parameters, PrivateDraft = true }, ct);
                     await AuditAsync("decisioniq_scenario", saved.Key, "mcp.create_scenario.created", McpBuildInputs.AuditDetail(pid.ToString(), sname, $"id={saved.Key}"), ct);
                     return Result(new
                     {

@@ -12,6 +12,7 @@ import { ProductOptions } from "@modules/products/ProductOptions";
 import { ProductDetails } from "@modules/products/ProductDetails";
 import { ProductGlossary } from "@modules/products/ProductGlossary";
 import { ProductInsights } from "@modules/products/ProductInsights";
+import { ProductAnswerInsights } from "@modules/products/ProductAnswerInsights";
 import { AccessNeeded, accessState } from "@modules/access/AccessNeeded";
 
 /**
@@ -42,7 +43,7 @@ import { ProductSemantics } from "@modules/products/ProductSemantics";
 
 interface ProductRecords extends VPTypeApp.DialogAttributes {
     entity: VPTypeProducts.CompoundLight;
-    tab?: "details" | "glossary" | "insights" | "semantics" | "decisions" | "permissions" | "audit";
+    tab?: "details" | "glossary" | "insights" | "answerQuality" | "semantics" | "decisions" | "permissions" | "audit";
     callbacks?: {
         update?: () => void;
         delete?: () => void;
@@ -105,6 +106,20 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
                     params: { id: entity.id },
                 }),
                 allowed: canInsights || $U.auth.can($A.permissions.productDetailsRead, $A.scopes.products, entity),
+                size: "large",
+            },
+            // what people ask and where answers fall short: only for people who manage the product (the API checks too)
+            answerQuality: {
+                label: $L.l6786,
+                icon: $A.icons.ui.chartHistogram,
+                component: ProductAnswerInsights,
+                state: $U.http.document({
+                    status,
+                    path: $V.api.endpoints.products.glossary,
+                    params: { id: entity.id },
+                    options: { background: true },
+                }),
+                allowed: $U.auth.can($A.permissions.productUpdate, $A.scopes.products, entity),
                 size: "large",
             },
             semantics: {

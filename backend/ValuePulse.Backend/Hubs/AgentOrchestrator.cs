@@ -1001,8 +1001,21 @@ public class AgentOrchestrator
             var assistantConversation = result.Output as Conversation ??
                                         new Conversation { Type = "response", Chunks = _responseMapper.MapToResponseChunks(result.Output) };
 
+            // what the owners' Insights view reads: the product, when, and whether the answer had data / was a confident one
+            var savedAt = DateTime.UtcNow;
+            var savedProduct = ProductOf(context);
+            if (savedProduct != null)
+            {
+                var (quality, reason) = AnswerQuality.Classify(context.AnswerBasis, context.IntentInfo?.Confidence ?? 0, assistantConversation.Chunks);
+                assistantConversation.ProductId = savedProduct;
+                assistantConversation.Quality = quality;
+                assistantConversation.QualityReason = reason;
+            }
+            assistantConversation.Created ??= savedAt;
+
             var userConversation = new Conversation
             {
+                Created = savedAt,
                 Type = "prompt",
                 Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = context.Message } }
             };

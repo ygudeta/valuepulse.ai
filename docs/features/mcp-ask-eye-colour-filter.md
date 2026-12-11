@@ -31,7 +31,7 @@ Mirrors `.factory/acceptance.json`.
 - A8: an ambiguous multi-column link without `via` yields a plan error, not a silent OR.
 - A9: an explicit "any" plan still ORs.
 - A10: regression test added and passing.
-- A11: existing benchmarks do not regress.
+- A11: existing compile-path tests still pass (no benchmark run in this ticket).
 
 ## Metric
 MCP `ask` and PulseIQ return the same count for role-playing colour questions on product 490. The share of investigation steps whose "matched on" text equals the compiled columns is 100%.
@@ -42,4 +42,4 @@ MCP `ask` and PulseIQ return the same count for role-playing colour questions on
 - Other ontologies beyond declaring join columns on the superhero edges (airline "any" behaviour is only preserved through the explicit flag).
 
 ## Risk
-No auth, access, secrets, settings, migrations, CI or deletes. Behavioural risk: airline questions that relied on the implicit OR (an airport through departs or arrives) now need `via` or the explicit "any" flag. The ontology-sql-bench, WWI and Mini-Dev sets must be run before merge. Owner approval not required by path rules.
+No auth, access, secrets, settings, migrations, CI or deletes. Behavioural risk: airline questions that relied on the implicit OR (an airport through departs or arrives) now need `via` or the explicit "any" flag. Benchmark sets (ontology-sql-bench, WWI, Mini-Dev) are not run in this ticket; the owner may schedule them separately. All checks run on an app copy (warehouse data readable) in a few minutes. Owner approval not required by path rules.

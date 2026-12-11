@@ -91,7 +91,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
             return (
                 <div class="ProductAnswerInsights" data-answer-insights>
                     <p data-insights-intro>{$L.l6787}</p>
-                    <div class="vp:join" role="group" aria-label={$L.l6793} data-insights-period>
+                    <div class="vp:join" role="group" aria-label={$L.l6816} data-insights-period>
                         {[7, 30, 90].map((n) => (
                             <button
                                 type="button"

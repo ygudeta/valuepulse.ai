@@ -3410,6 +3410,10 @@
     & [data-insights-empty] {
         @apply vp:text-sm vp:text-base-content/70;
     }
+    /* the active period is filled, not only aria-pressed */
+    & [data-insights-period] > button[aria-pressed="true"] {
+        @apply vp:bg-primary vp:text-primary-content vp:border-primary;
+    }
     & [data-insights-totals] {
         @apply vp:flex vp:flex-wrap vp:gap-4 vp:text-sm;
     }

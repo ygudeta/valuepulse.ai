@@ -181,7 +181,7 @@ public static class AnswerInsightsBuilder
 }
 
 /// <summary>Reads what the Insights view needs from Arango (saved threads, feedback) and builds it for one product.</summary>
-public sealed class PulseIqInsightsService
+public class PulseIqInsightsService
 {
     private readonly ArangoGraphService _graph;
     private readonly PulseIqFeedbackService _feedback;
@@ -194,13 +194,32 @@ public sealed class PulseIqInsightsService
 
     public static int ClampDays(int days) => days <= 7 ? 7 : days <= 30 ? 30 : 90;
 
-    public async Task<AnswerInsights> GetAsync(long companyId, long productId, long viewerId, int days, string? glossary, string? productName)
+    /// <summary>The thread filter the reader may open (they own it, it was shared with them, or an active link); one definition for both queries.</summary>
+    public const string CanOpenAql = "(t.ownerId == @me OR @me IN (t.sharedWith || []) OR (t.linkShared == true AND (t.linkExpires == null OR DATE_TIMESTAMP(t.linkExpires) > DATE_NOW())))";
+
+    /// <summary>Of these thread keys, the ones in this company that the reader may open.</summary>
+    public async Task<HashSet<string>> OpenableAsync(IReadOnlyList<string> keys, long companyId, long viewerId)
+    {
+        if (keys.Count == 0) return new HashSet<string>();
+        var open = await _graph.QueryAsync<string>(
+            "FOR t IN Threads FILTER t._key IN @keys AND t.companyId == @company AND " + CanOpenAql + " RETURN t._key",
+            new Dictionary<string, object> { { "keys", keys.ToList() }, { "company", companyId }, { "me", viewerId } });
+        return open.ToHashSet();
+    }
+
+    public virtual async Task<AnswerInsights> GetAsync(long companyId, long productId, long viewerId, int days, string? glossary, string? productName)
     {
         days = ClampDays(days);
         var now = DateTime.UtcNow;
         // twice the period: the earlier half gives each question's trend
-        var since = now.AddDays(-2 * days);
-        var rows = await _graph.QueryAsync<InsightRow>(
+        var rows = await RowsAsync(companyId, productId, viewerId, now.AddDays(-2 * days));
+        var feedback = await _feedback.ListFeedbackAsync(companyId, productId, "down", 200);
+        var openable = await OpenableAsync(feedback.Where(f => !string.IsNullOrEmpty(f.ThreadId)).Select(f => f.ThreadId!).Distinct().ToList(), companyId, viewerId);
+        return AnswerInsightsBuilder.Build(rows, feedback, openable, glossary, productName, days, now);
+    }
+
+    public async Task<List<InsightRow>> RowsAsync(long companyId, long productId, long viewerId, DateTime since) =>
+        await _graph.QueryAsync<InsightRow>(
             @"FOR t IN Threads
                 FILTER t.companyId == @company AND t.conversations != null AND LENGTH(t.conversations) > 1
                 LET convs = t.conversations
@@ -211,22 +230,7 @@ public sealed class PulseIqInsightsService
                     FILTER p.type == 'prompt'
                     LET at = r.created != null ? r.created : (t.updated != null ? t.updated : t.created)
                     FILTER DATE_TIMESTAMP(at) >= DATE_TIMESTAMP(@since)
-                    LET canOpen = t.ownerId == @me OR @me IN (t.sharedWith || []) OR (t.linkShared == true AND (t.linkExpires == null OR DATE_TIMESTAMP(t.linkExpires) > DATE_NOW()))
+                    LET canOpen = " + CanOpenAql + @"
                     RETURN { thread: t._key, canOpen: canOpen, question: (p.html != null ? p.html : p.chunks[0].data), at: at, answerId: r.id, quality: r.quality, reason: r.qualityReason }",
             new Dictionary<string, object> { { "company", companyId }, { "product", productId }, { "me", viewerId }, { "since", since.ToString("o") } });
-
-        var feedback = await _feedback.ListFeedbackAsync(companyId, productId, "down", 200);
-        var keys = feedback.Where(f => !string.IsNullOrEmpty(f.ThreadId)).Select(f => f.ThreadId!).Distinct().ToList();
-        var openable = new HashSet<string>();
-        if (keys.Count > 0)
-        {
-            var open = await _graph.QueryAsync<string>(
-                @"FOR t IN Threads FILTER t._key IN @keys AND t.companyId == @company
-                    AND (t.ownerId == @me OR @me IN (t.sharedWith || []) OR (t.linkShared == true AND (t.linkExpires == null OR DATE_TIMESTAMP(t.linkExpires) > DATE_NOW())))
-                    RETURN t._key",
-                new Dictionary<string, object> { { "keys", keys }, { "company", companyId }, { "me", viewerId } });
-            openable = open.ToHashSet();
-        }
-        return AnswerInsightsBuilder.Build(rows, feedback, openable, glossary, productName, days, now);
-    }
 }

@@ -5870,4 +5870,5 @@ export const $L = {
     l6813: "New",
     l6814: "This couldn't be loaded or saved. Try again.",
     l6815: "Questions asked",
+    l6816: "Period shown",
 };

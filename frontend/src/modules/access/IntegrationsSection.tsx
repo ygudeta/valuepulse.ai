@@ -11,6 +11,7 @@ type Integration = {
     clientId: string;
     name: string;
     description?: string;
+    image?: string | null;
     status: string;
     role: { id: string; name?: string };
     owner?: string;
@@ -22,6 +23,18 @@ type Role = { id: string; name: string; permissions: number };
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
     $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
+const MAX_PICTURE = 256 * 1024;
+const readPicture = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error("That file could not be read."));
+        r.readAsDataURL(file);
+    });
+const face = (i: { name: string; image?: string | null }) => [
+    i.name.trim().slice(0, 1).toUpperCase(),
+    i.image ? <img src={i.image} alt="" onerror={(e: Event) => ((e.target as HTMLElement).style.display = "none")} /> : null,
+];
 const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : $L.l5543);
 
 export const IntegrationsSection: m.ClosureComponent = () => {
@@ -179,6 +192,9 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                             list.map((i) => [
                                 <tr data-integration={i.id} data-off={i.status != "active" ? "true" : undefined} onclick={() => (open = open == i.id ? null : i.id)}>
                                     <td>
+                                        <span data-integration-face data-avatar class="vp:mr-2 vp:h-6 vp:w-6 vp:align-middle">
+                                            {face(i)}
+                                        </span>
                                         <b>{i.name}</b>
                                         {i.status != "active" && <span data-chip-off>{$L.l5545}</span>}
                                         <small>{i.description}</small>
@@ -222,6 +238,39 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                             </ul>
                                             {canEdit && (
                                                 <div data-integration-actions>
+                                                    <label class="vp:btn vp:btn-sm" data-picture-add>
+                                                        <i class="vp:i-[hugeicons--image-01]" /> {i.image ? "Change picture" : "Add picture"}
+                                                        <input
+                                                            type="file"
+                                                            accept="image/png,image/jpeg"
+                                                            hidden
+                                                            disabled={busy}
+                                                            onchange={(e: Event) => {
+                                                                const input = e.target as HTMLInputElement;
+                                                                const file = input.files?.[0];
+                                                                input.value = "";
+                                                                if (!file) return;
+                                                                if (file.size > MAX_PICTURE) {
+                                                                    error = "The picture is too large. Use a file of 256 KB or less.";
+                                                                    return;
+                                                                }
+                                                                act(async () => {
+                                                                    await api(`/access/integrations/${i.id}/avatar`, "PUT", { image: await readPicture(file) });
+                                                                });
+                                                            }}
+                                                        />
+                                                    </label>
+                                                    {i.image && (
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:btn-sm vp:btn-ghost"
+                                                            data-picture-remove
+                                                            disabled={busy}
+                                                            onclick={() => act(() => api(`/access/integrations/${i.id}/avatar`, "DELETE"))}
+                                                        >
+                                                            Remove picture
+                                                        </button>
+                                                    )}
                                                     <button
                                                         type="button"
                                                         class="vp:btn vp:btn-sm"

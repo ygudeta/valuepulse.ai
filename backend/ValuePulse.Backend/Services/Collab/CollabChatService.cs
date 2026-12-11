@@ -279,11 +279,12 @@ public sealed class CollabChatService
         rows.Reverse();
         var members = await _db.CollabChannelMembers.Where(m => m.ChannelId == channelId).Select(m => m.UserId).ToListAsync(ct);
         var memberNames = await NamesAsync(members, ct);
+        var memberImages = await ImagesAsync(members, ct);
         var lastRead = await _db.CollabChannelMembers.Where(m => m.ChannelId == channelId && m.UserId == userId).Select(m => (DateTime?)m.LastReadAt).FirstOrDefaultAsync(ct);
         return new
         {
             channel = new { id = c.Id, kind = c.Kind, name = c.Name, topic = c.Topic, @private = c.Private, meetingId = c.MeetingId },
-            members = members.Select(u => new { id = u, name = memberNames.GetValueOrDefault(u), online = CollabHub.IsOnline(u) }).ToList(),
+            members = members.Select(u => new { id = u, name = memberNames.GetValueOrDefault(u), image = memberImages.GetValueOrDefault(u), online = CollabHub.IsOnline(u) }).ToList(),
             items = await DtosAsync(rows, userId, ct),
             more = rows.Count == 60,
             lastReadAt = lastRead == null ? (DateTime?)null : Utc(lastRead.Value),
@@ -566,13 +567,14 @@ public sealed class CollabChatService
         var reactions = await _db.CollabReactions.Where(r => ids.Contains(r.MessageId)).OrderBy(r => r.Id).ToListAsync(ct);
         var mentioned = rows.SelectMany(r => MentionRx.Matches(r.Body).Where(m => m.Groups[2].Value == "user").Select(m => long.Parse(m.Groups[3].Value)));
         var names = await NamesAsync(rows.Select(r => r.UserId).Concat(reactions.Select(r => r.UserId)).Concat(mentioned), ct);
+        var images = await ImagesAsync(rows.Select(r => r.UserId), ct);
         var replyIds = rows.Where(r => r.ReplyCount > 0).Select(r => r.Id).ToList();
         var repliers = replyIds.Count == 0 ? new Dictionary<long, List<long>>()
             : (await _db.CollabMessages.Where(m => m.ParentId != null && replyIds.Contains(m.ParentId.Value) && !m.Deleted).Select(m => new { m.ParentId, m.UserId }).ToListAsync(ct))
                 .GroupBy(x => x.ParentId!.Value).ToDictionary(g => g.Key, g => g.Select(x => x.UserId).Distinct().Take(4).ToList());
         return rows.Select(m => (object)new
         {
-            id = m.Id, userId = m.UserId, author = names.GetValueOrDefault(m.UserId) ?? "Someone", body = m.Deleted ? "" : m.Body,
+            id = m.Id, userId = m.UserId, author = names.GetValueOrDefault(m.UserId) ?? "Someone", image = images.GetValueOrDefault(m.UserId), body = m.Deleted ? "" : m.Body,
             parentId = m.ParentId, createdAt = Utc(m.CreatedAt), editedAt = m.EditedAt == null ? (DateTime?)null : Utc(m.EditedAt.Value),
             deleted = m.Deleted, links = m.Links == null ? null : JsonSerializer.Deserialize<List<CollabLink>>(m.Links, Json),
             replyCount = m.ReplyCount, lastReplyAt = m.LastReplyAt == null ? (DateTime?)null : Utc(m.LastReplyAt.Value),
@@ -584,6 +586,15 @@ public sealed class CollabChatService
                 emoji = g.Key, count = g.Count(), mine = g.Any(r => r.UserId == me), names = g.Select(r => names.GetValueOrDefault(r.UserId) ?? "").ToList(),
             }).ToList(),
         }).ToList();
+    }
+
+    /// <summary>Profile picture addresses (people and integrations share Users.Image); users without one are left out.</summary>
+    private async Task<Dictionary<long, string?>> ImagesAsync(IEnumerable<long> ids, CancellationToken ct)
+    {
+        var set = ids.Distinct().ToList();
+        var files = await _db.Users.Where(u => set.Contains(u.Id) && u.Image != null && u.Image != "").Select(u => new { u.Id, u.Image }).ToListAsync(ct);
+        var blob = new ValuePulse.Backend.Shared.AzureBlobStorage(ValuePulse.Backend.Shared.ContainerNames.maincontainer);
+        return files.ToDictionary(f => f.Id, f => ValuePulse.Backend.API.Services.Auth.AvatarImage.Url(blob, f.Image));
     }
 
     private async Task<Dictionary<long, string>> NamesAsync(IEnumerable<long> ids, CancellationToken ct)

@@ -130,7 +130,10 @@ namespace ValuePulse.Backend.API.Hubs
             // =========================================================================
             // (not under "Certified sources only": the pre-computed KPI may not be certified, so the question takes the normal, checked path)
             var companyCertifiedMode = await CompanyCertifiedModeAsync();
-            var maybeCertified = CertifiedSourcesPolicy.NormalizeMode(companyCertifiedMode) != CertifiedSourcesPolicy.Off && request.CertifiedOnly != false;
+            // company On is forced by the server whatever the client sent; "choose" follows the toggle (unset counts as on)
+            var normalizedCompanyMode = CertifiedSourcesPolicy.NormalizeMode(companyCertifiedMode);
+            var maybeCertified = normalizedCompanyMode == CertifiedSourcesPolicy.On
+                || (normalizedCompanyMode == CertifiedSourcesPolicy.Choose && request.CertifiedOnly != false);
             var cachedKpi = maybeCertified ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
             if (cachedKpi != null)
             {

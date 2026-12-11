@@ -108,7 +108,8 @@ public class AgentOrchestrator
         {
             var mode = await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
                 scope.ServiceProvider, context.TenantId > 0 ? context.TenantId.ToString() : null);
-            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(mode, context.CertifiedOnly);
+            // only ever adds the mode: a hub or toggle that already set it is never cleared here
+            if (CertifiedSourcesPolicy.NormalizeMode(mode) == CertifiedSourcesPolicy.On) context.CertifiedOnly = true;
         }
         _timing.Value = new Dictionary<string, long>();
         var clock = System.Diagnostics.Stopwatch.StartNew();

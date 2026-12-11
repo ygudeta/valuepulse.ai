@@ -35,8 +35,10 @@ namespace ValuePulse.Backend.API.Controllers
         {
             if (long.TryParse(companyId, out var id) && id > 0 && services.GetService(typeof(GovernanceSettingsService)) is GovernanceSettingsService gs)
             {
-                var saved = (await gs.GetAsync(id)).CertifiedSourcesMode;
-                if (!string.IsNullOrWhiteSpace(saved)) return saved;
+                var (doc, readable) = await gs.GetWithStatusAsync(id);
+                // the saved default cannot be read and was never loaded: a compliance control fails closed, not open
+                if (!readable) return CertifiedSourcesPolicy.On;
+                if (!string.IsNullOrWhiteSpace(doc.CertifiedSourcesMode)) return doc.CertifiedSourcesMode;
             }
             return ConfiguredMode(services.GetService(typeof(IConfiguration)) as IConfiguration, companyId);
         }

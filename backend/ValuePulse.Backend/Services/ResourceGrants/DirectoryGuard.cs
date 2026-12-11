@@ -136,9 +136,15 @@ public sealed class GovernanceSettingsService
         _ready = true;
     }
 
-    public async Task<GovernanceSettingsDoc> GetAsync(long companyId)
+    public async Task<GovernanceSettingsDoc> GetAsync(long companyId) => (await GetWithStatusAsync(companyId)).Doc;
+
+    /// <summary>
+    /// The settings, and whether they could be trusted: Readable is false only when the store failed and nothing was ever
+    /// loaded for this company (a stale cached copy still counts as readable, it is the last known value).
+    /// </summary>
+    public async Task<(GovernanceSettingsDoc Doc, bool Readable)> GetWithStatusAsync(long companyId)
     {
-        if (Cache.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit.Doc;
+        if (Cache.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < Ttl) return (hit.Doc, true);
         GovernanceSettingsDoc doc;
         try
         {
@@ -149,12 +155,12 @@ public sealed class GovernanceSettingsService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // fail closed only when the company already chose closed (cached); otherwise keep the historical default
+            // keep the last known value; with none, callers that must fail closed (Certified sources only) see Readable=false
             _log.LogWarning(ex, "Governance settings unavailable for company {Company}", companyId);
-            return hit.Doc ?? new GovernanceSettingsDoc { CompanyId = companyId };
+            return hit.Doc != null ? (hit.Doc, true) : (new GovernanceSettingsDoc { CompanyId = companyId }, false);
         }
         Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
+        return (doc, true);
     }
 
     public async Task<GovernanceSettingsDoc> SaveAsync(long companyId, string accessDefault, string? by)

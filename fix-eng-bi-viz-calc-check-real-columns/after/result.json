@@ -1,0 +1,35 @@
+{
+ "ok": true,
+ "failure": null,
+ "seconds": 45,
+ "steps": [
+  "Open the dashboards page",
+  "Check AVG([dep_delay]) on board 30993888",
+  "Check AVG([delay_minutes]) on board 2881680",
+  "Check AVG([no_such_column]) on board 30993888",
+  "Ask the assistant for a formula on board 30993888",
+  "A1: check AVG([arr_delay]) equals the KPI widget SQL value",
+  "A1: check AVG([dep_delay]) equals a direct SQL AVG(dep_delay)",
+  "A10: every widget on board 30993888 still loads",
+  "Regression: dashboards list and board details still load"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-boards.png",
+  "02-check.png",
+  "03-check.png",
+  "04-check.png",
+  "05-suggest.png",
+  "06-a1-compare.png",
+  "06-regression.png",
+  "07-a1-dep-delay-sql.png",
+  "07-a10-widgets.png",
+  "08-a10-widgets.png",
+  "08-regression.png",
+  "09-regression.png",
+  "failure.png"
+ ]
+}

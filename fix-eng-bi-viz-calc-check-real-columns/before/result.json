@@ -1,0 +1,19 @@
+{
+ "ok": false,
+ "failure": "AVG([dep_delay]) on board 30993888: expected ok=true, got {\"ok\":false,\"error\":\"[dep_delay] isn't a field of this dataset.\"}",
+ "seconds": 7.3,
+ "steps": [
+  "Open the dashboards page",
+  "Check AVG([dep_delay]) on board 30993888",
+  "FAILED: AVG([dep_delay]) on board 30993888: expected ok=true, got {\"ok\":false,\"error\":\"[dep_delay] isn't a field of this dataset"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-boards.png",
+  "02-check.png",
+  "failure.png"
+ ]
+}

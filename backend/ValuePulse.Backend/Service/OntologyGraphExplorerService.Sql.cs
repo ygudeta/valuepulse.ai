@@ -74,7 +74,7 @@ namespace ValuePulse.Backend.API.Service
             "what grain; make sure joins don't multiply rows (aggregate child rows before joining them to their parent); then write the query.",
         };
 
-        public async Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true)
+        public async Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true, bool showMeasure = false)
         {
             var answer = new SqlEngineAnswer { Question = question?.Trim() };
             var total = System.Diagnostics.Stopwatch.StartNew();
@@ -174,6 +174,27 @@ namespace ValuePulse.Backend.API.Service
                 if (answer.Query != null) { answer.Query.Input = chosen.Draft.Sql; answer.Query.ExecutedSql ??= chosen.Draft.Sql; }
                 try { answer.Preview = EnginePreview(catalog, scoped, chosen.Draft.Sql, chosen.Draft.Reading); }
                 catch (Exception ex) { _logger.LogDebug(ex, "SQL engine: no ontology preview"); }
+
+                // for people (chat, research): "which hero has the most powers" also shows how many. The query is written
+                // literally (it returns what was asked), so a ranking by a measure it doesn't select gets that measure
+                // added for display; same rows, one more column. Benchmark/API callers keep the literal query.
+                if (showMeasure && WithRankingMeasure(answer.Sql, answer.Columns) is string shown)
+                {
+                    var display = await RunCandidateAsync(connection, new EngineDraft { Sql = shown, Reading = chosen.Draft.Reading }, dialect, 0);
+                    static bool Numeric(object v) => v is JsonElement { ValueKind: JsonValueKind.Number } || v is IConvertible and not string and not bool and not DateTime
+                        || double.TryParse(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _);
+                    if (display.Error == null && display.Query?.Success != false && display.Rows.Count == answer.Rows.Count
+                        && display.Columns.Count == answer.Columns.Count + 1
+                        && display.Rows.Select(r => r.LastOrDefault()).Where(v => v != null && !(v is JsonElement { ValueKind: JsonValueKind.Null })).DefaultIfEmpty("x").All(Numeric))
+                    {
+                        answer.Sql = shown;
+                        answer.Columns = display.Columns;
+                        answer.Rows = display.Rows;
+                        answer.Query = display.Query;
+                        if (answer.Query != null) { answer.Query.Input = shown; answer.Query.ExecutedSql ??= shown; }
+                        answer.Timings["shown_measure"] = 1;
+                    }
+                }
 
                 // 5. say the answer in words (callers that show the table first write it alongside the chart instead)
                 if (summarize)
@@ -521,6 +542,80 @@ Return ONLY JSON:
                 _logger.LogInformation(ex, "SQL engine: a candidate could not be written");
                 return null;
             }
+        }
+
+        private static readonly Regex AggregateCall = new(@"\b(count|sum|avg|min|max)\s*\(", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// The query with its ranking measure also selected ("SELECT name ... ORDER BY COUNT(x) DESC LIMIT 1" ->
+        /// "SELECT name, COUNT(x) AS count_x ..."), or null when the query isn't a plain top-level ranking by an aggregate
+        /// it doesn't already return (CTEs, DISTINCT, set operations and anything unusual are left alone).
+        /// </summary>
+        internal static string WithRankingMeasure(string sql, List<string> columns)
+        {
+            if (string.IsNullOrWhiteSpace(sql)) return null;
+            var q = sql.Trim().TrimEnd(';').Trim();
+            if (!Regex.IsMatch(q, @"^(select|with)\s", RegexOptions.IgnoreCase)) return null;
+            // top-level keyword positions (outside brackets, quotes and strings); after a WITH list, the main SELECT is
+            // the first one outside brackets
+            int depth = 0, main = -1, from = -1, order = -1, limit = -1; char quote = '\0';
+            bool Word(int i, string w) => string.Compare(q, i, w, 0, w.Length, StringComparison.OrdinalIgnoreCase) == 0
+                                          && (i == 0 || !char.IsLetterOrDigit(q[i - 1]) && q[i - 1] != '_')
+                                          && (i + w.Length >= q.Length || !char.IsLetterOrDigit(q[i + w.Length]) && q[i + w.Length] != '_');
+            for (var i = 0; i < q.Length; i++)
+            {
+                var c = q[i];
+                if (quote != '\0') { if (c == quote) quote = '\0'; continue; }
+                if (c is '\'' or '"' or '`') { quote = c; continue; }
+                if (c == '(') { depth++; continue; }
+                if (c == ')') { depth--; continue; }
+                if (depth != 0) continue;
+                if (Word(i, "union") || Word(i, "intersect") || Word(i, "except")) return null;
+                if (main < 0 && Word(i, "select")) main = i;
+                else if (main >= 0 && from < 0 && Word(i, "from")) from = i;
+                else if (Word(i, "order") && Regex.IsMatch(q.Substring(i), @"^order\s+by\b", RegexOptions.IgnoreCase)) order = i;
+                else if (order > 0 && (Word(i, "limit") || Word(i, "fetch") || Word(i, "offset"))) { if (limit < 0) limit = i; }
+            }
+            if (main < 0 || from < 0 || order < from || limit < 0) return null;
+            if (Regex.IsMatch(q.Substring(main), @"^select\s+distinct\b", RegexOptions.IgnoreCase)) return null;
+            var by = Regex.Replace(q.Substring(order, limit - order), @"^order\s+by\s+", "", RegexOptions.IgnoreCase);
+            // the first ordering term
+            int d = 0, end = by.Length; quote = '\0';
+            for (var i = 0; i < by.Length; i++)
+            {
+                var c = by[i];
+                if (quote != '\0') { if (c == quote) quote = '\0'; continue; }
+                if (c is '\'' or '"' or '`') quote = c;
+                else if (c == '(') d++;
+                else if (c == ')') d--;
+                else if (c == ',' && d == 0) { end = i; break; }
+            }
+            var expr = Regex.Replace(by.Substring(0, end).Trim(), @"\s+(asc|desc)?(\s+nulls\s+(first|last))?\s*$", "", RegexOptions.IgnoreCase).Trim();
+            // an aggregate, or a plain (qualified) column such as a CTE's pc.power_count; the caller keeps the result only
+            // when the added column is numeric
+            var plain = Regex.Match(expr, @"^(?:[\w""`]+\.)?[""`]?(\w+)[""`]?$");
+            if (!AggregateCall.IsMatch(expr) && !plain.Success) return null;
+            var select = q.Substring(main, from - main);
+            string Norm(string x) => Regex.Replace(x, @"\s+", "").ToLowerInvariant();
+            if (Norm(select).Contains(Norm(expr))) return null;
+            var m = Regex.Match(expr, @"^(count|sum|avg|min|max)\s*\(\s*(distinct\s+)?([\w.""`]+|\*)\s*\)$", RegexOptions.IgnoreCase);
+            // a readable name: COUNT(DISTINCT hp.power_id) -> power_count, SUM(f.revenue) -> total_revenue
+            string alias = "measure";
+            if (plain.Success) alias = plain.Groups[1].Value.ToLowerInvariant();
+            else if (m.Success)
+            {
+                var fn = m.Groups[1].Value.ToLowerInvariant();
+                var col = Regex.Replace(m.Groups[3].Value.Split('.').Last().Trim('"', '`').ToLowerInvariant(), @"(^id_|_id$|^id$)", "");
+                alias = m.Groups[3].Value == "*" || col.Length == 0 ? "count"
+                    : fn switch { "count" => $"{col}_count", "sum" => $"total_{col}", "avg" => $"average_{col}", _ => $"{fn}_{col}" };
+            }
+            alias = Regex.Replace(alias, @"[^a-z0-9_]", "_");
+            if (columns?.Any(c => string.Equals(c, alias, StringComparison.OrdinalIgnoreCase)) == true)
+            {
+                if (plain.Success) return null; // already returned under that name
+                alias += "_value";
+            }
+            return q.Substring(0, from).TrimEnd() + $", {expr} AS {alias} " + q.Substring(from);
         }
 
         private async Task<EngineRun> RunCandidateAsync(ConnectionDB connection, EngineDraft draft, string dialect, int order)

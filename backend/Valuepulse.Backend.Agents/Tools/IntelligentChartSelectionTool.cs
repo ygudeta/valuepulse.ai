@@ -84,6 +84,12 @@ namespace Valuepulse.Backend.Agents.Tools
 
             var dims = classified.Where(c => c.Classification == ColumnClass.Dimension).ToList();
             var metrics = classified.Where(c => c.Classification == ColumnClass.Metric).ToList();
+            // rows told apart only by a key (customer_id, total) are labelled by that key
+            if (dimCount == 0 && rowCount > 1 && classified.FirstOrDefault(c => c.Classification == ColumnClass.Identifier) is { } key)
+            {
+                dims = new List<ClassifiedColumn> { key };
+                dimCount = 1;
+            }
 
             // a code and its name (DTW / Detroit Metropolitan) are one category: both unique on every row
             if (dimCount == 2 && rowCount > 1)
@@ -96,8 +102,9 @@ namespace Valuepulse.Backend.Agents.Tools
                 if (dims.All(UniquePerRow)) dimCount = 1;
             }
 
-            // 1. Scalar KPI / gauge (gauge only when classified as percent and value fits 0–100 dial)
-            if (rowCount == 1 && metricCount >= 1 && dimCount == 0 && timeCount == 0)
+            // 1. Scalar KPI / gauge (gauge only when classified as percent and value fits 0–100 dial). One row with one
+            // measure and its labels ("Spectre, id 637, 49 powers": the answer to "which hero has the most") is a KPI too.
+            if (rowCount == 1 && timeCount == 0 && (metricCount >= 1 && dimCount == 0 || metricCount == 1 && dimCount <= 2))
             {
                 if (metricCount == 1)
                 {
@@ -180,8 +187,10 @@ namespace Valuepulse.Backend.Agents.Tools
             if (dimCount == 1 && metricCount == 1 && ChartShapeHeuristics.ShouldRecommendBoxplot(classified, rows))
                 return "boxplot";
 
-            // 10. Funnel (1 dim + 1 metric, 3-8 rows, values roughly decreasing)
-            if (dimCount == 1 && metricCount == 1 && rowCount >= 3 && rowCount <= 8)
+            // 10. Funnel (1 dim + 1 metric, 3-8 rows, values roughly decreasing) only for stages of a process: a top-5
+            // ranking also decreases, and reads as a sorted bar, not a funnel
+            if (dimCount == 1 && metricCount == 1 && rowCount >= 3 && rowCount <= 8
+                && System.Text.RegularExpressions.Regex.IsMatch(dims[0].Name ?? "", @"(stage|step|phase|funnel)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             {
                 int metricIdx = classified.FindIndex(c => c.Classification == ColumnClass.Metric);
                 var values = rows.Select(r => TryParseDouble(r[metricIdx])).Where(v => !double.IsNaN(v)).ToList();
@@ -194,7 +203,10 @@ namespace Valuepulse.Backend.Agents.Tools
             {
                 var primaryDim = dims.First();
 
-                if (primaryDim.DistinctCount >= 2 && primaryDim.DistinctCount <= 6)
+                // a top-N cut (LIMIT / TOP / FETCH FIRST) is part of a larger whole: slices of it would misstate shares
+                var sql = query.ExecutedSql ?? query.Input ?? "";
+                bool cut = System.Text.RegularExpressions.Regex.IsMatch(sql, @"\b(limit\s+\d+|top\s*\(?\s*\d+|fetch\s+first)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!cut && primaryDim.DistinctCount >= 2 && primaryDim.DistinctCount <= 6)
                     return "pie";
                 if (primaryDim.DistinctCount <= 40)
                     return "bar";

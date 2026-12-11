@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ValuePulse.Backend.API.Services.AiModels;
 using ValuePulse.Backend.Connectors.AI;
@@ -12,7 +13,7 @@ public class AiUsageLoggerTests
     public async Task LogAsync_PersistsUsageWithUserModelAndComponent()
     {
         await using var db = CreateDbContext();
-        var logger = new AiUsageLogger(db, NullLogger<AiUsageLogger>.Instance);
+        var logger = CreateLogger(db);
 
         await logger.LogAsync(new AiUsageLogEntry
         {
@@ -56,7 +57,7 @@ public class AiUsageLoggerTests
     public async Task LogAsync_PersistsExactProviderMetadataWhenNotEstimated()
     {
         await using var db = CreateDbContext();
-        var logger = new AiUsageLogger(db, NullLogger<AiUsageLogger>.Instance);
+        var logger = CreateLogger(db);
 
         await logger.LogAsync(new AiUsageLogEntry
         {
@@ -96,7 +97,7 @@ public class AiUsageLoggerTests
     public async Task LogAsync_SkipsRowsWithoutCompany()
     {
         await using var db = CreateDbContext();
-        var logger = new AiUsageLogger(db, NullLogger<AiUsageLogger>.Instance);
+        var logger = CreateLogger(db);
 
         await logger.LogAsync(new AiUsageLogEntry
         {
@@ -107,6 +108,12 @@ public class AiUsageLoggerTests
 
         (await db.AiUsageRecords.CountAsync()).Should().Be(0, "usage cannot be attributed without a company");
     }
+
+    // The logger writes in its own scope; hand every scope the test's in-memory context so rows land where the test reads.
+    private static AiUsageLogger CreateLogger(AppDbContext db) =>
+        new(
+            new ServiceCollection().AddSingleton(db).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<AiUsageLogger>.Instance);
 
     private static AppDbContext CreateDbContext()
     {

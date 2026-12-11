@@ -1,6 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using ValuePulse.Backend.Connectors.AI;
 using ValuePulse.Backend.API.Services.AiModels;
 using ValuePulse.Backend.Models.API.AIModels;
 using ValuePulse.Backend.Models.DB;
@@ -379,7 +382,17 @@ public class AiModelCatalogServiceTests
         new(
             db,
             CreateLocalCatalog(),
-            NullLogger<AiModelCatalogService>.Instance);
+            NullLogger<AiModelCatalogService>.Instance,
+            new MemoryCache(new MemoryCacheOptions()),
+            Options.Create(new AiModelRoutingOptions()),
+            // same platform defaults the resolver tests use
+            Options.Create(new AiDefaultProviderOptions { ProviderId = "wfrdzzmkiy", ModelId = "gpt-4.1-mini", DeploymentName = "gpt-4.1-mini" }),
+            Options.Create(new AiEmbeddingOptions { ProviderId = "wfrdzzmkiy", ModelId = "text-embedding-3-small", DeploymentName = "text-embedding-3-small" }),
+            new AiProviderDirectory(
+                db,
+                CreateLocalCatalog(),
+                Options.Create(new AiProviderRuntimeOptions()),
+                NullLogger<AiProviderDirectory>.Instance));
 
     private static AppDbContext CreateDbContext()
     {

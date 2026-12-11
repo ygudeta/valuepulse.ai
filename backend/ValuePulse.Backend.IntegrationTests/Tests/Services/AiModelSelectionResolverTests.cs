@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ValuePulse.Backend.API.Services.AiModels;
 using ValuePulse.Backend.Connectors.AI;
@@ -162,7 +164,8 @@ public class AiModelSelectionResolverTests
 
     private static AiModelSelectionResolver CreateResolver(AppDbContext db) =>
         new(
-            db,
+            CreateScopeFactory(db),
+            new MemoryCache(new MemoryCacheOptions()),
             CreateLocalCatalog(),
             Options.Create(new AiDefaultProviderOptions
             {
@@ -180,7 +183,15 @@ public class AiModelSelectionResolverTests
                 Endpoint = "https://fallback.example.com/",
                 ApiKey = "fallback-key"
             }),
-            Options.Create(new AiProviderRuntimeOptions()));
+            Options.Create(new AiProviderRuntimeOptions()),
+            Options.Create(new AiModelRoutingOptions()));
+
+    // The resolver opens its own scope per lookup; hand every scope the test's in-memory context.
+    private static IServiceScopeFactory CreateScopeFactory(AppDbContext db) =>
+        new ServiceCollection()
+            .AddSingleton(db)
+            .BuildServiceProvider()
+            .GetRequiredService<IServiceScopeFactory>();
 
     private static AppDbContext CreateDbContext()
     {

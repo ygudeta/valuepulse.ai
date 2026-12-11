@@ -171,16 +171,23 @@ namespace ValuePulse.Backend.API.Service
                 var chosen = best.OrderBy(r => r.Order).First();
                 answer.Agreeing = best.Count();
                 // a short follow-up ("and by month") that lost the previous query's filters is asked once more, with the
-                // filters named; the new answer is used only if it ran, has rows and keeps them
+                // filters named. An answer that still lacks the filters is never returned as a success: another candidate that
+                // kept them is used, else the retry, else the question fails with a plain message.
                 if (FollowUpContext.KeepFiltersProblem(answer.Question, previousSql, chosen.Draft.Sql) is { } keepFilters)
                 {
-                    var redo = await WriteRunRepairAsync(answer.Question, previous, schema, definitions, dialect, CandidateStyles[0], (chosen.Draft.Sql, keepFilters), SqlEngineLlm, scope, ct);
-                    if (redo?.Draft?.Sql != null && redo.Error == null && redo.Rows.Count > 0 && FollowUpContext.DroppedPredicates(previousSql, redo.Draft.Sql).Count == 0)
+                    var keeper = ok.Where(r => r.Draft?.Sql != null && FollowUpContext.DroppedPredicates(previousSql, r.Draft.Sql).Count == 0)
+                        .OrderBy(r => r.Order).FirstOrDefault();
+                    if (keeper == null)
                     {
-                        chosen = redo;
-                        answer.Agreeing = 1;
-                        answer.Timings["keep_filters"] = 1;
+                        var redo = await WriteRunRepairAsync(answer.Question, previous, schema, definitions, dialect, CandidateStyles[0], (chosen.Draft.Sql, keepFilters), SqlEngineLlm, scope, ct);
+                        if (redo?.Draft?.Sql != null && redo.Error == null && FollowUpContext.DroppedPredicates(previousSql, redo.Draft.Sql).Count == 0)
+                            keeper = redo;
                     }
+                    if (keeper == null)
+                        return Fail("This follow-up should keep the filters of the previous question, but no query that keeps them could be run. Please ask the full question (for example, \"cancelled flights by month\").");
+                    chosen = keeper;
+                    answer.Agreeing = 1;
+                    answer.Timings["keep_filters"] = 1;
                 }
                 answer.Sql = chosen.Draft.Sql;
                 answer.Reading = chosen.Draft.Reading;

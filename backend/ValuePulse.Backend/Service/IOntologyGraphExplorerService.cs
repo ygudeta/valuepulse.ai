@@ -25,7 +25,9 @@ namespace ValuePulse.Backend.API.Service
         Task<InvestigationResult> InvestigateAsync(string productId, InvestigationRequest request, CancellationToken ct = default);
 
         /// <summary>Ontology-grounded SQL answer: entities the question needs, several candidate queries, the result most agree on.</summary>
-        Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default);
+        Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true);
+        /// <summary>The one- or two-sentence answer for a result <see cref="AnswerWithSqlAsync"/> returned with summarize: false.</summary>
+        Task<string> SummarizeSqlAnswerAsync(SqlEngineAnswer answer, CancellationToken ct = default);
         Task<ConceptDataResult> GetInvestigationStepRowsAsync(string productId, string investigationId, int step, int skip = 0, int limit = 50);
         Task<ConceptDataResult> GetConceptDataAsync(string productId, string key, string linkedConcept = null, string item = null, int skip = 0, int limit = 50);
         Task<OntologyItemsGraph> GetConceptGraphAsync(string productId, string key, string query = null, int limitRoot = 10, int limitBranch = 10, bool includeScope = true);

@@ -81,6 +81,9 @@ public sealed class AiModelRequestContext
 public sealed class AiChatCompletionRequest
 {
     public string Prompt { get; set; } = "";
+    /// <summary>Optional text sent before <see cref="Prompt"/> that many calls share (a schema, rules): cached by providers
+    /// that support prompt caching (Anthropic: an ephemeral cache breakpoint), simply prepended for the others.</summary>
+    public string? CachePrefix { get; set; }
     /// <summary>Optional system prompt. Sent natively to Anthropic; prepended to <see cref="Prompt"/> for other providers.</summary>
     public string? SystemPrompt { get; set; }
     public int? MaxTokens { get; set; }

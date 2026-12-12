@@ -1,0 +1,50 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/threads",
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 72.3,
+ "steps": [
+  "Drawer: rename a thread with ... > Edit > Save",
+  "After a reload: the new name is there and the description is unchanged",
+  "Change the description and Save, then reload",
+  "Clear the description and Save, then reload",
+  "Drawer: ... > Delete > Delete",
+  "Row menu: ... > Edit > Save updates the row",
+  "Row menu: ... > Delete removes the row",
+  "Tick two threads and use the toolbar Delete",
+  "PulseIQ sidebar: rename, pin and delete still work"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-edit-name.png",
+  "01-integrations.png",
+  "01-saved.png",
+  "02-after-reload.png",
+  "02-detail.png",
+  "03-A2-failed.png",
+  "03-description-kept.png",
+  "03-picture-on-row.png",
+  "04-channel.png",
+  "04-description-cleared.png",
+  "05-drawer-delete-confirm.png",
+  "05-drawer-deleted.png",
+  "05-picture-in-collabiq.png",
+  "06-removed.png",
+  "06-row-renamed.png",
+  "07-row-deleted.png",
+  "08-bulk-confirm.png",
+  "08-bulk-deleted.png",
+  "08-two-ticked.png",
+  "09-sidebar-deleted.png",
+  "09-sidebar-pinned.png",
+  "09-sidebar-renamed.png",
+  "failure.png"
+ ]
+}

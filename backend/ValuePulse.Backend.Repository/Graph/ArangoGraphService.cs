@@ -2409,6 +2409,16 @@ FOR db IN Database
             });
         }
 
+        /// <summary>Deletes several documents in one query, which Arango runs as one transaction: all or none.</summary>
+        public async Task DeleteDocumentsAsync(string collectionName, IReadOnlyCollection<string> keys)
+        {
+            await _client.Cursor.PostCursorAsync<object>(new PostCursorBody
+            {
+                Query = "FOR k IN @keys REMOVE { _key: k } IN @@c",
+                BindVars = new Dictionary<string, object> { { "@c", collectionName }, { "keys", keys } },
+            });
+        }
+
         public async Task<string> UpsertVertexAsync<T>(string collectionName, string key, T document)
         {
             // AQL UPSERT matches on the _key. 

@@ -296,6 +296,7 @@ public sealed class CollabService
         m.InviteLog = await DeliverAsync(m, "REQUEST", ct);
         m.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        if (_services.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnMeetingAsync(m, ct);
         return await GetAsync(companyId, userId, m.Id, ct);
     }
 
@@ -410,6 +411,7 @@ public sealed class CollabService
         m.Sequence++;
         m.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        if (_services.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnMeetingAsync(m, ct);
         if (m.SeriesId is Guid series)
         {
             // one occurrence changed: guests get an update for that date only; calendars skip it in the series and

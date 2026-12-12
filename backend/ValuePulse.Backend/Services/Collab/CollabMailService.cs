@@ -28,6 +28,8 @@ public sealed class CollabSendInput
     public uint? ReplyUid { get; set; }
     /// <summary>reply, replyAll, forward</summary>
     public string? Mode { get; set; }
+    /// <summary>Set by the server only (an agent answering a mail).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? InReplyTo { get; set; }
 }
 
 public sealed class CollabAttachmentInput { public string Name { get; set; } = ""; public string? ContentType { get; set; } public string Data { get; set; } = ""; }
@@ -582,6 +584,7 @@ public sealed class CollabMailService
         msg.Cc.AddRange(cc);
         msg.Bcc.AddRange(bcc);
         msg.Subject = input.Subject?.Trim() ?? "";
+        if (!string.IsNullOrEmpty(input.InReplyTo)) { msg.InReplyTo = input.InReplyTo; msg.References.Add(input.InReplyTo); }
 
         using var imap = await ImapAsync(address, ct);
         MimeMessage? original = null;
@@ -637,6 +640,9 @@ public sealed class CollabMailService
             await smtp.DisconnectAsync(true, ct);
         }
         await NotifyDeliveredAsync(companyId, msg, ct);
+        if (_services.GetService<Agents.AgentEventService>() is { } agentEvents)
+            await agentEvents.OnMailAsync(companyId, userId,
+                msg.To.Mailboxes.Concat(msg.Cc.Mailboxes).Concat(msg.Bcc.Mailboxes).Select(a => a.Address), msg.MessageId, msg.Subject, HtmlToText(input.Html), ct);
         var sent = await RoleFolderAsync(imap, "sent", ct);
         if (sent != null) await sent.AppendAsync(msg, MessageFlags.Seen, ct);
         await imap.DisconnectAsync(true, ct);

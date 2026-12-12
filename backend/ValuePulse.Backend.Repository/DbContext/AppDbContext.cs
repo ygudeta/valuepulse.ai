@@ -50,6 +50,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
         public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
         public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
+        public DbSet<AgentProfileDb> AgentProfiles { get; set; }
+        public DbSet<AgentEventDb> AgentEvents { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -433,6 +435,17 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.UserId);
             });
             modelBuilder.Entity<UserDB>().Property(e => e.Kind).HasDefaultValue("person");
+            modelBuilder.Entity<AgentProfileDb>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.HasIndex(e => e.WebhookKey).IsUnique();
+            });
+            modelBuilder.Entity<AgentEventDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.AgentId, e.State });
+                entity.HasIndex(e => new { e.CompanyId, e.RefKind, e.RefId });
+                entity.HasIndex(e => new { e.AgentId, e.Source, e.DeliveryId }).IsUnique();
+            });
 
             modelBuilder.Entity<AccessEventDb>(entity =>
             {

@@ -75,15 +75,17 @@ export default async ({ page, step, shot, web }) => {
     const count = (re) => texts.filter((t) => re.test(t)).length;
     check(count(new RegExp("Posted a message in #" + CHANNEL.name)) === 2, "two message rows: " + texts.join(" | "));
     check(count(new RegExp("Created the file “" + DOC)) === 1, "one document row");
-    check(count(/query\.run/) === 1, "one query row");
-    check(count(/repositoryQuery[\s\S]*superhero\.superhero/) === 1, "the table the query was allowed to read is on the record too");
+    check(count(/query\.run/) === 1 && count(/Ran a query/) === 1, "one row for the query: " + texts.join(" | "));
+    check(count(/repositoryQuery/) === 0, "no second row for the table check");
     check(count(/Denied/) === 1, "one denied row");
     check(texts.every((t) => t.includes(NAME) && t.includes("Agent")), "name and badge on every row");
     check(!(await page.content()).includes(MARKER), "no query text on the page");
     await shot("agent-rows");
     await rows().filter({ hasText: "query.run" }).click();
     await page.waitForTimeout(800);
-    check(!(await page.locator("[data-audit-detail]").innerText()).includes("select"), "no query text in the detail");
+    const detail = await page.locator("[data-audit-detail]").innerText();
+    check(!detail.includes("select"), "no query text in the detail");
+    check(detail.includes("table " + TABLE), "the query row names the table it read: " + detail);
     await shot("query-detail");
 
     await step("The address keeps both filters: reload");
@@ -129,6 +131,25 @@ export default async ({ page, step, shot, web }) => {
     check(page.url().includes("who=" + agentId), "linked view");
     check((await page.locator("[data-audit-person]").inputValue()) === agentId, "agent picked");
     await shot("from-profile");
+
+    await step("The agent saves two queries and deletes both at once: the log names each one");
+    const saved = [];
+    for (const letter of ["A", "B"]) {
+        const r = await agent("POST", "/explorer", { name: `factory-test saved query ${letter}`, input: `select '${MARKER}' as marker`, source: { from: "connection", entity: "0" } }); // no source to inspect: this slot has no catalog graph
+        check(r.status === 200, "saved query " + letter);
+        saved.push(String(r.json.data.id));
+    }
+    const removed = await agent("DELETE", "/explorer", { queries: saved });
+    check(removed.status === 204, "delete both " + removed.status);
+    await page.reload();
+    await rows().first().waitFor();
+    await settle();
+    const after = await rows().allInnerTexts();
+    for (const letter of ["A", "B"])
+        check(after.filter((t) => t.includes(`Deleted the saved query “factory-test saved query ${letter}”`)).length === 1, "one named delete row " + letter + ": " + after.slice(0, 8).join(" | "));
+    check(!(await page.content()).includes(MARKER), "no query text after saving queries");
+    await rows().filter({ hasText: "Deleted the saved query" }).first().scrollIntoViewIfNeeded();
+    await shot("named-deletes");
 
     await step("Clean up: the agent removes its test data, the admin removes the agent");
     for (const id of messages) if (id) await agent("DELETE", `/collab/chat/messages/${id}`);

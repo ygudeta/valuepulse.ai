@@ -5,7 +5,7 @@
   "/access/integrations",
   "/access/audit"
  ],
- "seconds": 20.2,
+ "seconds": 23,
  "steps": [
   "The admin creates an AI agent with an agent role",
   "The agent signs in with its own credentials and works: two messages, a document, a query, one refused change",
@@ -16,11 +16,12 @@
   "Export CSV follows the agent filter",
   "The agent's profile has its activity timeline",
   "Open in Audit log lands on the log filtered to this agent",
+  "The agent saves two queries and deletes both at once: the log names each one",
   "Clean up: the agent removes its test data, the admin removes the agent"
  ],
  "pageErrors": [],
- "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.mp4",
- "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.gif",
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.gif",
  "demo": null,
  "screenshots": [
   "01-agent-created.png",
@@ -38,6 +39,8 @@
   "08-activity.png",
   "09-from-profile.png",
   "10-cleaned-up.png",
+  "10-named-deletes.png",
+  "11-cleaned-up.png",
   "failure.png"
  ]
 }

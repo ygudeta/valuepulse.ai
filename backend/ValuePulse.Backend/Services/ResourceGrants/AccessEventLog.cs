@@ -148,26 +148,40 @@ public class AccessEventLog
 
     /// <summary>
     /// Records an agent's command-line activity under its own account, channel "cli". Reports can be sent again after a
-    /// lost answer: an event already on record (same agent and id) is left out. Unlike the other writers this one throws,
-    /// so the runner knows to send the report again. Returns how many were new.
+    /// lost answer, even while the first is still being stored: an event already on record (same agent and id) is left out.
+    /// A report is stored whole or not at all, and unlike the other writers this one throws, so the runner knows to send
+    /// it again. Returns how many were new.
     /// </summary>
-    public async Task<int> WriteReportedAsync(long companyId, long userId, string task, IReadOnlyCollection<Reported> events, CancellationToken ct)
+    public Task<int> WriteReportedAsync(long companyId, long userId, string task, IReadOnlyCollection<Reported> events, CancellationToken ct)
+    {
+        if (!_db.Database.IsRelational()) return InsertReportedAsync(companyId, userId, task, events, ct); // in-memory databases (tests)
+        return _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var agent = $"agent-activity:{companyId}:{userId}"; // one report of an agent at a time, until the commit
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({agent}, 0))", ct);
+            var saved = await InsertReportedAsync(companyId, userId, task, events, ct);
+            await tx.CommitAsync(ct);
+            return saved;
+        });
+    }
+
+    private async Task<int> InsertReportedAsync(long companyId, long userId, string task, IReadOnlyCollection<Reported> events, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        string IdOf(Reported e) => Fit(e.Id, 64)!;
-        var ids = events.Select(IdOf).Distinct().ToList();
+        var ids = events.Select(e => e.Id).Distinct().ToList();
         var known = (await _db.AccessEvents.AsNoTracking()
             .Where(e => e.CompanyId == companyId && e.UserId == userId && e.Channel == "cli" && e.RequestId != null && ids.Contains(e.RequestId))
             .Select(e => e.RequestId!).ToListAsync(ct)).ToHashSet();
         var saved = 0;
         foreach (var e in events.OrderBy(e => e.At))
         {
-            if (!known.Add(IdOf(e))) continue;
+            if (!known.Add(e.Id)) continue;
             var row = Row(companyId, userId, AuditActors.Agent);
             var at = DateTime.SpecifyKind(e.At.Kind == DateTimeKind.Local ? e.At.ToUniversalTime() : e.At, DateTimeKind.Utc);
             // the time is the runner's own: one that can't be right becomes the time it arrived
             row.AtUtc = at > now || at < now.AddDays(-30) ? now : at;
-            (row.ResourceKind, row.ResourceId, row.Action, row.Channel, row.RequestId, row.Detail) = ("command_line", task, e.Action, "cli", IdOf(e), e.Detail);
+            (row.ResourceKind, row.ResourceId, row.Action, row.Channel, row.RequestId, row.Detail) = ("command_line", task, e.Action, "cli", e.Id, e.Detail);
             (row.Allowed, row.Via) = (e.Outcome == "done", e.Outcome == "done" ? "reported" : e.Outcome);
             await InsertAsync(row, ct);
             saved++;

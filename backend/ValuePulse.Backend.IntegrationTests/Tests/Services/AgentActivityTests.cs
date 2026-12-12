@@ -81,11 +81,57 @@ public partial class AgentAuditTests
     [InlineData("psql postgres://me:hunter22@localhost/db", "hunter22")]
     [InlineData("run --x eyJhbGciOiJI.eyJzdWIiOiIx.sig", "eyJzdWIiOiIx")]
     [InlineData("export API_KEY=\"hunter22 and more\"", "hunter22")]
+    [InlineData("mysql --password hunter22 -e x", "hunter22")]
+    [InlineData("mysql -u root -phunter22 db", "hunter22")]
+    [InlineData("deploy --token 'hunter22 x'", "hunter22")]
+    [InlineData("curl -u admin:hunter22 https://x.test", "hunter22")]
+    [InlineData("az x 'AccountName=a;AccountKey=hunter22=='", "hunter22")]
+    [InlineData("curl 'https://a.test/b?sv=1&sig=hunter22'", "hunter22")]
+    [InlineData("git clone https://hunter22@github.com/o/r", "hunter22")]
+    [InlineData("redis-cli -u redis://:hunter22@localhost", "hunter22")]
+    [InlineData("curl -d \"{\\\"password\\\":\\\"hunter22\\\"}\" x", "hunter22")]
+    [InlineData("curl -H 'Cookie: a=1; sid=hunter22' x", "hunter22")]
+    [InlineData("PASSWORD=ab&hunter22 run", "hunter22")]
+    [InlineData("export PASSWORD=\"hunter22 never closed", "hunter22")]
     public async Task Secrets_are_removed_even_when_the_runner_sent_them(string command, string secret)
     {
         var world = new World();
         await ReportAsync(world, Agent, Did("a", "Bash", command));
         (await RowsAsync(world)).Should().ContainSingle().Which.Detail.Should().Contain("[secret]").And.NotContain(secret);
+    }
+
+    [Theory]
+    [InlineData("git push -u origin main")]
+    [InlineData("git checkout -b feat/a")]
+    [InlineData("dotnet test --filter AgentAuditTests")]
+    public async Task Ordinary_commands_are_kept_as_they_were(string command)
+    {
+        var world = new World();
+        await ReportAsync(world, Agent, Did("a", "Bash", command));
+        (await RowsAsync(world)).Should().ContainSingle().Which.Detail.Should().Be(command);
+    }
+
+    [Fact]
+    public async Task A_full_report_of_awkward_text_is_handled_quickly()
+    {
+        var world = new World();
+        var awkward = new[] { "pwd", "token-", "://a", "mysql -p", "eyJ", "-u a" }.Select(p => string.Concat(Enumerable.Repeat(p, 4000 / p.Length + 1))).ToArray();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        (await ReportAsync(world, Agent, Enumerable.Range(0, 200).Select(i => Did("x" + i, "Bash", awkward[i % awkward.Length])).ToArray())).Should().BeOfType<OkObjectResult>();
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Theory]
+    [InlineData("API_KEY=hunter22", "a")]
+    [InlineData("=HYPERLINK(1)", "a")]
+    [InlineData("T7", "65-characters-long-0000000000000000000000000000000000000000000000")]
+    public async Task Tasks_and_ids_must_be_short_references(string task, string id)
+    {
+        var world = new World();
+        await world.RequestAsync(Agent, Route("AgentActivity", "Report"), "POST", inside: async ctx =>
+            (await new AgentActivityController(ctx.RequestServices.GetRequiredService<AccessEventLog>(), new Reporter(Agent))
+                .Report(new("s1", task, new() { Did(id, "Bash", "ls") }), default)).Should().BeOfType<BadRequestObjectResult>());
+        (await RowsAsync(world)).Should().NotContain(r => r.Channel == "cli");
     }
 
     [Fact]

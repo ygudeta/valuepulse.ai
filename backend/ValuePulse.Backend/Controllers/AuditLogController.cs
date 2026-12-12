@@ -262,7 +262,8 @@ public sealed class AuditLogController : ControllerBase
         var rows =await Query(f, agents).OrderByDescending(e => e.AtUtc).Take(50_000).ToListAsync(ct);
         var (people, names) = await NamesAsync(rows, ct);
         var backoffice = await BackofficeAsync();
-        static string C(string? s) => s == null ? "" : "\"" + s.Replace("\"", "\"\"") + "\"";
+        // a cell that starts like a formula gets an apostrophe, so a spreadsheet shows it and never runs it
+        static string C(string? s) => s == null ? "" : "\"" + (s.Length > 0 && s[0] is ('=' or '+' or '-' or '@' or '\t' or '\r') ? "'" : "") + s.Replace("\"", "\"\"") + "\"";
         var sb = new StringBuilder("time_utc,person,email,actor,channel,action,kind,resource_id,resource,outcome,via,rows,ip,request_id,detail\n");
         foreach (var e in rows)
         {

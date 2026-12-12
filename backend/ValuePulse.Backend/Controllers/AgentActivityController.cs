@@ -34,9 +34,10 @@ public sealed class AgentActivityController : ControllerBase
             return StatusCode(403, new { message = "Only an AI agent account can report command-line activity, and only its own." });
         if (report?.Events is not { Count: > 0 and <= MaxEvents } events)
             return BadRequest(new { message = $"Send 1 to {MaxEvents} events." });
-        if (events.Any(e => e == null || string.IsNullOrWhiteSpace(e.Id) || string.IsNullOrWhiteSpace(e.Tool) || e.Outcome is not ("done" or "failed" or "blocked")))
-            return BadRequest(new { message = "Each event needs an id, a tool and an outcome: done, failed or blocked." });
+        if (events.Any(e => e == null || !IsName(e.Id) || !IsName(e.Tool) || e.Outcome is not ("done" or "failed" or "blocked")))
+            return BadRequest(new { message = "Each event needs an id, a tool and an outcome: done, failed or blocked. " + NameRule });
         var resource = string.IsNullOrWhiteSpace(report.Task) ? "-" : report.Task.Trim();
+        if (!IsName(resource)) return BadRequest(new { message = "The task must be a short reference, such as a ticket number. " + NameRule });
         var saved = await _log.WriteReportedAsync(_me.CompanyId, _me.UserId, resource, events.Select(e =>
             new AccessEventLog.Reported(e.Id!, e.At, ActionOf(e.Tool!), Clean(e.Tool is "Bash" or "Edit" or "Write" ? e.Subject : $"{e.Tool}: {e.Subject}"), e.Outcome!)).ToList(), ct);
         // the report is not an action of its own: its events are the record
@@ -53,21 +54,43 @@ public sealed class AgentActivityController : ControllerBase
         _ => "cli.tool",
     };
 
+    private const string NameRule = "Ids, tools and tasks are up to 64 letters, digits and . _ : # / - with no secrets.";
+
+    /// <summary>Ids, tools and tasks are references, not text: they are shown as they are, so nothing else may hide in them.</summary>
+    private static bool IsName(string? value) => value is { Length: > 0 and <= 64 }
+        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '#' or '/' or '-') && Clean(value) == value;
+
+    // NonBacktracking: the text comes from the caller, and no text may take more than linear time
+    private static Regex Rx(string pattern) => new(pattern, RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private const string Value = @"(?:\\*""[^""]*""?|'[^']*'?|[^\s""']+)";
+    private const string Word = "(?:password|passwd|pwd|passphrase|secret|token|credential|cookie|(?:api|access|account|private|signing|encryption)[_-]?key)";
+
     private static readonly (Regex Pattern, string With)[] Secrets =
     {
-        (new(@"-----BEGIN[\s\S]*", RegexOptions.Compiled), "[secret]"),
-        (new(@"\beyJ[\w-]{8,}\.[\w.-]+", RegexOptions.Compiled), "[secret]"),
-        (new(@"\b(sk-[\w-]{12,}|gh[pousr]_\w{16,}|github_pat_\w{16,}|AKIA\w{12,}|xox[abprs]-[\w-]{8,}|dapi\w{16,}|AIza[\w-]{20,})", RegexOptions.Compiled), "[secret]"),
-        (new(@"\b(bearer|basic)\s+[\w.~+/=-]{6,}", RegexOptions.Compiled | RegexOptions.IgnoreCase), "$1 [secret]"),
-        (new(@"(://[^/\s:@]+:)[^@\s/]+@", RegexOptions.Compiled), "$1[secret]@"),
-        (new(@"([\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|credential|cookie)[\w-]*[""']?\s*[=:]\s*)(""[^""]*""|'[^']*'|[^\s""'&;,}]+)", RegexOptions.Compiled | RegexOptions.IgnoreCase), "$1[secret]"),
+        (Rx(@"-----BEGIN[\s\S]*"), "[secret]"),
+        (Rx(@"\beyJ[\w-]{8,}\.[\w.-]+"), "[secret]"),
+        (Rx(@"\b(?:sk-[\w-]{12,}|gh[pousr]_\w{16,}|github_pat_\w{16,}|AKIA\w{12,}|xox[abprs]-[\w-]{8,}|dapi\w{16,}|AIza[\w-]{20,})"), "[secret]"),
+        (Rx(@"((?:authorization|cookie)\s*:\s*)[^""'\r\n]+"), "$1[secret]"),
+        (Rx(@"\b(bearer|basic)\s+[\w.~+/=-]{6,}"), "$1 [secret]"),
+        // sign-in inside an address: user:password@, :password@ or token@
+        (Rx(@"(://)[^/\s@""']+@"), "$1[secret]@"),
+        (Rx(@"([?&]sig=)[^&\s""']+"), "$1[secret]"),
+        // --password x, --token x; then name=value, name: value and JSON, also escaped inside a shell string
+        (Rx(@"(\s--?[\w-]*" + Word + @"[\w-]*\s+)" + Value), "$1[secret]"),
+        (Rx(@"([\w-]*" + Word + @"[\w-]*\\*[""']?\s*[=:]\s*)" + Value), "$1[secret]"),
+        // curl -u name:password, curl -b name=value, mysql -ppassword, sshpass -p password
+        (Rx(@"(\s(?:-u|--user|--proxy-user)[\s=]*[""']?)[^\s:""']*:[^\s""']+"), "$1[secret]"),
+        (Rx(@"(\s(?:-b|--cookie)\s*[""']?)[^\s""'=]+=[^""']*"), "$1[secret]"),
+        (Rx(@"(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^|;&\r\n]*\s-p)" + Value), "$1[secret]"),
+        (Rx(@"(\bsshpass\s+-p\s*)" + Value), "$1[secret]"),
     };
 
     /// <summary>The runner removes secrets before sending; this is the second check, so a careless runner can't store one.</summary>
     private static string? Clean(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        text = text.Length > 4000 ? text[..4000] : text;
+        if (text.Length > 4000) text = text[..(char.IsHighSurrogate(text[3999]) ? 3999 : 4000)]; // never half a character
         foreach (var (pattern, with) in Secrets) text = pattern.Replace(text, with);
         return text.Trim();
     }

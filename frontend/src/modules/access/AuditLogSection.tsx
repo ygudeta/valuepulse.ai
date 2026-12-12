@@ -88,7 +88,8 @@ export const AuditLogSection: m.ClosureComponent = () => {
         from: day(new Date(Date.now() - 7 * 864e5)),
         to: "",
         user: String(m.route.param("who") ?? ""),
-        actor: String(m.route.param("actor") ?? ""),
+        // an address edited by hand may name no kind we know; the API refuses those
+        actor: ["user", "agent", "integration", "system"].find((a) => a == m.route.param("actor")) ?? "",
         channel: "",
         kind: "",
         outcome: "",

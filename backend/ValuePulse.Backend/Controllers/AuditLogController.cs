@@ -61,9 +61,15 @@ public sealed class AuditLogController : ControllerBase
             "integration" => q.Where(e => e.ActorType == "integration" || (e.ActorType == "service" && !ids.Contains(e.UserId))),
             "user" => q.Where(e => (e.ActorType == "user" && !(e.Action == "sp.token" && ids.Contains(e.UserId))) || (e.ActorType == null && e.UserId != null)),
             "system" => q.Where(e => e.ActorType == "system" || (e.ActorType == null && e.UserId == null)),
-            _ => q,
+            _ => q.Where(e => false),
         };
     }
+
+    private static readonly string[] Actors = { "user", "agent", "integration", "system" };
+
+    /// <summary>A filter that isn't understood is refused: answering with the whole log would look filtered.</summary>
+    private IActionResult? BadActor(Filter f) => string.IsNullOrWhiteSpace(f.Actor) || Actors.Contains(f.Actor) ? null
+        : BadRequest(new { message = $"Unknown actor. Use one of: {string.Join(", ", Actors)}." });
 
     private IQueryable<AccessEventDb> Query(Filter f, HashSet<long> agents)
     {
@@ -188,6 +194,7 @@ public sealed class AuditLogController : ControllerBase
     public async Task<IActionResult> List([FromQuery] Filter f, CancellationToken ct)
     {
         if (!CanRead) return Denied();
+        if (BadActor(f) is { } bad) return bad;
         var agents = await AgentIdsAsync(ct);
         var q = Query(f, agents);
         var total = await q.CountAsync(ct);
@@ -250,8 +257,9 @@ public sealed class AuditLogController : ControllerBase
     public async Task<IActionResult> Csv([FromQuery] Filter f, CancellationToken ct)
     {
         if (!CanRead) return Denied();
+        if (BadActor(f) is { } bad) return bad;
         var agents = await AgentIdsAsync(ct);
-        var rows = await Query(f, agents).OrderByDescending(e => e.AtUtc).Take(50_000).ToListAsync(ct);
+        var rows =await Query(f, agents).OrderByDescending(e => e.AtUtc).Take(50_000).ToListAsync(ct);
         var (people, names) = await NamesAsync(rows, ct);
         var backoffice = await BackofficeAsync();
         static string C(string? s) => s == null ? "" : "\"" + s.Replace("\"", "\"\"") + "\"";

@@ -172,6 +172,18 @@ public sealed class AgentActionScope
         if (detail.Length <= 512) query.Detail = detail;
     }
 
+    /// <summary>What goes before the SQL in a query.run detail: everything after the first one is query text.</summary>
+    private const string SqlStarts = " · sql: ";
+
+    /// <summary>A query.run detail: "sql#hash · table x · product 7 · sql: select …".</summary>
+    public static string QueryDetail(string sql, string? table, string? product)
+    {
+        var text = sql.Trim();
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..12];
+        var references = (table != null ? $" · table {table}" : "") + (product != null ? $" · product {product}" : "");
+        return $"sql#{hash}{references}{SqlStarts}{(text.Length > 300 ? text[..300] + "…" : text)}";
+    }
+
     /// <summary>
     /// Least data: an agent's event holds names and references, never message text, file contents, query text,
     /// tool arguments or secrets.
@@ -181,8 +193,9 @@ public sealed class AgentActionScope
         if (string.IsNullOrEmpty(detail)) return null;
         if (action == "query.run")
         {
-            // "sql#hash · table x · product 7 · <sql>": keep the references, drop the SQL
-            var parts = detail.Split(" · ");
+            // keep the references, drop the SQL: it is cut off first, whatever it starts with
+            var sql = detail.IndexOf(SqlStarts, StringComparison.Ordinal);
+            var parts = (sql < 0 ? detail : detail[..sql]).Split(" · ");
             return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
         }
         if (action == "chat.sources") return SourcesOnly(detail);

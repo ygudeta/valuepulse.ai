@@ -20,11 +20,13 @@ public sealed class IntegrationsController : ControllerBase
     private readonly ServicePrincipalService _sp;
     private readonly ICurrentUserContext _current;
     private readonly AccessEventLog _audit;
-    private readonly AzureBlobStorage _blob = new(ContainerNames.maincontainer);
+    private readonly AzureBlobStorage _blob;
     private const string BlobContainer = "maincontainer";
 
-    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit)
+    // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
+    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, AzureBlobStorage? blob = null)
     {
+        _blob = blob ?? new AzureBlobStorage(ContainerNames.maincontainer);
         _db = db;
         _sp = sp;
         _current = current;

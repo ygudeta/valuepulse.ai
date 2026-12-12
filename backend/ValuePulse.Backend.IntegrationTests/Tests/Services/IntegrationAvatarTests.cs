@@ -11,6 +11,7 @@ using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Shared;
 
 namespace ValuePulse.Backend.IntegrationTests.Tests.Services;
 
@@ -142,6 +143,92 @@ public class IntegrationAvatarTests
             (await c.SetAvatar(id, new IntegrationsController.AvatarPayload(bad))).Should().BeOfType<BadRequestObjectResult>();
         (await c.SetAvatar(id, null)).Should().BeOfType<BadRequestObjectResult>();
         Image(db, id).Should().Be("user_old.png");
+    }
+
+    // ---- with a fake blob store: PUT 200, old picture deleted, audit events (A2, A8, A9)
+
+    private sealed class FakeBlob : AzureBlobStorage
+    {
+        public List<string> Uploaded { get; } = new();
+        public List<string> Deleted { get; } = new();
+        public bool FailUpload { get; set; }
+        public override Task<string> UploadBlobFromBase64Async(string base64String, string FinalFileName, string containerName)
+        {
+            if (FailUpload) throw new InvalidOperationException("storage down");
+            Uploaded.Add(FinalFileName);
+            return Task.FromResult("https://blob.test/" + FinalFileName);
+        }
+        public override void DeleteBlob(string FileName, string ContainerName) => Deleted.Add(FileName);
+    }
+
+    // the real log inserts with raw SQL (not available on the in-memory database), so the test records what is asked of it
+    private sealed class RecordingAudit : AccessEventLog
+    {
+        public RecordingAudit(AppDbContext db) : base(db, new HttpContextAccessor(), new MemoryCache(new MemoryCacheOptions()), NullLogger<AccessEventLog>.Instance) { }
+        public List<(string Kind, string ResourceId, long? UserId, string Action, bool Allowed)> Events { get; } = new();
+        public override Task WriteAsync(long companyId, string kind, string resourceId, long? userId, string action, bool allowed,
+            string? via, Guid? grantId = null, string? detail = null, bool collapse = true, CancellationToken ct = default, long? rows = null)
+        {
+            Events.Add((kind, resourceId, userId, action, allowed));
+            return Task.CompletedTask;
+        }
+    }
+
+    private static (IntegrationsController c, AppDbContext db, FakeBlob blob, RecordingAudit audit) MakeWithBlob()
+    {
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var audit = new RecordingAudit(db);
+        var blob = new FakeBlob();
+        var c = new IntegrationsController(db, null!, new Ctx(), audit, blob);
+        c.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("scope", "roles:roleUpdate") }, "test")) } };
+        return (c, db, blob, audit);
+    }
+
+    [Fact]
+    public async Task Put_with_a_jpeg_is_200_stores_a_server_made_png_name_and_deletes_the_old_picture()
+    {
+        var (c, db, blob, audit) = MakeWithBlob();
+        var id = await AddAsync(db, 20);
+        var res = await c.SetAvatar(id, new IntegrationsController.AvatarPayload(B64(Jpeg())));
+        res.Should().BeOfType<OkObjectResult>();
+        blob.Uploaded.Should().ContainSingle().Which.Should().MatchRegex(@"^user_20_[0-9a-f]{8}\.png$");
+        Image(db, id).Should().Be(blob.Uploaded[0]);
+        blob.Deleted.Should().Equal("user_old.png");
+        audit.Events.Should().ContainSingle().Which.Should().Be(("ServicePrincipal", "20", 1L, "sp.avatar.set", true));
+    }
+
+    [Fact]
+    public async Task Put_on_an_integration_with_no_picture_deletes_nothing()
+    {
+        var (c, db, blob, _) = MakeWithBlob();
+        var id = await AddAsync(db, 21, image: null);
+        (await c.SetAvatar(id, new IntegrationsController.AvatarPayload(B64(Png())))).Should().BeOfType<OkObjectResult>();
+        blob.Deleted.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_upload_is_400_and_keeps_the_old_picture_and_deletes_nothing()
+    {
+        var (c, db, blob, audit) = MakeWithBlob();
+        blob.FailUpload = true;
+        var id = await AddAsync(db, 22);
+        (await c.SetAvatar(id, new IntegrationsController.AvatarPayload(B64(Png())))).Should().BeOfType<BadRequestObjectResult>();
+        Image(db, id).Should().Be("user_old.png");
+        blob.Deleted.Should().BeEmpty();
+        audit.Events.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Delete_removes_the_stored_file_and_writes_an_audit_event_and_refusals_write_none()
+    {
+        var (c, db, blob, audit) = MakeWithBlob();
+        var id = await AddAsync(db, 23);
+        (await c.RemoveAvatar(id)).Should().BeOfType<OkObjectResult>();
+        blob.Deleted.Should().Equal("user_old.png");
+        audit.Events.Should().ContainSingle().Which.Should().Be(("ServicePrincipal", "23", 1L, "sp.avatar.remove", true));
+        (await c.SetAvatar(id, new IntegrationsController.AvatarPayload(""))).Should().BeOfType<BadRequestObjectResult>();
+        (await c.RemoveAvatar(9999)).Should().BeOfType<NotFoundResult>();
+        audit.Events.Should().HaveCount(1);
     }
 
     [Fact]

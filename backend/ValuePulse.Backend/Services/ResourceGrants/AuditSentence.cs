@@ -9,7 +9,7 @@ public static class AuditSentence
     {
         ["channel"] = "channel", ["message"] = "message", ["meeting"] = "meeting", ["recording"] = "recording", ["mail"] = "email",
         ["file"] = "file", ["wikipage"] = "wiki page", ["wikispace"] = "wiki space", ["bi_board"] = "board", ["query"] = "saved query",
-        ["connection"] = "connection", ["product"] = "product", ["ontologyaction"] = "ontology action", ["pulseiq"] = "PulseIQ item",
+        ["connection"] = "connection", ["repository"] = "table", ["integrations"] = "integration", ["product"] = "product", ["ontologyaction"] = "ontology action", ["pulseiq"] = "PulseIQ item",
     };
 
     private static readonly (string Prefix, string Verb)[] Verbs =
@@ -38,7 +38,9 @@ public static class AuditSentence
 
         var noun = Nouns.TryGetValue(kind, out var n) ? n : kind;
         var verb = Verbs.FirstOrDefault(v => m.StartsWith(v.Prefix, StringComparison.Ordinal)).Verb;
-        var what = named != null ? $"the {noun}{quoted}" : $"a {noun}";
+        var article = "aeiou".Contains(noun[0]) ? "an" : "a";
+        var what = named != null ? $"the {noun}{quoted}" : $"{article} {noun}";
+        if (m.Contains("query")) return $"Ran a query on {what}";
         if (verb != null) return $"{verb} {what}";
         var words = Regex.Replace(method, "(?<=[a-z])(?=[A-Z])|[._]", " ").ToLowerInvariant();
         return $"{char.ToUpperInvariant(words[0])}{words[1..]}: {what}";

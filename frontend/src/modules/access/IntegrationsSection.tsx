@@ -36,7 +36,6 @@ const face = (i: { name: string; image?: string | null }) => [
     i.name.trim().slice(0, 1).toUpperCase(),
     i.image ? <img src={i.image} alt="" onerror={(e: Event) => ((e.target as HTMLElement).style.display = "none")} /> : null,
 ];
-// agent activity styles live with the Audit log's (styles/auth.css)
 const fmt = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : $L.l5543);
 
 export const IntegrationsSection: m.ClosureComponent = () => {
@@ -213,7 +212,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                 open == i.id && (
                                     <tr data-integration-detail>
                                         <td colspan="5">
-                                            {i.name.trim().toLowerCase().endsWith("(ai agent)") && m(AgentActivity, { key: i.id, agentId: i.id })}
+                                            {i.name.trim().toLowerCase().endsWith("(ai agent)") && m(AgentActivity, { agentId: i.id })}
                                             <h4>{$L.l5532}</h4>
                                             <ul data-secrets>
                                                 {i.secrets.map((s) => (

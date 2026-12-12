@@ -390,7 +390,7 @@
         @apply vp:font-medium vp:text-warning;
     }
     [data-audit-agents] {
-        @apply vp:mb-2;
+        @apply vp:mb-2 vp:w-fit vp:self-start;
     }
     [data-audit-summary] {
         @apply vp:block;

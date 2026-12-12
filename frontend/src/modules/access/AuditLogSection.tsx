@@ -256,7 +256,7 @@ export const AuditLogSection: m.ClosureComponent = () => {
                             </tr>
                         ) : (
                             events.map((e) => [
-                                <tr data-audit-row data-denied={e.allowed ? undefined : "true"} onclick={() => (open = open == e.id ? null : e.id)}>
+                                <tr data-audit-row data-denied={e.allowed ? undefined : "true"} data-actor-type={e.actorType} onclick={() => (open = open == e.id ? null : e.id)}>
                                     <td data-nowrap>{when(e.at)}</td>
                                     <td>
                                         {e.user?.name ?? (e.actorType == "system" ? $L.l5568 : "—")}
@@ -273,7 +273,7 @@ export const AuditLogSection: m.ClosureComponent = () => {
                                     </td>
                                     <td>
                                         <span data-outcome={e.allowed ? "allowed" : e.result}>{resultLabel(e.result)}</span>
-                                        {e.via && e.via != e.result && <small> · {e.via}</small>}
+                                        {e.via && ![e.result, "post", "put", "patch", "delete"].includes(e.via) && <small> · {e.via}</small>}
                                     </td>
                                     <td>{e.rows ?? ""}</td>
                                 </tr>,

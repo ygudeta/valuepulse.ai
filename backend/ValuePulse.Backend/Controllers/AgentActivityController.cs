@@ -34,7 +34,7 @@ public sealed class AgentActivityController : ControllerBase
             return StatusCode(403, new { message = "Only an AI agent account can report command-line activity, and only its own." });
         if (report?.Events is not { Count: > 0 and <= MaxEvents } events)
             return BadRequest(new { message = $"Send 1 to {MaxEvents} events." });
-        if (events.Any(e => e == null || !IsName(e.Id) || !IsName(e.Tool) || e.Outcome is not ("done" or "failed" or "blocked")))
+        if (events.Any(e => e == null || !IsName(e.Id) || !IsName(e.Tool, 128) || e.Outcome is not ("done" or "failed" or "blocked")))
             return BadRequest(new { message = "Each event needs an id, a tool and an outcome: done, failed or blocked. " + NameRule });
         var resource = string.IsNullOrWhiteSpace(report.Task) ? "-" : report.Task.Trim();
         if (!IsName(resource)) return BadRequest(new { message = "The task must be a short reference, such as a ticket number. " + NameRule });
@@ -54,10 +54,10 @@ public sealed class AgentActivityController : ControllerBase
         _ => "cli.tool",
     };
 
-    private const string NameRule = "Ids, tools and tasks are up to 64 letters, digits and . _ : # / - with no secrets.";
+    private const string NameRule = "Ids and tasks are up to 64 (tools 128) letters, digits and . _ : # / - with no secrets.";
 
     /// <summary>Ids, tools and tasks are references, not text: they are shown as they are, so nothing else may hide in them.</summary>
-    private static bool IsName(string? value) => value is { Length: > 0 and <= 64 }
+    private static bool IsName(string? value, int max = 64) => value is { Length: > 0 } && value.Length <= max
         && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '#' or '/' or '-') && Clean(value) == value;
 
     // NonBacktracking: the text comes from the caller, and no text may take more than linear time
@@ -80,9 +80,9 @@ public sealed class AgentActivityController : ControllerBase
         (Rx(@"(\s--?[\w-]*" + Word + @"[\w-]*\s+)" + Value), "$1[secret]"),
         (Rx(@"([\w-]*" + Word + @"[\w-]*\\*[""']?\s*[=:]\s*)" + Value), "$1[secret]"),
         // curl -u name:password, curl -b name=value, mysql -ppassword, sshpass -p password
-        (Rx(@"(\s(?:-u|--user|--proxy-user)[\s=]*[""']?)[^\s:""']*:[^\s""']+"), "$1[secret]"),
-        (Rx(@"(\s(?:-b|--cookie)\s*[""']?)[^\s""'=]+=[^""']*"), "$1[secret]"),
-        (Rx(@"(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^|;&\r\n]*\s-p)" + Value), "$1[secret]"),
+        (Rx(@"(\s(?:-[a-z]*u|--user|--proxy-user)[\s=]*[""']?)[^\s:""']*:[^\s""']+"), "$1[secret]"),
+        (Rx(@"(\s(?:(?-i:-[a-zA-Z]*b)|--cookie)[\s=]*)(?:""[^""]*=[^""]*""?|'[^']*=[^']*'?|[^\s""'=]+=[^\s""']*)"), "$1[secret]"),
+        (Rx(@"(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b(?:""[^""]*""|'[^']*'|[^|;&""'\r\n])*\s-p)" + Value), "$1[secret]"),
         (Rx(@"(\bsshpass\s+-p\s*)" + Value), "$1[secret]"),
     };
 

@@ -92,6 +92,9 @@ public partial class AgentAuditTests
     [InlineData("curl -d \"{\\\"password\\\":\\\"hunter22\\\"}\" x", "hunter22")]
     [InlineData("curl -H 'Cookie: a=1; sid=hunter22' x", "hunter22")]
     [InlineData("PASSWORD=ab&hunter22 run", "hunter22")]
+    [InlineData("curl -su admin:hunter22 https://x.test", "hunter22")]
+    [InlineData("curl -sb 'a=1; sid=hunter22' https://x.test", "hunter22")]
+    [InlineData("mysql -e \"select 1;\" -phunter22", "hunter22")]
     [InlineData("export PASSWORD=\"hunter22 never closed", "hunter22")]
     public async Task Secrets_are_removed_even_when_the_runner_sent_them(string command, string secret)
     {
@@ -109,6 +112,15 @@ public partial class AgentAuditTests
         var world = new World();
         await ReportAsync(world, Agent, Did("a", "Bash", command));
         (await RowsAsync(world)).Should().ContainSingle().Which.Detail.Should().Be(command);
+    }
+
+    [Fact]
+    public async Task What_follows_a_secret_is_kept_and_long_tool_names_are_accepted()
+    {
+        var world = new World();
+        var tool = "mcp__" + new string('a', 90);
+        (await ReportAsync(world, Agent, Did("a", "Bash", "curl -b a=1 https://x.test && rm -rf build"), Did("b", tool, "x"))).Should().BeOfType<OkObjectResult>();
+        (await RowsAsync(world)).Select(r => (r.Action, r.Detail)).Should().BeEquivalentTo(new[] { ("cli.command", "curl -b [secret] https://x.test && rm -rf build"), ("cli.tool", tool + ": x") });
     }
 
     [Fact]

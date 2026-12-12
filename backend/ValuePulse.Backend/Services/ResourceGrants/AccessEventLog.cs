@@ -143,6 +143,38 @@ public class AccessEventLog
         }
     }
 
+    /// <summary>Something an agent's runner reports it did on a command line. Outcome: done, failed or blocked.</summary>
+    public sealed record Reported(string Id, DateTime At, string Action, string? Detail, string Outcome);
+
+    /// <summary>
+    /// Records an agent's command-line activity under its own account, channel "cli". Reports can be sent again after a
+    /// lost answer: an event already on record (same agent and id) is left out. Unlike the other writers this one throws,
+    /// so the runner knows to send the report again. Returns how many were new.
+    /// </summary>
+    public async Task<int> WriteReportedAsync(long companyId, long userId, string task, IReadOnlyCollection<Reported> events, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        string IdOf(Reported e) => Fit(e.Id, 64)!;
+        var ids = events.Select(IdOf).Distinct().ToList();
+        var known = (await _db.AccessEvents.AsNoTracking()
+            .Where(e => e.CompanyId == companyId && e.UserId == userId && e.Channel == "cli" && e.RequestId != null && ids.Contains(e.RequestId))
+            .Select(e => e.RequestId!).ToListAsync(ct)).ToHashSet();
+        var saved = 0;
+        foreach (var e in events.OrderBy(e => e.At))
+        {
+            if (!known.Add(IdOf(e))) continue;
+            var row = Row(companyId, userId, AuditActors.Agent);
+            var at = DateTime.SpecifyKind(e.At.Kind == DateTimeKind.Local ? e.At.ToUniversalTime() : e.At, DateTimeKind.Utc);
+            // the time is the runner's own: one that can't be right becomes the time it arrived
+            row.AtUtc = at > now || at < now.AddDays(-30) ? now : at;
+            (row.ResourceKind, row.ResourceId, row.Action, row.Channel, row.RequestId, row.Detail) = ("command_line", task, e.Action, "cli", IdOf(e), e.Detail);
+            (row.Allowed, row.Via) = (e.Outcome == "done", e.Outcome == "done" ? "reported" : e.Outcome);
+            await InsertAsync(row, ct);
+            saved++;
+        }
+        return saved;
+    }
+
     /// <summary>A row with everything that comes from the request itself.</summary>
     private AccessEventDb Row(long companyId, long? userId, string actor)
     {

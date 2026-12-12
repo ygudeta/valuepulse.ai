@@ -104,6 +104,33 @@ public sealed class CollabChatService
         return users.Select(u => (object)new { id = u.Id, name = u.Name ?? u.Email, email = u.Email, mailbox = boxes.GetValueOrDefault(u.Id), online = CollabHub.IsOnline(u.Id) }).ToList();
     }
 
+    /// <summary>
+    /// Active AI agents, offered only when starting a new message (never added to channels or "everyone" for you),
+    /// with what they are for and who answers for them.
+    /// </summary>
+    public async Task<List<object>> AgentsAsync(long companyId, CancellationToken ct)
+    {
+        var agents = await Auth.AgentRules.Agents(_db, companyId).AsNoTracking().Where(u => u.Status == "active").OrderBy(u => u.Name).ToListAsync(ct);
+        var ids = agents.Select(a => a.Id).ToList();
+        var profiles = await _services.GetRequiredService<Auth.IAgentProfileStore>().ForCompanyAsync(companyId);
+        var owners = await _db.ServicePrincipals.AsNoTracking().Where(p => p.CompanyId == companyId && ids.Contains(p.UserId)).ToDictionaryAsync(p => p.UserId, p => p.OwnerUserId, ct);
+        var ownerIds = owners.Values.OfType<long>().Distinct().ToList();
+        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && ownerIds.Contains(u.Id) && u.Kind != "service" && u.Kind != "support" && u.Status == "active")
+            .ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == companyId).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
+        return agents.Select(a =>
+        {
+            var profile = profiles.GetValueOrDefault(a.Id);
+            var owner = owners.GetValueOrDefault(a.Id);
+            return (object)new
+            {
+                id = a.Id, name = a.Name, team = roles.GetValueOrDefault(a.RoleId), title = profile?.Title ?? "",
+                responsibilities = profile?.Responsibilities ?? "",
+                responsible = owner is long o && people.TryGetValue(o, out var n) ? new { id = o, name = n } : null,
+            };
+        }).ToList();
+    }
+
     /// <summary>Channels the user can see (public ones, and ones they belong to), with unread and mention counts.</summary>
     public async Task<List<object>> ChannelsAsync(long companyId, long userId, CancellationToken ct)
     {

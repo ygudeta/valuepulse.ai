@@ -35,9 +35,9 @@ export const AgentActivity: m.ClosureComponent<{ agentId: string }> = ({ attrs }
     const dayOf = (s: string) => new Date(s).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
     return {
         view: () => (
-            <section data-agent-activity aria-label={$L.l6907}>
+            <section data-agent-activity aria-label={$L.l6860}>
                 <header>
-                    <h4>{$L.l6907}</h4>
+                    <h4>{$L.l6860}</h4>
                     <button type="button" class="vp:btn vp:btn-xs" onclick={() => m.route.set(`/access/audit?actor=agent&who=${encodeURIComponent(attrs.agentId)}`)}>
                         {$L.l6909}
                     </button>

@@ -120,6 +120,15 @@ export namespace Collab {
         context?: Array<{ kind: string; title: string; detail?: string }>;
     };
     export type Person = { id: number; name: string; email: string; mailbox?: string | null; online?: boolean };
+    /** An active AI agent, offered when starting a new message. */
+    export type Agent = {
+        id: number;
+        name: string;
+        team?: string | null;
+        title: string;
+        responsibilities: string;
+        responsible?: { id: number; name: string } | null;
+    };
     export type Channel = {
         id: string;
         kind: "channel" | "dm" | "meeting";
@@ -306,6 +315,7 @@ export const collabApi = {
         `${root()}/collab/mail/attachment?folder=${encodeURIComponent(folder)}&uid=${uid}&index=${index}`,
     // chat
     people: () => bg<Array<Collab.Person>>("/collab/chat/people"),
+    agents: () => bg<Array<Collab.Agent>>("/collab/chat/agents"),
     channels: () => bg<Array<Collab.Channel>>("/collab/chat/channels"),
     newChannel: (body: object) => q<{ id: string }>("POST", "/collab/chat/channels", { body }),
     direct: (people: Array<number>) => q<{ id: string }>("POST", "/collab/chat/direct", { body: { people } }),

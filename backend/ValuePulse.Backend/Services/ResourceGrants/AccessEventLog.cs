@@ -11,7 +11,7 @@ namespace ValuePulse.Backend.API.Services.ResourceGrants;
 /// so logging can't commit a request's unrelated pending changes, and failures never affect the request.
 /// Identical accesses (same user, resource, action, outcome) are collapsed to one per <see cref="Window"/>.
 /// </summary>
-public sealed class AccessEventLog
+public class AccessEventLog
 {
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(5);
     private readonly AppDbContext _db;
@@ -68,7 +68,7 @@ public sealed class AccessEventLog
     public static string ActorOf(HttpContext? ctx, long? userId) =>
         userId == null ? "system" : ctx?.User.FindFirst("principal_type")?.Value switch { "service" => "service", "support" => "support", _ => "user" };
 
-    public async Task WriteAsync(long companyId, string kind, string resourceId, long? userId, string action, bool allowed,
+    public virtual async Task WriteAsync(long companyId, string kind, string resourceId, long? userId, string action, bool allowed,
         string? via, Guid? grantId = null, string? detail = null, bool collapse = true, CancellationToken ct = default, long? rows = null)
     {
         kind = (kind ?? "").ToLowerInvariant(); // one convention: product, connection, bi_board, user, role, mcp, chat…

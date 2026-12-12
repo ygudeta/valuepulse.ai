@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Shared;
 
 namespace ValuePulse.Backend.API.Controllers;
 
@@ -19,9 +20,13 @@ public sealed class IntegrationsController : ControllerBase
     private readonly ServicePrincipalService _sp;
     private readonly ICurrentUserContext _current;
     private readonly AccessEventLog _audit;
+    private readonly AzureBlobStorage _blob;
+    private const string BlobContainer = "maincontainer";
 
-    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit)
+    // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
+    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, AzureBlobStorage? blob = null)
     {
+        _blob = blob ?? new AzureBlobStorage(ContainerNames.maincontainer);
         _db = db;
         _sp = sp;
         _current = current;
@@ -30,6 +35,7 @@ public sealed class IntegrationsController : ControllerBase
 
     public sealed record CreatePayload(string Name, string? Description, long RoleId, int? SecretDays);
     public sealed record UpdatePayload(string? Name, string? Description, long? RoleId, string? Status);
+    public sealed record AvatarPayload(string? Image);
     public sealed record SecretPayload(string? Label, int? Days);
 
     private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
@@ -59,6 +65,7 @@ public sealed class IntegrationsController : ControllerBase
             clientId = sp.ClientId,
             name = user.Name,
             description = sp.Description,
+            image = AvatarImage.Url(_blob, user.Image),
             status = user.Status,
             role = new { id = user.RoleId.ToString(), name = user.Role?.Name },
             owner,
@@ -123,6 +130,44 @@ public sealed class IntegrationsController : ControllerBase
         ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
         await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.update", true, "service",
             detail: $"status {user.Status}, role {user.RoleId}", collapse: false);
+        return Ok(await RowAsync(id));
+    }
+
+    /// <summary>Sets or replaces the integration's profile picture (PNG or JPEG, up to 256 KB, checked on the bytes).</summary>
+    [HttpPut("{id:long}/avatar")]
+    public async Task<IActionResult> SetAvatar(long id, [FromBody] AvatarPayload? p)
+    {
+        if (!CanEdit) return NoEdit();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
+        if (user == null) return NotFound();
+        var (bytes, problem) = AvatarImage.Validate(p?.Image);
+        if (bytes == null) return BadRequest(new { message = problem });
+        // the file name is ours, never taken from the upload; the stored picture is re-encoded as PNG
+        var fileName = $"user_{id}_{Guid.NewGuid().ToString("N")[..8]}.png";
+        string? uri;
+        try { uri = await _blob.UploadBlobFromBase64Async(Convert.ToBase64String(bytes), fileName, BlobContainer); }
+        catch (Exception) { uri = null; }
+        if (uri == null) return BadRequest(new { message = "That file could not be read as a picture. Use a PNG or JPEG." });
+        var previous = user.Image;
+        user.Image = fileName;
+        await _db.SaveChangesAsync();
+        if (!string.IsNullOrEmpty(previous)) _blob.DeleteBlob(previous, BlobContainer);
+        await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.avatar.set", true, "service", collapse: false);
+        return Ok(await RowAsync(id));
+    }
+
+    /// <summary>Removes the picture; lists show initials again.</summary>
+    [HttpDelete("{id:long}/avatar")]
+    public async Task<IActionResult> RemoveAvatar(long id)
+    {
+        if (!CanEdit) return NoEdit();
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
+        if (user == null) return NotFound();
+        var previous = user.Image;
+        user.Image = null;
+        await _db.SaveChangesAsync();
+        if (!string.IsNullOrEmpty(previous)) _blob.DeleteBlob(previous, BlobContainer);
+        await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.avatar.remove", true, "service", collapse: false);
         return Ok(await RowAsync(id));
     }
 

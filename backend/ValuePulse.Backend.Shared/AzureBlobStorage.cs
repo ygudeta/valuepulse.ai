@@ -158,7 +158,7 @@ namespace ValuePulse.Backend.Shared
             //what to return here
         }
 
-        public async Task<string> UploadBlobFromBase64Async(string base64String, string FinalFileName, string containerName)
+        public virtual async Task<string> UploadBlobFromBase64Async(string base64String, string FinalFileName, string containerName)
         {
             try
             {
@@ -330,7 +330,7 @@ namespace ValuePulse.Backend.Shared
         /// Deletes a blob if it is there. Fire-and-forget (async void), so it must never throw: a missing blob, an
         /// inline data: value or an unreachable account would otherwise take the whole process down.
         /// </summary>
-        public async void DeleteBlob(string FileName, string ContainerName)
+        public virtual async void DeleteBlob(string FileName, string ContainerName)
         {
             try
             {

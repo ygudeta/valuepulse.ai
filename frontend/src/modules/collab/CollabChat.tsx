@@ -6,7 +6,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import type { Collab } from "./collab";
-import { collabApi, collabLive, clock, dayKey, duration, hue, initials, shortDate } from "./collab";
+import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
 
 const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
@@ -1152,7 +1152,7 @@ export const CollabChat: m.ClosureComponent = () => {
                     </span>
                 ) : (
                     <span data-avatar style={`--h:${hue(msg.author)}`} data-presence={online(msg.userId)}>
-                        {initials(msg.author)}
+                        {face(msg.author, msg.image)}
                     </span>
                 )}
                 <div>
@@ -1789,7 +1789,7 @@ export const CollabChat: m.ClosureComponent = () => {
                                     style={`--h:${hue(x.name ?? "")}`}
                                     data-presence={!!x.online}
                                 >
-                                    {initials(x.name)}
+                                    {face(x.name, x.image)}
                                 </span>
                             ))}
                         </span>

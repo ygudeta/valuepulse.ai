@@ -73,6 +73,10 @@
 [data-avatar] {
     @apply vp:inline-flex vp:h-9 vp:w-9 vp:shrink-0 vp:items-center vp:justify-center vp:rounded-full vp:text-xs vp:font-semibold vp:text-white;
     background: hsl(var(--h, 230) 55% 45%);
+    @apply vp:relative;
+    & > img {
+        @apply vp:absolute vp:inset-0 vp:h-full vp:w-full vp:rounded-full vp:object-cover;
+    }
     &[data-small] {
         @apply vp:h-5 vp:w-5 vp:text-[9px];
     }

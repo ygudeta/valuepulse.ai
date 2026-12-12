@@ -1,18 +1,17 @@
 {
   "ticket": "F14",
-  "verify": "tools/verify.sh GREEN at 5f2eef3 (api build, agent tests 160, integration tests 232 incl. 15 new, typecheck, vitest 498)",
-  "recordings": "Round 3: after-journey re-recorded on slot 5 at 43b29a5 (6 steps passed, ok:true) with a 128x128 orange/blue-diamond PNG. The journey now fails if the image has not loaded (naturalWidth > 0). 03-picture-on-row.png shows the diamond on the Bridge row; 05-picture-in-collabiq.png shows it next to Bridge's messages and in the header faces. Slot stopped. failure.png in the evidence folder is left over from a failed earlier attempt in this round (I could not delete it); ignore it, result.json is ok:true.",
+  "verify": "tools/verify.sh GREEN (api build, agent tests 160, integration tests 243 incl. 19 avatar tests, typecheck, vitest 498). Command: dotnet test backend/ValuePulse.Backend.IntegrationTests --filter IntegrationAvatarTests -> Passed 19, Failed 0.",
+  "recordings": "After-journey re-recorded on slot 5 after the test commit (token mode; record.mjs --session lands on /mfa): 6 steps passed, ok:true. 03-picture-on-row.png shows the picture on the Bridge row; 05-picture-in-collabiq.png shows it next to Bridge's messages. Slot stopped. failure.png files in .factory/evidence/after and .factory/evidence/certify are stale leftovers from aborted attempts; this session was not allowed to delete files (rm and git rm denied), so the owner or manager should delete them. result.json is ok:true.",
   "acceptance": {
-    "proven_by_test": ["A3", "A4", "A5", "A6", "A7 (row image null, DB image cleared)"],
-    "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped; the list above is what the tests cover",
+    "proven_by_test": ["A2 (PUT 200 with a JPEG, server-made user_<id>_<8 hex>.png name)", "A3", "A4", "A5", "A6", "A7", "A8 (old file deleted on replace and on remove; nothing deleted when there was none or the upload fails)", "A9 (sp.avatar.set / sp.avatar.remove recorded with kind, id, actor; none on 400/404/403)"],
+    "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped",
+    "proven_by_recording": ["A1", "A10", "A11"],
     "not_proven": {
-      "A1, A10, A11": "UI code written (IntegrationsSection.tsx, CollabChat.tsx, collab.ts face helper, collab.css); typechecks, but never seen running",
-      "A2": "valid-upload success path needs blob storage (Storage:Azure:ConnectionString); only the validation and the 4xx paths are tested",
-      "A8": "previous-blob deletion on replace is in code but untested (needs blob storage)",
-      "A9": "audit writes sp.avatar.set / sp.avatar.remove via AccessEventLog, which uses raw SQL, so the in-memory test database cannot show it; no test asserts the events",
-      "A12, A13": "UsersController and the other integration endpoints are unchanged in the diff and no migration was added; no new test"
+      "A12, A13": "UsersController and the other integration endpoints are unchanged in the diff and no migration was added; no new test",
+      "live viewer refusal / hostile upload": "not probed live (harness blocks authenticated probes); covered by controller-level tests for 403/404/400"
     }
   },
-  "design": "PUT/DELETE /access/integrations/{id}/avatar; validation on decoded bytes (PNG/JPEG magic bytes, 262144 max) in AvatarImage; stored as Users.Image (re-encoded to a square PNG by the existing blob helper, so the file name is always user_<id>_<random>.png); roles:roleUpdate only; integration row and CollabIQ messages/members now carry `image`.",
-  "other_notes": "Button labels on the Integrations screen ('Add picture', 'Change picture', 'Remove picture') are plain English strings, not in locales.ts. CollabIQ shows the picture for message authors and the channel header faces; thread reply avatars and the mention suggester still show initials only."
+  "test_seams": "To make A2/A8/A9 testable without cloud storage: AzureBlobStorage.UploadBlobFromBase64Async and DeleteBlob are now virtual; AccessEventLog is no longer sealed and WriteAsync is virtual; IntegrationsController takes an optional AzureBlobStorage (null in the app, so the real store is used). No behaviour change in the app.",
+  "design": "PUT/DELETE /access/integrations/{id}/avatar; validation on decoded bytes (PNG/JPEG magic bytes, 262144 max) in AvatarImage; stored as Users.Image (re-encoded to a square PNG by the existing blob helper); roles:roleUpdate only; integration row and CollabIQ messages/members carry `image`.",
+  "other_notes": "Known low note: no pixel-dimension cap before decoding a picture (within the 256 KB limit). Owner approval needed (access path)."
 }

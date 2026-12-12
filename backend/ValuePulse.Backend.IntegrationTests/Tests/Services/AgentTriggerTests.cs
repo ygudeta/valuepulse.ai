@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using ValuePulse.Backend.API.Services.Auth;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -230,6 +232,197 @@ public class AgentTriggerTests
         (e.Payload, e.Summary, e.Reply, e.Error).Should().Be(((string?)null, AgentEventService.Purged, AgentEventService.Purged, AgentEventService.Purged));
     }
 
+    [Fact]
+    public async Task A_redacted_event_is_purged_once_and_does_not_count_as_recent_work()
+    {
+        var w = await MakeAsync();
+        var e = (await Ask(w, Agent))!;
+        var longAgo = DateTime.UtcNow.AddDays(-31);
+        (e.CreatedAt, e.UpdatedAt, e.ClaimedAt) = (longAgo, longAgo, longAgo);
+        (e.State, e.Step, e.Reply) = ("done", 4, "what the agent wrote");
+        await w.Db.SaveChangesAsync();
+        await w.Events.TickAsync(default);
+        var version = e.Version;
+        await w.Events.TickAsync(default);
+        (e.Version, e.UpdatedAt).Should().Be((version, longAgo));
+        // the purge is not the agent working on it: what the agent asks next starts from step 1, not a stopped loop
+        (await Ask(w, OtherAgent, Agent))!.Step.Should().Be(1);
+    }
+
+    // ---- assignment and schedule, where they create events
+
+    [Fact]
+    public async Task A_comment_assigned_to_an_agent_wakes_it_only_if_it_can_open_the_file()
+    {
+        var w = await MakeAsync();
+        var file = new WorkIqFileDb { Id = Guid.NewGuid(), CompanyId = Company, OwnerUserId = Person, Name = "factory-test.docx", Kind = "document" };
+        w.Db.WorkIqFiles.Add(file);
+        w.Db.WorkIqShares.Add(new WorkIqShareDb { Id = Guid.NewGuid(), CompanyId = Company, FileId = file.Id, UserId = Agent, Role = "commenter", CreatedBy = Person });
+        await w.Db.SaveChangesAsync();
+        var files = new WorkIqService(w.Db, null!, null!, null!);
+        var notify = new WorkIqNotify(w.Db, null!, new ConfigurationBuilder().Build(), NullLogger<WorkIqNotify>.Instance);
+        var comments = new WorkIqComments(w.Db, files, notify, w.Services);
+
+        await comments.CreateAsync(Company, Person, file.Id, new WorkIqComments.CreateInput { Text = "factory-test check this", AssigneeId = OtherAgent }, default);
+        w.Db.AgentEvents.Should().BeEmpty("that agent cannot open the file");
+        var made = await comments.CreateAsync(Company, Person, file.Id, new WorkIqComments.CreateInput { Text = "factory-test check this", AssigneeId = Agent }, default);
+
+        var e = w.Db.AgentEvents.Single();
+        (e.AgentId, e.Source, e.RequesterId, e.RefKind, e.RefId).Should().Be((Agent, "assignment", (long?)Person, "comment", made.Thread.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task A_due_schedule_queues_one_run_and_moves_on()
+    {
+        var w = await MakeAsync();
+        var p = await w.Db.AgentProfiles.FirstAsync(a => a.UserId == Agent);
+        (p.Cron, p.TimeZone, p.NextRunAt) = ("0 9 * * *", "UTC", DateTime.UtcNow.AddMinutes(-1));
+        var off = await w.Db.AgentProfiles.FirstAsync(a => a.UserId == OtherAgent);
+        (off.ScheduleOn, off.Cron, off.NextRunAt) = (false, "0 9 * * *", DateTime.UtcNow.AddMinutes(-1));
+        await w.Db.SaveChangesAsync();
+
+        await w.Events.TickAsync(default);
+        await w.Events.TickAsync(default);
+
+        var e = w.Db.AgentEvents.Single();
+        (e.AgentId, e.Source, e.RequesterName).Should().Be((Agent, "schedule", "Schedule"));
+        p.NextRunAt.Should().BeAfter(DateTime.UtcNow);
+    }
+
+    // ---- pause
+
+    [Fact]
+    public async Task A_paused_agent_is_handed_nothing_and_cannot_claim_until_resumed()
+    {
+        var w = await MakeAsync();
+        var channel = await ChannelAsync(w, "channel", Person, Agent);
+        var p = await w.Db.AgentProfiles.FirstAsync(a => a.UserId == Agent);
+        p.Paused = true;
+        await w.Db.SaveChangesAsync();
+        await Say(w, channel, Person, $"{At(Agent)} factory-test");
+        var e = w.Db.AgentEvents.Single(); // kept, not dropped
+
+        (await w.Events.ReadyAsync(Agent, default)).Should().BeEmpty();
+        var claim = () => w.Events.ClaimAsync(Agent, e.Id, null, default);
+        (await claim.Should().ThrowAsync<AgentException>()).Which.Status.Should().Be(409);
+        AgentEventService.Receipt(e, true).Should().Be("Paused by an admin");
+
+        p.Paused = false;
+        await w.Db.SaveChangesAsync();
+        (await w.Events.ReadyAsync(Agent, default)).Should().ContainSingle();
+        (await claim()).State.Should().Be("in_progress");
+    }
+
+    // ---- who may use the agent page and the agent's queue
+
+    private sealed record Caller(long UserId, long CompanyId) : ICurrentUserContext
+    {
+        public long RoleId => 1;
+    }
+
+    private static ControllerContext SignedIn(params Claim[] claims) => new()
+    {
+        HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")) },
+    };
+
+    private static readonly Claim Manages = new("scope", "roles:roleUpdate"), IsService = new("principal_type", "service");
+
+    private static AgentAdminController Page(World w, long user, long company = Company, params Claim[] claims) =>
+        new(w.Db, new Caller(user, company), w.Events, new EphemeralDataProtectionProvider(), w.Services) { ControllerContext = SignedIn(claims) };
+
+    /// <summary>The agent has a person as owner (Colleague); Person is neither owner nor manager unless claims say so.</summary>
+    private static async Task<World> WithOwnerAsync()
+    {
+        var w = await MakeAsync();
+        w.Db.ServicePrincipals.Add(new ServicePrincipalDB { UserId = Agent, CompanyId = Company, ClientId = "factory-test", OwnerUserId = Colleague });
+        await w.Db.SaveChangesAsync();
+        return w;
+    }
+
+    private static async Task RefusedAsync(Func<Task> act, int status) =>
+        (await act.Should().ThrowAsync<AgentException>()).Which.Status.Should().Be(status);
+
+    [Fact]
+    public async Task Only_a_manager_or_the_owner_may_open_the_agent_page_or_change_it()
+    {
+        var w = await WithOwnerAsync();
+        var e = (await Ask(w, Agent))!;
+        var off = new AgentAdminController.SettingsPayload(null, false, null, null, null, null, null, null, null, null);
+
+        foreach (var outsider in new[] { Page(w, Person), Page(w, OtherAgent, Company, Manages, IsService) })
+        {
+            await RefusedAsync(() => outsider.Get(Agent, default), 403);
+            await RefusedAsync(() => outsider.Event(Agent, e.Id, default), 403);
+            await RefusedAsync(() => outsider.Put(Agent, off, default), 403);
+            await RefusedAsync(() => outsider.Pause(Agent, default), 403);
+            await RefusedAsync(() => outsider.Resume(Agent, new(null), default), 403);
+            await RefusedAsync(() => outsider.Change(Agent, e.Id, "dismiss", default), 403);
+            await RefusedAsync(() => outsider.Secret(Agent, default), 403);
+            await RefusedAsync(() => outsider.Run(Agent, default), 403);
+        }
+        // a manager of another company is told there is no such agent
+        await RefusedAsync(() => Page(w, 999, 99, Manages).Pause(Agent, default), 404);
+        var p = await w.Db.AgentProfiles.FirstAsync(a => a.UserId == Agent);
+        (p.Paused, p.MentionOn, e.State).Should().Be((false, true, "pending"));
+
+        (await Page(w, Colleague).Get(Agent, default)).Should().BeOfType<OkObjectResult>();
+        (await Page(w, Person, Company, Manages).Put(Agent, off, default)).Should().BeOfType<OkObjectResult>();
+        (await Page(w, Person, Company, Manages).Pause(Agent, default)).Should().BeOfType<OkObjectResult>();
+        (p.Paused, p.MentionOn).Should().Be((true, false));
+        w.Audit.Actions.Should().Contain("agent.trigger_changed").And.Contain("agent.paused");
+    }
+
+    [Fact]
+    public async Task Resume_dismisses_only_the_chosen_waiting_events_and_retry_and_dismiss_follow_the_state()
+    {
+        var w = await WithOwnerAsync();
+        var page = Page(w, Person, Company, Manages);
+        var chosen = (await Ask(w, Agent))!;
+        var kept = (await Ask(w, Agent))!;
+        var running = (await Ask(w, Agent))!;
+        var others = (await Ask(w, OtherAgent))!;
+        await w.Events.ClaimAsync(Agent, running.Id, null, default);
+        await page.Pause(Agent, default);
+
+        await page.Resume(Agent, new(new() { chosen.Id, running.Id, others.Id }), default);
+
+        (chosen.State, kept.State, running.State, others.State).Should().Be(("dismissed", "pending", "in_progress", "pending"));
+        (await w.Db.AgentProfiles.FirstAsync(a => a.UserId == Agent)).Paused.Should().BeFalse();
+
+        await RefusedAsync(() => page.Change(Agent, kept.Id, "retry", default), 409);
+        await RefusedAsync(() => page.Change(Agent, running.Id, "dismiss", default), 409);
+        await RefusedAsync(() => page.Change(Agent, others.Id, "dismiss", default), 404);
+
+        await w.Events.FailAsync(Agent, running.Id, "factory-test failure", default);
+        await page.Change(Agent, running.Id, "retry", default);
+        (running.State, running.Error, running.Expiries).Should().Be(("pending", (string?)null, 0));
+        await page.Change(Agent, running.Id, "dismiss", default);
+        running.State.Should().Be("dismissed");
+
+        (kept.State, kept.Error) = ("failed", "Loop stopped");
+        await w.Db.SaveChangesAsync();
+        await RefusedAsync(() => page.Change(Agent, kept.Id, "retry", default), 409);
+        w.Audit.Actions.Should().Contain("agent.resumed").And.Contain("agent.retried").And.Contain("agent.dismissed");
+    }
+
+    [Fact]
+    public async Task A_persons_token_is_refused_on_the_agents_queue()
+    {
+        var w = await MakeAsync();
+        var e = (await Ask(w, Agent))!;
+        var person = new AgentEventsController(w.Events, new Caller(Agent, Company)) { ControllerContext = SignedIn(Manages) };
+        await RefusedAsync(() => person.Poll(), 403);
+        await RefusedAsync(() => person.Ack(e.Id, null, default), 403);
+        await RefusedAsync(() => person.Reply(e.Id, new("factory-test", null), default), 403);
+        await RefusedAsync(() => person.Done(e.Id, default), 403);
+        await RefusedAsync(() => person.Fail(e.Id, new("no"), default), 403);
+        e.State.Should().Be("pending");
+
+        var agent = new AgentEventsController(w.Events, new Caller(Agent, Company)) { ControllerContext = SignedIn(IsService) };
+        (await agent.Ack(e.Id, null, default)).Should().BeOfType<OkObjectResult>();
+        e.State.Should().Be("in_progress");
+    }
+
     // ---- queue rules
 
     [Fact]
@@ -303,7 +496,23 @@ public class AgentTriggerTests
         var e = (await Ask(w, Agent))!;
         var act = () => w.Events.ClaimAsync(OtherAgent, e.Id, null, default);
         (await act.Should().ThrowAsync<AgentException>()).Which.Status.Should().Be(404);
-        (await w.Events.ReceiptsAsync(99, Person, "chat", new() { "1" }, default)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Receipts_are_only_given_inside_the_company_and_to_people_who_see_the_item()
+    {
+        var w = await MakeAsync();
+        var dm = await ChannelAsync(w, "dm", Person, Agent);
+        await Say(w, dm, Person, "factory-test");
+        var message = w.Db.CollabMessages.Single().Id.ToString();
+        await w.Events.EnqueueAsync(Company, Agent, new AgentTrigger("email", Person, "factory-test", RefKind: "mail", RefId: "<m1>"));
+
+        (await w.Events.ReceiptsAsync(Company, Person, "chat", new() { message }, default)).Should().ContainKey(message);
+        (await w.Events.ReceiptsAsync(99, Person, "chat", new() { message }, default)).Should().BeEmpty();
+        (await w.Events.ReceiptsAsync(Company, Colleague, "chat", new() { message }, default)).Should().BeEmpty();
+        // mail is matched on the requester alone, so only the company filter keeps it inside the company
+        (await w.Events.ReceiptsAsync(Company, Person, "mail", new() { "<m1>" }, default)).Should().ContainKey("<m1>");
+        (await w.Events.ReceiptsAsync(99, Person, "mail", new() { "<m1>" }, default)).Should().BeEmpty();
     }
 
     // ---- webhook signature

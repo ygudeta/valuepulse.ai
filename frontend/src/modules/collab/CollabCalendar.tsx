@@ -7,6 +7,7 @@ import { collabApi, clock, dayKey, hue, initials, zone } from "./collab";
 import { inviteStatus, joinMeeting, meetNow, openThread } from "./CollabMeetings";
 import { Recipients } from "./CollabMail";
 import { RepeatField } from "./CollabRepeat";
+import { AgentReceipts } from "@elements/AgentReceipts";
 
 const tx = (s: string) => s;
 
@@ -1541,6 +1542,8 @@ export const CollabCalendar: m.ClosureComponent = () => {
                     <i class="vp:i-[solar--calendar-linear]" /> {c[1]}
                     {e.organizer && !e.isOrganizer && ` · ${$L.l3531} ${e.organizer}`}
                 </p>
+                {/* where an invited AI agent's request stands */}
+                {e.meetingId && m(AgentReceipts, { kind: "meeting", refId: e.meetingId })}
                 {!cancelled && !e.isOrganizer && e.meetingId && (
                     <div data-rsvp>
                         <span>{$L.l3291}</span>

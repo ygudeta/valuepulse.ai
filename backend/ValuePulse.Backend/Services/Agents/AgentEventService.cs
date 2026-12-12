@@ -149,7 +149,8 @@ public sealed class AgentEventService
         e.Summary = note;
         if (e.Reply != null) e.Reply = note;
         if (e.Error != null && e.Error != "Loop stopped") e.Error = note;
-        Touch(e);
+        // UpdatedAt stays: it says when the agent last worked on this, which CauseAsync relies on
+        e.Version++;
     }
 
     /// <summary>A chat message, comment or meeting was deleted or cancelled: the copy goes with it.</summary>
@@ -159,7 +160,7 @@ public sealed class AgentEventService
         var dropped = new List<AgentEventDb>();
         foreach (var e in events)
         {
-            if (e.State is "pending" or "in_progress") { e.State = "dismissed"; e.LeaseUntil = null; dropped.Add(e); }
+            if (e.State is "pending" or "in_progress") { e.State = "dismissed"; e.LeaseUntil = null; e.UpdatedAt = DateTime.UtcNow; dropped.Add(e); }
             Redact(e, SourceRemoved);
         }
         if (events.Count == 0) return;
@@ -473,8 +474,13 @@ public sealed class AgentEventService
             await RunScheduleAsync(p, null, ct);
         }
         var old = now.AddDays(-30);
-        // every copy of what was written goes, not only the payload
-        var stale = await _db.AgentEvents.Where(e => e.CreatedAt < old && (e.Payload != null || e.Reply != null || (e.Summary != Purged && e.Summary != SourceRemoved))).Take(500).ToListAsync(ct);
+        // every copy of what was written goes, not only the payload. A row already redacted is never picked again, so
+        // the oldest text still there is always reached.
+        var stale = await _db.AgentEvents.Where(e => e.CreatedAt < old && (e.Payload != null
+                || (e.Summary != Purged && e.Summary != SourceRemoved)
+                || (e.Reply != null && e.Reply != Purged && e.Reply != SourceRemoved)
+                || (e.Error != null && e.Error != "Loop stopped" && e.Error != Purged && e.Error != SourceRemoved)))
+            .OrderBy(e => e.CreatedAt).Take(500).ToListAsync(ct);
         foreach (var e in stale) Redact(e, Purged);
         if (stale.Count > 0) await _db.SaveChangesAsync(ct);
     }

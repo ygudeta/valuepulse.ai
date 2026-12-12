@@ -40,3 +40,6 @@ deploy/.env
 deploy/api.env
 deploy/secrets/
 deploy/collab/
+
+# per-branch build evidence; PR evidence lives on the pr-evidence branch
+.factory/

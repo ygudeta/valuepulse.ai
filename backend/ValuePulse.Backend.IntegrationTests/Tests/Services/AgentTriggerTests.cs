@@ -70,6 +70,9 @@ public class AgentTriggerTests
         services.AddSingleton<CollabChatIndexer>();
         services.AddSingleton<AgentEventService>();
         services.AddSingleton(sp => new CollabChatService(db, sp.GetRequiredService<IHubContext<CollabHub>>(), null!, sp.GetRequiredService<CollabChatIndexer>(), sp));
+        services.AddSingleton(_ => new WorkIqService(db, null!, null!, null!));
+        services.AddSingleton(sp => new WorkIqComments(db, sp.GetRequiredService<WorkIqService>(),
+            new WorkIqNotify(db, null!, new ConfigurationBuilder().Build(), NullLogger<WorkIqNotify>.Instance), sp));
         db.Roles.Add(new RoleDB { Id = 1, CompanyId = Company, Name = "Role", Status = "active", Note = "", Scopes = new() });
         void User(long id, string name, string kind, long company = Company) =>
             db.Users.Add(new UserDB { Id = id, RoleId = 1, CompanyId = company, Name = name, Email = $"u{id}@factory-test.local", Status = "active", Kind = kind });
@@ -287,6 +290,97 @@ public class AgentTriggerTests
         var e = w.Db.AgentEvents.Single();
         (e.AgentId, e.Source, e.RequesterName).Should().Be((Agent, "schedule", "Schedule"));
         p.NextRunAt.Should().BeAfter(DateTime.UtcNow);
+    }
+
+    // ---- access that changes after the request
+
+    /// <summary>A file of Colleague's, shared with Person and the agent; Person has assigned the agent a comment.</summary>
+    private static async Task<(AgentEventDb Event, Guid File)> AssignedAsync(World w)
+    {
+        var file = new WorkIqFileDb { Id = Guid.NewGuid(), CompanyId = Company, OwnerUserId = Colleague, Name = "factory-test.docx", Kind = "document" };
+        w.Db.WorkIqFiles.Add(file);
+        foreach (var user in new[] { Person, Agent })
+            w.Db.WorkIqShares.Add(new WorkIqShareDb { Id = Guid.NewGuid(), CompanyId = Company, FileId = file.Id, UserId = user, Role = "commenter", CreatedBy = Colleague });
+        await w.Db.SaveChangesAsync();
+        await w.Services.GetRequiredService<WorkIqComments>().CreateAsync(Company, Person, file.Id,
+            new WorkIqComments.CreateInput { Text = "factory-test check this", AssigneeId = Agent }, default);
+        return (w.Db.AgentEvents.Single(), file.Id);
+    }
+
+    private static async Task<AgentEventDb> InvitedAsync(World w)
+    {
+        var m = new CollabMeetingDb { Id = Guid.NewGuid(), CompanyId = Company, OrganizerUserId = Person, Title = "factory-test sync", StartsAt = DateTime.UtcNow, EndsAt = DateTime.UtcNow.AddHours(1) };
+        m.Attendees = new() { new() { Email = $"u{Agent}@factory-test.local" } };
+        w.Db.CollabMeetings.Add(m);
+        await w.Db.SaveChangesAsync();
+        await w.Events.OnMeetingAsync(m);
+        return w.Db.AgentEvents.Single();
+    }
+
+    private static async Task<AgentEventDb> MentionedInPrivateAsync(World w)
+    {
+        var channel = await ChannelAsync(w, "dm", Person, Agent);
+        await Say(w, channel, Person, "factory-test private words");
+        return w.Db.AgentEvents.Single();
+    }
+
+    private static async Task LeaveChatAsync(World w, long user)
+    {
+        w.Db.CollabChannelMembers.RemoveRange(w.Db.CollabChannelMembers.Where(m => m.UserId == user));
+        await w.Db.SaveChangesAsync();
+    }
+
+    private static async Task UnshareAsync(World w, long user)
+    {
+        w.Db.WorkIqShares.RemoveRange(w.Db.WorkIqShares.Where(s => s.UserId == user));
+        await w.Db.SaveChangesAsync();
+    }
+
+    [Theory]
+    [InlineData("chat", false)]
+    [InlineData("chat", true)]
+    [InlineData("comment", false)]
+    [InlineData("comment", true)]
+    [InlineData("meeting", false)]
+    [InlineData("meeting", true)]
+    public async Task A_waiting_event_is_not_handed_out_once_the_agent_loses_access(string kind, bool byClaim)
+    {
+        var w = await MakeAsync();
+        var e = kind switch { "chat" => await MentionedInPrivateAsync(w), "comment" => (await AssignedAsync(w)).Event, _ => await InvitedAsync(w) };
+        (await w.Events.ReadyAsync(Agent, default)).Should().ContainSingle("the agent can see it at first");
+
+        if (kind == "chat") await LeaveChatAsync(w, Agent);
+        else if (kind == "comment") await UnshareAsync(w, Agent);
+        else
+        {
+            w.Db.CollabMeetings.Single().Attendees = new();
+            await w.Db.SaveChangesAsync();
+        }
+
+        if (byClaim) await RefusedAsync(() => w.Events.ClaimAsync(Agent, e.Id, null, default), 409);
+        else (await w.Events.ReadyAsync(Agent, default)).Should().BeEmpty();
+        (e.State, e.Payload, e.Summary).Should().Be(("dismissed", (string?)null, AgentEventService.AccessLost));
+        w.Audit.Actions.Should().Contain("agent.dismissed");
+    }
+
+    [Theory]
+    [InlineData("chat")]
+    [InlineData("comment")]
+    public async Task A_reply_is_refused_when_the_requester_can_no_longer_see_the_place(string kind)
+    {
+        var w = await MakeAsync();
+        var e = kind == "chat" ? await MentionedInPrivateAsync(w) : (await AssignedAsync(w)).Event;
+        await w.Events.ClaimAsync(Agent, e.Id, null, default);
+        if (kind == "chat") await LeaveChatAsync(w, Person);
+        else await UnshareAsync(w, Person);
+        var before = (w.Db.CollabMessages.Count(), w.Db.WorkIqComments.Count());
+
+        await RefusedAsync(() => w.Events.ReplyAsync(Agent, e.Id, "factory-test answer", null, default), 403);
+
+        e.State.Should().Be("failed");
+        e.Error.Should().StartWith("Reply refused");
+        e.Reply.Should().BeNull();
+        (w.Db.CollabMessages.Count(), w.Db.WorkIqComments.Count()).Should().Be(before, "nothing is posted");
     }
 
     // ---- pause

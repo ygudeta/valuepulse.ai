@@ -32,7 +32,7 @@ public sealed class AgentEventService
     private readonly AccessEventLog _audit;
     private readonly IServiceProvider _services;
 
-    public const string SourceRemoved = "(the source was deleted)", Purged = "(removed after 30 days)";
+    public const string SourceRemoved = "(the source was deleted)", Purged = "(removed after 30 days)", AccessLost = "(the agent no longer has access)";
     /// <summary>The event being answered right now: whatever that answer causes is its next step.</summary>
     private AgentEventDb? _answering;
 
@@ -204,6 +204,40 @@ public sealed class AgentEventService
         }
     }
 
+    /// <summary>Can the agent itself still see what the event is about? Mail is its own; schedules and webhooks have no source.</summary>
+    private async Task<bool> AgentCanSeeAsync(AgentEventDb e, CancellationToken ct) => e.RefKind switch
+    {
+        "chat" => await CanSeeChannelAsync(e.CompanyId, e.AgentId, Guid.Parse(e.RefParent!), ct),
+        "comment" => await CanOpenAsync(e.CompanyId, e.AgentId, Guid.Parse(e.RefParent!), ct),
+        "meeting" => await InMeetingAsync(e.CompanyId, e.AgentId, Guid.Parse(e.RefId!), ct),
+        _ => true,
+    };
+
+    /// <summary>
+    /// Asked before an event is handed out, because access can change while it waits. False once the source is gone or
+    /// the agent lost access to it; the request is then closed and its copied text removed.
+    /// </summary>
+    private async Task<bool> StillVisibleAsync(AgentEventDb e, CancellationToken ct)
+    {
+        if (await SourceGoneAsync(e, ct))
+        {
+            await OnSourceRemovedAsync(e.CompanyId, e.RefKind!, e.SourceId ?? e.RefId!);
+            return false;
+        }
+        if (await AgentCanSeeAsync(e, ct)) return true;
+        await SafeAsync("access lost", async () =>
+        {
+            var own = await OwnAsync(e.AgentId, e.Id, ct);
+            own.State = "dismissed";
+            own.LeaseUntil = null;
+            own.UpdatedAt = DateTime.UtcNow;
+            Redact(own, AccessLost);
+            await _db.SaveChangesAsync(ct);
+            await Audit(own.CompanyId, own.AgentId, null, "dismissed", $"event {own.Id}: the agent lost access");
+        });
+        return false;
+    }
+
     /// <summary>Claims that ran out go back to pending; the third one fails the event.</summary>
     public async Task ExpireAsync(long? agentId, CancellationToken ct)
     {
@@ -244,8 +278,7 @@ public sealed class AgentEventService
         foreach (var e in pending)
         {
             if (live.Count == 20) break;
-            if (await SourceGoneAsync(e, ct)) await OnSourceRemovedAsync(e.CompanyId, e.RefKind!, e.SourceId ?? e.RefId!);
-            else if (e.FirstClaimedAt != null || room-- > 0) live.Add(e);
+            if (await StillVisibleAsync(e, ct) && (e.FirstClaimedAt != null || room-- > 0)) live.Add(e);
         }
         return live;
     }
@@ -261,11 +294,7 @@ public sealed class AgentEventService
         if (e.State != "pending") throw new AgentException(409, "This event is not waiting to be claimed.");
         var p = await _db.AgentProfiles.AsNoTracking().FirstAsync(a => a.UserId == agentId, ct);
         if (p.Paused) throw new AgentException(409, "This agent is paused by an admin.");
-        if (await SourceGoneAsync(e, ct))
-        {
-            await OnSourceRemovedAsync(e.CompanyId, e.RefKind!, e.SourceId ?? e.RefId!);
-            throw new AgentException(409, "What this event was about has been deleted.");
-        }
+        if (!await StillVisibleAsync(e, ct)) throw new AgentException(409, "What this event was about is no longer available to this agent.");
         if (e.FirstClaimedAt == null && await RoomAsync(p, ct) == 0) throw new AgentException(429, "Rate limit reached; try again later.");
         var now = DateTime.UtcNow;
         e.State = "in_progress";

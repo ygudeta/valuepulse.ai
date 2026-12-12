@@ -1,7 +1,7 @@
 {
   "ticket": "W10",
   "status": "not ready: database migration missing and therefore no recordings (owner decides, see .factory/ruling-W10-migration.md)",
-  "verify": "tools/verify.sh GREEN: api build, agent tests 160, integration tests 273 (30 in AgentTriggerTests), typecheck, vitest 498. Uses an in-memory database, so it does not show the branch works on a real one.",
+  "verify": "tools/verify.sh GREEN: api build, agent tests 160, integration tests 281 (38 in AgentTriggerTests), typecheck, vitest 498. Uses an in-memory database, so it does not show the branch works on a real one.",
   "recordings": "None. No before and no after recording: the tables do not exist, so no trigger or agent screen has ever run. .factory/evidence belongs to F14 and is not W10 proof.",
   "round_3": {
     "fixed": [
@@ -14,6 +14,25 @@
       "No recordings and A1-A17 unproven: both wait for the migration"
     ]
   },
+  "round_4": {
+    "fixed": [
+      "A waiting event is handed out (poll or claim) only if the agent can still see the chat, file or meeting; otherwise it is dismissed, its copied text removed and the dismissal audited",
+      "Tests: that access check for chat, comment and meeting on both paths; reply refused when the requester loses access to the chat or file (both refusal tests were seen to fail with the checks removed)"
+    ],
+    "not_fixed": [
+      "Missing migration: builders may not add one (handbook rule 3)",
+      "No recordings and A1-A17 unproven: both wait for the migration"
+    ],
+    "ruling": "Lost access dismisses the request rather than holding it · a held one would keep a copy of text the agent may not read · cost if wrong: if access is given back, the person has to ask again"
+  },
+  "round_5": {
+    "fixed": [],
+    "not_fixed": [
+      "All seven blocking findings: the migration is still missing (no file under backend/ValuePulse.Backend/Migrations names the new tables) and no owner approval was found in the latest team chat",
+      "No before or after recording, so A1-A17 and the screens stay unproven"
+    ],
+    "checks": "No code changed. Build, tests and verify were not rerun by hand; the verify line above is from round 4."
+  },
   "acceptance": {
     "covered_by_test": ["A18"],
     "could_not_flip": "builders may not edit acceptance.json; no item is flipped",
@@ -24,7 +43,6 @@
     "A switched-off agent can still claim and reply",
     "An owner can resume a pause an admin set",
     "The chain view shows other agents' message text",
-    "No access re-check when an event is claimed (only that the source still exists)",
     "Two concurrent /reply calls can post twice",
     "A meeting reply note is not sent to the organizer",
     "Agent free text (fail reason) goes into the audit log",

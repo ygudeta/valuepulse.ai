@@ -721,6 +721,10 @@ namespace ValuePulse.Backend.API.Controllers
             var productIds = payload.Products.Select(product => Convert.ToInt64(product)).ToList();
             var productsToDelete = await _context.Products.Where(p => productIds.Contains(p.Id) && p.CompanyId == _currentUser.CompanyId).ToListAsync();
 
+            // the ids are in the body: name each product on an agent's audit trail, before it is gone
+            foreach (var id in productIds.Distinct())
+                AgentActionScope.Current?.Target(id.ToString(), productsToDelete.FirstOrDefault(p => p.Id == id)?.Name);
+
             if (productsToDelete.Count != productIds.Count)
             {
                 return NotFound("One or more products not found.");

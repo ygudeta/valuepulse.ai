@@ -106,6 +106,9 @@ public sealed class AuditLogController : ControllerBase
             names[(ResourceGrantKinds.Product, p.Id.ToString())] = p.Name;
         foreach (var c in await _db.Connections.AsNoTracking().Where(x => connectionIds.Contains(x.Id) && x.CompanyId == _me.CompanyId).Select(x => new { x.Id, x.Name }).ToListAsync(ct))
             names[(ResourceGrantKinds.Connection, c.Id.ToString())] = c.Name;
+        var queryIds = Ids(ResourceGrantKinds.Explorer);
+        foreach (var x in await _db.Explorers.AsNoTracking().Where(x => queryIds.Contains(x.Id) && x.CompanyId == _me.CompanyId).Select(x => new { x.Id, x.Name }).ToListAsync(ct))
+            names[(ResourceGrantKinds.Explorer, x.Id.ToString())] = x.Name;
         // Access management changes are recorded as kind "access": a numeric id is a person, anything else a team
         foreach (var kind in new[] { "user", "serviceprincipal", ResourceGrantKinds.UserDelegate, "access" })
         {
@@ -137,7 +140,7 @@ public sealed class AuditLogController : ControllerBase
             names.TryAdd((e.ResourceKind, e.ResourceId), "Governance settings");
         var unnamed = events.Where(e => !names.ContainsKey((e.ResourceKind, e.ResourceId))).ToList();
         foreach (var e in unnamed)
-            if (RecordedName(e.Detail) is { } own) names[(e.ResourceKind, e.ResourceId)] = own;
+            if (RecordedName(e.Detail) is { } own) names.TryAdd((e.ResourceKind, e.ResourceId), own); // newest first: keep the latest name
         var missingIds = unnamed.Where(e => e.ResourceId != "-" && !names.ContainsKey((e.ResourceKind, e.ResourceId))).Select(e => e.ResourceId).Distinct().ToList();
         if (missingIds.Count > 0)
         {

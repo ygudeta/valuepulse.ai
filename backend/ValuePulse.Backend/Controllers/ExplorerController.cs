@@ -643,6 +643,13 @@ namespace ValuePulse.Backend.API.Controllers
                 .Where(e => idsToDelete.Contains(e.Id) && e.CompanyId == _currentUser.CompanyId)
                 .ToListAsync();
 
+            // the ids are in the body: name each query on an agent's audit trail, before it is gone
+            foreach (var id in idsToDelete.Distinct())
+            {
+                var found = entities.FirstOrDefault(e => e.Id == id);
+                AgentActionScope.Current?.Target(id.ToString(), found?.Name, found == null ? "failed" : null);
+            }
+
             if (entities.Any())
             {
                 _context.Explorers.RemoveRange(entities);

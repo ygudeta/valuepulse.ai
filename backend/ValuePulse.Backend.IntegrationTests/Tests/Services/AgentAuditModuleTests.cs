@@ -208,38 +208,7 @@ public partial class AgentAuditTests
         events.Should().ContainSingle(e => S(e, "action") == "workiq.DeleteForever" && S(e, "resourceId") == id.ToString() && S(e, "result") == "success");
     }
 
-    // boards, saved queries, products and ontology actions need ArangoDB, so their controllers aren't run here: the
-    // real route goes through the recorder with the events those modules record on the way
-
-    [Theory]
-    [InlineData("Bi", "SaveBoard", "POST", "bi_board", null)]
-    [InlineData("Bi", "UpdateBoard", "PUT", "bi_board", null)]
-    [InlineData("Bi", "DeleteBoards", "DELETE", "bi_board", null)]
-    [InlineData("Bi", "CreateBiBoardGrant", "POST", "bi_board", "grant.create")]
-    [InlineData("Explorer", "Create", "POST", "query", null)]
-    [InlineData("Explorer", "Update", "PUT", "query", null)]
-    [InlineData("Explorer", "Delete", "DELETE", "query", null)]
-    [InlineData("Explorer", "CreateExplorerGrant", "POST", "query", "grant.create")]
-    [InlineData("Products", "Create", "POST", "product", null)]
-    [InlineData("Products", "Update", "PUT", "product", null)]
-    [InlineData("Products", "Delete", "DELETE", "product", null)]
-    [InlineData("Products", "CreateProductGrant", "POST", "product", "grant.create")]
-    [InlineData("OntologyActions", "Run", "POST", "ontologyaction", null)]
-    public async Task Boards_saved_queries_products_and_ontology_actions_are_one_row_each(string controller, string action, string method, string kind, string? moduleRecords)
-    {
-        var world = new World();
-        await world.RequestAsync(Agent, Route(controller, action), method, route: new() { ["id"] = "7", ["actionId"] = "7" }, inside: async ctx =>
-        {
-            var log = ctx.RequestServices.GetRequiredService<AccessEventLog>();
-            await log.WriteAsync(Company, kind, "7", Agent, "resourceWrite", true, "grant"); // the permission check
-            if (moduleRecords != null) await log.WriteAsync(Company, kind, "7", Agent, moduleRecords, true, "change", collapse: false);
-        });
-        var e = (await world.LogAsync()).Should().ContainSingle().Subject;
-        S(e, "action").Should().Be(moduleRecords ?? $"{controller.ToLowerInvariant()}.{action}");
-        S(e, "actorType").Should().Be("agent");
-        S(e, "result").Should().Be("success");
-        S(e, "resourceId").Should().Be("7");
-    }
+    // boards, saved queries, products and ontology actions: see AgentAuditResourceTests
 
     // ---- what happens on the way never replaces the action's row, and is not lost
 

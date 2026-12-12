@@ -8,7 +8,7 @@ public static class AuditSentence
     private static readonly Dictionary<string, string> Nouns = new()
     {
         ["channel"] = "channel", ["message"] = "message", ["meeting"] = "meeting", ["recording"] = "recording", ["mail"] = "email",
-        ["file"] = "file", ["wikipage"] = "wiki page", ["wikispace"] = "wiki space", ["bi_board"] = "board", ["query"] = "saved query",
+        ["file"] = "file", ["wikipage"] = "wiki page", ["wikispace"] = "wiki space", ["bi_board"] = "board", ["explorer"] = "saved query",
         ["connection"] = "connection", ["repository"] = "table", ["integrations"] = "integration", ["product"] = "product", ["ontologyaction"] = "ontology action", ["pulseiq"] = "PulseIQ item",
     };
 

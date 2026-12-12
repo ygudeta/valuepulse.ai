@@ -41,7 +41,7 @@ public partial class AgentAuditTests
         public readonly ServiceProvider Services;
         private readonly string _database = Guid.NewGuid().ToString();
 
-        public World()
+        public World(Action<IServiceCollection>? more = null)
         {
             var services = new ServiceCollection();
             services.AddLogging();
@@ -49,6 +49,7 @@ public partial class AgentAuditTests
             services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
             services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(_database));
             services.AddScoped<AccessEventLog>();
+            more?.Invoke(services);
             Services = services.BuildServiceProvider();
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

@@ -61,6 +61,9 @@ public sealed class AgentActionScope
     /// <summary>Set for requests that only speak a protocol (MCP initialize, tools/list): no row of their own.</summary>
     public bool Skip { get; set; }
     public bool Closed { get; private set; }
+    /// <summary>What the acted-on resource belongs to (an ontology action's product): named on the action's row, and
+    /// being allowed to reach it is part of the action, not a row of its own.</summary>
+    public (string Kind, string Id)? Parent { get; init; }
 
     /// <summary>The actions whose whole point is a query: there the query.run event is the action's row.</summary>
     private static readonly HashSet<string> QueryActions = new(StringComparer.Ordinal)
@@ -70,7 +73,17 @@ public sealed class AgentActionScope
     };
 
     private readonly List<(AccessEventDb Row, AuditPart Part)> _events = new();
+    private readonly List<(string Id, string? Name, string? Failure)> _targets = new();
     private string? _refused;
+
+    /// <summary>
+    /// For actions that name their resources in the request body (bulk deletes), where the route says nothing: each
+    /// resource gets its own row. <paramref name="failure"/> is set for one that was not acted on.
+    /// </summary>
+    public void Target(string id, string? name, string? failure = null)
+    {
+        lock (_events) _targets.Add((id.Length > 100 ? id[..100] : id, name, failure));
+    }
 
     public void Add(AccessEventDb row, AuditPart part)
     {
@@ -106,17 +119,14 @@ public sealed class AgentActionScope
             var rows = _events.Where(e => e.Part == AuditPart.Own).Select(e => e.Row).ToList();
             if (rows.Count == 0 && !Skip)
             {
-                var row = blank();
                 var refused = _events.Where(e => e.Part == AuditPart.Check).Select(e => e.Row).FirstOrDefault(r => !r.Allowed);
                 var named = ResourceId != "-" || ResourceName != null;
-                row.ResourceKind = !named && refused != null ? refused.ResourceKind : Kind;
-                row.ResourceId = !named && refused != null ? refused.ResourceId : ResourceId;
-                row.Action = Action;
-                row.Allowed = failure == null;
-                row.Via = failure ?? Method;
-                if (!string.IsNullOrWhiteSpace(ResourceName))
-                    row.Detail = JsonSerializer.Serialize(new Dictionary<string, string> { [AuditChangesFilter.NameKey] = ResourceName.Length > 200 ? ResourceName[..200] : ResourceName });
-                rows.Add(row);
+                if (_targets.Count > 0)
+                    rows.AddRange(_targets.Select(t => ActionRow(blank(), Kind, t.Id, t.Name, failure ?? t.Failure)));
+                else if (!named && refused != null)
+                    rows.Add(ActionRow(blank(), refused.ResourceKind, refused.ResourceId, null, failure));
+                else
+                    rows.Add(ActionRow(blank(), Kind, ResourceId, ResourceName, failure));
             }
             if (failure != null)
                 foreach (var r in rows.Where(r => r.Allowed))
@@ -127,10 +137,39 @@ public sealed class AgentActionScope
                 .Where(c => !rows.Any(r => r.ResourceKind == c.ResourceKind && r.ResourceId == c.ResourceId && (c.Allowed || !r.Allowed)))
                 .DistinctBy(c => (c.ResourceKind, c.ResourceId, c.Action, c.Allowed))
                 .ToList();
+            // a query is one row: what it was allowed to read on the way is named on the query.run row itself
+            if (QueryActions.Contains(Action) && rows.FirstOrDefault(r => r.Action == "query.run") is { } query)
+            {
+                foreach (var c in checks.Where(c => c.Allowed)) Reference(query, c);
+                checks.RemoveAll(c => c.Allowed);
+            }
+            if (Parent is { } parent) checks.RemoveAll(c => c.Allowed && c.ResourceKind == parent.Kind && c.ResourceId == parent.Id);
             rows.AddRange(_events.Where(e => e.Part == AuditPart.Side).Select(e => e.Row));
             rows.AddRange(checks);
             return rows;
         }
+    }
+
+    private AccessEventDb ActionRow(AccessEventDb row, string kind, string id, string? name, string? failure)
+    {
+        (row.ResourceKind, row.ResourceId, row.Action, row.Allowed, row.Via) = (kind, id, Action, failure == null, failure ?? Method);
+        var detail = new Dictionary<string, string>();
+        if (!string.IsNullOrWhiteSpace(name)) detail[AuditChangesFilter.NameKey] = name.Length > 200 ? name[..200] : name; // first: read back as the name
+        if (Parent is { } parent) detail[parent.Kind] = parent.Id;
+        if (detail.Count > 0) row.Detail = JsonSerializer.Serialize(detail);
+        return row;
+    }
+
+    /// <summary>Adds "table x" / "product 7" to a query.run row's references, once each.</summary>
+    private static void Reference(AccessEventDb query, AccessEventDb check)
+    {
+        if (check.ResourceKind == query.ResourceKind) return; // the connection the row is already about
+        var reference = $"{(check.ResourceKind == ResourceGrantKinds.Repository ? "table" : check.ResourceKind)} {check.ResourceId}";
+        var parts = (query.Detail ?? "").Split(" · ", StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (parts.Contains(reference)) return;
+        parts.Add(reference);
+        var detail = string.Join(" · ", parts);
+        if (detail.Length <= 512) query.Detail = detail;
     }
 
     /// <summary>
@@ -235,6 +274,8 @@ public static class AgentAudit
                     Action = $"{area.ToLowerInvariant()}.{action?.ActionName ?? ctx.Request.Method.ToLowerInvariant()}",
                     Kind = kind, ResourceId = id, ResourceName = name,
                     Method = ctx.Request.Method.ToLowerInvariant(),
+                    Parent = area == "OntologyActions" && ctx.Request.RouteValues["id"]?.ToString() is { Length: > 0 } product
+                        ? (ResourceGrantKinds.Product, product) : null,
                 };
             });
         }
@@ -319,7 +360,7 @@ public static class AgentAudit
             "WorkIq" => Has("templates") ? "template" : Has("labels") ? "label" : Has("devices") ? "device" : "file",
             "Wiki" => Has("pages") ? "wikipage" : "wikispace",
             "Bi" or "BoardDelivery" or "BoardCalculations" => ResourceGrantKinds.BiBoard,
-            "Explorer" or "ExplorerAi" => "query",
+            "Explorer" or "ExplorerAi" => ResourceGrantKinds.Explorer, // the kind its checks and grants use
             "Repository" => ResourceGrantKinds.Repository,
             "Connections" => ResourceGrantKinds.Connection,
             "Products" or "SemanticView" or "OssieSemantics" or "DecisionIq" or "OntologyAutomations" => ResourceGrantKinds.Product,
@@ -347,7 +388,7 @@ public static class AgentAudit
                                                  where p.Id == n && s.CompanyId == companyId
                                                  select p.Title).FirstOrDefaultAsync(),
                 "wikispace" when isLong => await db.WikiSpaces.Where(s => s.Id == n && s.CompanyId == companyId).Select(s => s.Name).FirstOrDefaultAsync(),
-                "query" when isLong => await db.Explorers.Where(e => e.Id == n && e.CompanyId == companyId).Select(e => e.Name).FirstOrDefaultAsync(),
+                ResourceGrantKinds.Explorer when isLong => await db.Explorers.Where(e => e.Id == n && e.CompanyId == companyId).Select(e => e.Name).FirstOrDefaultAsync(),
                 ResourceGrantKinds.Product when isLong => await db.Products.Where(p => p.Id == n && p.CompanyId == companyId).Select(p => p.Name).FirstOrDefaultAsync(),
                 _ => null,
             };

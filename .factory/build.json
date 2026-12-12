@@ -1,0 +1,18 @@
+{
+  "ticket": "F14",
+  "verify": "tools/verify.sh GREEN at 5f2eef3 (api build, agent tests 160, integration tests 232 incl. 15 new, typecheck, vitest 498)",
+  "recordings": "Round 3: after-journey re-recorded on slot 5 at 43b29a5 (6 steps passed, ok:true) with a 128x128 orange/blue-diamond PNG. The journey now fails if the image has not loaded (naturalWidth > 0). 03-picture-on-row.png shows the diamond on the Bridge row; 05-picture-in-collabiq.png shows it next to Bridge's messages and in the header faces. Slot stopped. failure.png in the evidence folder is left over from a failed earlier attempt in this round (I could not delete it); ignore it, result.json is ok:true.",
+  "acceptance": {
+    "proven_by_test": ["A3", "A4", "A5", "A6", "A7 (row image null, DB image cleared)"],
+    "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped; the list above is what the tests cover",
+    "not_proven": {
+      "A1, A10, A11": "UI code written (IntegrationsSection.tsx, CollabChat.tsx, collab.ts face helper, collab.css); typechecks, but never seen running",
+      "A2": "valid-upload success path needs blob storage (Storage:Azure:ConnectionString); only the validation and the 4xx paths are tested",
+      "A8": "previous-blob deletion on replace is in code but untested (needs blob storage)",
+      "A9": "audit writes sp.avatar.set / sp.avatar.remove via AccessEventLog, which uses raw SQL, so the in-memory test database cannot show it; no test asserts the events",
+      "A12, A13": "UsersController and the other integration endpoints are unchanged in the diff and no migration was added; no new test"
+    }
+  },
+  "design": "PUT/DELETE /access/integrations/{id}/avatar; validation on decoded bytes (PNG/JPEG magic bytes, 262144 max) in AvatarImage; stored as Users.Image (re-encoded to a square PNG by the existing blob helper, so the file name is always user_<id>_<random>.png); roles:roleUpdate only; integration row and CollabIQ messages/members now carry `image`.",
+  "other_notes": "Button labels on the Integrations screen ('Add picture', 'Change picture', 'Remove picture') are plain English strings, not in locales.ts. CollabIQ shows the picture for message authors and the channel header faces; thread reply avatars and the mention suggester still show initials only."
+}

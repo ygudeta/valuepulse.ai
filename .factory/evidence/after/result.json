@@ -1,0 +1,30 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/integrations",
+  "/collab/chat"
+ ],
+ "seconds": 10.5,
+ "steps": [
+  "Open Access management → Integrations",
+  "Open the Bridge AI agent integration",
+  "Add a picture (PNG under 256 KB)",
+  "Open CollabIQ #ai-factory",
+  "Open Bridge's conversation: the picture shows next to its messages",
+  "Remove the picture (cleanup)"
+ ],
+ "pageErrors": [],
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-integration-avatars/.factory/evidence/after/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-integration-avatars/.factory/evidence/after/journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-integrations.png",
+  "02-detail.png",
+  "03-picture-on-row.png",
+  "04-channel.png",
+  "05-picture-in-collabiq.png",
+  "06-removed.png",
+  "failure.png"
+ ]
+}

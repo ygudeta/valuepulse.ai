@@ -932,6 +932,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
             spreadsheet: $L.l1953,
             presentation: $L.l1954,
             pdf: $L.l1955,
+            drawing: $L.workiqDrawing,
             other: "—",
         })[k];
     const detailsPanel = () => {

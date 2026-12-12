@@ -151,6 +151,8 @@ public sealed class WorkIqComments
         if (input.AssigneeId != null && valid.Any(v => v.Id == input.AssigneeId)) target.AssigneeId = input.AssigneeId;
         _db.WorkIqComments.Add(row);
         await _db.SaveChangesAsync(ct);
+        var about = await _db.WorkIqFiles.AsNoTracking().FirstAsync(f => f.Id == fileId, ct);
+        if (about.Kind == WorkIqDrawingFile.Kind) await _svc.AuditDrawingAsync(companyId, userId, fileId, about.Name, "drawing.comment", about.Version, ct);
 
         // who can't open it yet (Docs asks to share with them)
         var noAccess = new List<PersonDto>();

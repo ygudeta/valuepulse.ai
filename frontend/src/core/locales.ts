@@ -1874,6 +1874,7 @@ export const $L = {
     l1953: "Spreadsheet",
     l1954: "Presentation",
     l1955: "PDF",
+    workiqDrawing: "Drawing",
     l1956: "My files",
     l1957: "Recent",
     l1958: "Starred",

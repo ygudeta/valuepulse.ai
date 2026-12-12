@@ -331,6 +331,7 @@ public sealed partial class WorkIqService
             ".xlsx" or ".xls" or ".csv" or ".tsv" or ".ods" => "spreadsheet",
             ".pptx" or ".ppt" or ".potx" or ".ppsx" or ".odp" => "presentation",
             ".pdf" => "pdf",
+            WorkIqDrawingFile.Extension => WorkIqDrawingFile.Kind,
             _ => "other",
         };
     }
@@ -342,6 +343,7 @@ public sealed partial class WorkIqService
         ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ".pdf" => "application/pdf",
         ".csv" => "text/csv",
+        WorkIqDrawingFile.Extension => "application/vnd.excalidraw+json",
         ".txt" or ".md" => "text/plain",
         _ => "application/octet-stream",
     };
@@ -704,6 +706,7 @@ public sealed partial class WorkIqService
         await WriteAsync(f, content, ct, userId, maxBytes: maxBytes);
         await TouchAsync(f.Id, userId, true, true, ct);
         await _db.SaveChangesAsync(ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.create", ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId);
     }
@@ -846,6 +849,7 @@ public sealed partial class WorkIqService
         if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
         await TouchAsync(f.Id, userId, false, true, ct);
         await _db.SaveChangesAsync(ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.edit", ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save
     }
@@ -1140,6 +1144,7 @@ public sealed partial class WorkIqService
         await using (s) await WriteAsync(f, s, ct, userId, $"restored v{version}");
         f.UpdatedBy = userId;
         await _db.SaveChangesAsync(ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.edit", ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank);
     }
@@ -1263,6 +1268,7 @@ public sealed partial class WorkIqService
             share.Role = role;
         }
         await _db.SaveChangesAsync(ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.share", ct);
         return await AccessListAsync(companyId, userId, id, ct);
     }
 
@@ -1290,6 +1296,7 @@ public sealed partial class WorkIqService
             share.Role = role;
         }
         await _db.SaveChangesAsync(ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.share", ct);
         return await AccessListAsync(companyId, userId, id, ct);
     }
 
@@ -1300,6 +1307,7 @@ public sealed partial class WorkIqService
     {
         var (f, _) = await AccessAsync(companyId, userId, id, Owner, ct);
         if (f.Kind == "folder") throw new WorkIqException(400, "Folders can't have public links yet.");
+        if (f.Kind == WorkIqDrawingFile.Kind && !string.IsNullOrWhiteSpace(role)) throw new WorkIqException(400, "Drawings can't have public links yet.");
         if (string.IsNullOrWhiteSpace(role)) { f.PublicToken = null; f.PublicRole = null; f.PublicSince = null; }
         else
         {

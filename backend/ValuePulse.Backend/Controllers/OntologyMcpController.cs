@@ -22,7 +22,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// </summary>
 [ApiController]
 [Authorize]
-public sealed class OntologyMcpController : ControllerBase
+public sealed partial class OntologyMcpController : ControllerBase
 {
     private const string Protocol = "2025-06-18";
     private readonly IResourceAccessEvaluator _access;
@@ -83,7 +83,7 @@ public sealed class OntologyMcpController : ControllerBase
 
     /// <summary>Plain GET: a description, so a person who opens the URL sees what it is.</summary>
     [HttpGet("/mcp")]
-    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Select(t => t.Name) });
+    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Concat(DrawingTools).Select(t => t.Name) });
 
     private async Task<JsonNode?> HandleAsync(JsonElement msg, CancellationToken ct)
     {
@@ -104,7 +104,7 @@ public sealed class OntologyMcpController : ControllerBase
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject
                 {
-                    ["tools"] = new JsonArray(Tools.Select(t => (JsonNode)new JsonObject
+                    ["tools"] = new JsonArray(Tools.Concat(DrawingTools).Select(t => (JsonNode)new JsonObject
                     {
                         ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Schema.DeepClone(),
                     }).ToArray()),
@@ -149,6 +149,7 @@ public sealed class OntologyMcpController : ControllerBase
             if (!await _access.HasProductPermissionAsync(pid, perm, User, ct))
                 throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
         }
+        if (DrawingTools.Any(t => t.Name == name)) return await CallDrawingAsync(name!, args, ct);
         try
         {
             switch (name)

@@ -364,6 +364,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<AiProviderDirectory>();
             builder.Services.AddScoped<AiModelCatalogService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqDrawings>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqNotify>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAccessRequests>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqComments>();

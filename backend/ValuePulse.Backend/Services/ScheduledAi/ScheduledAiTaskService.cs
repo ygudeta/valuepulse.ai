@@ -231,13 +231,18 @@ public sealed class ScheduledAiTaskRunner
                     if (!send) { run.Status = "checked"; run.Delivery = run.Met.Value ? "Condition still met; already sent." : "Condition not met."; }
                 }
             }
+            // a task deleted or paused while this run was asking must not post (run-now is the person's own explicit request)
+            var latest = send && run.Status != "failed" ? await _store.GetAsync(t.Key) : null;
+            if (send && run.Status != "failed" && latest == null) return run;
+            if (latest is { Paused: true } && trigger != "run-now")
+            {
+                send = false;
+                run.Status = "checked"; run.Delivery = "Paused before sending; nothing was sent.";
+            }
             if (send && run.Status != "failed")
             {
                 try
                 {
-                    // a task deleted while this run was asking must not post anything
-                    var current = await _store.GetAsync(t.Key);
-                    if (current == null) return run;
                     run.Delivery = await _delivery.DeliverAsync(t, answer, at, run.Value, t.Kind == "condition", ct);
                     run.Delivered = true; run.Status = "delivered";
                     if (run.Met != null) newConditionMet = run.Met.Value;

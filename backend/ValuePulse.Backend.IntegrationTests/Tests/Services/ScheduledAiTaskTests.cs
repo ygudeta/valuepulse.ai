@@ -364,6 +364,32 @@ public class ScheduledAiTaskTests
         w.Jobs.Registered.Should().BeEmpty();
     }
 
+    // ------------------------------------------------------------ pause during a run
+
+    [Fact]
+    public async Task A_scheduled_run_whose_task_is_paused_while_it_asks_posts_nothing()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Answerer.Next.Enqueue(() => Ans("late"));
+        w.Answerer.OnAsk = () => w.Service.SetPausedAsync(Co, Me, t.Key, true).GetAwaiter().GetResult();
+        await w.Runner.RunScheduledAsync(t.Key);
+        w.Delivery.Sent.Should().BeEmpty();
+        w.Store.Tasks[t.Key].Paused.Should().BeTrue();
+        w.Store.Runs.Single().Delivered.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Run_now_still_posts_for_a_task_paused_while_it_asks()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Answerer.Next.Enqueue(() => Ans("asked"));
+        w.Answerer.OnAsk = () => w.Service.SetPausedAsync(Co, Me, t.Key, true).GetAwaiter().GetResult();
+        await w.Runner.RunNowAsync(Co, Me, t.Key, default);
+        w.Delivery.Sent.Should().Equal("asked");
+    }
+
     // ------------------------------------------------------------ a failed alert is not lost
 
     [Fact]

@@ -173,7 +173,8 @@ public static class ScheduledAiRules
         return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && !double.IsNaN(v) && !double.IsInfinity(v) ? v : null;
     }
 
-    static readonly Regex LabelColumn = new(@"(^|[\s_])(id|ids|year|years|month|months|day|days|week|weeks|quarter|date|dates|rank|no|number|code)($|[\s_])|_id$|Id$", RegexOptions.IgnoreCase);
+    // a label column is named by its LAST word (id, year, month ...) or a camelCase "...Id"; 'Paid', 'Valid' or 'Number of Flights' are measures
+    static readonly Regex LabelColumn = new(@"(^|[\s_])(?i:id|ids|year|years|month|months|day|week|weeks|quarter|date|dates|rank|no|number|code)$|[a-z]Id$");
 
     /// <summary>
     /// The answer's headline number for a condition. A one-row result gives its one measure: the only numeric cell, as shown

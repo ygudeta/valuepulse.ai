@@ -441,6 +441,16 @@ public class ScheduledAiTaskTests
     }
 
     [Fact]
+    public void A_measure_column_ending_in_id_or_starting_with_number_is_not_taken_for_a_label()
+    {
+        // 'Paid' is a measure; the ids and years beside it are labels
+        ScheduledAiRules.Headline(new() { new() { "5", "12" } }, null, null, new() { "Revenue", "Paid" }).Should().BeNull();
+        ScheduledAiRules.Headline(new() { new() { "2025", "12" } }, null, null, new() { "Year", "Paid" }).Should().Be(12);
+        ScheduledAiRules.Headline(new() { new() { "9", "310" } }, null, null, new() { "Number of Cancelled Flights", "routeId" }).Should().Be(9);
+        ScheduledAiRules.Headline(new() { new() { "9", "310" } }, null, null, new() { "airlineId", "Number of Cancelled Flights" }).Should().Be(310);
+    }
+
+    [Fact]
     public void A_year_or_id_next_to_the_measure_is_never_the_headline()
     {
         var cols = new List<string> { "flight_year", "cancelled_flights" };

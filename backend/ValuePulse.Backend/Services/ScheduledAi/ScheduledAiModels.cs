@@ -173,15 +173,28 @@ public static class ScheduledAiRules
         return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && !double.IsNaN(v) && !double.IsInfinity(v) ? v : null;
     }
 
+    static readonly Regex LabelColumn = new(@"(^|[\s_])(id|ids|year|years|month|months|day|days|week|weeks|quarter|date|dates|rank|no|number|code)($|[\s_])|_id$|Id$", RegexOptions.IgnoreCase);
+
     /// <summary>
-    /// The answer's headline number for a condition: the one number of a one-row result (the first numeric cell, as shown,
-    /// so "2.3%" is 2.3); else the total (or, for a rate, the average) over the full result when PulseIQ computed one.
+    /// The answer's headline number for a condition. A one-row result gives its one measure: the only numeric cell, as shown
+    /// ("2.3%" is 2.3), ignoring cells in label columns such as year or id. When the row still has several numbers it is
+    /// ambiguous and gives null (the run is then recorded as failed with a readable reason) rather than guessing.
+    /// Several rows give the total (or, for a rate, the average) over the full result when PulseIQ computed one.
     /// </summary>
-    public static double? Headline(List<List<string>>? rows, double? total, double? average)
+    public static double? Headline(List<List<string>>? rows, double? total, double? average, List<string>? columns = null)
     {
         if (rows is { Count: 1 })
-            foreach (var cell in rows[0])
-                if (ParseNumber(cell) is { } v) return v;
+        {
+            var cells = rows[0];
+            var numbers = new List<double>();
+            for (var i = 0; i < cells.Count; i++)
+            {
+                if (ParseNumber(cells[i]) is not { } v) continue;
+                if (columns != null && i < columns.Count && LabelColumn.IsMatch(columns[i])) continue;
+                numbers.Add(v);
+            }
+            return numbers.Count == 1 ? numbers[0] : null;
+        }
         return rows is { Count: > 1 } || rows == null ? total ?? average : null;
     }
 
@@ -233,8 +246,10 @@ public static class ScheduledAiRules
         sb.AppendLine(Trim(a.Text, 3000));
         if (a.Columns is { Count: > 0 } && a.Rows is { Count: > 0 })
         {
-            sb.AppendLine().AppendLine("| " + string.Join(" | ", a.Columns.Select(Cell)) + " |").AppendLine("|" + string.Concat(a.Columns.Select(_ => " --- |")));
-            foreach (var r in a.Rows.Take(10)) sb.AppendLine("| " + string.Join(" | ", r.Select(Cell)) + " |");
+            // plain lines, not a markdown table: the chat does not draw tables, and "a_b" would turn into italics
+            sb.AppendLine();
+            foreach (var r in a.Rows.Take(10))
+                sb.AppendLine("• " + string.Join(" · ", r.Select((c, i) => (i < a.Columns.Count ? Label(a.Columns[i]) + ": " : "") + Cell(c))));
             if (a.Rows.Count > 10) sb.AppendLine().Append("Showing 10 of ").Append(a.Rows.Count).AppendLine(" rows; the full table is in the task's history.");
         }
         sb.AppendLine().Append("Question: ").AppendLine(t.Question).Append("Open the task: ").Append(taskUrl);
@@ -257,7 +272,8 @@ public static class ScheduledAiRules
         return sb.ToString();
     }
 
-    /// <summary>A table cell in chat markdown: "cancelled_flight_count" must not turn into italics.</summary>
-    static string Cell(string? s) => (s ?? "").Replace("|", "/").Replace("\n", " ").Replace("_", "\\_").Replace("*", "\\*");
+    /// <summary>A column name for people: "cancelled_flight_count" reads "cancelled flight count" and cannot turn into italics.</summary>
+    static string Label(string? s) => Cell(s).Replace('_', ' ');
+    static string Cell(string? s) => (s ?? "").Replace("\n", " ").Replace("*", "");
     static string Trim(string s, int max) => s.Length <= max ? s : s[..max] + "…";
 }

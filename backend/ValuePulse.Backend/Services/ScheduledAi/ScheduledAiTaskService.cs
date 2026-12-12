@@ -31,6 +31,8 @@ public interface IScheduledAiDelivery
     /// <summary>Checks the destination and fills its display name; throws <see cref="ScheduledAiException"/> (400) when it can't be used.</summary>
     Task ValidateAsync(ScheduledAiTaskDoc task, CancellationToken ct);
     /// <returns>What happened, e.g. "Posted to #airline-360". Throws when it could not be sent.</returns>
+    /// <summary>The other people who would read the message (channel members, or the one person). Throws <see cref="CollabDeliveryException"/> when the creator can no longer post there.</summary>
+    Task<List<long>> AudienceAsync(ScheduledAiTaskDoc task, CancellationToken ct);
     Task<string> DeliverAsync(ScheduledAiTaskDoc task, ScheduledAiAnswer answer, DateTime at, double? value, bool condition, CancellationToken ct);
 }
 
@@ -220,7 +222,7 @@ public sealed class ScheduledAiTaskRunner
                 run.Value = answer.Value;
                 if (answer.Value == null)
                 {
-                    run.Status = "failed"; run.Error = "The answer has no single number to check against the condition."; send = false;
+                    run.Status = "failed"; run.Error = "The answer has no single number to check against the condition (it has none, or several to choose from). Ask for one measure, for example a rate."; send = false;
                 }
                 else
                 {
@@ -243,6 +245,10 @@ public sealed class ScheduledAiTaskRunner
             {
                 try
                 {
+                    // the answer must not reach people who can't use PulseIQ on this data product
+                    foreach (var person in (await _delivery.AudienceAsync(t, ct)).Where(p => p != t.CreatedById).Distinct())
+                        if (!await _answerer.CanAskAsync(t.ProductId, person, t.CompanyId, ct))
+                            throw new ScheduledAiException(403, $"Not sent: someone in {t.DestName} can't use PulseIQ on {t.ProductName ?? "this data product"}. Choose a destination only people with access can read.");
                     run.Delivery = await _delivery.DeliverAsync(t, answer, at, run.Value, t.Kind == "condition", ct);
                     run.Delivered = true; run.Status = "delivered";
                     if (run.Met != null) newConditionMet = run.Met.Value;

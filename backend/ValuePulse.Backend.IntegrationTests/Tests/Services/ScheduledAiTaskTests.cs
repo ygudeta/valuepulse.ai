@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ValuePulse.Backend.API.Services.ScheduledAi;
 
@@ -27,7 +30,8 @@ public class ScheduledAiTaskTests
         public int Asked;
         public bool Allowed = true;
         public Action? OnAsk;
-        public Task<bool> CanAskAsync(long p, long u, long c, CancellationToken ct) => Task.FromResult(Allowed);
+        public readonly HashSet<long> Denied = new();
+        public Task<bool> CanAskAsync(long p, long u, long c, CancellationToken ct) => Task.FromResult(Allowed && !Denied.Contains(u));
         public Task<string?> ProductNameAsync(long p, CancellationToken ct) => Task.FromResult<string?>("Airline 360");
         public Task<ScheduledAiAnswer> AskAsync(ScheduledAiTaskDoc t, CancellationToken ct)
         {
@@ -41,6 +45,13 @@ public class ScheduledAiTaskTests
     {
         public readonly List<string> Sent = new();
         public bool Fail;
+        public List<long> Audience = new();
+        public bool CreatorLostChannel;
+        public Task<List<long>> AudienceAsync(ScheduledAiTaskDoc t, CancellationToken ct)
+        {
+            if (CreatorLostChannel) throw new CollabDeliveryException("The person who set this up can no longer post in that channel.");
+            return Task.FromResult(Audience);
+        }
         public Task ValidateAsync(ScheduledAiTaskDoc t, CancellationToken ct)
         {
             if (t.DestKind == "channel" && t.ChannelId == null) throw new ScheduledAiException(400, "Choose a channel to send the answer to.");
@@ -430,6 +441,102 @@ public class ScheduledAiTaskTests
     }
 
     [Fact]
+    public void A_year_or_id_next_to_the_measure_is_never_the_headline()
+    {
+        var cols = new List<string> { "flight_year", "cancelled_flights" };
+        ScheduledAiRules.Headline(new() { new() { "2025", "3,066" } }, null, null, cols).Should().Be(3066);
+        // without column names two numbers are ambiguous: no guess
+        ScheduledAiRules.Headline(new() { new() { "2025", "3,066" } }, null, null).Should().BeNull();
+        ScheduledAiRules.Headline(new() { new() { "42", "7" } }, null, null, new() { "route_id", "rate" }).Should().Be(7);
+        // only a label number: nothing to check
+        ScheduledAiRules.Headline(new() { new() { "2025" } }, null, null, new() { "year" }).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_condition_on_an_ambiguous_row_fails_with_a_readable_reason_and_sends_nothing()
+    {
+        var w = new World();
+        var t = await w.Create(Condition());
+        w.Answerer.Next.Enqueue(() => Ans("two numbers", null));
+        await w.Runner.RunScheduledAsync(t.Key);
+        var run = w.Store.Runs.Single();
+        run.Status.Should().Be("failed");
+        run.Error.Should().Contain("no single number");
+        w.Delivery.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_when_someone_who_would_read_it_cannot_use_the_product()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Delivery.Audience = new() { Me, 21, 22 };
+        w.Answerer.Denied.Add(22);
+        w.Answerer.Next.Enqueue(() => Ans("rate"));
+        await w.Runner.RunNowAsync(Co, Me, t.Key, default);
+        var run = w.Store.Runs.Single();
+        run.Status.Should().Be("delivery-failed");
+        run.Error.Should().Contain("can't use PulseIQ");
+        w.Delivery.Sent.Should().BeEmpty();
+        run.Answer.Should().Be("rate"); // the answer is still stored
+    }
+
+    [Fact]
+    public async Task Everyone_with_access_gets_it()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Delivery.Audience = new() { Me, 21 };
+        w.Answerer.Next.Enqueue(() => Ans("rate"));
+        await w.Runner.RunNowAsync(Co, Me, t.Key, default);
+        w.Delivery.Sent.Should().Equal("rate");
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_when_the_creator_can_no_longer_post_in_the_channel()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Delivery.CreatorLostChannel = true;
+        w.Answerer.Next.Enqueue(() => Ans("rate"));
+        await w.Runner.RunNowAsync(Co, Me, t.Key, default);
+        var run = w.Store.Runs.Single();
+        run.Status.Should().Be("delivery-failed");
+        run.Error.Should().Contain("no longer post");
+        w.Delivery.Sent.Should().BeEmpty();
+    }
+
+    /// <summary>The real answerer with only its database and agent calls replaced: records who is signed in while the answer is made.</summary>
+    sealed class RecordingAnswerer(IServiceScopeFactory scopes, ClaimsPrincipal creator) : OrchestratorScheduledAiAnswerer(scopes, null!, NullLogger<OrchestratorScheduledAiAnswerer>.Instance)
+    {
+        public ClaimsPrincipal? SeenUser; public long? PrincipalFor; public ClaimsPrincipal? SeenAfterAwait;
+        protected override Task<ClaimsPrincipal?> PrincipalAsync(long userId, long companyId, CancellationToken ct) { PrincipalFor = userId; return Task.FromResult<ClaimsPrincipal?>(creator); }
+        protected override Task<bool> CanAsync(IServiceScope scope, ClaimsPrincipal principal, long productId, CancellationToken ct) => Task.FromResult(true);
+        protected override async Task<ScheduledAiAnswer> AskAsCreatorAsync(IServiceScope scope, ScheduledAiTaskDoc task, CancellationToken ct)
+        {
+            var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
+            SeenUser = accessor.HttpContext?.User;
+            await Task.Delay(1, ct);
+            SeenAfterAwait = accessor.HttpContext?.User;
+            return new ScheduledAiAnswer { Text = "ok" };
+        }
+    }
+
+    [Fact]
+    public async Task The_answer_is_made_as_the_creator_and_the_sign_in_is_removed_afterwards()
+    {
+        var services = new ServiceCollection().AddSingleton<IHttpContextAccessor, HttpContextAccessor>().BuildServiceProvider();
+        var creator = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, "11") }, "test"));
+        var answerer = new RecordingAnswerer(services.GetRequiredService<IServiceScopeFactory>(), creator);
+        var accessor = services.GetRequiredService<IHttpContextAccessor>();
+        await answerer.AskAsync(new ScheduledAiTaskDoc { Key = "k", CreatedById = 11, CompanyId = Co, ProductId = 5, Question = "q" }, default);
+        answerer.PrincipalFor.Should().Be(11);
+        answerer.SeenUser.Should().BeSameAs(creator);
+        answerer.SeenAfterAwait.Should().BeSameAs(creator);
+        accessor.HttpContext.Should().BeNull();
+    }
+
+    [Fact]
     public void The_answer_text_sql_and_table_are_read_out_of_the_chat_chunks_including_tabs()
     {
         var json = JsonDocument.Parse("""
@@ -454,7 +561,7 @@ public class ScheduledAiTaskTests
     {
         var t = new ScheduledAiTaskDoc { Name = "Weekly cancellations", Question = "q?", Key = "k1" };
         var m = ScheduledAiRules.Message(t, Ans("It was 2.3%."), new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc), "https://app/pulseiq?scheduled=k1", null, false);
-        m.Should().Contain("Weekly cancellations").And.Contain("It was 2.3%.").And.Contain("| route |").And.Contain("https://app/pulseiq?scheduled=k1");
+        m.Should().Contain("Weekly cancellations").And.Contain("It was 2.3%.").And.Contain("• route: A-B").And.Contain("https://app/pulseiq?scheduled=k1");
     }
 }
 

@@ -92,7 +92,7 @@ public sealed class HangfireScheduledAiJobs : IScheduledAiJobs
 }
 
 /// <summary>Asks the question through the full PulseIQ agent as the task's creator (their role, their access to the product).</summary>
-public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
+public class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly AppDbContext _db;
@@ -100,7 +100,7 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
     public OrchestratorScheduledAiAnswerer(IServiceScopeFactory scopes, AppDbContext db, ILogger<OrchestratorScheduledAiAnswerer> log)
     { _scopes = scopes; _db = db; _log = log; }
 
-    private async Task<ClaimsPrincipal?> PrincipalAsync(long userId, long companyId, CancellationToken ct)
+    protected virtual async Task<ClaimsPrincipal?> PrincipalAsync(long userId, long companyId, CancellationToken ct)
     {
         // the creator's own role and permissions, exactly as when they sign in (never a service identity with wider reach)
         var u = await _db.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId && x.CompanyId == companyId && x.Status == "active", ct);
@@ -116,7 +116,7 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
     private static void SignInAs(IServiceScope scope, ClaimsPrincipal principal) =>
         scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext { User = principal, RequestServices = scope.ServiceProvider };
 
-    private static async Task<bool> CanAsync(IServiceScope scope, ClaimsPrincipal principal, long productId, CancellationToken ct)
+    protected virtual async Task<bool> CanAsync(IServiceScope scope, ClaimsPrincipal principal, long productId, CancellationToken ct)
     {
         return await scope.ServiceProvider.GetRequiredService<IResourceAccessEvaluator>().HasProductPermissionAsync(productId, "productAIChat", principal, ct);
     }
@@ -150,9 +150,8 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
         finally { scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = null; }
     }
 
-    private static async Task<ScheduledAiAnswer> AskAsCreatorAsync(IServiceScope scope, ScheduledAiTaskDoc task, CancellationToken ct)
+    protected virtual async Task<ScheduledAiAnswer> AskAsCreatorAsync(IServiceScope scope, ScheduledAiTaskDoc task, CancellationToken ct)
     {
-
         var sessions = scope.ServiceProvider.GetRequiredService<ISessionManager>();
         var orchestrator = scope.ServiceProvider.GetRequiredService<AgentOrchestrator>();
         var request = new UserMessageRequest
@@ -174,7 +173,7 @@ public sealed class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
         var answer = ScheduledAiRules.Extract(chunks);
         if (string.IsNullOrWhiteSpace(answer.Text) && answer.Rows == null) throw new ScheduledAiException(502, "PulseIQ returned no answer.");
         var f = context.AnswerBasis?.Figures;
-        answer.Value = ScheduledAiRules.Headline(answer.Rows, f?.Total, f?.Average);
+        answer.Value = ScheduledAiRules.Headline(answer.Rows, f?.Total, f?.Average, answer.Columns);
         return answer;
     }
 }
@@ -206,6 +205,19 @@ public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
         var name = await _db.Users.AsNoTracking().Where(u => u.Id == pid && u.CompanyId == t.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status != "inactive")
             .Select(u => u.Name ?? u.Email).FirstOrDefaultAsync(ct) ?? throw new ScheduledAiException(400, "Choose a person from your organization.");
         t.DestName = $"{name} ({(t.DestKind == "dm" ? "direct message" : "mail")})";
+    }
+
+    public async Task<List<long>> AudienceAsync(ScheduledAiTaskDoc t, CancellationToken ct)
+    {
+        if (t.DestKind != "channel") return t.PersonId is long p ? new() { p } : new();
+        if (!Guid.TryParse(t.ChannelId, out var id)) throw new CollabDeliveryException("The destination no longer exists.");
+        // the creator must still be able to post there (a private channel they left, a deleted one)
+        var channels = await _chat.ChannelsAsync(t.CompanyId, t.CreatedById, ct);
+        if (!channels.Select(c => JsonSerializer.SerializeToElement(c)).Any(c => c.GetProperty("id").GetGuid() == id))
+            throw new CollabDeliveryException("The person who set this up can no longer post in that channel.");
+        var members = await _db.CollabChannelMembers.AsNoTracking().Where(m => m.ChannelId == id).Select(m => m.UserId).ToListAsync(ct);
+        return await _db.Users.AsNoTracking().Where(u => members.Contains(u.Id) && u.CompanyId == t.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active")
+            .Select(u => u.Id).ToListAsync(ct);
     }
 
     public async Task<string> DeliverAsync(ScheduledAiTaskDoc t, ScheduledAiAnswer a, DateTime at, double? value, bool condition, CancellationToken ct)

@@ -227,9 +227,13 @@ public static class AgentAudit
     {
         var route = ctx.Request.RouteValues;
         // never "token": public-link tokens are secrets
-        var id = new[] { "id", "key", "userId", "roleId", "teamKey", "actionId", "run", "rid" }
-            .Select(k => route.TryGetValue(k, out var v) ? v?.ToString() : null).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "-";
         bool Has(string part) => template.Contains(part, StringComparison.OrdinalIgnoreCase);
+        // an ontology action's route starts with the product's id; the action (or its run) is what was acted on
+        var keys = new[] { "id", "key", "userId", "roleId", "teamKey", "actionId", "run", "rid" };
+        if (area == "OntologyActions") keys = new[] { "actionId", "run", "id" };
+        var id = keys.Select(k => route.TryGetValue(k, out var v) ? v?.ToString() : null).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "-";
+        // a new page inside a space: the route's id is the space's, never a page's. The page comes from the result.
+        if (area == "Wiki" && Has("spaces/{id") && Has("}/pages")) id = "-";
         var kind = area switch
         {
             "Collab" or "CollabCompanion" => Has("chat/messages") ? "message" : Has("chat/") ? "channel" : Has("meetings") ? "meeting" : Has("recordings") ? "recording" : Has("mail") ? "mail" : "collab",

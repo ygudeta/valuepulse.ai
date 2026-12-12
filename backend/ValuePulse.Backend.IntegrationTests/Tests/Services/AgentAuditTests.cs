@@ -149,6 +149,10 @@ public class AgentAuditTests
             recorded = count;
         }
         silent.Should().BeEmpty();
+        // ...and each of them, in every module, says it was an agent, what it was about and how it ended
+        using var read = world.Services.CreateScope();
+        var events = await read.ServiceProvider.GetRequiredService<AppDbContext>().AccessEvents.ToListAsync();
+        events.Should().OnlyContain(e => e.ActorType == "agent" && e.Allowed && e.UserId == Agent && e.ResourceKind != "" && e.Action.Contains('.'));
     }
 
     [Fact]
@@ -229,6 +233,23 @@ public class AgentAuditTests
         S(e, "kind").Should().NotBeEmpty();
         S(e, "resourceId").Should().Be("7");
         S(e, "action").Should().Be($"{controller.ToLowerInvariant()}.{action}");
+    }
+
+    [Fact]
+    public async Task A_new_page_is_never_named_after_the_page_that_shares_the_spaces_id()
+    {
+        var world = new World();
+        using (var scope = world.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.WikiSpaces.Add(new WikiSpaceDb { Id = 7, CompanyId = Company, Name = "Team space" });
+            db.WikiPages.Add(new WikiPageDb { Id = 7, SpaceId = 7, Title = "Someone else's page" });
+            await db.SaveChangesAsync();
+        }
+        await world.RequestAsync(Agent, Route("Wiki", "NewPage"), "POST", status: 403, route: new() { ["id"] = "7" });
+        var e = (await world.LogAsync()).Should().ContainSingle().Subject;
+        S(e, "summary").Should().NotContain("Someone else");
+        S(e, "resourceId").Should().Be("-");
     }
 
     [Fact]

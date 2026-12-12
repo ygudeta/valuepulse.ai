@@ -36,6 +36,9 @@ public static class AuditSentence
         if (action.StartsWith("collab.") && m.Contains("post") && kind == "channel") return $"Posted a message in {(named == null ? "a channel" : "#" + named)}";
         if (action.StartsWith("workiq.") && m is "newfile" or "upload") return $"Created the file{quoted}";
 
+        // a message's name is its channel's
+        if (kind == "message" && named != null)
+            return $"{(m.StartsWith("delete") ? "Deleted" : m.StartsWith("edit") ? "Changed" : m.StartsWith("react") ? "Reacted to" : m.StartsWith("pin") ? "Pinned or unpinned" : "Acted on")} a message in #{named}";
         var noun = Nouns.TryGetValue(kind, out var n) ? n : kind;
         var verb = Verbs.FirstOrDefault(v => m.StartsWith(v.Prefix, StringComparison.Ordinal)).Verb;
         var article = "aeiou".Contains(noun[0]) ? "an" : "a";

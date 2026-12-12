@@ -1,0 +1,559 @@
+import m from "mithril";
+import { $L } from "@core/locales";
+import { $U } from "@core/utilities";
+import { $A } from "@core/associatives";
+import { copy } from "@modules/auth/MfaPage";
+import { AgentActivity } from "@modules/access/AgentActivity";
+
+/**
+ * Access management → Agents: AI agents as colleagues. Each has a title, an agent role (its team), a responsible person,
+ * what it is for, and its own client credentials.
+ */
+
+type Secret = { id: string; label: string; hint: string; expiresAt: string; lastUsedAt?: string; state: "active" | "revoked" | "expired" };
+type Activity = { at: string; event: string; actor: string; detail?: string | null };
+type Agent = {
+    id: string;
+    clientId: string;
+    name: string;
+    shortName: string;
+    title: string;
+    role: { id: string; name?: string; areas: string[] };
+    responsible?: { id: string; name: string; active: boolean } | null;
+    needsResponsible: boolean;
+    responsibilities: string;
+    voice?: string | null;
+    image?: string | null;
+    status: string;
+    lastUsedAt?: string | null;
+    secrets: Secret[];
+    extraAreas?: string[];
+    activity?: Activity[];
+};
+type Option = { id: string; name: string };
+type Form = { name: string; title: string; roleId: string; responsibleUserId: string; responsibilities: string; voice: string; picture: File | null };
+
+const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
+    $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
+const MAX_PICTURE = 256 * 1024;
+const readPicture = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error($L.l6846));
+        r.readAsDataURL(file);
+    });
+const face = (a: { name: string; image?: string | null }) => [
+    a.name.trim().slice(0, 1).toUpperCase(),
+    a.image ? <img src={a.image} alt="" onerror={(e: Event) => ((e.target as HTMLElement).style.display = "none")} /> : null,
+];
+const day = (s?: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : $L.l5543);
+const moment = (s: string) => new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const voices = (): Option[] => [
+    { id: "", name: $L.l6815 },
+    { id: "af_heart", name: $L.l6816 },
+    { id: "am_michael", name: $L.l6817 },
+    { id: "bf_emma", name: $L.l6818 },
+    { id: "bm_george", name: $L.l6819 },
+];
+const eventText = (e: string): string =>
+    (
+        ({
+            created: $L.l6830,
+            updated: $L.l6831,
+            secret_issued: $L.l6832,
+            secret_revoked: $L.l6833,
+            signed_in: $L.l6834,
+            sign_in_refused: $L.l6835,
+            deactivated: $L.l6836,
+            activated: $L.l6837,
+            picture_changed: $L.l6838,
+        }) as Record<string, string>
+    )[e] ?? e;
+const blank = (): Form => ({ name: "", title: "", roleId: "", responsibleUserId: "", responsibilities: "", voice: "", picture: null });
+const value = (e: Event) => (e.target as HTMLInputElement).value;
+/** A new secret or an error must be seen and announced where it appears, however far down the list that is. */
+const reveal = ({ dom }: { dom: Element }) => {
+    (dom as HTMLElement).focus({ preventScroll: true });
+    (dom as HTMLElement).scrollIntoView?.({ block: "center" }); // "nearest" left the panel's button under the fold
+};
+
+export const AgentsSection: m.ClosureComponent = () => {
+    let list: Agent[] = [],
+        canEdit = false,
+        tokenUrl = "",
+        roles: Option[] = [],
+        people: Option[] = [],
+        loaded = false,
+        error = "",
+        formError = "",
+        busy = false,
+        creating = false,
+        editing = false,
+        form = blank(),
+        shown: { agentId: string; clientId: string; secret: string } | null = null,
+        rowError: { id: string; text: string } | null = null,
+        open: string | null = null,
+        detail: Agent | null = null;
+
+    const load = async () => {
+        try {
+            const r = await api<{ agents: Agent[]; canEdit: boolean; tokenUrl: string }>("/access/agents");
+            list = r.agents;
+            canEdit = r.canEdit;
+            tokenUrl = r.tokenUrl;
+            if (canEdit) {
+                const all = await api<Option[]>("/access/roles");
+                roles = all.filter((x) => x.name.startsWith("Agent · "));
+                const users = await api<Array<Option & { status: string }>>("/access/users");
+                people = users.filter((u) => u.status == "active" && u.name != "ValuePulse support");
+            }
+            detail = open ? await api<Agent>(`/access/agents/${open}`) : null;
+        } catch (e: any) {
+            error = e?.response?.message || $L.l104;
+        } finally {
+            loaded = true;
+            m.redraw();
+        }
+    };
+    load();
+
+    /** @param row the agent whose row was clicked: its errors show there, not at the top of the section */
+    const act = async (fn: () => Promise<void>, row?: string) => {
+        const from = document.activeElement as HTMLElement | null;
+        busy = true;
+        error = "";
+        formError = "";
+        rowError = null;
+        try {
+            await fn();
+            await load();
+        } catch (e: any) {
+            const text = e?.response?.message || $L.l104;
+            if (row) rowError = { id: row, text };
+            else formError = error = text;
+        } finally {
+            busy = false;
+            m.redraw.sync();
+            // buttons are disabled while busy, which drops keyboard focus: give it back unless something took it
+            if (row && (!document.activeElement || document.activeElement == document.body))
+                (from?.isConnected ? from : document.querySelector<HTMLElement>(`[data-agent-detail="${row}"] [data-new-secret]`))?.focus();
+        }
+    };
+    const toggle = async (id: string) => {
+        open = open == id ? null : id;
+        detail = null;
+        editing = false;
+        rowError = null;
+        if (open) await load();
+        m.redraw();
+    };
+    const setPicture = async (id: string, file: File) => {
+        if (file.size > MAX_PICTURE) throw { response: { message: $L.l6845 } };
+        await api(`/access/agents/${id}/avatar`, "PUT", { image: await readPicture(file) });
+    };
+    const curl = (clientId: string, secret: string) =>
+        `curl -s -X POST ${tokenUrl} \\\n  -d grant_type=client_credentials \\\n  -d client_id=${clientId} \\\n  -d client_secret=${secret}`;
+
+    const problem = () =>
+        !form.name.trim()
+            ? $L.l6840
+            : !form.title.trim()
+              ? $L.l6841
+              : !form.roleId
+                ? $L.l6842
+                : !form.responsibleUserId
+                  ? $L.l6843
+                  : "";
+    const body = () => ({
+        title: form.title.trim(),
+        roleId: Number(form.roleId),
+        responsibleUserId: form.responsibleUserId ? Number(form.responsibleUserId) : null,
+        responsibilities: form.responsibilities,
+        voice: form.voice,
+    });
+    const create = (e: Event) => {
+        e.preventDefault();
+        formError = problem();
+        if (formError) return;
+        act(async () => {
+            const r = await api<{ agent: Agent; secret: string }>("/access/agents", "POST", { ...body(), name: form.name.trim() });
+            shown = { agentId: r.agent.id, clientId: r.agent.clientId, secret: r.secret };
+            creating = false;
+            // the agent exists now: a picture that can't be stored is reported without hiding its secret
+            if (form.picture) await setPicture(r.agent.id, form.picture);
+        });
+    };
+    const save = (a: Agent) => (e: Event) => {
+        e.preventDefault();
+        act(async () => {
+            const b = body();
+            await api(`/access/agents/${a.id}`, "PATCH", {
+                ...b,
+                title: b.title || null,
+                name: form.name.trim() == a.shortName ? null : form.name.trim(),
+            });
+            editing = false;
+        });
+    };
+    const startEdit = (a: Agent) => {
+        editing = true;
+        formError = "";
+        form = {
+            name: a.shortName,
+            title: a.title,
+            roleId: roles.some((r) => r.id == a.role.id) ? a.role.id : "",
+            responsibleUserId: a.responsible?.active ? a.responsible.id : "",
+            responsibilities: a.responsibilities,
+            voice: a.voice ?? "",
+            picture: null,
+        };
+        if (!form.roleId) form.roleId = a.role.id;
+    };
+
+    const fields = (mode: "create" | "edit") => [
+        <label>
+            <span>{$L.l5524}</span>
+            <input
+                class="vp:input vp:input-sm"
+                name="name"
+                maxlength="60"
+                value={form.name}
+                oncreate={({ dom }) => (dom as HTMLInputElement).focus()}
+                oninput={(e: Event) => (form.name = value(e))}
+            />
+        </label>,
+        <label>
+            <span>{$L.l6804}</span>
+            <input class="vp:input vp:input-sm" name="title" maxlength="80" value={form.title} oninput={(e: Event) => (form.title = value(e))} />
+        </label>,
+        <label>
+            <span>{$L.l6805}</span>
+            <select class="vp:select vp:select-sm" name="team" value={form.roleId} onchange={(e: Event) => (form.roleId = value(e))}>
+                <option value="">{$L.l6821}</option>
+                {roles.map((r) => (
+                    <option value={r.id}>{r.name}</option>
+                ))}
+            </select>
+        </label>,
+        !roles.length && (
+            <p data-error>
+                {$L.l6822}{" "}
+                <a href="#" onclick={(e: Event) => (e.preventDefault(), m.route.set("/access/roles"))}>
+                    {$L.l036}
+                </a>
+            </p>
+        ),
+        <label>
+            <span>{$L.l6806}</span>
+            <select class="vp:select vp:select-sm" name="responsible" value={form.responsibleUserId} onchange={(e: Event) => (form.responsibleUserId = value(e))}>
+                <option value="">{$L.l6821}</option>
+                {people.map((p) => (
+                    <option value={p.id}>{p.name}</option>
+                ))}
+            </select>
+        </label>,
+        <label>
+            <span>{$L.l6807}</span>
+            <textarea
+                class="vp:textarea vp:textarea-sm"
+                name="responsibilities"
+                rows="3"
+                maxlength="2000"
+                value={form.responsibilities}
+                oninput={(e: Event) => (form.responsibilities = value(e))}
+            />
+        </label>,
+        <label>
+            <span>{$L.l6808}</span>
+            <select class="vp:select vp:select-sm" name="voice" value={form.voice} onchange={(e: Event) => (form.voice = value(e))}>
+                {voices().map((v) => (
+                    <option value={v.id}>{v.name}</option>
+                ))}
+            </select>
+        </label>,
+        mode == "create" && (
+            <label>
+                <span>{$L.l6809}</span>
+                <input
+                    type="file"
+                    class="vp:file-input vp:file-input-sm"
+                    name="picture"
+                    accept="image/png,image/jpeg"
+                    onchange={(e: Event) => (form.picture = (e.target as HTMLInputElement).files?.[0] ?? null)}
+                />
+            </label>
+        ),
+        formError && (
+            <p data-error role="alert" tabindex={-1} oncreate={reveal}>
+                {formError}
+            </p>
+        ),
+    ];
+
+    const secretPanel = (s: NonNullable<typeof shown>) => (
+        <div data-secret-once role="status" tabindex={-1} oncreate={reveal}>
+            <h4>
+                <i class="vp:i-[hugeicons--alert-02]" aria-hidden="true" /> {$L.l5528}
+            </h4>
+            <p>{$L.l5529}</p>
+            <dl>
+                <dt>{$L.l5530}</dt>
+                <dd>
+                    <code data-client-id>{s.clientId}</code>
+                </dd>
+                <dt>{$L.l5531}</dt>
+                <dd>
+                    <code data-secret-value>{s.secret}</code>
+                    <button type="button" class="vp:btn vp:btn-xs" aria-label={$L.l6854} onclick={() => copy(s.secret)}>
+                        <i class="vp:i-[hugeicons--copy-01]" aria-hidden="true" />
+                    </button>
+                </dd>
+            </dl>
+            <pre>{curl(s.clientId, s.secret)}</pre>
+            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" data-secret-done onclick={() => (shown = null)}>
+                {$L.l6858}
+            </button>
+        </div>
+    );
+    /** The secret sits in its agent's open row when there is one, otherwise at the top (a new agent, a closed row). */
+    const secretInRow = () => !!shown && open == shown.agentId && detail?.id == shown.agentId;
+
+    const view = (a: Agent) => (
+        <div data-agent-detail={a.id}>
+            {editing ? (
+                <form data-integration-form novalidate onsubmit={save(a)}>
+                    {fields("edit")}
+                    <footer>
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((editing = false), (formError = ""))}>
+                            {$L.l080}
+                        </button>
+                        <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy}>
+                            {$L.l6847}
+                        </button>
+                    </footer>
+                </form>
+            ) : (
+                <dl data-agent-profile>
+                    <dt>{$L.l6807}</dt>
+                    <dd>{a.responsibilities || $L.l6823}</dd>
+                    <dt>{$L.l6824}</dt>
+                    <dd>
+                        {$L.l6825.replace("%role%", a.role.name ?? "")}
+                        {a.role.areas.length ? ` (${a.role.areas.join(", ")})` : ""}
+                        {a.extraAreas?.length ? <p data-extra-access>{$L.l6859.replace("%areas%", a.extraAreas.join(", "))}</p> : null}
+                    </dd>
+                    <dt>{$L.l6826}</dt>
+                    <dd>{$L.l6827}</dd>
+                    <dt>{$L.l6808}</dt>
+                    <dd>{voices().find((v) => v.id == (a.voice ?? ""))?.name}</dd>
+                    <dt>{$L.l5530}</dt>
+                    <dd>
+                        <code>{a.clientId}</code>
+                    </dd>
+                </dl>
+            )}
+            <h4>{$L.l5532}</h4>
+            <ul data-secrets>
+                {a.secrets.map((s) => (
+                    <li data-state={s.state}>
+                        <span>
+                            <b>{s.label}</b> <code>{s.hint}</code>
+                        </span>
+                        <small>{s.state == "active" ? `${$L.l5541} ${day(s.expiresAt)} · ${$L.l5542} ${day(s.lastUsedAt)}` : s.state == "revoked" ? $L.l6848 : $L.l6849}</small>
+                        {canEdit && s.state == "active" && (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-xs vp:btn-ghost"
+                                aria-label={`${$L.l5534} ${s.label} ${s.hint}`}
+                                disabled={busy}
+                                onclick={() => confirm($L.l5539) && act(() => api(`/access/agents/${a.id}/secrets/${s.id}`, "DELETE"), a.id)}
+                            >
+                                {$L.l5534}
+                            </button>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {canEdit && (
+                <div data-integration-actions>
+                    <button type="button" class="vp:btn vp:btn-sm" data-edit disabled={busy} onclick={() => startEdit(a)}>
+                        <i class="vp:i-[hugeicons--edit-02]" aria-hidden="true" /> {$L.l6850}
+                    </button>
+                    <span data-picture-add>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-sm"
+                            disabled={busy}
+                            onclick={(e: Event) => ((e.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click()}
+                        >
+                            <i class="vp:i-[hugeicons--image-01]" aria-hidden="true" /> {a.image ? $L.l6852 : $L.l6851}
+                        </button>
+                        <input
+                            type="file"
+                            accept="image/png,image/jpeg"
+                            class="vp:sr-only"
+                            tabindex={-1}
+                            aria-hidden="true"
+                            onchange={(e: Event) => {
+                                const input = e.target as HTMLInputElement;
+                                const file = input.files?.[0];
+                                input.value = "";
+                                if (file) act(() => setPicture(a.id, file), a.id);
+                            }}
+                        />
+                    </span>
+                    {a.image && (
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={busy} onclick={() => act(() => api(`/access/agents/${a.id}/avatar`, "DELETE"), a.id)}>
+                            {$L.l6853}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-sm"
+                        data-new-secret
+                        disabled={busy}
+                        onclick={() => {
+                            shown = null; // a second new secret gets its own panel, focused again
+                            act(async () => {
+                                const r = await api<{ secret: string }>(`/access/agents/${a.id}/secrets`, "POST", {});
+                                shown = { agentId: a.id, clientId: a.clientId, secret: r.secret };
+                            }, a.id);
+                        }}
+                    >
+                        <i class="vp:i-[hugeicons--key-01]" aria-hidden="true" /> {$L.l5533}
+                    </button>
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-sm"
+                        data-status-toggle
+                        disabled={busy}
+                        onclick={() => act(() => api(`/access/agents/${a.id}`, "PATCH", { status: a.status == "active" ? "inactive" : "active" }), a.id)}
+                    >
+                        {a.status == "active" ? $L.l6001 : $L.l6857}
+                    </button>
+                </div>
+            )}
+            {rowError?.id == a.id && (
+                <p data-error data-row-error role="alert" tabindex={-1} oncreate={reveal}>
+                    {rowError.text}
+                </p>
+            )}
+            {shown && shown.agentId == a.id && secretInRow() && secretPanel(shown)}
+            {/* what it did (the audit log, so only for those who may read it), then what happened to its account */}
+            {(canEdit || $U.auth.can($A.permissions.companyUpdate, $A.scopes.company)) && m(AgentActivity, { agentId: a.id })}
+            <h4>{$L.l6861}</h4>
+            <ol data-agent-history>
+                {(a.activity ?? []).map((x) => (
+                    <li>
+                        <time datetime={x.at}>{moment(x.at)}</time>
+                        <span>
+                            <b>{eventText(x.event)}</b>
+                            {x.detail ? ` · ${x.detail}` : ""}
+                        </span>
+                        <small>{x.actor}</small>
+                    </li>
+                ))}
+            </ol>
+        </div>
+    );
+
+    return {
+        view: () => (
+            <div data-section data-integrations data-agents>
+                <header data-section-head>
+                    <h2>{$L.l6800}</h2>
+                    {canEdit && !creating && (
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
+                            data-new-agent
+                            onclick={() => ((creating = true), (editing = false), (formError = ""), (form = blank()))}
+                        >
+                            <i class="vp:i-[hugeicons--add-01]" aria-hidden="true" /> {$L.l6802}
+                        </button>
+                    )}
+                </header>
+                <p data-explain>{$L.l6801}</p>
+                {error && !creating && !editing && (
+                    <p data-error role="alert">
+                        {error}
+                    </p>
+                )}
+
+                {shown && !secretInRow() && secretPanel(shown)}
+
+                {creating && (
+                    <form data-integration-form data-agent-form novalidate onsubmit={create}>
+                        {fields("create")}
+                        <footer>
+                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((creating = false), (formError = ""))}>
+                                {$L.l080}
+                            </button>
+                            <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy}>
+                                {$L.l6803}
+                            </button>
+                        </footer>
+                    </form>
+                )}
+
+                <table data-am-table>
+                    <thead>
+                        <tr>
+                            <th>{$L.l6810}</th>
+                            <th>{$L.l6805}</th>
+                            <th>{$L.l6806}</th>
+                            <th>{$L.l6811}</th>
+                            <th>{$L.l6812}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {!loaded ? (
+                            <tr>
+                                <td colspan="5">
+                                    <p class="vp:h-6 vp:skeleton" />
+                                </td>
+                            </tr>
+                        ) : !list.length ? (
+                            <tr>
+                                <td colspan="5" data-empty>
+                                    {$L.l6820}
+                                </td>
+                            </tr>
+                        ) : (
+                            list.map((a) => [
+                                <tr data-integration={a.id} data-agent={a.id} data-off={a.status != "active" ? "true" : undefined} onclick={() => toggle(a.id)}>
+                                    <td>
+                                        <span data-integration-face data-avatar class="vp:mr-2 vp:h-6 vp:w-6 vp:align-middle" aria-hidden="true">
+                                            {face(a)}
+                                        </span>
+                                        <button type="button" data-agent-open aria-expanded={open == a.id ? "true" : "false"}>
+                                            <b>{a.name}</b>
+                                        </button>
+                                    </td>
+                                    <td>{a.role.name}</td>
+                                    <td>
+                                        {a.needsResponsible ? (
+                                            <span data-chip-needs>
+                                                <i class="vp:i-[hugeicons--alert-02]" aria-hidden="true" /> {$L.l6829}
+                                            </span>
+                                        ) : (
+                                            a.responsible?.name
+                                        )}
+                                    </td>
+                                    <td>{a.status == "active" ? $L.l6813 : $L.l6814}</td>
+                                    <td>{day(a.lastUsedAt)}</td>
+                                </tr>,
+                                open == a.id && (
+                                    <tr data-integration-detail>
+                                        <td colspan="5">{detail && detail.id == a.id ? view(detail) : <p class="vp:h-6 vp:skeleton" />}</td>
+                                    </tr>
+                                ),
+                            ])
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        ),
+    };
+};

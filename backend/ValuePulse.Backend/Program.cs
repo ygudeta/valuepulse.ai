@@ -83,7 +83,6 @@ namespace ValuePulse.Backend
                     options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
                     // TEMPORARY: antiforgery disabled for testing — re-enable before production.
                     // options.Filters.Add(new ValidateAntiforgeryForCookieAuthFilter());
-                    options.Filters.Add(new ValuePulse.Backend.API.Services.ResourceGrants.AgentAuditResultFilter());
                 })
                 .AddJsonOptions(options =>
                 {
@@ -309,8 +308,9 @@ namespace ValuePulse.Backend
                 o.EnableDetailedErrors = builder.Environment.IsDevelopment();
                 // hub work keeps knowing who asked even when the transport isn't a WebSocket
                 Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.Auth.HubUserFilter());
-                Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.ResourceGrants.AgentAuditHubFilter());
             });
+            // AI agents' hub calls and request results are audited (after HubUserFilter, which says who is calling)
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.AddAgentAudit(builder.Services);
             //builder.Services.AddSignalR()
             //    .AddJsonProtocol(options =>
             //    {
@@ -937,8 +937,7 @@ namespace ValuePulse.Backend
             });
             app.UseAuthentication();
             // every write an AI agent makes is in the audit log; before authorization, so refusals are too
-            app.Use(next => ctx => ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.InvokeAsync(ctx, next));
-            app.UseAuthorization();
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.UseAuthorizationWithAgentAudit(app);
             app.UseRateLimiter();
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.SupportSessionGuard>(); // ends provider support visits on time or revoke
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();

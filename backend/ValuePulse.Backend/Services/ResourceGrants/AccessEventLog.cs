@@ -105,7 +105,8 @@ public class AccessEventLog
             // query.run is recorded without being waited for.
             var scope = AgentActionScope.Current is { } s && s.UserId == userId && s.CompanyId == companyId ? s : null;
             var actor = scope != null ? AuditActors.Agent : await ResolveActorAsync(ctx, userId);
-            var incidental = collapse || action == "chat.sources"; // checks and footnotes, not actions
+            // inside an agent's action: a permission check, something done on the way, or the module's record of it
+            var part = collapse ? AuditPart.Check : action is "query.run" or "chat.sources" ? AuditPart.Side : AuditPart.Own;
             if (actor == AuditActors.Agent)
             {
                 detail = AgentActionScope.SafeDetail(action, via, detail);
@@ -120,7 +121,7 @@ public class AccessEventLog
             var row = Row(companyId, userId, actor);
             (row.ResourceKind, row.ResourceId, row.Action, row.Allowed, row.Via, row.GrantId, row.Detail, row.Rows) =
                 (kind, resourceId, action, allowed, via, grantId, detail?.Length > 512 ? detail[..512] : detail, rows);
-            if (scope != null) scope.Add(row, incidental);
+            if (scope != null) scope.Add(row, part);
             else await InsertAsync(row, ct);
         }
         catch (Exception ex)

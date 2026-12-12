@@ -25,7 +25,7 @@ namespace ValuePulse.Backend.IntegrationTests.Tests.Services;
 /// (in-memory database) and reads the result back through the real Audit log API. The module controllers themselves are
 /// not executed here (the recorder sits in front of them); the MCP controller is, for every tool it lists.
 /// </summary>
-public class AgentAuditTests
+public partial class AgentAuditTests
 {
     private const long Company = 10, Person = 1, Agent = 100, Integration = 101;
 
@@ -253,7 +253,7 @@ public class AgentAuditTests
     }
 
     [Fact]
-    public async Task A_PulseIQ_question_by_an_agent_is_one_row_without_the_question()
+    public async Task A_PulseIQ_question_by_an_agent_is_one_row_without_the_question_and_keeps_its_sources()
     {
         var world = new World();
         using var scope = world.Services.CreateScope();
@@ -261,26 +261,32 @@ public class AgentAuditTests
         await AgentAudit.InvokeHubAsync(World.Principal(Agent), scope.ServiceProvider, "SearchHub", "PerformSearch", async () =>
         {
             await log.WriteAsync(Company, "Chat", "t1", Agent, "chat.ask", true, "auto", detail: "what is factory-test-secret?", collapse: false);
-            await log.WriteAsync(Company, "Chat", "t1", Agent, "chat.sources", true, "auto", detail: "sources", collapse: false);
+            await log.WriteAsync(Company, "Chat", "t1", Agent, "chat.sources", true, "auto", collapse: false,
+                detail: JsonSerializer.Serialize(new Dictionary<string, string> { ["_name"] = "factory-test-secret", ["asked"] = "Enterprise", ["why"] = "factory-test-secret" }));
             return null;
         });
-        var e = (await world.LogAsync()).Should().ContainSingle().Subject;
-        S(e, "action").Should().Be("chat.ask");
-        S(e, "actorType").Should().Be("agent");
-        S(e, "result").Should().Be("success");
-        S(e, "detail").Should().BeEmpty();
+        var events = await world.LogAsync();
+        events.Select(e => S(e, "action")).Should().BeEquivalentTo("chat.ask", "chat.sources");
+        events.Should().OnlyContain(e => S(e, "actorType") == "agent" && S(e, "result") == "success");
+        events.Single(e => S(e, "action") == "chat.sources").GetRawText().Should().Contain("Enterprise");
+        JsonSerializer.Serialize(events).Should().NotContain("factory-test-secret");
     }
 
     [Fact]
-    public async Task Two_identical_actions_are_two_rows_and_permission_checks_add_none()
+    public async Task Two_identical_actions_are_two_rows_and_the_access_checks_on_the_way_are_kept()
     {
         var world = new World();
         for (var i = 0; i < 2; i++)
             await world.RequestAsync(Agent, Route("Collab", "Post"), "POST", inside: async ctx =>
-                await ctx.RequestServices.GetRequiredService<AccessEventLog>().WriteAsync(Company, "connection", "3", Agent, "connectionRead", true, "grant"));
+            {
+                var log = ctx.RequestServices.GetRequiredService<AccessEventLog>();
+                await log.WriteAsync(Company, "connection", "3", Agent, "connectionRead", true, "grant");
+                await log.WriteAsync(Company, "connection", "3", Agent, "connectionRead", true, "grant"); // checked twice, one row
+            });
         var events = await world.LogAsync();
-        events.Should().HaveCount(2);
-        events.Should().OnlyContain(e => S(e, "action") == "collab.Post");
+        events.Count(e => S(e, "action") == "collab.Post").Should().Be(2);
+        events.Count(e => S(e, "action") == "connectionRead").Should().Be(2);
+        events.Should().HaveCount(4);
     }
 
     [Fact]

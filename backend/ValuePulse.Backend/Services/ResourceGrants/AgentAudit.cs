@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Hubs;
+using ValuePulse.Backend.Models.API.Threads;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Repository;
 
@@ -28,9 +30,21 @@ public static class AuditActors
     public static bool IsLegacy(string? actorType, string action) => actorType == Legacy || (actorType == Person && action == "sp.token");
 }
 
+/// <summary>What an event recorded during an agent's action is to that action.</summary>
+public enum AuditPart
+{
+    /// <summary>The module's own record of the action: it is the action's row.</summary>
+    Own,
+    /// <summary>Something done on the way (a query it ran, the sources an answer used): a row of its own.</summary>
+    Side,
+    /// <summary>A permission check: kept, unless the action's row already says the same about that resource.</summary>
+    Check,
+}
+
 /// <summary>
 /// One action of an agent (a write request or a hub call). Events recorded while it runs are held here and written when
-/// it ends, so the row carries the outcome and one action makes one row.
+/// it ends, so the action's row carries the outcome. One action has one row of its own; the queries it ran and what it
+/// was allowed or refused to read on the way stay on the record next to it.
 /// </summary>
 public sealed class AgentActionScope
 {
@@ -48,19 +62,34 @@ public sealed class AgentActionScope
     public bool Skip { get; set; }
     public bool Closed { get; private set; }
 
-    private readonly List<(AccessEventDb Row, bool Incidental)> _events = new();
+    /// <summary>The actions whose whole point is a query: there the query.run event is the action's row.</summary>
+    private static readonly HashSet<string> QueryActions = new(StringComparer.Ordinal)
+    {
+        "repository.ExecuteRepositoryQuery", "repository.GridQuery", "repository.ExecuteRepositoryQueryArrow",
+        "dashboard.ExecuteRawSql", "agent.ExecuteKpiQuery",
+    };
 
-    public void Add(AccessEventDb row, bool incidental) { lock (_events) _events.Add((row, incidental)); }
+    private readonly List<(AccessEventDb Row, AuditPart Part)> _events = new();
+    private string? _refused;
+
+    public void Add(AccessEventDb row, AuditPart part)
+    {
+        if (part == AuditPart.Side && row.Action == "query.run" && QueryActions.Contains(Action)) part = AuditPart.Own;
+        lock (_events) _events.Add((row, part));
+    }
 
     /// <summary>Marks the latest recorded event as "denied" or "failed" when the response itself won't say so.</summary>
     public void MarkLast(string result)
     {
         lock (_events)
         {
-            var last = _events.LastOrDefault(e => !e.Incidental).Row;
+            var last = _events.LastOrDefault(e => e.Part == AuditPart.Own).Row;
             if (last != null) (last.Allowed, last.Via) = (false, result);
         }
     }
+
+    /// <summary>For a refusal that is thrown as an error: the action was denied, not broken.</summary>
+    public void Refuse() => _refused = "denied";
 
     public static AgentActionScope Begin(AgentActionScope scope) => (Ambient.Value = scope);
 
@@ -73,12 +102,12 @@ public sealed class AgentActionScope
         {
             Closed = true;
             Ambient.Value = null;
-            // permission checks on the way aren't actions of their own: the action's row stands for them
-            var rows = _events.Where(e => !e.Incidental).Select(e => e.Row).ToList();
+            failure = _refused ?? failure;
+            var rows = _events.Where(e => e.Part == AuditPart.Own).Select(e => e.Row).ToList();
             if (rows.Count == 0 && !Skip)
             {
                 var row = blank();
-                var refused = _events.Select(e => e.Row).FirstOrDefault(r => !r.Allowed);
+                var refused = _events.Where(e => e.Part == AuditPart.Check).Select(e => e.Row).FirstOrDefault(r => !r.Allowed);
                 var named = ResourceId != "-" || ResourceName != null;
                 row.ResourceKind = !named && refused != null ? refused.ResourceKind : Kind;
                 row.ResourceId = !named && refused != null ? refused.ResourceId : ResourceId;
@@ -92,6 +121,14 @@ public sealed class AgentActionScope
             if (failure != null)
                 foreach (var r in rows.Where(r => r.Allowed))
                     (r.Allowed, r.Via) = (false, failure);
+            // side events and checks keep their own outcome. A check is left out only when an action row already names
+            // that resource and doesn't claim success over a refusal; the same check twice in one action is one row.
+            var checks = _events.Where(e => e.Part == AuditPart.Check).Select(e => e.Row)
+                .Where(c => !rows.Any(r => r.ResourceKind == c.ResourceKind && r.ResourceId == c.ResourceId && (c.Allowed || !r.Allowed)))
+                .DistinctBy(c => (c.ResourceKind, c.ResourceId, c.Action, c.Allowed))
+                .ToList();
+            rows.AddRange(_events.Where(e => e.Part == AuditPart.Side).Select(e => e.Row));
+            rows.AddRange(checks);
             return rows;
         }
     }
@@ -109,10 +146,28 @@ public sealed class AgentActionScope
             var parts = detail.Split(" · ");
             return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
         }
-        if (action.StartsWith("sp.") || action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
+        if (action == "chat.sources") return SourcesOnly(detail);
+        if (action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
             return detail;
         var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
         return name.Success ? name.Value + "}" : null;
+    }
+
+    /// <summary>
+    /// Which sources answered, were skipped (fixed wording) or found nothing. The thread's title and the router's
+    /// reason are left out: both can repeat the question.
+    /// </summary>
+    private static string? SourcesOnly(string detail)
+    {
+        try
+        {
+            var all = JsonSerializer.Deserialize<Dictionary<string, string>>(detail);
+            var kept = all?.Where(p => p.Key is "asked" or "skipped" or "foundNothing").ToDictionary(p => p.Key, p => p.Value);
+            return kept is { Count: > 0 }
+                ? JsonSerializer.Serialize(kept, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })
+                : null;
+        }
+        catch (JsonException) { return null; }
     }
 }
 
@@ -209,17 +264,41 @@ public static class AgentAudit
             }));
         if (scope == null) return await next();
         AgentActionScope.Begin(scope);
-        var threw = true;
+        var failure = "failed";
         try
         {
             var result = await next();
-            threw = false;
+            failure = OutcomeOf(result);
             return result;
         }
         finally
         {
-            await FinishAsync(scope, threw ? "failed" : null, services);
+            await FinishAsync(scope, failure, services);
         }
+    }
+
+    /// <summary>Hubs often refuse or fail by answering, not throwing: the answer says how the call ended.</summary>
+    private static string? OutcomeOf(object? result) => result switch
+    {
+        Conversation c => c.AuditResult ?? (c.Type == "error" ? "failed" : null),
+        IntelligenceResponse { Success: false } => "failed",
+        IntelligenceResponse r => OutcomeOf(r.Data),
+        _ => null,
+    };
+
+    /// <summary>The MVC result filter and the hub filter that auditing needs.</summary>
+    public static IServiceCollection AddAgentAudit(this IServiceCollection services)
+    {
+        services.Configure<MvcOptions>(o => o.Filters.Add(new AgentAuditResultFilter()));
+        services.Configure<HubOptions>(o => Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new AgentAuditHubFilter()));
+        return services;
+    }
+
+    /// <summary>Authorization with the agent recorder around it, so refusals are recorded too. The order matters.</summary>
+    public static IApplicationBuilder UseAuthorizationWithAgentAudit(this IApplicationBuilder app)
+    {
+        app.Use(next => ctx => InvokeAsync(ctx, next));
+        return app.UseAuthorization();
     }
 
     /// <summary>What a request is about, from its route: looked up before the action runs, so deletes keep the name.</summary>

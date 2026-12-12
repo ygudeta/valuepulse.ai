@@ -238,12 +238,21 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                             </ul>
                                             {canEdit && (
                                                 <div data-integration-actions>
-                                                    <label class="vp:btn vp:btn-sm" data-picture-add>
-                                                        <i class="vp:i-[hugeicons--image-01]" /> {i.image ? "Change picture" : "Add picture"}
+                                                    <span data-picture-add>
+                                                        <button
+                                                            type="button"
+                                                            class="vp:btn vp:btn-sm"
+                                                            disabled={busy}
+                                                            onclick={(e: Event) => ((e.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement | null)?.click()}
+                                                        >
+                                                            <i class="vp:i-[hugeicons--image-01]" /> {i.image ? "Change picture" : "Add picture"}
+                                                        </button>
                                                         <input
                                                             type="file"
                                                             accept="image/png,image/jpeg"
-                                                            hidden
+                                                            class="vp:sr-only"
+                                                            tabindex={-1}
+                                                            aria-hidden="true"
                                                             disabled={busy}
                                                             onchange={(e: Event) => {
                                                                 const input = e.target as HTMLInputElement;
@@ -259,7 +268,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                                                 });
                                                             }}
                                                         />
-                                                    </label>
+                                                    </span>
                                                     {i.image && (
                                                         <button
                                                             type="button"

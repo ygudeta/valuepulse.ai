@@ -3,28 +3,41 @@
  "failure": null,
  "appScreens": [
   "/access/integrations",
-  "/collab/chat"
+  "/access/audit"
  ],
- "seconds": 18.4,
+ "seconds": 20.4,
  "steps": [
-  "Open Access management → Integrations",
-  "Open the Bridge AI agent integration",
-  "Add a picture (PNG under 256 KB)",
-  "Open CollabIQ #ai-factory",
-  "Open Bridge's conversation: the picture shows next to its messages",
-  "Remove the picture (cleanup)"
+  "The admin creates an AI agent with an agent role",
+  "The agent signs in with its own credentials and works: two messages, a document, a query, one refused change",
+  "Audit log: one click on Agents",
+  "Pick the agent: what it did, on what, the result and when",
+  "The address keeps both filters: reload",
+  "Refused attempts can be filtered",
+  "Export CSV follows the agent filter",
+  "The agent's profile has its activity timeline",
+  "Open in Audit log lands on the log filtered to this agent",
+  "Clean up: the agent removes its test data, the admin removes the agent"
  ],
  "pageErrors": [],
- "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-integration-avatars/.factory/evidence/after/journey.mp4",
- "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-integration-avatars/.factory/evidence/after/journey.gif",
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.gif",
  "demo": null,
  "screenshots": [
+  "01-agent-created.png",
   "01-integrations.png",
   "02-detail.png",
+  "03-agents-only.png",
   "03-picture-on-row.png",
+  "04-agent-rows.png",
   "04-channel.png",
+  "04-query-detail.png",
+  "05-after-reload.png",
   "05-picture-in-collabiq.png",
+  "06-denied.png",
   "06-removed.png",
+  "08-activity.png",
+  "09-from-profile.png",
+  "10-cleaned-up.png",
   "failure.png"
  ]
 }

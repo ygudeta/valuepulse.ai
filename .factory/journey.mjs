@@ -1,72 +1,144 @@
-// Journey (F14): owner sets a picture on an AI agent integration (Bridge), then sees it in CollabIQ.
+// W2 agent audit: an admin creates an agent, the agent acts with its own /oauth/token credentials, and the admin reads
+// what it did in the Audit log and on the agent's profile. Secrets are blurred on screen. Test data is "factory-test".
 import fs from "fs";
-import path from "path";
-import os from "os";
-import zlib from "zlib";
 
-// 128x128 PNG, bright orange background with a dark-blue diamond: unmistakable next to initials.
-function makePng(size = 128) {
-    const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-    const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-    const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
-    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
-    const raw = Buffer.alloc((size * 3 + 1) * size);
-    const mid = size / 2;
-    for (let y = 0; y < size; y++) {
-        raw[y * (size * 3 + 1)] = 0;
-        for (let x = 0; x < size; x++) {
-            const diamond = Math.abs(x - mid) + Math.abs(y - mid) < size * 0.32;
-            const o = y * (size * 3 + 1) + 1 + x * 3;
-            const [r, g, b] = diamond ? [20, 40, 140] : [255, 120, 0];
-            raw[o] = r; raw[o + 1] = g; raw[o + 2] = b;
-        }
-    }
-    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-}
+const API = process.env.SLOT_API || "http://localhost:5530";
+const CHANNEL = { id: "92bc12c1-c406-4ed7-96ae-cf9d180ebc3c", name: "factory-test-channel-qa2" };
+const TABLE = "yD-4wg59oo1NmEyrbrO2tnLcBpXh4zgCkHC6-6ohOw8"; // superhero.superhero, a PostgreSQL demo connection
+const ROLE = "26"; // Agent · Engineering
+const NAME = "factory-test Scribe (AI agent)";
+const DOC = "factory-test Scribe notes";
+const MARKER = "factory-test-querytext";
 
-const row = (page) => page.locator("tr[data-integration]", { hasText: "Bridge" }).first();
-const rendered = (loc) => loc.evaluate((img) => img.complete && img.naturalWidth > 0);
+const check = (ok, what) => { if (!ok) throw new Error("check failed: " + what); };
 
 export default async ({ page, step, shot, web }) => {
-    const file = path.join(os.tmpdir(), "factory-test-agent.png");
-    fs.writeFileSync(file, makePng());
+    const hideSecrets = () => page.addStyleTag({ content: "[data-secret-value],[data-secret-once] pre{filter:blur(7px)!important}" });
+    const rows = () => page.locator("[data-audit-row]");
+    const settle = () => page.waitForTimeout(1500);
 
-    await step("Open Access management → Integrations");
+    await step("The admin creates an AI agent with an agent role");
     await page.goto(web + "/access/integrations");
-    await page.waitForSelector("tr[data-integration]");
-    await shot("integrations");
+    await page.locator("[data-integrations] tbody tr").first().waitFor();
+    await hideSecrets();
+    await page.getByRole("button", { name: "New integration" }).click();
+    const form = page.locator("[data-integration-form]");
+    await form.locator("input").nth(0).fill(NAME);
+    await form.locator("input").nth(1).fill("factory-test agent for the audit journey");
+    await form.locator("select").selectOption(ROLE);
+    await form.locator("button[type=submit]").click();
+    const once = page.locator("[data-secret-once]");
+    await once.waitFor();
+    const clientId = (await once.locator("dd code").first().innerText()).trim();
+    const secret = (await once.locator("[data-secret-value]").innerText()).trim();
+    await shot("agent-created");
 
-    await step("Open the Bridge AI agent integration");
-    await row(page).click();
-    await shot("detail");
+    await step("The agent signs in with its own credentials and works: two messages, a document, a query, one refused change");
+    const tokenRes = await fetch(API + "/oauth/token", { method: "POST", body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: secret }) });
+    check(tokenRes.ok, "agent token " + tokenRes.status);
+    const token = (await tokenRes.json()).access_token;
+    const agent = async (method, url, body) => {
+        const r = await fetch(API + url, { method, headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+        const text = await r.text();
+        console.error("agent", method, url.slice(0, 60), r.status, r.ok ? "" : text.slice(0, 200));
+        let json; try { json = JSON.parse(text); } catch {}
+        return { status: r.status, json };
+    };
+    const messages = [];
+    for (const n of [1, 2]) {
+        const r = await agent("POST", `/collab/chat/channels/${CHANNEL.id}/messages`, { body: `factory-test note ${n} from Scribe` });
+        check(r.status === 200, "message " + n);
+        messages.push(r.json?.id);
+    }
+    const doc = await agent("POST", "/workiq/files/new", { kind: "document", name: DOC });
+    check(doc.status === 200, "document");
+    const query = await agent("POST", `/repository/${TABLE}/query`, { input: `select '${MARKER}' as marker` });
+    check(query.status === 200, "query");
+    console.error("QUERY RESPONSE", JSON.stringify(query.json).slice(0, 300));
+    const refused = await agent("POST", "/access/integrations", { name: "factory-test must-not-exist", roleId: Number(ROLE) });
+    check(refused.status === 403, "refusal " + refused.status);
 
-    await step("Add a picture (PNG under 256 KB)");
-    await page.locator("[data-picture-add] input[type=file]").setInputFiles(file);
-    const face = row(page).locator("[data-integration-face] img");
-    await face.waitFor({ timeout: 20000 });
-    await page.waitForFunction(() => { const i = document.querySelector("tr[data-integration] [data-integration-face] img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 20000 });
-    if (!(await rendered(face))) throw new Error("the picture did not load on the Integrations row");
-    await shot("picture-on-row");
+    await step("Audit log: one click on Agents");
+    await page.goto(web + "/access/audit");
+    await rows().first().waitFor();
+    await page.locator("[data-audit-agents]").click();
+    await settle();
+    check((await rows().count()) > 0 && (await page.locator('[data-audit-row]:not([data-actor-type="agent"])').count()) === 0, "only agent rows");
+    await shot("agents-only");
 
-    await step("Open CollabIQ #ai-factory");
-    await page.goto(web + "/collab/chat");
-    await page.locator("a, button, li", { hasText: "ai-factory" }).first().click();
-    await page.waitForSelector("[data-msg]");
-    await shot("channel");
+    await step("Pick the agent: what it did, on what, the result and when");
+    const select = page.locator("[data-audit-person]");
+    const agentId = await select.locator("option", { hasText: NAME }).last().getAttribute("value");
+    await select.selectOption(agentId);
+    await settle();
+    const texts = await rows().allInnerTexts();
+    const count = (re) => texts.filter((t) => re.test(t)).length;
+    check(count(new RegExp("Posted a message in #" + CHANNEL.name)) === 2, "two message rows: " + texts.join(" | "));
+    check(count(new RegExp("Created the file “" + DOC)) === 1, "one document row");
+    check(count(/Ran a query on /) === 1, "one query row");
+    check(count(/Denied/) === 1, "one denied row");
+    check(texts.every((t) => t.includes(NAME) && t.includes("Agent")), "name and badge on every row");
+    check(!(await page.content()).includes(MARKER), "no query text on the page");
+    await shot("agent-rows");
+    await rows().filter({ hasText: "Ran a query on" }).click();
+    await page.waitForTimeout(800);
+    check(!(await page.locator("[data-audit-detail]").innerText()).includes("select"), "no query text in the detail");
+    await shot("query-detail");
 
-    await step("Open Bridge's conversation: the picture shows next to its messages");
-    await page.locator("a, button, li", { hasText: "Bridge ·" }).first().click();
-    const img = page.locator("[data-msg] [data-avatar] img").first();
-    await img.waitFor({ timeout: 20000 });
-    await page.waitForFunction(() => { const i = document.querySelector("[data-msg] [data-avatar] img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 20000 });
-    await img.scrollIntoViewIfNeeded();
-    await shot("picture-in-collabiq");
+    await step("The address keeps both filters: reload");
+    await page.reload();
+    await rows().first().waitFor();
+    await settle();
+    check(page.url().includes("actor=agent") && page.url().includes("who=" + agentId), "filters in the address " + page.url());
+    check((await rows().count()) === texts.length, "same rows after reload");
+    check((await page.locator("[data-audit-person]").inputValue()) === agentId, "agent still picked");
+    await shot("after-reload");
 
-    await step("Remove the picture (cleanup)");
+    await step("Refused attempts can be filtered");
+    const outcome = page.locator('[data-audit-filters] select').filter({ has: page.locator('option[value="denied"]') });
+    await outcome.selectOption("denied");
+    await settle();
+    check((await rows().count()) === 1, "one denied");
+    await shot("denied");
+    await outcome.selectOption("");
+    await settle();
+
+    await step("Export CSV follows the agent filter");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("[data-audit-csv]").click()]);
+    const csv = fs.readFileSync(await download.path(), "utf8").trim().split("\n").slice(1);
+    check(csv.length === texts.length && csv.every((l) => l.includes(NAME) && l.includes('"agent"') && /,(allowed|denied|failed),/.test(l)), "CSV rows: " + csv.length);
+    check(!csv.join().includes(MARKER), "no query text in CSV");
+
+    await step("The agent's profile has its activity timeline");
     await page.goto(web + "/access/integrations");
-    await page.waitForSelector("tr[data-integration]");
-    await row(page).click();
-    await page.locator("[data-picture-remove]").click();
-    await row(page).locator("[data-integration-face] img").waitFor({ state: "detached", timeout: 20000 });
-    await shot("removed");
+    const row = page.locator(`[data-integration="${agentId}"]`);
+    await row.waitFor();
+    await row.click();
+    const activity = page.locator("[data-agent-activity]");
+    await activity.locator("li").first().waitFor();
+    const lines = await activity.locator("li").allInnerTexts();
+    for (const want of ["Posted a message", "Created the file", "Ran a query"]) check(lines.some((l) => l.includes(want) && l.includes("Allowed")), "activity: " + want);
+    await activity.scrollIntoViewIfNeeded();
+    await shot("activity");
+
+    await step("Open in Audit log lands on the log filtered to this agent");
+    await activity.getByRole("button", { name: "Open in Audit log" }).click();
+    await rows().first().waitFor();
+    await settle();
+    check(page.url().includes("who=" + agentId), "linked view");
+    check((await page.locator("[data-audit-person]").inputValue()) === agentId, "agent picked");
+    await shot("from-profile");
+
+    await step("Clean up: the agent removes its test data, the admin removes the agent");
+    for (const id of messages) if (id) await agent("DELETE", `/collab/chat/messages/${id}`);
+    if (doc.json?.id) {
+        await agent("PATCH", `/workiq/files/${doc.json.id}`, { trashed: true });
+        check((await agent("DELETE", `/workiq/files/${doc.json.id}`)).status === 200, "document removed");
+    }
+    await page.goto(web + "/access/integrations");
+    await page.locator(`[data-integration="${agentId}"]`).click();
+    page.once("dialog", (d) => d.accept());
+    await page.locator("[data-integration-actions] .vp\\:btn-error").click();
+    await page.locator(`[data-integration="${agentId}"]`).waitFor({ state: "detached" });
+    await shot("cleaned-up");
 };

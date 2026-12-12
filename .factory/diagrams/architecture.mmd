@@ -1,0 +1,27 @@
+flowchart LR
+  subgraph outside["Untrusted: agent's own machine"]
+    A["AI agent<br/>token from /oauth/token"]
+  end
+  subgraph api["ValuePulse API (trust boundary: authentication)"]
+    AUTH["Authentication"]
+    REC["AgentAudit middleware (new)<br/>write requests"]
+    HUB["AgentAudit hub filter (new)<br/>SignalR calls"]
+    AUTHZ["Authorization"]
+    MOD["Module controllers, hubs, MCP tools<br/>CollabIQ, WorkIQ, wiki, BI, Explorer, products, ontology"]
+    SCOPE["AgentActionScope (new)<br/>one action, one row"]
+    LOG["AccessEventLog (changed)<br/>actor kind from account, strips content"]
+    ALOG["Audit log API (changed)<br/>Actor filter, result, sentence<br/>admins only"]
+  end
+  DB[("Postgres: AccessEvents<br/>no schema change")]
+  subgraph ui["Admin browser"]
+    P["Audit log page (changed)"]
+    T["Agent Activity timeline (new)"]
+  end
+  A --> AUTH --> REC --> AUTHZ --> MOD
+  AUTH --> HUB --> MOD
+  REC -. opens and closes .-> SCOPE
+  HUB -. opens and closes .-> SCOPE
+  MOD -- module events, query.run --> LOG --> SCOPE
+  SCOPE -- flush with outcome --> DB
+  DB --> ALOG --> P
+  ALOG --> T

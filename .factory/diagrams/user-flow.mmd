@@ -1,0 +1,8 @@
+flowchart LR
+  A[Agent signs in at /oauth/token] --> B[Message, document, query or tool call]
+  B --> C{Result}
+  C -->|Success| E[(Audit event)]
+  C -->|Denied or Failed| E
+  E --> F[Audit log: Agents filter]
+  E --> G[Agent Activity on Integrations]
+  G -->|Open in Audit log| F

@@ -1,17 +1,25 @@
 {
-  "ticket": "F14",
-  "verify": "tools/verify.sh GREEN (api build, agent tests 160, integration tests 243 incl. 19 avatar tests, typecheck, vitest 498). Command: dotnet test backend/ValuePulse.Backend.IntegrationTests --filter IntegrationAvatarTests -> Passed 19, Failed 0.",
-  "recordings": "After-journey re-recorded on slot 5 after the test commit (token mode; record.mjs --session lands on /mfa): 6 steps passed, ok:true. 03-picture-on-row.png shows the picture on the Bridge row; 05-picture-in-collabiq.png shows it next to Bridge's messages. Slot stopped. failure.png files in .factory/evidence/after and .factory/evidence/certify are stale leftovers from aborted attempts; this session was not allowed to delete files (rm and git rm denied), so the owner or manager should delete them. result.json is ok:true.",
+  "ticket": "W10",
+  "status": "not ready: database migration missing (owner decides, see .factory/ruling-W10-migration.md)",
+  "verify": "tools/verify.sh GREEN: api build, agent tests 160, integration tests 265 (22 new in AgentTriggerTests), typecheck, vitest 498. Uses an in-memory database, so it does not show the branch works on a real one.",
+  "recordings": "None. No before and no after recording: the tables do not exist, so no trigger or agent screen has ever run. .factory/evidence belongs to F14 and is not W10 proof.",
   "acceptance": {
-    "proven_by_test": ["A2 (PUT 200 with a JPEG, server-made user_<id>_<8 hex>.png name)", "A3", "A4", "A5", "A6", "A7", "A8 (old file deleted on replace and on remove; nothing deleted when there was none or the upload fails)", "A9 (sp.avatar.set / sp.avatar.remove recorded with kind, id, actor; none on 400/404/403)"],
-    "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped",
-    "proven_by_recording": ["A1", "A10", "A11"],
-    "not_proven": {
-      "A12, A13": "UsersController and the other integration endpoints are unchanged in the diff and no migration was added; no new test",
-      "live viewer refusal / hostile upload": "not probed live (harness blocks authenticated probes); covered by controller-level tests for 403/404/400"
-    }
+    "covered_by_test": ["A18"],
+    "could_not_flip": "builders may not edit acceptance.json; no item is flipped",
+    "not_proven": "A1-A17 (need the migration and recordings). The UI has been type-checked only, never opened."
   },
-  "test_seams": "To make A2/A8/A9 testable without cloud storage: AzureBlobStorage.UploadBlobFromBase64Async and DeleteBlob are now virtual; AccessEventLog is no longer sealed and WriteAsync is virtual; IntegrationsController takes an optional AzureBlobStorage (null in the app, so the real store is used). No behaviour change in the app.",
-  "design": "PUT/DELETE /access/integrations/{id}/avatar; validation on decoded bytes (PNG/JPEG magic bytes, 262144 max) in AvatarImage; stored as Users.Image (re-encoded to a square PNG by the existing blob helper); roles:roleUpdate only; integration row and CollabIQ messages/members carry `image`.",
-  "other_notes": "Known low note: no pixel-dimension cap before decoding a picture (within the 256 KB limit). Owner approval needed (access path)."
+  "not_covered_by_tests": "Assigned-comment hook's access check, the mail send path (Sent copy order, automated mail), comment and meeting delete hooks, admin controller permissions.",
+  "known_gaps_not_in_this_round": [
+    "A switched-off agent can still claim and reply",
+    "An owner can resume a pause an admin set",
+    "The chain view shows other agents' message text",
+    "No access re-check when an event is claimed (only that the source still exists)",
+    "Two concurrent /reply calls can post twice",
+    "A meeting reply note is not sent to the organizer",
+    "Agent free text (fail reason) goes into the audit log",
+    "Deleting a mail does not remove the event's copy (the 30-day removal still applies)",
+    "Deleting an integration leaves its events and webhook secret"
+  ],
+  "design": ".factory/diagrams/architecture.png",
+  "owner_approval": "Needed: migration, access policy, unauthenticated signed endpoint, webhook secrets, deletion of old text."
 }

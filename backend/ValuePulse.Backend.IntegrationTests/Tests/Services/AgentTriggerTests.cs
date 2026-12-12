@@ -126,6 +126,8 @@ public class AgentTriggerTests
         w.Db.CollabMailboxes.Add(new CollabMailboxDb { CompanyId = Company, UserId = Agent, Address = "ada@factory-test.local" });
         await w.Db.SaveChangesAsync();
         await w.Events.OnMailAsync(Company, Person, new[] { "someone@outside.example" }, "<m0>", "hi", "body");
+        // a sender who is not someone in this company never wakes it
+        await w.Events.OnMailAsync(Company, 999, new[] { "ada@factory-test.local" }, "<m9>", "hi", "body");
         w.Db.AgentEvents.Should().BeEmpty();
         await w.Events.OnMailAsync(Company, Person, new[] { "ADA@factory-test.local" }, "<m1>", "hi", "body");
         w.Db.AgentEvents.Single().Source.Should().Be("email");

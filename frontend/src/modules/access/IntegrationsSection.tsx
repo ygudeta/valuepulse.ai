@@ -238,6 +238,14 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                             </ul>
                                             {canEdit && (
                                                 <div data-integration-actions>
+                                                    <button
+                                                        type="button"
+                                                        class="vp:btn vp:btn-sm vp:btn-primary"
+                                                        data-agent-open
+                                                        onclick={() => m.route.set(`/access/integrations/${i.id}`)}
+                                                    >
+                                                        AI agent
+                                                    </button>
                                                     <span data-picture-add>
                                                         <button
                                                             type="button"

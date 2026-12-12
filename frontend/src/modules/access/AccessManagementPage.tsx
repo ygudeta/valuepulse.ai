@@ -9,6 +9,7 @@ import type { PermissionArea } from "@modules/access/AddPermissions";
 import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@modules/access/DataAccess";
 import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
+import { AgentPage } from "@modules/access/AgentPage";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
 import { AccessDefaultSetting } from "@modules/access/AccessDefaultSetting";
@@ -2583,6 +2584,8 @@ export const AccessManagementPage: m.Component = {
             allowed =
                 section == "departments" ||
                 nav.some((x) => x[0] == section) ||
+                // an agent's owner may open its page without directory permissions; the server decides
+                (section == "integrations" && !!id) ||
                 (section == "users" && !!id && id == String($V.user.me?.id ?? ""));
         return m(
             PageWrapper,
@@ -2632,7 +2635,9 @@ export const AccessManagementPage: m.Component = {
                           : section == "support"
                             ? m(SupportAccessSection, { key: "support" })
                             : section == "integrations"
-                              ? m(IntegrationsSection, { key: "integrations" })
+                              ? id
+                                  ? m(AgentPage, { id, key: `a${id}` })
+                                  : m(IntegrationsSection, { key: "integrations" })
                               : section == "security"
                                 ? m(MfaSection, { key: "security" })
                                 : section == "domains" || section == "departments"

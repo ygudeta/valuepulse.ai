@@ -1,0 +1,444 @@
+import m from "mithril";
+import { $U } from "@core/utilities";
+import { copy } from "@modules/auth/MfaPage";
+
+/** Access management → Integrations → an AI agent: its queue, triggers and keys, pause and resume. */
+
+type State = "pending" | "in_progress" | "done" | "failed" | "dismissed";
+type AgentEvent = {
+    id: number;
+    source: string;
+    state: State;
+    requester: { id?: string; name: string };
+    summary: string;
+    link?: string | null;
+    payload?: string | null;
+    step: number;
+    reply?: string | null;
+    error?: string | null;
+    createdAt: string;
+};
+type Trigger = "mention" | "email" | "invite" | "assignment" | "schedule" | "webhook";
+type Agent = {
+    id: string;
+    name: string;
+    clientId: string;
+    isAgent: boolean;
+    paused: boolean;
+    ratePerHour: number;
+    mailbox?: string | null;
+    triggers: Record<Trigger, boolean>;
+    cron?: string | null;
+    timeZone?: string | null;
+    nextRunAt?: string | null;
+    webhookUrl?: string | null;
+    hasSecret: boolean;
+    counts: { pending: number; inProgress: number; done: number; failed: number };
+    events: Array<{ e: AgentEvent; waiting?: string | null }>;
+};
+type Detail = {
+    e: AgentEvent;
+    chain: Array<{ id: number; step: number; from: string; to: string; summary: string; state: State; error?: string | null }>;
+    trail: Array<{ action: string; by: string; at: string; detail?: string }>;
+};
+type Secret = { id: string; label: string; hint: string; expiresAt: string; lastUsedAt?: string; state: string };
+
+const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
+    $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
+const errorOf = (e: any) => e?.response?.message || e?.message || "Something went wrong. Try again.";
+const when = (s?: string | null) => (s ? new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+const value = (e: Event) => (e.target as HTMLInputElement).value;
+
+const STATE: Record<State, string> = { pending: "Pending", in_progress: "In progress", done: "Done", failed: "Failed", dismissed: "Dismissed" };
+const TRIGGERS: Array<[Trigger, string, string]> = [
+    ["email", "Email", "Mail from people in the company to the agent's address."],
+    ["mention", "Mention or direct message", "In channels it belongs to, or a direct message. @channel and @here never wake it."],
+    ["invite", "Meeting invite", "A meeting with the agent among the guests."],
+    ["assignment", "Assigned comment", "A document comment assigned to the agent, in a file it can open."],
+    ["schedule", "Schedule", "A cron expression in a time zone, at most once a minute."],
+    ["webhook", "Incoming webhook", "A signed call from another system, for example a failed build check."],
+];
+
+export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
+    const base = `/access/agents/${attrs.id}`;
+    let agent: Agent | null = null,
+        denied = "",
+        error = "",
+        busy = false,
+        tab: "queue" | "triggers" | "keys" = "queue",
+        filter: State | "" = "",
+        detail: Detail | null = null,
+        resume: Set<number> | null = null,
+        secret = "",
+        secrets: Array<Secret> | null = null,
+        secretsError = "",
+        schedule: { cron: string; timeZone: string; rate: string } | null = null,
+        timer = 0;
+
+    const load = async () => {
+        try {
+            agent = await api<Agent>(base);
+            schedule ??= {
+                cron: agent.cron ?? "",
+                timeZone: agent.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+                rate: String(agent.ratePerHour),
+            };
+            denied = "";
+        } catch (e: any) {
+            if (!agent) denied = errorOf(e);
+        }
+        m.redraw();
+    };
+    const act = async (fn: () => Promise<unknown>) => {
+        busy = true;
+        error = "";
+        try {
+            await fn();
+            await load();
+        } catch (e: any) {
+            error = errorOf(e);
+        } finally {
+            busy = false;
+            m.redraw();
+        }
+    };
+    const save = (change: Record<string, unknown>) => act(() => api(base, "PUT", change));
+    const open = (id: number) =>
+        act(async () => {
+            detail = detail?.e.id == id ? null : await api<Detail>(`${base}/events/${id}`);
+        });
+    const change = (id: number, what: "retry" | "dismiss") =>
+        act(async () => {
+            await api(`${base}/events/${id}/${what}`, "POST", {});
+            detail = null;
+        });
+    const keys = async () => {
+        tab = "keys";
+        try {
+            const r = await api<{ integrations: Array<{ id: string; secrets: Array<Secret> }> }>("/access/integrations");
+            secrets = r.integrations.find((i) => i.id == attrs.id)?.secrets ?? [];
+        } catch (e: any) {
+            secretsError = errorOf(e);
+        }
+        m.redraw();
+    };
+    const pending = () => agent!.events.filter((x) => x.e.state == "pending");
+
+    const button = (label: string, onclick: () => void, style = "", disabled = false) => (
+        <button type="button" class={`vp:btn vp:btn-sm ${style}`} disabled={busy || disabled} onclick={onclick}>
+            {label}
+        </button>
+    );
+
+    const eventDetail = () =>
+        detail && (
+            <section data-agent-event class="vp:my-3 vp:rounded-box vp:border vp:border-base-300 vp:p-4" aria-label={`Event ${detail.e.id}`}>
+                <h4 class="vp:font-semibold">
+                    #{detail.e.id} · {detail.e.source} from {detail.e.requester.name} · {STATE[detail.e.state]}
+                </h4>
+                <p class="vp:break-words">{detail.e.summary}</p>
+                {detail.e.link && <a class="vp:link" onclick={() => m.route.set(detail!.e.link!)}>Open where it was asked</a>}
+                {detail.e.error && <p data-error>{detail.e.error}</p>}
+                <h5 class="vp:mt-3 vp:font-semibold">Payload (untrusted content)</h5>
+                <pre class="vp:max-h-48 vp:overflow-auto vp:whitespace-pre-wrap vp:break-words">{detail.e.payload ?? "Not kept."}</pre>
+                <h5 class="vp:mt-3 vp:font-semibold">Reply</h5>
+                <p class="vp:whitespace-pre-wrap vp:break-words">{detail.e.reply ?? "No reply."}</p>
+                <h5 class="vp:mt-3 vp:font-semibold">Chain</h5>
+                <ol data-agent-chain>
+                    {detail.chain.map((c) => (
+                        <li>
+                            Step {c.step}: {c.from} → {c.to} · {STATE[c.state]}
+                            {c.error ? ` (${c.error})` : ""}
+                        </li>
+                    ))}
+                </ol>
+                <h5 class="vp:mt-3 vp:font-semibold">Audit trail</h5>
+                <ul data-agent-trail>
+                    {detail.trail.map((t) => (
+                        <li>
+                            {when(t.at)} · {t.action.replace("agent.", "")} · {t.by}
+                        </li>
+                    ))}
+                </ul>
+                {(detail.e.state == "failed" || detail.e.state == "pending") && (
+                    <div class="vp:mt-3 vp:flex vp:gap-2">
+                        {detail.e.state == "failed" && detail.e.error != "Loop stopped" && button("Retry", () => change(detail!.e.id, "retry"), "vp:btn-primary")}
+                        {button("Dismiss", () => change(detail!.e.id, "dismiss"))}
+                    </div>
+                )}
+            </section>
+        );
+
+    const queue = () => {
+        const a = agent!;
+        const rows = a.events.filter((x) => !filter || x.e.state == filter);
+        const counts: Array<[State, number]> = [
+            ["pending", a.counts.pending],
+            ["in_progress", a.counts.inProgress],
+            ["done", a.counts.done],
+            ["failed", a.counts.failed],
+        ];
+        return (
+            <div data-tab-body>
+                <div data-agent-counts class="vp:my-3 vp:flex vp:flex-wrap vp:gap-2" role="group" aria-label="Filter by state">
+                    {counts.map(([k, n]) => (
+                        <button
+                            type="button"
+                            class={`vp:btn vp:btn-sm ${filter == k ? "vp:btn-primary" : ""}`}
+                            aria-pressed={filter == k ? "true" : "false"}
+                            onclick={() => (filter = filter == k ? "" : k)}
+                        >
+                            {STATE[k]} {n}
+                        </button>
+                    ))}
+                </div>
+                <div class="vp:overflow-x-auto">
+                    <table data-am-table>
+                        <thead>
+                            <tr>
+                                <th>Request</th>
+                                <th>From</th>
+                                <th>State</th>
+                                <th>Received</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {!rows.length && (
+                                <tr>
+                                    <td colspan="4" data-empty>
+                                        {filter ? "Nothing in this state." : "Nothing has woken this agent yet."}
+                                    </td>
+                                </tr>
+                            )}
+                            {rows.map(({ e, waiting }) => (
+                                <tr data-agent-row={e.id}>
+                                    <td>
+                                        <button type="button" class="vp:link vp:text-left" aria-expanded={detail?.e.id == e.id ? "true" : "false"} onclick={() => open(e.id)}>
+                                            {e.summary || e.source}
+                                        </button>
+                                        <small class="vp:block">{e.source}</small>
+                                    </td>
+                                    <td>{e.requester.name}</td>
+                                    <td>
+                                        {STATE[e.state]}
+                                        {(waiting || e.error) && <small class="vp:block">{waiting || e.error}</small>}
+                                    </td>
+                                    <td>{when(e.createdAt)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                {eventDetail()}
+            </div>
+        );
+    };
+
+    const triggers = () => {
+        const a = agent!,
+            s = schedule!;
+        const field = (label: string, key: "cron" | "timeZone" | "rate", type = "text") => (
+            <label class="vp:flex vp:flex-col vp:gap-1">
+                <span>{label}</span>
+                <input class="vp:input vp:input-sm" type={type} value={s[key]} oninput={(e: Event) => (s[key] = value(e))} />
+            </label>
+        );
+        return (
+            <div data-tab-body>
+                <ul data-agent-triggers class="vp:flex vp:flex-col vp:gap-4">
+                    {TRIGGERS.map(([key, label, help]) => (
+                        <li data-trigger={key}>
+                            <label class="vp:flex vp:items-start vp:gap-3">
+                                <input
+                                    type="checkbox"
+                                    role="switch"
+                                    class="vp:toggle vp:toggle-sm vp:toggle-primary"
+                                    checked={a.triggers[key]}
+                                    disabled={busy}
+                                    onchange={() => save({ [key]: !a.triggers[key] })}
+                                />
+                                <span>
+                                    <b>{label}</b>
+                                    <small class="vp:block">{help}</small>
+                                </span>
+                            </label>
+                            {key == "email" && (
+                                <p class="vp:ml-12">
+                                    {a.mailbox ? <code>{a.mailbox}</code> : button("Create mailbox", () => act(() => api(`${base}/mailbox`, "POST", {})))}
+                                </p>
+                            )}
+                            {key == "schedule" && a.triggers.schedule && (
+                                <form
+                                    class="vp:ml-12 vp:flex vp:flex-wrap vp:items-end vp:gap-2"
+                                    onsubmit={(e: Event) => {
+                                        e.preventDefault();
+                                        save({ cron: s.cron, timeZone: s.timeZone });
+                                    }}
+                                >
+                                    {field("Cron (five fields)", "cron")}
+                                    {field("Time zone", "timeZone")}
+                                    <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy}>
+                                        Save schedule
+                                    </button>
+                                    {button("Run now", () => act(() => api(`${base}/run`, "POST", {})))}
+                                    {a.nextRunAt && <small class="vp:w-full">Next run: {when(a.nextRunAt)}</small>}
+                                </form>
+                            )}
+                            {key == "webhook" && a.triggers.webhook && (
+                                <div class="vp:ml-12">
+                                    {a.webhookUrl && (
+                                        <p class="vp:break-all">
+                                            <code>{a.webhookUrl}</code> {button("Copy address", () => copy(a.webhookUrl!), "vp:btn-xs")}
+                                        </p>
+                                    )}
+                                    <small class="vp:block">
+                                        Send the body with the header X-Signature-256: sha256=&lt;HMAC-SHA256 of the body, made with the signing secret&gt;.
+                                    </small>
+                                    {button(a.hasSecret ? "Replace signing secret" : "Create signing secret", () => {
+                                        if (a.hasSecret && !confirm("The current secret stops working. Replace it?")) return;
+                                        act(async () => {
+                                            secret = (await api<{ secret: string }>(`${base}/webhook-secret`, "POST", {})).secret;
+                                        });
+                                    })}
+                                    {secret && (
+                                        <div data-secret-once>
+                                            <p>Copy this secret now. It is not shown again.</p>
+                                            <code data-secret-value class="vp:break-all">{secret}</code>
+                                            {button("Copy secret", () => copy(secret), "vp:btn-xs")}
+                                            {button("Done", () => (secret = ""), "vp:btn-xs vp:btn-primary")}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                <form
+                    class="vp:mt-6 vp:flex vp:flex-wrap vp:items-end vp:gap-2"
+                    onsubmit={(e: Event) => {
+                        e.preventDefault();
+                        save({ ratePerHour: Number(s.rate) });
+                    }}
+                >
+                    {field("Events handed out per hour", "rate", "number")}
+                    <button type="submit" class="vp:btn vp:btn-sm" disabled={busy}>
+                        Save limit
+                    </button>
+                </form>
+            </div>
+        );
+    };
+
+    const resumePanel = () =>
+        resume && (
+            <section data-agent-resume class="vp:my-3 vp:rounded-box vp:border vp:border-base-300 vp:p-4" aria-label="Resume agent">
+                <h4 class="vp:font-semibold">Resume: choose what runs</h4>
+                <p>Ticked requests run. The others are dismissed.</p>
+                <ul>
+                    {pending().map(({ e }) => (
+                        <li>
+                            <label class="vp:flex vp:gap-2">
+                                <input
+                                    type="checkbox"
+                                    class="vp:checkbox vp:checkbox-sm"
+                                    checked={!resume!.has(e.id)}
+                                    onchange={() => (resume!.has(e.id) ? resume!.delete(e.id) : resume!.add(e.id))}
+                                />
+                                <span class="vp:break-words">
+                                    {e.requester.name}: {e.summary}
+                                </span>
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+                {!pending().length && <p>Nothing is waiting.</p>}
+                <div class="vp:mt-3 vp:flex vp:gap-2">
+                    {button(
+                        "Resume agent",
+                        () =>
+                            act(async () => {
+                                await api(`${base}/resume`, "POST", { dismiss: [...resume!] });
+                                resume = null;
+                            }),
+                        "vp:btn-primary",
+                    )}
+                    {button("Cancel", () => (resume = null), "vp:btn-ghost")}
+                </div>
+            </section>
+        );
+
+    return {
+        oninit: () => {
+            load();
+            // the queue moves while you watch it
+            timer = window.setInterval(() => !busy && !resume && load(), 5000);
+        },
+        onremove: () => window.clearInterval(timer),
+        view: () => {
+            if (denied) return <div data-section data-agent-denied><p role="alert">{denied}</p></div>;
+            if (!agent) return <div data-section><p class="vp:h-40 vp:skeleton" /></div>;
+            const a = agent;
+            return (
+                <div data-section data-agent-page>
+                    <nav data-crumbs>
+                        <a onclick={() => m.route.set("/access/integrations")}>Integrations</a> / <b>{a.name}</b>
+                    </nav>
+                    <header class="vp:flex vp:flex-wrap vp:items-center vp:gap-3">
+                        <h2 class="vp:mr-auto">{a.name}</h2>
+                        <label class="vp:flex vp:items-center vp:gap-2">
+                            <input
+                                type="checkbox"
+                                role="switch"
+                                data-agent-switch
+                                class="vp:toggle vp:toggle-primary"
+                                checked={a.isAgent}
+                                disabled={busy}
+                                onchange={() => save({ enabled: !a.isAgent })}
+                            />
+                            <span>AI agent</span>
+                        </label>
+                        {a.isAgent &&
+                            (a.paused
+                                ? button("Resume…", () => (resume = new Set()), "vp:btn-primary")
+                                : button("Pause agent", () => act(() => api(`${base}/pause`, "POST", {}))))}
+                    </header>
+                    {error && <p data-error role="alert">{error}</p>}
+                    {a.paused && <p data-hint role="status">Paused by an admin. New requests are kept and none is handed out.</p>}
+                    {resumePanel()}
+                    {!a.isAgent ? (
+                        <p data-explain>Switch on “AI agent” to let people mention, mail and invite this integration, and to choose what wakes it.</p>
+                    ) : (
+                        [
+                            <nav data-tabs role="tablist">
+                                {(["queue", "triggers", "keys"] as const).map((k) => (
+                                    <button type="button" role="tab" aria-selected={tab == k ? "true" : "false"} onclick={() => (k == "keys" ? keys() : (tab = k))}>
+                                        {k == "queue" ? "Queue" : k == "triggers" ? "Triggers" : "Keys"}
+                                    </button>
+                                ))}
+                            </nav>,
+                            tab == "queue" ? queue() : tab == "triggers" ? triggers() : (
+                                <div data-tab-body>
+                                    <p>
+                                        Client id <code>{a.clientId}</code>
+                                    </p>
+                                    {secretsError && <p data-error>{secretsError}</p>}
+                                    <ul data-secrets>
+                                        {(secrets ?? []).map((s) => (
+                                            <li data-state={s.state}>
+                                                <b>{s.label}</b> <code>{s.hint}</code>{" "}
+                                                <small>
+                                                    {s.state} · expires {when(s.expiresAt)}
+                                                </small>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    {button("Manage secrets in Integrations", () => m.route.set("/access/integrations"))}
+                                </div>
+                            ),
+                        ]
+                    )}
+                </div>
+            );
+        },
+    };
+};

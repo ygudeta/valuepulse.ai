@@ -108,7 +108,7 @@ public sealed class AgentAdminController : ControllerBase
 {
     public sealed record SettingsPayload(bool? Enabled, bool? Mention, bool? Email, bool? Invite, bool? Assignment, bool? Schedule, bool? Webhook,
         int? RatePerHour, string? Cron, string? TimeZone);
-    public sealed record ResumePayload(List<long>? Run);
+    public sealed record ResumePayload(List<long>? Dismiss);
 
     private readonly AppDbContext _db;
     private readonly ICurrentUserContext _current;
@@ -263,15 +263,15 @@ public sealed class AgentAdminController : ControllerBase
         return Ok(new { ok = true });
     }
 
-    /// <summary>Resume: the ticked waiting events run, the others are dismissed.</summary>
+    /// <summary>Resume: the unticked waiting events are dismissed, by id, so one that arrived unseen still runs.</summary>
     [HttpPost("resume")]
     public async Task<IActionResult> Resume(long id, [FromBody] ResumePayload r, CancellationToken ct)
     {
         await RequireAsync(id, ct);
         (await ProfileAsync(id, ct)).Paused = false;
         var dropped = new List<AgentEventDb>();
-        if (r.Run != null)
-            dropped = await _db.AgentEvents.Where(e => e.AgentId == id && e.State == "pending" && !r.Run.Contains(e.Id)).ToListAsync(ct);
+        if (r.Dismiss != null)
+            dropped = await _db.AgentEvents.Where(e => e.AgentId == id && e.State == "pending" && r.Dismiss.Contains(e.Id)).ToListAsync(ct);
         foreach (var e in dropped) { e.State = "dismissed"; e.Version++; e.UpdatedAt = DateTime.UtcNow; }
         await _db.SaveChangesAsync(ct);
         await Audit(id, "resumed", $"resumed, {dropped.Count} dismissed");

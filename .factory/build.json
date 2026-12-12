@@ -1,7 +1,7 @@
 {
   "ticket": "W8",
   "status": "PARTIAL: server side built; drawing editor NOT built. Blocked: the factory guard refuses dependency changes (see .factory/ruling-W8-dependencies.md). Not ready to merge.",
-  "verify": "tools/verify.sh GREEN before the last small hardening fixes (api build, agent tests 160, integration tests 268 with no new failures, typecheck, vitest 498). After those fixes: dotnet test backend/ValuePulse.Backend.IntegrationTests --filter WorkIqDrawingTests -> Passed 26, Failed 0.",
+  "verify": "tools/verify.sh GREEN at 083c164 (api build, agent tests 160, integration tests 269 with no new failures, typecheck, vitest 498). dotnet test backend/ValuePulse.Backend.IntegrationTests --filter WorkIqDrawingTests -> Passed 26, Failed 0.",
   "built": [
     "Drawing file type (.excalidraw, kind drawing) with no database migration; icon and type label in WorkIQ",
     "REST: POST/GET/PUT /workiq/drawings, export (409 until a picture exists), document drawings list/image/insert/refresh",

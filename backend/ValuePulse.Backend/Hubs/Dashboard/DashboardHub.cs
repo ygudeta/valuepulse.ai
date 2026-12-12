@@ -148,8 +148,11 @@ namespace ValuePulse.Backend.API.Hubs.Dashboard.ValuePulse.Backend.API.Hubs
             }
 
             if (denied.Count > 0)
+            {
+                AgentActionScope.Current?.Refuse(); // the audit log says Denied, not Failed
                 throw new HubException(
                     $"You don't have query access to {string.Join(", ", denied.Distinct())}. Ask the owner for access, or remove it from the dashboard sources.");
+            }
         }
 
         /// <summary>

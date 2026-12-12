@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant A as AI agent
+  participant R as AgentAudit
+  participant Z as Authorization
+  participant M as Module
+  participant L as AccessEventLog
+  participant D as AccessEvents
+  A->>R: POST (bearer token)
+  R->>L: is this account an agent?
+  R->>Z: next
+  alt role does not allow it
+    Z-->>R: 403
+    R->>D: one row, Denied
+  else allowed
+    Z->>M: run
+    M->>L: module record, query.run, sources, access checks (held in the scope)
+    M-->>R: response or refusal
+    R->>D: the action's row (module record or generic) with the outcome
+    R->>D: queries, sources and access checks, each with its own result
+  end
+  R-->>A: response (never blocked by audit failures)

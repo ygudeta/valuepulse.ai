@@ -83,6 +83,10 @@ namespace ValuePulse.Backend.Models.API.Threads
         [JsonPropertyName("thread")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string ThreadId { get; set; }
+
+        /// <summary>"denied" when the server's answer is a refusal, so the audit log can say so; never sent to the client</summary>
+        [JsonIgnore]
+        public string AuditResult { get; set; }
     }
 
     public class ConversationRoute

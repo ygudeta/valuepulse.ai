@@ -309,6 +309,8 @@ namespace ValuePulse.Backend
                 // hub work keeps knowing who asked even when the transport isn't a WebSocket
                 Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.Auth.HubUserFilter());
             });
+            // AI agents' hub calls and request results are audited (after HubUserFilter, which says who is calling)
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.AddAgentAudit(builder.Services);
             //builder.Services.AddSignalR()
             //    .AddJsonProtocol(options =>
             //    {
@@ -784,10 +786,7 @@ namespace ValuePulse.Backend
                 var http = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext;
                 long? userId = long.TryParse(request.UserId, out var u) ? u
                     : long.TryParse(http?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var hu) ? hu : null;
-                var text = (sql ?? request.Input ?? "").Trim();
-                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..12];
-                var what = string.Join(" · ", new[] { request.TableName != null ? $"table {request.TableName}" : null, request.ProductId != null ? $"product {request.ProductId}" : null }.Where(x => x != null));
-                var detail = $"sql#{hash}{(what.Length > 0 ? " · " + what : "")} · {(text.Length > 300 ? text[..300] + "…" : text)}";
+                var detail = ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.QueryDetail(sql ?? request.Input ?? "", request.TableName, request.ProductId);
                 await log.WriteAsync(request.AuditCompanyId!.Value, "Connection", request.AuditConnectionId?.ToString() ?? "-", userId, "query.run", ok, ok ? "ok" : "failed",
                     detail: detail, collapse: false, rows: rows);
             };
@@ -934,7 +933,8 @@ namespace ValuePulse.Backend
                 await next();
             });
             app.UseAuthentication();
-            app.UseAuthorization();
+            // every write an AI agent makes is in the audit log; before authorization, so refusals are too
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.UseAuthorizationWithAgentAudit(app);
             app.UseRateLimiter();
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.SupportSessionGuard>(); // ends provider support visits on time or revoke
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();

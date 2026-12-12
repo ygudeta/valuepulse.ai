@@ -1,0 +1,21 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/audit",
+  "/access/integrations"
+ ],
+ "seconds": 8.1,
+ "steps": [
+  "As a business user: the Audit log is not available",
+  "The agent list and its Activity are not available either"
+ ],
+ "pageErrors": [],
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after-viewer/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after-viewer/journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-audit-refused.png",
+  "02-integrations-refused.png"
+ ]
+}

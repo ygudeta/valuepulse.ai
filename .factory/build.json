@@ -1,17 +1,48 @@
 {
-  "ticket": "F14",
-  "verify": "tools/verify.sh GREEN (api build, agent tests 160, integration tests 243 incl. 19 avatar tests, typecheck, vitest 498). Command: dotnet test backend/ValuePulse.Backend.IntegrationTests --filter IntegrationAvatarTests -> Passed 19, Failed 0.",
-  "recordings": "After-journey re-recorded on slot 5 after the test commit (token mode; record.mjs --session lands on /mfa): 6 steps passed, ok:true. 03-picture-on-row.png shows the picture on the Bridge row; 05-picture-in-collabiq.png shows it next to Bridge's messages. Slot stopped. failure.png files in .factory/evidence/after and .factory/evidence/certify are stale leftovers from aborted attempts; this session was not allowed to delete files (rm and git rm denied), so the owner or manager should delete them. result.json is ok:true.",
-  "acceptance": {
-    "proven_by_test": ["A2 (PUT 200 with a JPEG, server-made user_<id>_<8 hex>.png name)", "A3", "A4", "A5", "A6", "A7", "A8 (old file deleted on replace and on remove; nothing deleted when there was none or the upload fails)", "A9 (sp.avatar.set / sp.avatar.remove recorded with kind, id, actor; none on 400/404/403)"],
-    "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped",
-    "proven_by_recording": ["A1", "A10", "A11"],
-    "not_proven": {
-      "A12, A13": "UsersController and the other integration endpoints are unchanged in the diff and no migration was added; no new test",
-      "live viewer refusal / hostile upload": "not probed live (harness blocks authenticated probes); covered by controller-level tests for 403/404/400"
-    }
+  "ticket": "W2",
+  "commit": "a9342b0",
+  "round": 4,
+  "verify": "tools/verify.sh GREEN at a9342b0: api build, agent tests 160, integration tests 300, typecheck, vitest 498, 'no new failures'. dotnet test backend/ValuePulse.Backend.IntegrationTests --filter FullyQualifiedName~AgentAudit -> Passed 57, Failed 0.",
+  "failure_first": "With the four fixes temporarily switched off, the same filter gave Failed 7, Passed 50 (long values, forwarded header, SQL starting with 'product '/'table ', unknown actor). The unknown-actor test fails in that state with a missing test service rather than a wrong status.",
+  "recordings": {
+    "main": ".factory/evidence/after (slot 23, a9342b0, ok:true, 12 steps). Current screenshots: 01-agent-created, 03-agents-only, 04-agent-rows, 04-query-detail, 05-after-reload, 06-mistyped-address, 07-denied, 09-activity, 10-from-profile, 11-named-deletes, 12-cleaned-up. The second chat message is sent with a 280-character X-Forwarded-For and a 780-character User-Agent and still shows its row (real Postgres column limits). The agent's own GET /audit/log answers 403 and Actor=agents answers 400.",
+    "viewer": ".factory/evidence/after-viewer (--as 13, a9342b0, ok:true): both screens refused, both requests 403.",
+    "stale_files": "NOT evidence, from earlier runs or another ticket: 01-integrations, 02-detail, 03-picture-on-row, 04-channel, 05-picture-in-collabiq, 06-denied, 06-removed, 08-activity, 09-from-profile, 10-cleaned-up, 10-named-deletes, 11-cleaned-up, failure.png. Removing them was denied to this bot (git rm not permitted), so they are still there. .factory/qa-security-probe/ was also left.",
+    "before": "None: a new feature, recorded on the branch (handbook rule 4)."
   },
-  "test_seams": "To make A2/A8/A9 testable without cloud storage: AzureBlobStorage.UploadBlobFromBase64Async and DeleteBlob are now virtual; AccessEventLog is no longer sealed and WriteAsync is virtual; IntegrationsController takes an optional AzureBlobStorage (null in the app, so the real store is used). No behaviour change in the app.",
-  "design": "PUT/DELETE /access/integrations/{id}/avatar; validation on decoded bytes (PNG/JPEG magic bytes, 262144 max) in AvatarImage; stored as Users.Image (re-encoded to a square PNG by the existing blob helper); roles:roleUpdate only; integration row and CollabIQ messages/members carry `image`.",
-  "other_notes": "Known low note: no pixel-dimension cap before decoding a picture (within the 256 KB limit). Owner approval needed (access path)."
+  "certifier_findings": {
+    "long_x_forwarded_for": "Fixed. Only an address (with or without a port) is taken from the header, otherwise the connection's address. Every text column is cut to its length just before the insert, without splitting a character.",
+    "long_resource_id": "Fixed by the same cut, for agent and person rows.",
+    "sql_starting_table_or_product": "Fixed. The query.run detail is built in one place with ' · sql: ' before the query; an agent's row drops everything from there on.",
+    "unexplained_failed_saved_query_row": "Explained: a fault in the journey script, not in the log. The slot held three leftover agents with the same name (124, 126, 129) and the script picked one with .last(). Read back through the audit API, every explorer create/delete of agents 127-131 is 'success'; the only 'failed' create rows belong to agents 121, 122 and 126, each a single unnamed create with no delete, which is the screen QA described (agent 126 sorted last). The journey now gives its agent a unique name per run.",
+    "unknown_actor_filter": "Fixed: list and CSV answer 400. The page ignores an unknown value in its address.",
+    "success_vs_allowed": "No change: covered by the certifier's Ruling.",
+    "not_tested_live": "Now tested: pagination bounds and company scoping (AgentAuditHardeningTests), bad actor and an agent reading the log (live). Still not tested live: agent MCP calls and SignalR events (covered by integration tests only).",
+    "test_data": "The three leftover agents were removed with journey-cleanup.mjs. Messages or documents left by stopped runs, and the PulseIQ chat 'Basic Addition Question', may remain in this ticket's own slot database."
+  },
+  "rulings": [
+    "The query.run detail now reads '... · sql: <query>' on people's rows too · a fixed marker is the only way to tell references from SQL that looks like one · a small change to the Detail text.",
+    "An unknown Actor value is refused with 400 rather than returning nothing · a silent answer hides a mistake · an API caller sending another value now gets an error."
+  ],
+  "for_owner_before_merge": [
+    "Renaming an agent so it no longer ends '(AI agent)' stops its action auditing.",
+    "Agent-made admin changes record the name only, not what changed.",
+    "local-dev/audit/audit_test.py still expects actorType 'service'; changing that test needs your Ruling.",
+    "Hub actions and connection deletes name no resource."
+  ],
+  "behaviour_changes_to_check": [
+    "Integrations (service accounts without the suffix) are stored as actorType 'integration' instead of 'service'; older rows are still read correctly.",
+    "MySQL queries by people now appear in the audit log.",
+    "The Audit log shows the newest recorded name for a resource that has no live lookup (people's events too)."
+  ],
+  "known_limits": [
+    "The 'table x' and 'product n' references on a query row come from the request body, so a caller can put their own text there.",
+    "An agent's query row drops references past 512 characters (open review finding).",
+    "Events from before this change are shown as Agent by the account's current name.",
+    "Sentences for refused or failed actions read like the successful ones.",
+    "BiController.DeleteBoards checks the company but no per-dashboard permission in the controller: worth a separate ticket.",
+    "Other open non-blocking review findings (UX, design, history, privacy detail) were not addressed.",
+    "GET requests that change state, if any, are not recorded."
+  ],
+  "owner_approval": "Needed: request pipeline, audit recording and access path."
 }

@@ -2,6 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { copy } from "@modules/auth/MfaPage";
+import { AgentActivity } from "@modules/access/AgentActivity";
 
 /** Access management → Integrations: service principals (client id + secrets, a role, status). */
 
@@ -211,6 +212,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                 open == i.id && (
                                     <tr data-integration-detail>
                                         <td colspan="5">
+                                            {i.name.trim().toLowerCase().endsWith("(ai agent)") && m(AgentActivity, { agentId: i.id })}
                                             <h4>{$L.l5532}</h4>
                                             <ul data-secrets>
                                                 {i.secrets.map((s) => (

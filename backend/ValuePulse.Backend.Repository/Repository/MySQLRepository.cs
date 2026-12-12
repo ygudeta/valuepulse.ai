@@ -343,6 +343,8 @@ namespace ValuePulse.Backend.Repository.Repository
                     Rows = new RowDataModel { Total = rows.Count.ToString(), Data = rows }
                 };
 
+                QueryAudit.Record(request, rows.Count, success, finalQuery.PaginatedSql); // the audit log, like the other platforms
+
                 // Logging logic remains the same...
                 try
                 {

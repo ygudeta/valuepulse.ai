@@ -5,13 +5,14 @@
   "/access/integrations",
   "/access/audit"
  ],
- "seconds": 23,
+ "seconds": 27.5,
  "steps": [
   "The admin creates an AI agent with an agent role",
   "The agent signs in with its own credentials and works: two messages, a document, a query, one refused change",
   "Audit log: one click on Agents",
   "Pick the agent: what it did, on what, the result and when",
   "The address keeps both filters: reload",
+  "A mistyped actor in the address is ignored; the API refuses it",
   "Refused attempts can be filtered",
   "Export CSV follows the agent filter",
   "The agent's profile has its activity timeline",
@@ -20,8 +21,8 @@
   "Clean up: the agent removes its test data, the admin removes the agent"
  ],
  "pageErrors": [],
- "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.mp4",
- "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.gif",
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-agentic-org/worktrees/eng-platform-security-agent-audit/.factory/evidence/after/journey.gif",
  "demo": null,
  "screenshots": [
   "01-agent-created.png",
@@ -35,12 +36,18 @@
   "05-after-reload.png",
   "05-picture-in-collabiq.png",
   "06-denied.png",
+  "06-mistyped-address.png",
   "06-removed.png",
+  "07-denied.png",
   "08-activity.png",
+  "09-activity.png",
   "09-from-profile.png",
   "10-cleaned-up.png",
+  "10-from-profile.png",
   "10-named-deletes.png",
   "11-cleaned-up.png",
+  "11-named-deletes.png",
+  "12-cleaned-up.png",
   "failure.png"
  ]
 }

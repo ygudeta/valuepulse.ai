@@ -6,7 +6,8 @@ const API = process.env.SLOT_API || "http://localhost:5530";
 const CHANNEL = { id: "92bc12c1-c406-4ed7-96ae-cf9d180ebc3c", name: "factory-test-channel-qa2" };
 const TABLE = "yD-4wg59oo1NmEyrbrO2tnLcBpXh4zgCkHC6-6ohOw8"; // superhero.superhero, a PostgreSQL demo connection
 const ROLE = "26"; // Agent · Engineering
-const NAME = "factory-test Scribe (AI agent)";
+// a name per run: an agent left by a stopped run must never be picked instead of this one
+const NAME = `factory-test Scribe ${Date.now().toString(36)} (AI agent)`;
 const DOC = "factory-test Scribe notes";
 const MARKER = "factory-test-querytext";
 
@@ -37,8 +38,8 @@ export default async ({ page, step, shot, web }) => {
     const tokenRes = await fetch(API + "/oauth/token", { method: "POST", body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: secret }) });
     check(tokenRes.ok, "agent token " + tokenRes.status);
     const token = (await tokenRes.json()).access_token;
-    const agent = async (method, url, body) => {
-        const r = await fetch(API + url, { method, headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const agent = async (method, url, body, headers = {}) => {
+        const r = await fetch(API + url, { method, headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
         const text = await r.text();
         console.error("agent", method, url.slice(0, 60), r.status, r.ok ? "" : text.slice(0, 200));
         let json; try { json = JSON.parse(text); } catch {}
@@ -46,7 +47,9 @@ export default async ({ page, step, shot, web }) => {
     };
     const messages = [];
     for (const n of [1, 2]) {
-        const r = await agent("POST", `/collab/chat/channels/${CHANNEL.id}/messages`, { body: `factory-test note ${n} from Scribe` });
+        // the second one sends headers too long for the log's columns, against the real database: it must still be recorded
+        const hostile = n === 2 ? { "x-forwarded-for": "not-an-address-".repeat(20), "user-agent": "factory-test ".repeat(60) } : {};
+        const r = await agent("POST", `/collab/chat/channels/${CHANNEL.id}/messages`, { body: `factory-test note ${n} from Scribe` }, hostile);
         check(r.status === 200, "message " + n);
         messages.push(r.json?.id);
     }
@@ -57,6 +60,7 @@ export default async ({ page, step, shot, web }) => {
     console.error("QUERY RESPONSE", JSON.stringify(query.json).slice(0, 300));
     const refused = await agent("POST", "/access/integrations", { name: "factory-test must-not-exist", roleId: Number(ROLE) });
     check(refused.status === 403, "refusal " + refused.status);
+    check((await agent("GET", "/audit/log")).status === 403, "an agent cannot read the audit log");
 
     await step("Audit log: one click on Agents");
     await page.goto(web + "/access/audit");
@@ -96,6 +100,18 @@ export default async ({ page, step, shot, web }) => {
     check((await rows().count()) === texts.length, "same rows after reload");
     check((await page.locator("[data-audit-person]").inputValue()) === agentId, "agent still picked");
     await shot("after-reload");
+
+    await step("A mistyped actor in the address is ignored; the API refuses it");
+    const unknown = await page.evaluate(async () => (await fetch("/local-api/audit/log?Actor=agents")).status);
+    check(unknown === 400, "unknown actor " + unknown);
+    await page.goto(web + "/access/audit?actor=agents&who=" + agentId);
+    await rows().first().waitFor();
+    await settle();
+    check((await rows().count()) === texts.length, "the agent's rows, no error");
+    await shot("mistyped-address");
+    await page.goto(web + "/access/audit?actor=agent&who=" + agentId);
+    await rows().first().waitFor();
+    await settle();
 
     await step("Refused attempts can be filtered");
     const outcome = page.locator('[data-audit-filters] select').filter({ has: page.locator('option[value="denied"]') });

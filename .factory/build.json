@@ -1,55 +1,47 @@
 {
   "ticket": "W2",
-  "commit": "54aaabf",
-  "round": 3,
-  "verify": "tools/verify.sh GREEN at 54aaabf (api build, agent tests 160, integration tests 286, typecheck, vitest 498; 'no new failures'). dotnet test backend/ValuePulse.Backend.IntegrationTests --filter FullyQualifiedName~AgentAudit -> Passed 43, Failed 0. An unfiltered dotnet test of that project has failures outside the audit tests (for example no database host, model catalog counts); verify.sh reports none of them as new.",
+  "commit": "a9342b0",
+  "round": 4,
+  "verify": "tools/verify.sh GREEN at a9342b0: api build, agent tests 160, integration tests 300, typecheck, vitest 498, 'no new failures'. dotnet test backend/ValuePulse.Backend.IntegrationTests --filter FullyQualifiedName~AgentAudit -> Passed 57, Failed 0.",
+  "failure_first": "With the four fixes temporarily switched off, the same filter gave Failed 7, Passed 50 (long values, forwarded header, SQL starting with 'product '/'table ', unknown actor). The unknown-actor test fails in that state with a missing test service rather than a wrong status.",
   "recordings": {
-    "main": ".factory/evidence/after (slot 23, commit 54aaabf, ok:true, 11 steps). This ticket's screenshots: 01-agent-created, 03-agents-only, 04-agent-rows (one row for the query), 04-query-detail, 05-after-reload, 06-denied, 08-activity, 09-from-profile, 10-named-deletes, 11-cleaned-up.",
-    "viewer": ".factory/evidence/after-viewer (--as 13, commit 54aaabf, ok:true): both screens refused, both requests 403.",
-    "first_attempt": "The first run on 54aaabf FAILED at the new step: saving a query on a table answered 500 in this slot (ArangoDB graph 'MetadataGraph' not found). The journey now saves the two queries on a connection that resolves to nothing, so there is no source to inspect. The leftover test agent was removed with journey-cleanup.mjs before the passing run.",
-    "ignore": "01-integrations, 02-detail, 03-picture-on-row, 04-channel, 05-picture-in-collabiq, 06-removed, 10-cleaned-up and failure.png in evidence/after are from another ticket or an earlier run.",
+    "main": ".factory/evidence/after (slot 23, a9342b0, ok:true, 12 steps). Current screenshots: 01-agent-created, 03-agents-only, 04-agent-rows, 04-query-detail, 05-after-reload, 06-mistyped-address, 07-denied, 09-activity, 10-from-profile, 11-named-deletes, 12-cleaned-up. The second chat message is sent with a 280-character X-Forwarded-For and a 780-character User-Agent and still shows its row (real Postgres column limits). The agent's own GET /audit/log answers 403 and Actor=agents answers 400.",
+    "viewer": ".factory/evidence/after-viewer (--as 13, a9342b0, ok:true): both screens refused, both requests 403.",
+    "stale_files": "NOT evidence, from earlier runs or another ticket: 01-integrations, 02-detail, 03-picture-on-row, 04-channel, 05-picture-in-collabiq, 06-denied, 06-removed, 08-activity, 09-from-profile, 10-cleaned-up, 10-named-deletes, 11-cleaned-up, failure.png. Removing them was denied to this bot (git rm not permitted), so they are still there. .factory/qa-security-probe/ was also left.",
     "before": "None: a new feature, recorded on the branch (handbook rule 4)."
   },
-  "review_findings_fixed": {
-    "A3_two_rows": "An Explorer query is one query.run row. Allowed permission checks are folded into it and named in its references ('sql#hash · table <id>'). Refused checks keep their own rows.",
-    "bulk_deletes": "Deleting saved queries, products or dashboards writes one row per id with its name. An id that was not deleted gets a row marked failed, with no name if it is not this company's.",
-    "real_controller_tests": "The simulated theory is gone. AgentAuditResourceTests runs the real Explorer, Products, Bi and OntologyActions controllers and services (create, change, share, delete; action request). The graph store is a small in-process fake on 127.0.0.1; schedulers and the source database are stubs; the database is in memory."
-  },
-  "found_by_the_real_tests_and_fixed": [
-    "A new saved query logged extra rows: agent rows used kind 'query' while its checks and grants use 'explorer'. Both use 'explorer' now.",
-    "A new or changed dashboard had no name, and a new one no id, on its row.",
-    "Deciding whether to show a sharing list logged a 'denied' row for an agent that had not tried anything (agent actions only).",
-    "An ontology action request logged a second row for the product check; the row now names the action and the product.",
-    "The Audit log showed the oldest recorded name for a renamed resource; it shows the latest, and saved queries are looked up by id."
-  ],
-  "live_check": "Round 1 (commit 4c74e62), not repeated: .factory/live-modules.mjs, 14 write requests through meeting, WorkIQ, wiki and Explorer controllers.",
-  "acceptance": {
-    "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped",
-    "proven_by_recording": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"],
-    "proven_by_test": ["A10", "A12", "A13", "A14"],
-    "partly_proven": {
-      "A11": "MCP: the real controller runs for every tool. PulseIQ: the real hub's refusal and the recorder with SearchHub's writes are tested; no live question was asked."
-    }
+  "certifier_findings": {
+    "long_x_forwarded_for": "Fixed. Only an address (with or without a port) is taken from the header, otherwise the connection's address. Every text column is cut to its length just before the insert, without splitting a character.",
+    "long_resource_id": "Fixed by the same cut, for agent and person rows.",
+    "sql_starting_table_or_product": "Fixed. The query.run detail is built in one place with ' · sql: ' before the query; an agent's row drops everything from there on.",
+    "unexplained_failed_saved_query_row": "Explained: a fault in the journey script, not in the log. The slot held three leftover agents with the same name (124, 126, 129) and the script picked one with .last(). Read back through the audit API, every explorer create/delete of agents 127-131 is 'success'; the only 'failed' create rows belong to agents 121, 122 and 126, each a single unnamed create with no delete, which is the screen QA described (agent 126 sorted last). The journey now gives its agent a unique name per run.",
+    "unknown_actor_filter": "Fixed: list and CSV answer 400. The page ignores an unknown value in its address.",
+    "success_vs_allowed": "No change: covered by the certifier's Ruling.",
+    "not_tested_live": "Now tested: pagination bounds and company scoping (AgentAuditHardeningTests), bad actor and an agent reading the log (live). Still not tested live: agent MCP calls and SignalR events (covered by integration tests only).",
+    "test_data": "The three leftover agents were removed with journey-cleanup.mjs. Messages or documents left by stopped runs, and the PulseIQ chat 'Basic Addition Question', may remain in this ticket's own slot database."
   },
   "rulings": [
-    "An allowed table or product check made by a query is named on the query row instead of being a row of its own (spec: one action makes one row) · review suggestion · filtering the log by that table's id no longer lists the agent's query as a table event; search finds it in the details.",
-    "An ontology action's product check is part of the action's row · it is the action's own authorization · same filtering trade-off for the product.",
-    "Removed the simulated-event theory this ticket added in round 1, and gave its test World an optional service hook · review found the theory proves nothing · none; no test from main was touched.",
-    "Agent events are never collapsed, except sign-in tokens · spec · more rows.",
-    "Agent rows keep names and references only · least data · less context when investigating.",
-    "The Activity timeline uses the Audit log API filtered to the agent · one permission rule · none known."
+    "The query.run detail now reads '... · sql: <query>' on people's rows too · a fixed marker is the only way to tell references from SQL that looks like one · a small change to the Detail text.",
+    "An unknown Actor value is refused with 400 rather than returning nothing · a silent answer hides a mistake · an API caller sending another value now gets an error."
+  ],
+  "for_owner_before_merge": [
+    "Renaming an agent so it no longer ends '(AI agent)' stops its action auditing.",
+    "Agent-made admin changes record the name only, not what changed.",
+    "local-dev/audit/audit_test.py still expects actorType 'service'; changing that test needs your Ruling.",
+    "Hub actions and connection deletes name no resource."
   ],
   "behaviour_changes_to_check": [
-    "Integrations (service accounts without the suffix) are stored as actorType 'integration' instead of 'service'; older rows are still read correctly. local-dev/audit/audit_test.py:53 still expects 'service' (raised by the history review).",
+    "Integrations (service accounts without the suffix) are stored as actorType 'integration' instead of 'service'; older rows are still read correctly.",
     "MySQL queries by people now appear in the audit log.",
-    "The Audit log now shows the newest recorded name for a resource that has no live lookup (people's events too)."
+    "The Audit log shows the newest recorded name for a resource that has no live lookup (people's events too)."
   ],
   "known_limits": [
+    "The 'table x' and 'product n' references on a query row come from the request body, so a caller can put their own text there.",
+    "An agent's query row drops references past 512 characters (open review finding).",
     "Events from before this change are shown as Agent by the account's current name.",
-    "Sentences for refused or failed actions read like the successful ones ('Deleted an ...', result Failed).",
-    "Other bulk deletes that take ids in the body (connections, jobs, workflows) were not in the finding and were not changed.",
-    "Seen while testing, not changed here: the dashboard delete action (BiController.DeleteBoards) checks the company but no per-dashboard permission in the controller. Worth a separate ticket to confirm whether something else enforces it.",
-    "Non-blocking review findings (UX, design, security rename, privacy detail) were not addressed.",
+    "Sentences for refused or failed actions read like the successful ones.",
+    "BiController.DeleteBoards checks the company but no per-dashboard permission in the controller: worth a separate ticket.",
+    "Other open non-blocking review findings (UX, design, history, privacy detail) were not addressed.",
     "GET requests that change state, if any, are not recorded."
   ],
   "owner_approval": "Needed: request pipeline, audit recording and access path."

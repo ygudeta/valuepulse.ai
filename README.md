@@ -4,5 +4,6 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 
 - [Every action an AI agent takes is audited](feat-eng-platform-security-agent-audit/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/17)
 - [Integrations (service accounts and AI agents) can have a profile picture](feat-eng-platform-security-integration-avatars/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/16)
+- [Threads page Edit and Delete both fail with 405 (frontend uses PUT /threads/{id} and DELET](fix-eng-ai-agents-n1-threads-page-edit-and-delete-both-fai/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/20)
 - [Integration test project compiles again](fix-eng-backend-integration-tests-compile/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/13)
 - [Calculated-field check recognises the dataset's real columns](fix-eng-bi-viz-calc-check-real-columns/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/15)

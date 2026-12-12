@@ -2,6 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
+import { resultLabel } from "@modules/access/AgentActivity";
 
 /** Access management → Audit log: the company's access and change events, filtered, paged, exportable as CSV. */
 
@@ -9,7 +10,9 @@ type AuditEvent = {
     id: number;
     at: string;
     user?: { id: string; name: string; email: string };
-    actorType: "user" | "service" | "system" | "support";
+    actorType: "user" | "agent" | "integration" | "system" | "support";
+    result: "success" | "denied" | "failed";
+    summary: string;
     channel?: string;
     action: string;
     kind: string;
@@ -73,13 +76,32 @@ const detailName = (detail?: string) => {
 
 type Facets = { channels: Array<string>; kinds: Array<string>; actions: Array<string>; people: Array<{ id: string; name: string; kind: string }> };
 
+const kindOf: Record<string, string> = { user: "user", agent: "agent", integration: "service" };
 const api = <T,>(url: string): Promise<T> => $U.http.query<any>({ url, method: "GET", background: true } as any) as Promise<T>;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const when = (s: string) =>
     new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export const AuditLogSection: m.ClosureComponent = () => {
-    const f = { from: day(new Date(Date.now() - 7 * 864e5)), to: "", user: "", channel: "", kind: "", outcome: "", action: "", q: "" };
+    // the actor and person filters are part of the address, so a view can be linked and survives a reload
+    const f = {
+        from: day(new Date(Date.now() - 7 * 864e5)),
+        to: "",
+        user: String(m.route.param("who") ?? ""),
+        actor: String(m.route.param("actor") ?? ""),
+        channel: "",
+        kind: "",
+        outcome: "",
+        action: "",
+        q: "",
+    };
+    const remember = () => {
+        const p = new URLSearchParams();
+        if (f.actor) p.set("actor", f.actor);
+        if (f.user) p.set("who", f.user);
+        const path = m.route.get().split("?")[0];
+        history.replaceState(history.state, "", `${m.route.prefix ?? ""}${path}${p.toString() ? `?${p}` : ""}`);
+    };
     let events: Array<AuditEvent> = [],
         total = 0,
         retention = 365,
@@ -95,6 +117,7 @@ export const AuditLogSection: m.ClosureComponent = () => {
         // "support" is the generic ValuePulse support entry (all support accounts), not a user id
         if (f.user == "support") p.set("Support", "true");
         else if (f.user) p.set("UserId", f.user);
+        if (f.actor) p.set("Actor", f.actor);
         if (f.channel) p.set("Channel", f.channel);
         if (f.kind) p.set("Kind", f.kind);
         if (f.outcome) p.set("Outcome", f.outcome);
@@ -119,6 +142,9 @@ export const AuditLogSection: m.ClosureComponent = () => {
     };
     const set = (k: keyof typeof f, v: string, debounce = false) => {
         f[k] = v;
+        // one person and another kind of actor would only ever show nothing
+        if (k == "actor" && f.user && v && !facets?.people.some((p) => p.id == f.user && p.kind == kindOf[v])) f.user = "";
+        remember();
         clearTimeout(timer);
         timer = setTimeout(() => load(), debounce ? 350 : 0);
     };
@@ -133,6 +159,27 @@ export const AuditLogSection: m.ClosureComponent = () => {
         a.download = `audit-log-${day(new Date())}.csv`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    const actorBadge: Record<string, string> = { agent: $L.l6905, integration: $L.l5567, service: $L.l5567, support: $L.l5691 };
+    const personSelect = () => {
+        const people = facets?.people ?? [];
+        const option = (p: Facets["people"][number]) => <option value={p.id}>{p.kind == "service" ? `${p.name} (${$L.l5567})` : p.name}</option>;
+        // the list arrives after the address was read: the choice is set again once it has
+        const keep = (v: m.VnodeDOM) => void ((v.dom as HTMLSelectElement).value = f.user);
+        return (
+            <select
+                class="vp:select vp:select-sm"
+                data-audit-person
+                aria-label={$L.l5549}
+                oncreate={keep}
+                onupdate={keep}
+                onchange={(e: Event) => set("user", (e.target as HTMLSelectElement).value)}
+            >
+                <option value="">{$L.l5549}</option>
+                {people.filter((p) => p.kind != "agent").map(option)}
+                {people.some((p) => p.kind == "agent") ? <optgroup label={$L.l6902}>{people.filter((p) => p.kind == "agent").map(option)}</optgroup> : null}
+            </select>
+        );
     };
     load();
     api<Facets>("/audit/log/facets").then((x) => ((facets = x), m.redraw())).catch(() => undefined);
@@ -156,6 +203,15 @@ export const AuditLogSection: m.ClosureComponent = () => {
                 <p data-explain>
                     {$L.l5546} {$L.l5566.replace("%s", String(retention))}
                 </p>
+                <button
+                    type="button"
+                    class={`vp:btn vp:btn-sm ${f.actor == "agent" ? "vp:btn-primary" : ""}`}
+                    data-audit-agents
+                    aria-pressed={f.actor == "agent" ? "true" : "false"}
+                    onclick={() => set("actor", f.actor == "agent" ? "" : "agent")}
+                >
+                    <i class="vp:i-[hugeicons--robotic]" /> {$L.l6902}
+                </button>
                 <div data-audit-filters>
                     <label>
                         <span>{$L.l5547}</span>
@@ -165,10 +221,11 @@ export const AuditLogSection: m.ClosureComponent = () => {
                         <span>{$L.l5548}</span>
                         <input type="date" class="vp:input vp:input-sm" value={f.to} onchange={(e: Event) => set("to", (e.target as HTMLInputElement).value)} />
                     </label>
-                    {select(f.user, (v) => set("user", v), $L.l5549, (facets?.people ?? []).map((p) => [p.id, p.kind == "service" ? `${p.name} (${$L.l5567})` : p.name]))}
+                    {select(f.actor, (v) => set("actor", v), $L.l6904, [["user", $L.l6901], ["agent", $L.l6902], ["integration", $L.l6903], ["system", $L.l5568]])}
+                    {personSelect()}
                     {select(f.channel, (v) => set("channel", v), $L.l5550, (facets?.channels ?? []).map((c) => [c, c]))}
                     {select(f.kind, (v) => set("kind", v), $L.l5551, (facets?.kinds ?? []).map((k) => [k, k]))}
-                    {select(f.outcome, (v) => set("outcome", v), $L.l5552, [["allowed", $L.l5553], ["denied", $L.l5554]])}
+                    {select(f.outcome, (v) => set("outcome", v), $L.l5552, [["allowed", $L.l5553], ["denied", $L.l5554], ["failed", $L.l6906]])}
                     <input
                         class="vp:input vp:input-sm"
                         data-audit-search
@@ -186,7 +243,7 @@ export const AuditLogSection: m.ClosureComponent = () => {
                             <th>{$L.l5559}</th>
                             <th>{$L.l5560}</th>
                             <th>{$L.l5561}</th>
-                            <th>{$L.l5562}</th>
+                            <th>{$L.l6910}</th>
                             <th>{$L.l5563}</th>
                         </tr>
                     </thead>
@@ -203,11 +260,11 @@ export const AuditLogSection: m.ClosureComponent = () => {
                                     <td data-nowrap>{when(e.at)}</td>
                                     <td>
                                         {e.user?.name ?? (e.actorType == "system" ? $L.l5568 : "—")}
-                                        {e.actorType == "service" && <span data-actor="service">{$L.l5567}</span>}
-                                        {e.actorType == "support" && <span data-actor="support">{$L.l5691}</span>}
+                                        {actorBadge[e.actorType] && <span data-actor={e.actorType}>{actorBadge[e.actorType]}</span>}
                                     </td>
                                     <td>{e.channel && <span data-channel={e.channel}>{e.channel}</span>}</td>
                                     <td>
+                                        <span data-audit-summary>{e.summary}</span>
                                         <code>{e.action}</code>
                                     </td>
                                     <td>
@@ -215,8 +272,8 @@ export const AuditLogSection: m.ClosureComponent = () => {
                                         {e.action == "chat.sources" && e.detail && sourcesOf(e.detail)}
                                     </td>
                                     <td>
-                                        <span data-outcome={e.allowed ? "allowed" : "denied"}>{e.allowed ? $L.l5553 : $L.l5554}</span>
-                                        {e.via && <small> · {e.via}</small>}
+                                        <span data-outcome={e.allowed ? "allowed" : e.result}>{resultLabel(e.result)}</span>
+                                        {e.via && e.via != e.result && <small> · {e.via}</small>}
                                     </td>
                                     <td>{e.rows ?? ""}</td>
                                 </tr>,

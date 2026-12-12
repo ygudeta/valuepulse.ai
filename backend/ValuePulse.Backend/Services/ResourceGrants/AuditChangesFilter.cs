@@ -70,7 +70,7 @@ public sealed class AuditChangesFilter : IAsyncActionFilter
     public const string NameKey = "_name";
 
     /// <summary>An (id, name) from a returned object: itself or one of its properties (e.g. RoleDetail.role), matching the route id when there is one.</summary>
-    private static (string? Id, string? Name) FromResult(object? value, string? wantId)
+    internal static (string? Id, string? Name) FromResult(object? value, string? wantId)
     {
         if (value == null) return (null, null);
         static (string? Id, string? Name) Pair(object o)
@@ -79,7 +79,7 @@ public sealed class AuditChangesFilter : IAsyncActionFilter
             var t = o.GetType();
             object? Get(params string[] names) => names.Select(n => t.GetProperty(n)).FirstOrDefault(p => p != null && p.GetIndexParameters().Length == 0)?.GetValue(o);
             var id = Get("Id", "id", "Key", "key")?.ToString();
-            var name = Get("Name", "name") as string;
+            var name = Get("Name", "name", "Title", "title") as string;
             return (id, name);
         }
         try

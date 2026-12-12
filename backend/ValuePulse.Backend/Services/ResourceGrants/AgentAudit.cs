@@ -1,0 +1,297 @@
+using System.Security.Claims;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository;
+
+namespace ValuePulse.Backend.API.Services.ResourceGrants;
+
+/// <summary>Who an actor is in the audit log. Decided by the server from the account, when the event is written.</summary>
+public static class AuditActors
+{
+    public const string Agent = "agent", Integration = "integration", Person = "user";
+    public const string AgentSuffix = "(AI agent)";
+    /// <summary>What integrations (agents included) were recorded as before agents had their own actor kind.</summary>
+    public const string Legacy = "service";
+
+    public static string FromAccount(string? accountKind, string? name) =>
+        !string.Equals(accountKind, "service", StringComparison.OrdinalIgnoreCase) ? Person
+        : name?.TrimEnd().EndsWith(AgentSuffix, StringComparison.OrdinalIgnoreCase) == true ? Agent : Integration;
+
+    /// <summary>Events written before this kind existed are shown (and filtered) by what the account is.</summary>
+    public static bool IsLegacy(string? actorType, string action) => actorType == Legacy || (actorType == Person && action == "sp.token");
+}
+
+/// <summary>
+/// One action of an agent (a write request or a hub call). Events recorded while it runs are held here and written when
+/// it ends, so the row carries the outcome and one action makes one row.
+/// </summary>
+public sealed class AgentActionScope
+{
+    private static readonly AsyncLocal<AgentActionScope?> Ambient = new();
+    public static AgentActionScope? Current => Ambient.Value is { Closed: false } s ? s : null;
+
+    public required long UserId { get; init; }
+    public required long CompanyId { get; init; }
+    public required string Action { get; init; }
+    public required string Kind { get; set; }
+    public string ResourceId { get; set; } = "-";
+    public string? ResourceName { get; set; }
+    public string Method { get; init; } = "post";
+    /// <summary>Set for requests that only speak a protocol (MCP initialize, tools/list): no row of their own.</summary>
+    public bool Skip { get; set; }
+    public bool Closed { get; private set; }
+
+    private readonly List<(AccessEventDb Row, bool Incidental)> _events = new();
+
+    public void Add(AccessEventDb row, bool incidental) { lock (_events) _events.Add((row, incidental)); }
+
+    /// <summary>Marks the latest recorded event as "denied" or "failed" when the response itself won't say so.</summary>
+    public void MarkLast(string result)
+    {
+        lock (_events)
+        {
+            var last = _events.LastOrDefault(e => !e.Incidental).Row;
+            if (last != null) (last.Allowed, last.Via) = (false, result);
+        }
+    }
+
+    public static AgentActionScope Begin(AgentActionScope scope) => (Ambient.Value = scope);
+
+    public static string? ResultOf(int status) => status is 401 or 403 ? "denied" : status >= 400 ? "failed" : null;
+
+    /// <summary>The rows this action leaves behind. <paramref name="failure"/> is null, "denied" or "failed".</summary>
+    public List<AccessEventDb> Close(string? failure, Func<AccessEventDb> blank)
+    {
+        lock (_events)
+        {
+            Closed = true;
+            Ambient.Value = null;
+            // permission checks on the way aren't actions of their own: the action's row stands for them
+            var rows = _events.Where(e => !e.Incidental).Select(e => e.Row).ToList();
+            if (rows.Count == 0 && !Skip)
+            {
+                var row = blank();
+                var refused = _events.Select(e => e.Row).FirstOrDefault(r => !r.Allowed);
+                var named = ResourceId != "-" || ResourceName != null;
+                row.ResourceKind = !named && refused != null ? refused.ResourceKind : Kind;
+                row.ResourceId = !named && refused != null ? refused.ResourceId : ResourceId;
+                row.Action = Action;
+                row.Allowed = failure == null;
+                row.Via = failure ?? Method;
+                if (!string.IsNullOrWhiteSpace(ResourceName))
+                    row.Detail = JsonSerializer.Serialize(new Dictionary<string, string> { [AuditChangesFilter.NameKey] = ResourceName.Length > 200 ? ResourceName[..200] : ResourceName });
+                rows.Add(row);
+            }
+            if (failure != null)
+                foreach (var r in rows.Where(r => r.Allowed))
+                    (r.Allowed, r.Via) = (false, failure);
+            return rows;
+        }
+    }
+
+    /// <summary>
+    /// Least data: an agent's event holds names and references, never message text, file contents, query text,
+    /// tool arguments or secrets.
+    /// </summary>
+    public static string? SafeDetail(string action, string? via, string? detail)
+    {
+        if (string.IsNullOrEmpty(detail)) return null;
+        if (action == "query.run")
+        {
+            // "sql#hash · table x · product 7 · <sql>": keep the references, drop the SQL
+            var parts = detail.Split(" · ");
+            return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
+        }
+        if (action.StartsWith("sp.") || action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
+            return detail;
+        var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
+        return name.Success ? name.Value + "}" : null;
+    }
+}
+
+/// <summary>Opens and closes the <see cref="AgentActionScope"/> around requests and hub calls made by agents.</summary>
+public static class AgentAudit
+{
+    /// <summary>Hub methods that only read: not actions. Everything else an agent calls is recorded.</summary>
+    public static readonly IReadOnlyDictionary<string, string> ReadOnlyHubMethods = new Dictionary<string, string>
+    {
+        ["SearchHub.WorkStatus"] = "reads the status of work already asked for",
+        ["DashboardHub.GetSourceDefinitions"] = "reads dataset definitions",
+        ["AgentHub.GetFilterValuesForColumn"] = "reads filter values (its SQL run is still recorded as query.run)",
+        ["CollabHub.Typing"] = "a transient typing indicator; nothing is stored or sent as a message",
+    };
+
+    /// <summary>The scope for this action when the caller is an agent, otherwise null. Never throws.</summary>
+    private static async Task<AgentActionScope?> ScopeForAsync(ClaimsPrincipal user, IServiceProvider services, Func<long, Task<AgentActionScope>> build)
+    {
+        try
+        {
+            if (user.FindFirst("principal_type")?.Value != "service") return null;
+            if (!long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                || !long.TryParse(user.FindFirstValue("company_id"), out var companyId)) return null;
+            var log = services.GetRequiredService<AccessEventLog>();
+            if (await log.AccountActorAsync(userId) != AuditActors.Agent) return null;
+            var scope = await build(companyId);
+            return scope;
+        }
+        catch (Exception ex)
+        {
+            services.GetService<ILogger<AccessEventLog>>()?.LogWarning(ex, "Could not start agent auditing");
+            return null;
+        }
+    }
+
+    private static async Task FinishAsync(AgentActionScope scope, string? failure, IServiceProvider services)
+    {
+        try { await services.GetRequiredService<AccessEventLog>().CompleteAsync(scope, failure); }
+        catch (Exception ex) { services.GetService<ILogger<AccessEventLog>>()?.LogWarning(ex, "Could not record agent action"); }
+    }
+
+    public static bool IsWrite(string method) =>
+        HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
+
+    /// <summary>
+    /// Middleware body. Sits around authorization so refusals are recorded too. Every write request an agent makes
+    /// leaves at least one event, whether or not the endpoint records anything itself.
+    /// </summary>
+    public static async Task InvokeAsync(HttpContext ctx, RequestDelegate next)
+    {
+        var endpoint = ctx.GetEndpoint();
+        AgentActionScope? scope = null;
+        if (IsWrite(ctx.Request.Method) && endpoint?.Metadata.GetMetadata<HubMetadata>() == null)
+        {
+            var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
+            scope = await ScopeForAsync(ctx.User, ctx.RequestServices, async companyId =>
+            {
+                var template = action?.AttributeRouteInfo?.Template ?? "";
+                var area = action?.ControllerName ?? "request";
+                var (kind, id, name) = await ResourceAsync(ctx, companyId, area, template);
+                return new AgentActionScope
+                {
+                    UserId = long.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!),
+                    CompanyId = companyId,
+                    Action = $"{area.ToLowerInvariant()}.{action?.ActionName ?? ctx.Request.Method.ToLowerInvariant()}",
+                    Kind = kind, ResourceId = id, ResourceName = name,
+                    Method = ctx.Request.Method.ToLowerInvariant(),
+                };
+            });
+        }
+        if (scope == null) { await next(ctx); return; }
+        AgentActionScope.Begin(scope);
+        var threw = true;
+        try
+        {
+            await next(ctx);
+            threw = false;
+        }
+        finally
+        {
+            await FinishAsync(scope, threw ? "failed" : AgentActionScope.ResultOf(ctx.Response.StatusCode), ctx.RequestServices);
+        }
+    }
+
+    public static async ValueTask<object?> InvokeHubAsync(ClaimsPrincipal? user, IServiceProvider services, string hub, string method, Func<ValueTask<object?>> next)
+    {
+        var scope = user == null || ReadOnlyHubMethods.ContainsKey($"{hub}.{method}") ? null
+            : await ScopeForAsync(user, services, companyId => Task.FromResult(new AgentActionScope
+            {
+                UserId = long.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!),
+                CompanyId = companyId,
+                Action = $"{hub.Replace("Hub", "").ToLowerInvariant()}.{method}",
+                Kind = hub == "DashboardHub" ? "bi_board" : hub == "CollabHub" ? "channel" : "chat",
+            }));
+        if (scope == null) return await next();
+        AgentActionScope.Begin(scope);
+        var threw = true;
+        try
+        {
+            var result = await next();
+            threw = false;
+            return result;
+        }
+        finally
+        {
+            await FinishAsync(scope, threw ? "failed" : null, services);
+        }
+    }
+
+    /// <summary>What a request is about, from its route: looked up before the action runs, so deletes keep the name.</summary>
+    private static async Task<(string Kind, string Id, string? Name)> ResourceAsync(HttpContext ctx, long companyId, string area, string template)
+    {
+        var route = ctx.Request.RouteValues;
+        // never "token": public-link tokens are secrets
+        var id = new[] { "id", "key", "userId", "roleId", "teamKey", "actionId", "run", "rid" }
+            .Select(k => route.TryGetValue(k, out var v) ? v?.ToString() : null).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "-";
+        bool Has(string part) => template.Contains(part, StringComparison.OrdinalIgnoreCase);
+        var kind = area switch
+        {
+            "Collab" or "CollabCompanion" => Has("chat/messages") ? "message" : Has("chat/") ? "channel" : Has("meetings") ? "meeting" : Has("recordings") ? "recording" : Has("mail") ? "mail" : "collab",
+            "WorkIq" => Has("templates") ? "template" : Has("labels") ? "label" : Has("devices") ? "device" : "file",
+            "Wiki" => Has("pages") ? "wikipage" : "wikispace",
+            "Bi" or "BoardDelivery" or "BoardCalculations" => ResourceGrantKinds.BiBoard,
+            "Explorer" or "ExplorerAi" => "query",
+            "Repository" => ResourceGrantKinds.Repository,
+            "Connections" => ResourceGrantKinds.Connection,
+            "Products" or "SemanticView" or "OssieSemantics" or "DecisionIq" or "OntologyAutomations" => ResourceGrantKinds.Product,
+            "OntologyActions" => "ontologyaction",
+            "PulseIq" or "Work" or "Threads" => "pulseiq",
+            _ => area.ToLowerInvariant(),
+        };
+        string? name = null;
+        try
+        {
+            var db = ctx.RequestServices.GetRequiredService<AppDbContext>();
+            var isGuid = Guid.TryParse(id, out var g);
+            var isLong = long.TryParse(id, out var n);
+            name = kind switch
+            {
+                "channel" when isGuid => await db.CollabChannels.Where(c => c.Id == g && c.CompanyId == companyId).Select(c => c.Name ?? "Direct message").FirstOrDefaultAsync(),
+                "message" when isLong => await (from m in db.CollabMessages
+                                                join c in db.CollabChannels on m.ChannelId equals c.Id
+                                                where m.Id == n && c.CompanyId == companyId
+                                                select c.Name ?? "Direct message").FirstOrDefaultAsync(),
+                "meeting" when isGuid => await db.CollabMeetings.Where(m => m.Id == g && m.CompanyId == companyId).Select(m => m.Title).FirstOrDefaultAsync(),
+                "file" when isGuid => await db.WorkIqFiles.Where(f => f.Id == g && f.CompanyId == companyId).Select(f => f.Name).FirstOrDefaultAsync(),
+                "wikipage" when isLong => await (from p in db.WikiPages
+                                                 join s in db.WikiSpaces on p.SpaceId equals s.Id
+                                                 where p.Id == n && s.CompanyId == companyId
+                                                 select p.Title).FirstOrDefaultAsync(),
+                "wikispace" when isLong => await db.WikiSpaces.Where(s => s.Id == n && s.CompanyId == companyId).Select(s => s.Name).FirstOrDefaultAsync(),
+                "query" when isLong => await db.Explorers.Where(e => e.Id == n && e.CompanyId == companyId).Select(e => e.Name).FirstOrDefaultAsync(),
+                ResourceGrantKinds.Product when isLong => await db.Products.Where(p => p.Id == n && p.CompanyId == companyId).Select(p => p.Name).FirstOrDefaultAsync(),
+                _ => null,
+            };
+        }
+        catch (Exception) { /* names are a convenience */ }
+        return (kind, id, name);
+    }
+}
+
+/// <summary>Gives an agent's action the name and id of what it returned (a new document, a new page...).</summary>
+public sealed class AgentAuditResultFilter : IAlwaysRunResultFilter
+{
+    public void OnResultExecuting(ResultExecutingContext context)
+    {
+        if (AgentActionScope.Current is not { } scope || context.Result is not ObjectResult { Value: { } value }) return;
+        var (id, name) = AuditChangesFilter.FromResult(value, scope.ResourceId == "-" ? null : scope.ResourceId);
+        if (id == null) return;
+        if (scope.ResourceId == "-") scope.ResourceId = id;
+        scope.ResourceName ??= name;
+    }
+
+    public void OnResultExecuted(ResultExecutedContext context) { }
+}
+
+/// <summary>Hub calls by agents are recorded like requests.</summary>
+public sealed class AgentAuditHubFilter : IHubFilter
+{
+    public ValueTask<object?> InvokeMethodAsync(HubInvocationContext ctx, Func<HubInvocationContext, ValueTask<object?>> next) =>
+        AgentAudit.InvokeHubAsync(ctx.Context.User, ctx.ServiceProvider, ctx.Hub.GetType().Name, ctx.HubMethodName, () => next(ctx));
+}

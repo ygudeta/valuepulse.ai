@@ -89,6 +89,8 @@ public sealed class OntologyMcpController : ControllerBase
     {
         var id = msg.TryGetProperty("id", out var idEl) ? JsonNode.Parse(idEl.GetRawText()) : null;
         var method = msg.TryGetProperty("method", out var m) ? m.GetString() : null;
+        // only a tool call is something an agent did; the rest of the protocol leaves no row of its own
+        if (ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current is { } audit) audit.Skip = !IsAction(method);
         if (id == null) return null; // notification (notifications/initialized ...)
         try
         {
@@ -116,9 +118,12 @@ public sealed class OntologyMcpController : ControllerBase
         }
         catch (McpError e)
         {
+            if (IsAction(method)) ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast("failed");
             return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = e.Code, ["message"] = e.Message } };
         }
     }
+
+    public static bool IsAction(string? method) => method == "tools/call";
 
     private sealed class McpError(int code, string message) : Exception(message) { public int Code { get; } = code; }
 
@@ -246,8 +251,15 @@ public sealed class OntologyMcpController : ControllerBase
             }
         }
         catch (McpError) { throw; }
-        catch (UnauthorizedAccessException e) { return Result(new { error = e.Message }, true); }
-        catch (ActionException e) { return Result(new { error = e.Message }, true); }
-        catch (DecisionIqException e) { return Result(new { error = e.Message }, true); }
+        catch (UnauthorizedAccessException e) { return Refused(e.Message, "denied"); }
+        catch (ActionException e) { return Refused(e.Message, "failed"); }
+        catch (DecisionIqException e) { return Refused(e.Message, "failed"); }
+    }
+
+    /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>
+    private static JsonObject Refused(string message, string result)
+    {
+        ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(result);
+        return Result(new { error = message }, true);
     }
 }

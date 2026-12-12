@@ -321,6 +321,31 @@
 }
 
 /** Access management → Audit log */
+[data-agent-activity] {
+    @apply vp:mb-4;
+    header {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-2;
+    }
+    h5 {
+        @apply vp:mt-2 vp:mb-1 vp:text-xs vp:opacity-70;
+    }
+    li {
+        @apply vp:flex vp:flex-wrap vp:gap-3 vp:py-0.5;
+    }
+    time {
+        @apply vp:tabular-nums vp:opacity-70;
+    }
+    li [data-outcome="denied"] {
+        @apply vp:font-medium vp:text-error;
+    }
+    li [data-outcome="failed"] {
+        @apply vp:font-medium vp:text-warning;
+    }
+    li [data-outcome="success"] {
+        @apply vp:text-success;
+    }
+}
+
 [data-audit-log] {
     [data-audit-filters] {
         @apply vp:mb-3 vp:flex vp:flex-wrap vp:items-end vp:gap-2;
@@ -360,6 +385,15 @@
     }
     [data-outcome="allowed"] {
         @apply vp:text-success;
+    }
+    [data-outcome="failed"] {
+        @apply vp:font-medium vp:text-warning;
+    }
+    [data-audit-agents] {
+        @apply vp:mb-2;
+    }
+    [data-audit-summary] {
+        @apply vp:block;
     }
     [data-audit-detail] td {
         @apply vp:bg-base-200/40;

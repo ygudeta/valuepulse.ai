@@ -1,43 +1,49 @@
 {
   "ticket": "W2",
-  "commit": "4c74e62",
-  "verify": "tools/verify.sh GREEN (api build, agent tests 160, integration tests 268, typecheck, vitest 498). dotnet test backend/ValuePulse.Backend.IntegrationTests --filter FullyQualifiedName~AgentAuditTests -> Passed 25, Failed 0.",
+  "commit": "86d749d",
+  "round": 2,
+  "verify": "tools/verify.sh GREEN at 86d749d (api build, agent tests 160, integration tests 293, typecheck, vitest 498). dotnet test backend/ValuePulse.Backend.IntegrationTests --filter FullyQualifiedName~AgentAudit -> Passed 50, Failed 0.",
   "recordings": {
-    "main": ".factory/evidence/after (slot 23, commit 4c74e62, ok:true, 10 steps passed). This ticket's screenshots: 01-agent-created, 03-agents-only, 04-agent-rows, 04-query-detail, 05-after-reload, 06-denied, 08-activity, 09-from-profile, 10-cleaned-up.",
+    "main": ".factory/evidence/after (slot 23, commit 86d749d, ok:true, 10 steps passed). This ticket's screenshots: 01-agent-created, 03-agents-only, 04-agent-rows, 04-query-detail, 05-after-reload, 06-denied, 08-activity, 09-from-profile, 10-cleaned-up.",
     "viewer": ".factory/evidence/after-viewer (--as 13, ok:true): both screens refused, both requests 403.",
-    "ignore": "01-integrations, 02-detail, 03-picture-on-row, 04-channel, 05-picture-in-collabiq, 06-removed and failure.png in evidence/after are from the integration-avatars ticket or an aborted run. Deleting files was denied to this session.",
+    "first_attempt": "The first run on 86d749d FAILED at step 4: the check expected one 'Ran a query' line and found two (the query on the connection, and the permission check on the table). The journey now asserts both rows. See ruling 1.",
+    "ignore": "01-integrations, 02-detail, 03-picture-on-row, 04-channel, 05-picture-in-collabiq, 06-removed and failure.png in evidence/after are from the integration-avatars ticket or an earlier aborted run.",
     "before": "None: a new feature, recorded on the branch (handbook rule 4)."
   },
-  "live_check": ".factory/live-modules.mjs on the running app: an agent made 14 write requests through the real meeting, WorkIQ file (incl. share and delete), wiki and Explorer controllers; 14 rows, one each, all actor agent, no page body in any row. The Explorer save answered 400 (the script's payload) and shows as Failed. CollabIQ messages are covered by the recording.",
+  "review_findings_fixed": {
+    "A10_tests": "New AgentAuditModuleTests: the real wiki and CollabIQ controllers/services and the WorkIQ create/rename/trash run behind the recorder, one row each (wiki delete, WorkIQ share call the service; permanent delete is route-level). PulseBI boards, saved queries, products and ontology actions are route-level with simulated module events, because their controllers need ArangoDB.",
+    "query_replaces_action_row": "query.run is the action's row only for query actions; elsewhere it is a row of its own next to the action's row and keeps its own result.",
+    "refused_shown_as_success": "Hub calls take their result from the answer (refusal = Denied, error = Failed; a thrown dashboard source refusal = Denied). Tested with the real SearchHub and AgentHub refusals.",
+    "checks_and_sources_dropped": "Access checks and chat.sources are stored again. A check is left out only when the action's row already names that resource and does not claim success over a refusal. Sources keep asked/skipped/foundNothing, not the thread title or router reason.",
+    "wiring_untested": "Program.cs now calls AgentAudit.AddAgentAudit and UseAuthorizationWithAgentAudit; a TestServer test runs them (result filter, 403, hub call) and a source test fails if Program.cs stops calling them."
+  },
+  "live_check": "Round 1 (commit 4c74e62), not repeated: .factory/live-modules.mjs, 14 write requests through meeting, WorkIQ, wiki and Explorer controllers.",
   "acceptance": {
     "could_not_flip": "the hook blocks builders from editing acceptance.json, so no item is flipped",
-    "proven_by_recording": ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"],
+    "proven_by_recording": ["A1", "A2", "A3 (see ruling 1)", "A4", "A5", "A6", "A7", "A8", "A9"],
     "proven_by_test": ["A12", "A13", "A14"],
     "partly_proven": {
-      "A10": "Every write route of the API goes through the recorder in a test (one row, actor agent, success), with the real route descriptors, read back through the Audit log API for a sample. The tests do not execute the module controllers. Live check covers meetings, files, wiki; PulseBI boards, products, saved queries (succeeding) and ontology action requests were not run end to end.",
-      "A11": "MCP: the real controller is run for every tool. PulseIQ: the hub recorder is tested with the chat.ask write SearchHub makes; no live question was asked (PerformSearch needs a model)."
+      "A10": "Boards, saved queries, products and ontology action requests are not run through their controllers (see above).",
+      "A11": "MCP: the real controller runs for every tool. PulseIQ: the real hub's refusal and the recorder with SearchHub's writes are tested; no live question was asked."
     }
   },
-  "design": "AgentAudit middleware (before authorization, so 403s are recorded) and hub filter open an AgentActionScope per agent action. Module events are held until the action ends; if there are none, one generic row is written. Permission checks on the way are folded into that row. Actor kind comes from the account at write time: agent | integration | user. No database migration. See .factory/diagrams/.",
-  "gaps_found_and_filled": [
-    "The ordinary MySQL query path never wrote query.run to the audit log, for people as well as agents. Now it does (one line in MySQLRepository).",
-    "Ontology action requests, and every other write route with no audit call of its own, now leave a row for agents."
+  "rulings": [
+    "Access checks stay as their own rows, so an Explorer query shows two lines: 'Ran a query on <connection>' (query.run) and 'Ran a query on the table ...' (the permission check, existing wording) · review required access checks to stay on record, and people's queries read the same way · the owner may find A3's 'one row' wording stricter than this.",
+    "Changed two tests this ticket added in round 1 (they asserted that access checks and chat.sources are dropped) · the review found that behaviour wrong · none; no test from main was touched.",
+    "Agent events are never collapsed, except sign-in tokens · spec · more rows.",
+    "Agent rows keep names and references only · least data · less context when investigating.",
+    "The Activity timeline uses the Audit log API filtered to the agent · one permission rule · none known."
   ],
   "behaviour_changes_to_check": [
-    "Integrations (service accounts without the suffix) are now stored as actorType 'integration' instead of 'service'; older rows are still read correctly. CSV shows the new values.",
+    "Integrations (service accounts without the suffix) are stored as actorType 'integration' instead of 'service'; older rows are still read correctly. local-dev/audit/audit_test.py:53 still expects 'service' (raised by the history review; outside this worktree).",
     "MySQL queries by people now appear in the audit log."
-  ],
-  "rulings": [
-    "Agent events are never collapsed, except sign-in tokens · spec · more rows from agent reads that check permissions.",
-    "Agent rows keep names and references only; detail text is kept for sharing, integration, promotion and export events and query hashes · least data · less context when investigating.",
-    "The Activity timeline uses the Audit log API filtered to the agent, not a new endpoint · one permission rule · none known."
   ],
   "known_limits": [
     "Events from before this change are shown as Agent by the account's current name.",
-    "A refusal that the app answers as normal content (PulseIQ 'no access' reply) shows as Allowed; a 404 for a hidden resource shows as Failed.",
     "Sentences for refused actions read like the successful ones ('Created an integration', result Denied).",
-    "Endpoints with their own device or public-link keys are not agent identities and are not labelled Agent. GET requests that change state, if any, are not recorded.",
-    "Aborted journey runs left a few 'factory-test' documents owned by deleted test agents in the slot's data; their content may also be in the dev file storage."
+    "Non-blocking review findings (UX, design, security rename, privacy detail) were not addressed in this round.",
+    "GET requests that change state, if any, are not recorded.",
+    "Aborted runs left 'factory-test' messages and documents from deleted test agents in the slot's data."
   ],
   "owner_approval": "Needed: request pipeline, audit recording and access path."
 }

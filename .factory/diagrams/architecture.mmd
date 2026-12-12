@@ -8,7 +8,7 @@ flowchart LR
     HUB["AgentAudit hub filter (new)<br/>SignalR calls"]
     AUTHZ["Authorization"]
     MOD["Module controllers, hubs, MCP tools<br/>CollabIQ, WorkIQ, wiki, BI, Explorer, products, ontology"]
-    SCOPE["AgentActionScope (new)<br/>one action, one row"]
+    SCOPE["AgentActionScope (new)<br/>one row per action, plus queries,<br/>sources and access checks"]
     LOG["AccessEventLog (changed)<br/>actor kind from account, strips content"]
     ALOG["Audit log API (changed)<br/>Actor filter, result, sentence<br/>admins only"]
   end

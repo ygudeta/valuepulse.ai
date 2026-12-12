@@ -5,7 +5,7 @@
   "/access/integrations",
   "/access/audit"
  ],
- "seconds": 20.4,
+ "seconds": 20.2,
  "steps": [
   "The admin creates an AI agent with an agent role",
   "The agent signs in with its own credentials and works: two messages, a document, a query, one refused change",

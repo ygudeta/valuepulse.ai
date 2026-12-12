@@ -13,8 +13,9 @@ sequenceDiagram
     R->>D: one row, Denied
   else allowed
     Z->>M: run
-    M->>L: module event (e.g. query.run), held in the scope
-    M-->>R: response
-    R->>D: module event, or one generic row, with the outcome
+    M->>L: module record, query.run, sources, access checks (held in the scope)
+    M-->>R: response or refusal
+    R->>D: the action's row (module record or generic) with the outcome
+    R->>D: queries, sources and access checks, each with its own result
   end
   R-->>A: response (never blocked by audit failures)

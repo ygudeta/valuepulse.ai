@@ -75,12 +75,13 @@ export default async ({ page, step, shot, web }) => {
     const count = (re) => texts.filter((t) => re.test(t)).length;
     check(count(new RegExp("Posted a message in #" + CHANNEL.name)) === 2, "two message rows: " + texts.join(" | "));
     check(count(new RegExp("Created the file “" + DOC)) === 1, "one document row");
-    check(count(/Ran a query on /) === 1, "one query row");
+    check(count(/query\.run/) === 1, "one query row");
+    check(count(/repositoryQuery[\s\S]*superhero\.superhero/) === 1, "the table the query was allowed to read is on the record too");
     check(count(/Denied/) === 1, "one denied row");
     check(texts.every((t) => t.includes(NAME) && t.includes("Agent")), "name and badge on every row");
     check(!(await page.content()).includes(MARKER), "no query text on the page");
     await shot("agent-rows");
-    await rows().filter({ hasText: "Ran a query on" }).click();
+    await rows().filter({ hasText: "query.run" }).click();
     await page.waitForTimeout(800);
     check(!(await page.locator("[data-audit-detail]").innerText()).includes("select"), "no query text in the detail");
     await shot("query-detail");

@@ -557,6 +557,13 @@ public class ScheduledAiTaskTests
     }
 
     [Fact]
+    public void A_markdown_table_in_the_answer_text_becomes_plain_lines()
+    {
+        var text = ScheduledAiRules.PlainTables("Total.\n\n| cancelled_flight_count | route |\n| --- | --- |\n| 3066 | A-B |\n\nDone.");
+        text.Should().Be("Total.\n\n• cancelled flight count: 3066 · route: A-B\n\nDone.");
+    }
+
+    [Fact]
     public void The_message_names_the_task_holds_the_answer_and_links_back()
     {
         var t = new ScheduledAiTaskDoc { Name = "Weekly cancellations", Question = "q?", Key = "k1" };

@@ -231,8 +231,26 @@ public static class ScheduledAiRules
             if (data.ValueKind == JsonValueKind.Array) Walk(data);
         }
         Walk(chunks);
-        answer.Text = string.Join("\n\n", prose);
+        answer.Text = PlainTables(string.Join("\n\n", prose));
         return answer;
+    }
+
+    /// <summary>The chat shows markdown tables as raw pipes (and "a_b" as italics): turn each table row in the text into a plain "• column: value" line.</summary>
+    public static string PlainTables(string text)
+    {
+        var lines = text.Split('\n');
+        var output = new List<string>();
+        List<string>? header = null;
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (!(line.StartsWith('|') && line.EndsWith('|') && line.Length > 1)) { header = null; output.Add(raw); continue; }
+            var cells = line.Trim('|').Split('|').Select(c => c.Trim()).ToList();
+            if (cells.All(c => c.Length > 0 && c.All(ch => ch is '-' or ':' or ' '))) continue; // the --- line
+            if (header == null) { header = cells.Select(c => c.Replace('_', ' ').Replace("*", "")).ToList(); continue; } // the header row names the columns
+            output.Add("• " + string.Join(" · ", cells.Select((c, i) => (i < header.Count ? header[i] + ": " : "") + c.Replace("*", ""))));
+        }
+        return string.Join("\n", output);
     }
 
     // ---------------------------------------------------------------- the message people read

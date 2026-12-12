@@ -343,7 +343,7 @@ public sealed class OntologyActionService
             var from = await Box(fromId);
             var to = await Box(toId);
             if (from == null || to == null) return;
-            await _mail.SendAsync(_user.CompanyId, fromId, new CollabSendInput { To = new() { to }, Subject = subject, Html = html }, ct);
+            await _mail.SendAsync(_user.CompanyId, fromId, new CollabSendInput { Automated = true,To = new() { to }, Subject = subject, Html = html }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

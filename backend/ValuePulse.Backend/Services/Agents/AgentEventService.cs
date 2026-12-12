@@ -19,7 +19,7 @@ public sealed class AgentException : Exception
 
 /// <summary>Where a new event comes from. Person, schedule and webhook start a chain; an agent continues one.</summary>
 public sealed record AgentTrigger(string Source, long? RequesterId, string Summary, string? Text = null, string? Link = null,
-    string? RefKind = null, string? RefId = null, string? RefParent = null, string? DeliveryId = null);
+    string? RefKind = null, string? RefId = null, string? RefParent = null, string? DeliveryId = null, string? BodyHash = null, string? SourceId = null);
 
 /// <summary>
 /// The agents' queue: events are recorded here when something an agent can already see asks for it; the agent claims
@@ -32,11 +32,30 @@ public sealed class AgentEventService
     private readonly AccessEventLog _audit;
     private readonly IServiceProvider _services;
 
+    public const string SourceRemoved = "(the source was deleted)", Purged = "(removed after 30 days)";
+    /// <summary>The event being answered right now: whatever that answer causes is its next step.</summary>
+    private AgentEventDb? _answering;
+
     public AgentEventService(AppDbContext db, AccessEventLog audit, IServiceProvider services)
     {
         _db = db;
         _audit = audit;
         _services = services;
+    }
+
+    /// <summary>
+    /// Runs work that follows something a person already did (sent, posted, saved). It must never make that action look
+    /// failed, so errors are logged and the unsaved rows dropped.
+    /// </summary>
+    private async Task SafeAsync(string what, Func<Task> work)
+    {
+        try { await work(); }
+        catch (Exception ex)
+        {
+            foreach (var entry in _db.ChangeTracker.Entries<AgentEventDb>().Where(x => x.State is EntityState.Added or EntityState.Modified).ToList())
+                entry.State = EntityState.Detached;
+            _services.GetService<ILogger<AgentEventService>>()?.LogWarning(ex, "Agent trigger {What} failed", what);
+        }
     }
 
     public Task Audit(long companyId, long agentId, long? by, string action, string detail, bool ok = true) =>
@@ -70,6 +89,8 @@ public sealed class AgentEventService
         if (p == null || !On(p, t.Source) || t.RequesterId == agentId) return null;
         if (!await _db.Users.AnyAsync(u => u.Id == agentId && u.CompanyId == companyId && u.Status == "active", ct)) return null;
         if (t.DeliveryId != null && await _db.AgentEvents.AnyAsync(e => e.AgentId == agentId && e.Source == t.Source && e.DeliveryId == t.DeliveryId, ct)) return null;
+        // the delivery id header is not signed: a signed body seen before is a replay whatever id it arrives with
+        if (t.BodyHash != null && await _db.AgentEvents.AnyAsync(e => e.AgentId == agentId && e.BodyHash == t.BodyHash, ct)) return null;
 
         var requester = t.RequesterId == null ? null
             : await _db.Users.Where(u => u.Id == t.RequesterId && u.CompanyId == companyId).Select(u => new { u.Name, u.Kind }).FirstOrDefaultAsync(ct);
@@ -80,10 +101,9 @@ public sealed class AgentEventService
         long? parent = null;
         if (requester?.Kind == "service")
         {
-            var recent = DateTime.UtcNow.AddMinutes(-10);
-            var cause = await _db.AgentEvents
-                .Where(e => e.CompanyId == companyId && e.AgentId == t.RequesterId && (e.State == "in_progress" || e.ClaimedAt > recent))
-                .OrderByDescending(e => e.ClaimedAt).FirstOrDefaultAsync(ct);
+            // a reply is caused by the event it answers; for other actions take what the agent is on (or was on in the
+            // last 10 minutes), and of several the furthest along, so a chain can never restart itself
+            var cause = _answering?.AgentId == t.RequesterId ? _answering : await CauseAsync(companyId, t.RequesterId!.Value, ct);
             step = cause == null ? 1 : cause.Step + 1;
             chain = cause?.ChainId ?? chain;
             parent = cause?.Id;
@@ -97,14 +117,90 @@ public sealed class AgentEventService
             RequesterName = requester?.Name ?? (t.Source == "schedule" ? "Schedule" : "Webhook"),
             Summary = t.Summary.Length > 500 ? t.Summary[..500] : t.Summary,
             Payload = text, Link = t.Link, RefKind = t.RefKind, RefId = t.RefId, RefParent = t.RefParent,
-            DeliveryId = t.DeliveryId, ChainId = chain, Step = step, ParentEventId = parent,
+            DeliveryId = t.DeliveryId, BodyHash = t.BodyHash, SourceId = t.SourceId, ChainId = chain, Step = step, ParentEventId = parent,
         };
         if (step >= LoopStep) { e.State = "failed"; e.Error = "Loop stopped"; }
         _db.AgentEvents.Add(e);
-        await _db.SaveChangesAsync(ct);
+        try { await _db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) when (t.DeliveryId != null) // two copies arrived at once
+        {
+            _db.Entry(e).State = EntityState.Detached;
+            return null;
+        }
         await Audit(companyId, agentId, t.RequesterId, "received", $"event {e.Id}: {t.Source} from {e.RequesterName}");
         if (e.State == "failed") await Audit(companyId, agentId, null, "failed", $"event {e.Id}: Loop stopped at step {step}", false);
         return e;
+    }
+
+    private async Task<AgentEventDb?> CauseAsync(long companyId, long agentId, CancellationToken ct)
+    {
+        var mine = _db.AgentEvents.Where(e => e.CompanyId == companyId && e.AgentId == agentId && e.ClaimedAt != null);
+        var recent = DateTime.UtcNow.AddMinutes(-10);
+        return await mine.Where(e => e.State == "in_progress" || e.UpdatedAt > recent)
+            .OrderByDescending(e => e.Step).ThenByDescending(e => e.ClaimedAt).FirstOrDefaultAsync(ct);
+    }
+
+    // ---- deleted, edited and old sources ----
+
+    /// <summary>Takes the copied text off an event; one still waiting or claimed is dismissed.</summary>
+    private static void Redact(AgentEventDb e, string note)
+    {
+        e.Payload = null;
+        e.Summary = note;
+        if (e.Reply != null) e.Reply = note;
+        if (e.Error != null && e.Error != "Loop stopped") e.Error = note;
+        Touch(e);
+    }
+
+    /// <summary>A chat message, comment or meeting was deleted or cancelled: the copy goes with it.</summary>
+    public Task OnSourceRemovedAsync(long companyId, string kind, string id) => SafeAsync("source removed", async () =>
+    {
+        var events = await _db.AgentEvents.Where(e => e.CompanyId == companyId && e.RefKind == kind && (e.RefId == id || e.SourceId == id)).ToListAsync();
+        var dropped = new List<AgentEventDb>();
+        foreach (var e in events)
+        {
+            if (e.State is "pending" or "in_progress") { e.State = "dismissed"; e.LeaseUntil = null; dropped.Add(e); }
+            Redact(e, SourceRemoved);
+        }
+        if (events.Count == 0) return;
+        await _db.SaveChangesAsync();
+        foreach (var e in dropped) await Audit(companyId, e.AgentId, null, "dismissed", $"event {e.Id}: source deleted");
+    });
+
+    /// <summary>The source was changed: the agent gets the current text, not what was there before.</summary>
+    public Task OnSourceEditedAsync(long companyId, string kind, string id, string text) => SafeAsync("source edited", async () =>
+    {
+        var events = await _db.AgentEvents.Where(e => e.CompanyId == companyId && e.RefKind == kind && (e.SourceId == id || (e.SourceId == null && e.RefId == id)) && e.Payload != null).ToListAsync();
+        foreach (var e in events)
+        {
+            var plain = Plain(text);
+            e.Summary = plain.Length > 500 ? plain[..500] : plain;
+            e.Payload = text.Length > MaxPayload ? text[..MaxPayload] : text;
+            Touch(e);
+        }
+        if (events.Count > 0) await _db.SaveChangesAsync();
+    });
+
+    private async Task<bool> SourceGoneAsync(AgentEventDb e, CancellationToken ct)
+    {
+        switch (e.RefKind)
+        {
+            case "chat":
+                var message = long.Parse(e.RefId!);
+                return !await _db.CollabMessages.AnyAsync(m => m.Id == message && !m.Deleted, ct);
+            case "comment":
+                var source = Guid.Parse(e.SourceId ?? e.RefId!);
+                return !await _db.WorkIqComments.AnyAsync(c => c.Id == source && c.DeletedAt == null, ct);
+            case "meeting":
+                var id = Guid.Parse(e.RefId!);
+                var m = await _db.CollabMeetings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+                if (m == null) return true;
+                if (m.Status != "cancelled") return false;
+                var series = m.SeriesId ?? m.Id;
+                return !await _db.CollabMeetings.AnyAsync(x => x.SeriesId == series && x.Status != "cancelled", ct);
+            default:
+                return false;
+        }
     }
 
     /// <summary>Claims that ran out go back to pending; the third one fails the event.</summary>
@@ -143,7 +239,14 @@ public sealed class AgentEventService
         if (p == null || p.Paused) return new();
         var room = await RoomAsync(p, ct);
         var pending = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == agentId && e.State == "pending").OrderBy(e => e.Id).Take(100).ToListAsync(ct);
-        return pending.Where(e => e.FirstClaimedAt != null || room-- > 0).Take(20).ToList();
+        var live = new List<AgentEventDb>();
+        foreach (var e in pending)
+        {
+            if (live.Count == 20) break;
+            if (await SourceGoneAsync(e, ct)) await OnSourceRemovedAsync(e.CompanyId, e.RefKind!, e.SourceId ?? e.RefId!);
+            else if (e.FirstClaimedAt != null || room-- > 0) live.Add(e);
+        }
+        return live;
     }
 
     /// <summary>The agent's own event, or 404 (another agent's is never admitted to exist).</summary>
@@ -157,6 +260,11 @@ public sealed class AgentEventService
         if (e.State != "pending") throw new AgentException(409, "This event is not waiting to be claimed.");
         var p = await _db.AgentProfiles.AsNoTracking().FirstAsync(a => a.UserId == agentId, ct);
         if (p.Paused) throw new AgentException(409, "This agent is paused by an admin.");
+        if (await SourceGoneAsync(e, ct))
+        {
+            await OnSourceRemovedAsync(e.CompanyId, e.RefKind!, e.SourceId ?? e.RefId!);
+            throw new AgentException(409, "What this event was about has been deleted.");
+        }
         if (e.FirstClaimedAt == null && await RoomAsync(p, ct) == 0) throw new AgentException(429, "Rate limit reached; try again later.");
         var now = DateTime.UtcNow;
         e.State = "in_progress";
@@ -210,12 +318,14 @@ public sealed class AgentEventService
         text = (text ?? "").Trim();
         if (text.Length == 0 && e.RefKind != "meeting") throw new AgentException(400, "Write a reply.");
         if (text.Length > 8000) throw new AgentException(400, "Replies are limited to 8,000 characters.");
+        _answering = e;
         try { e.ReplyLink = await DeliverReplyAsync(e, text, response, ct); }
         catch (Exception ex) when (ex is AgentException { Status: 403 } or CollabException { Status: 403 or 404 } or WorkIqException)
         {
             await FinishAsync(e, "failed", "Reply refused: " + ex.Message, ct);
             throw new AgentException(403, ex.Message);
         }
+        finally { _answering = null; }
         e.Reply = e.RefKind == "meeting" ? $"{response}{(text.Length > 0 ? ": " + text : "")}" : text;
         await Audit(e.CompanyId, agentId, agentId, "replied", $"event {e.Id}");
         await FinishAsync(e, "done", null, ct);
@@ -275,7 +385,9 @@ public sealed class AgentEventService
     // ---- sources ----
 
     /// <summary>A chat message: agents @mentioned who are in the conversation, and agents in a direct message.</summary>
-    public async Task OnChatAsync(CollabChannelDb c, CollabMessageDb m, CancellationToken ct)
+    public Task OnChatAsync(CollabChannelDb c, CollabMessageDb m) => SafeAsync("chat", () => ChatAsync(c, m, CancellationToken.None));
+
+    private async Task ChatAsync(CollabChannelDb c, CollabMessageDb m, CancellationToken ct)
     {
         var agents = await AgentsAsync(c.CompanyId, ct);
         if (agents.Count == 0) return;
@@ -293,7 +405,10 @@ public sealed class AgentEventService
     public static string Plain(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"@\[([^\]]+)\]\([a-z]+:[^)]+\)", "@$1");
 
     /// <summary>Mail sent in ValuePulse to an agent's address. Mail from outside never gets here.</summary>
-    public async Task OnMailAsync(long companyId, long senderId, IEnumerable<string> recipients, string? messageId, string subject, string body, CancellationToken ct)
+    public Task OnMailAsync(long companyId, long senderId, IEnumerable<string> recipients, string? messageId, string subject, string body) =>
+        SafeAsync("mail", () => MailAsync(companyId, senderId, recipients, messageId, subject, body, CancellationToken.None));
+
+    private async Task MailAsync(long companyId, long senderId, IEnumerable<string> recipients, string? messageId, string subject, string body, CancellationToken ct)
     {
         var to = recipients.Select(r => r.ToLowerInvariant()).ToList();
         var boxes = await _db.CollabMailboxes.Where(b => b.CompanyId == companyId && to.Contains(b.Address)).Select(b => b.UserId).ToListAsync(ct);
@@ -302,7 +417,13 @@ public sealed class AgentEventService
     }
 
     /// <summary>A meeting with an agent among the guests (once per meeting or series).</summary>
-    public async Task OnMeetingAsync(CollabMeetingDb m, CancellationToken ct)
+    public Task OnMeetingAsync(CollabMeetingDb m) => SafeAsync("meeting", () => MeetingAsync(m, CancellationToken.None));
+
+    /// <summary>A comment assigned to an agent that can open the file.</summary>
+    public Task OnAssignedAsync(long companyId, long agentId, AgentTrigger t) =>
+        SafeAsync("assignment", () => EnqueueAsync(companyId, agentId, t, CancellationToken.None));
+
+    private async Task MeetingAsync(CollabMeetingDb m, CancellationToken ct)
     {
         var agents = await AgentsAsync(m.CompanyId, ct);
         if (agents.Count == 0) return;
@@ -312,8 +433,15 @@ public sealed class AgentEventService
             var login = await _db.Users.Where(u => u.Id == a.UserId).Select(u => u.Email.ToLower()).FirstAsync(ct);
             var box = await _db.CollabMailboxes.Where(b => b.UserId == a.UserId).Select(b => b.Address).FirstOrDefaultAsync(ct);
             if (!guests.Contains(login) && (box == null || !guests.Contains(box.ToLowerInvariant()))) continue;
-            await EnqueueAsync(m.CompanyId, a.UserId, new AgentTrigger("invite", m.OrganizerUserId, m.Title,
-                $"{m.Title}\nStarts {m.StartsAt:u}, ends {m.EndsAt:u}\n{m.Agenda}", $"/collab/calendar?m={m.Id}", "meeting", m.Id.ToString(), null, m.Id.ToString()), ct);
+            var text = $"{m.Title}\nStarts {m.StartsAt:u}, ends {m.EndsAt:u}\n{m.Agenda}";
+            var added = await EnqueueAsync(m.CompanyId, a.UserId, new AgentTrigger("invite", m.OrganizerUserId, m.Title,
+                text, $"/collab/calendar?m={m.Id}", "meeting", m.Id.ToString(), null, (m.SeriesId ?? m.Id).ToString()), ct);
+            if (added != null) continue;
+            // already asked: keep that request's copy current
+            var meetingId = m.Id.ToString();
+            var waiting = await _db.AgentEvents.Where(e => e.AgentId == a.UserId && e.RefKind == "meeting" && e.RefId == meetingId && e.State == "pending" && e.Payload != null).ToListAsync(ct);
+            foreach (var e in waiting) { e.Summary = m.Title.Length > 500 ? m.Title[..500] : m.Title; e.Payload = text; Touch(e); }
+            if (waiting.Count > 0) await _db.SaveChangesAsync(ct);
         }
     }
 
@@ -345,8 +473,9 @@ public sealed class AgentEventService
             await RunScheduleAsync(p, null, ct);
         }
         var old = now.AddDays(-30);
-        var stale = await _db.AgentEvents.Where(e => e.CreatedAt < old && e.Payload != null).Take(500).ToListAsync(ct);
-        foreach (var e in stale) { e.Payload = null; e.Version++; }
+        // every copy of what was written goes, not only the payload
+        var stale = await _db.AgentEvents.Where(e => e.CreatedAt < old && (e.Payload != null || e.Reply != null || (e.Summary != Purged && e.Summary != SourceRemoved))).Take(500).ToListAsync(ct);
+        foreach (var e in stale) Redact(e, Purged);
         if (stale.Count > 0) await _db.SaveChangesAsync(ct);
     }
 

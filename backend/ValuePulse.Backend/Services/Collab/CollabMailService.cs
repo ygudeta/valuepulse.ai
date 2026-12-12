@@ -30,6 +30,8 @@ public sealed class CollabSendInput
     public string? Mode { get; set; }
     /// <summary>Set by the server only (an agent answering a mail).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? InReplyTo { get; set; }
+    /// <summary>Set by the server only: a notification or report nobody typed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Automated { get; set; }
 }
 
 public sealed class CollabAttachmentInput { public string Name { get; set; } = ""; public string? ContentType { get; set; } public string Data { get; set; } = ""; }
@@ -640,12 +642,13 @@ public sealed class CollabMailService
             await smtp.DisconnectAsync(true, ct);
         }
         await NotifyDeliveredAsync(companyId, msg, ct);
-        if (_services.GetService<Agents.AgentEventService>() is { } agentEvents)
-            await agentEvents.OnMailAsync(companyId, userId,
-                msg.To.Mailboxes.Concat(msg.Cc.Mailboxes).Concat(msg.Bcc.Mailboxes).Select(a => a.Address), msg.MessageId, msg.Subject, HtmlToText(input.Html), ct);
         var sent = await RoleFolderAsync(imap, "sent", ct);
         if (sent != null) await sent.AppendAsync(msg, MessageFlags.Seen, ct);
         await imap.DisconnectAsync(true, ct);
+        // after the Sent copy is kept; mail the system writes (notices, reports) wakes nobody
+        if (!input.Automated && _services.GetService<Agents.AgentEventService>() is { } agentEvents)
+            await agentEvents.OnMailAsync(companyId, userId,
+                msg.To.Mailboxes.Concat(msg.Cc.Mailboxes).Concat(msg.Bcc.Mailboxes).Select(a => a.Address), msg.MessageId, msg.Subject, HtmlToText(input.Html));
         return new
         {
             ok = true,

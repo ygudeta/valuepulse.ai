@@ -58,6 +58,10 @@ public class AgentEventDb
     [MaxLength(1000)] public string? ReplyLink { get; set; }
     [MaxLength(500)] public string? Error { get; set; }
     [MaxLength(200)] public string? DeliveryId { get; set; }
+    /// <summary>SHA-256 of a signed webhook body, kept so a captured request cannot be sent again.</summary>
+    [MaxLength(64)] public string? BodyHash { get; set; }
+    /// <summary>The comment the text was copied from, when that is not <see cref="RefId"/> (a reply in a thread).</summary>
+    [MaxLength(64)] public string? SourceId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     [ConcurrencyCheck] public int Version { get; set; }

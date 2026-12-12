@@ -375,10 +375,11 @@ public sealed class CollabChatService
         if (me != null && parent == null) me.LastReadAt = msg.CreatedAt;
         // people @mentioned in a channel they can see join it, so they get the message
         // agents are the exception: a mention never adds one, so it is only woken where someone put it
-        var agentIds = ids.Count == 0 ? new List<long>() : await _db.AgentProfiles.Where(a => a.CompanyId == c.CompanyId && a.Enabled).Select(a => a.UserId).ToListAsync(ct);
-        if (ids.Count > 0 && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids.Except(agentIds), ct);
+        // and what an agent writes never changes who can read: its text may come from someone's injected instructions
+        var agentIds = ids.Count == 0 ? new List<long>() : await _db.AgentProfiles.Where(a => a.CompanyId == c.CompanyId).Select(a => a.UserId).ToListAsync(ct);
+        if (ids.Count > 0 && !agentIds.Contains(userId) && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids.Except(agentIds), ct);
         await _db.SaveChangesAsync(ct);
-        if (userId != 0 && _services?.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnChatAsync(c, msg, ct);
+        if (userId != 0 && _services?.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnChatAsync(c, msg);
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(c.Id, dto, false, parent == null ? null : (await DtosAsync(new List<CollabMessageDb> { parent }, userId, ct))[0], ct);
         _index.Queue(msg.Id);
@@ -415,6 +416,11 @@ public sealed class CollabChatService
             msg.MentionsAll = all;
         }
         await _db.SaveChangesAsync(ct);
+        if (_services?.GetService<Agents.AgentEventService>() is { } agentEvents)
+        {
+            if (delete) await agentEvents.OnSourceRemovedAsync(companyId, "chat", msg.Id.ToString());
+            else await agentEvents.OnSourceEditedAsync(companyId, "chat", msg.Id.ToString(), msg.Body);
+        }
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(msg.ChannelId, dto, true, null, ct);
         if (delete) _index.QueueRemove(msg.Id); else _index.Queue(msg.Id);

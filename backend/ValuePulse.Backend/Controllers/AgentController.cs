@@ -331,10 +331,11 @@ public sealed class AgentWebhookController : ControllerBase
         var p = await _db.AgentProfiles.AsNoTracking().FirstOrDefaultAsync(a => a.WebhookKey == key && a.Enabled && a.WebhookOn, ct);
         if (p?.WebhookSecret == null || !AgentEventService.SignatureOk(_protector.Unprotect(p.WebhookSecret), body, Request.Headers["X-Signature-256"]))
             return Unauthorized(new { message = "Wrong or missing signature." });
+        var hash = Convert.ToHexString(SHA256.HashData(body));
         var delivery = Request.Headers["X-Delivery-Id"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(delivery)) delivery = Convert.ToHexString(SHA256.HashData(body));
+        if (string.IsNullOrWhiteSpace(delivery)) delivery = hash;
         if (delivery.Length > 200) delivery = delivery[..200];
-        var e = await _events.EnqueueAsync(p.CompanyId, p.UserId, new AgentTrigger("webhook", null, "Incoming webhook", Encoding.UTF8.GetString(body), DeliveryId: delivery), ct);
+        var e = await _events.EnqueueAsync(p.CompanyId, p.UserId, new AgentTrigger("webhook", null, "Incoming webhook", Encoding.UTF8.GetString(body), DeliveryId: delivery, BodyHash: hash), ct);
         return Accepted(new { received = true, duplicate = e == null });
     }
 }

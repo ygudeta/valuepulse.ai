@@ -445,6 +445,7 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.AgentId, e.State });
                 entity.HasIndex(e => new { e.CompanyId, e.RefKind, e.RefId });
                 entity.HasIndex(e => new { e.AgentId, e.Source, e.DeliveryId }).IsUnique();
+                entity.HasIndex(e => new { e.AgentId, e.BodyHash }).IsUnique();
             });
 
             modelBuilder.Entity<AccessEventDb>(entity =>

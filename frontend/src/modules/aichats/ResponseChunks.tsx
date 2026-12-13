@@ -20,6 +20,7 @@ import {
     highlightFigures,
     emphasize,
 } from "@modules/aichats/AnswerContext";
+import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
@@ -93,7 +94,7 @@ const fixTextResponse = (text?: string) =>
             );
         },
     },
-    ChunkHTML: m.Component<{ action?: VPTypeAIChats.ResponseAction; chunk: VPTypeAIChats.ChunkHTML }> = {
+    ChunkHTML: m.Component<{ action?: VPTypeAIChats.ResponseAction; chunk: VPTypeAIChats.ChunkHTML; trace?: VPTypeAIChats.AnswerContext }> = {
         view: ({ attrs }) => {
             const { data, title, symbol, color } = attrs.chunk;
             return (
@@ -104,12 +105,19 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    <div class="vp:sh-prose">{m.trust(highlightFigures(fixTextResponse(data)))}</div>
+                    <div
+                        class="vp:sh-prose"
+                        oncreate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
+                        onupdate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
+                        onremove={({ dom }) => traceTextFigures(dom as HTMLElement, undefined)}
+                    >
+                        {m.trust(highlightFigures(fixTextResponse(data)))}
+                    </div>
                 </li>
             );
         },
     },
-    ChunkMarkdown: m.Component<{ action?: VPTypeAIChats.ResponseAction; chunk: VPTypeAIChats.ChunkMarkdown }> = {
+    ChunkMarkdown: m.Component<{ action?: VPTypeAIChats.ResponseAction; chunk: VPTypeAIChats.ChunkMarkdown; trace?: VPTypeAIChats.AnswerContext }> = {
         view: ({ attrs }) => {
             const { data, title, symbol, color } = attrs.chunk;
             return (
@@ -120,14 +128,19 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    <div class="vp:sh-prose">
+                    <div
+                        class="vp:sh-prose"
+                        oncreate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
+                        onupdate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
+                        onremove={({ dom }) => traceTextFigures(dom as HTMLElement, undefined)}
+                    >
                         {m.trust(emphasize(Marked.parse(fixTextResponse(data), { async: false }) as string))}
                     </div>
                 </li>
             );
         },
     },
-    ChunkKPIs: m.Component<{ action?: VPTypeAIChats.ResponseAction; chunk: VPTypeAIChats.ChunkKPIs }> = {
+    ChunkKPIs: m.Component<{ action?: VPTypeAIChats.ResponseAction; chunk: VPTypeAIChats.ChunkKPIs; provenance?: VPTypeAIChats.Provenance }> = {
         view: ({ attrs }) => {
             const { data, title, symbol, color } = attrs.chunk;
             return (
@@ -155,7 +168,13 @@ const fixTextResponse = (text?: string) =>
                                         </span>
                                         <div>
                                             {/* "249.00" from the warehouse reads 249 */}
-                                            <b>{$U.number.humanized(typeof value == "string" && /^-?[\d,]+(\.\d+)?$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : value, 1, true)}</b>
+                                            {(() => {
+                                                const text = $U.number.humanized(typeof value == "string" && /^-?[\d,]+(\.\d+)?$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : value, 1, true),
+                                                    number = <b>{text}</b>;
+                                                return isTraceable(attrs.provenance)
+                                                    ? m(TraceableNumber, { provenance: attrs.provenance, text: String(text) }, number)
+                                                    : number;
+                                            })()}
                                             {{
                                                 up: <i class={`${$A.icons.ui.trendingUp} ${colorKPI}`} />,
                                                 down: <i class={`${$A.icons.ui.trendingDown} ${colorKPI}`} />,
@@ -217,9 +236,13 @@ const fixTextResponse = (text?: string) =>
         action?: VPTypeAIChats.ResponseAction;
         chunk: VPTypeAIChats.ChunkTable;
         colorStore?: VPTypeApp.ColorStore;
+        provenance?: VPTypeAIChats.Provenance;
     }> = {
         view: ({ attrs }) => {
-            const { data, title, chunks, symbol, color } = attrs.chunk;
+            const { data, title, chunks, symbol, color } = attrs.chunk,
+                traced = isTraceable(attrs.provenance) ? attrs.provenance : undefined,
+                // only the cells of the answer's measure columns are traceable: not dimensions, ids or dates
+                measure = data.columns.map((column) => !!traced && isMeasureColumn(column, traced));
             return (
                 <li data-chunk-table>
                     {title && (
@@ -242,9 +265,16 @@ const fixTextResponse = (text?: string) =>
                                 <tbody>
                                     {data.rows.map((row) => (
                                         <tr>
-                                            {row.map((cell) => (
-                                                <td>{m.trust(cell)}</td>
-                                            ))}
+                                            {row.map((cell, at) => {
+                                                const text = String(cell ?? "").replace(/<[^>]*>/g, "").trim();
+                                                return (
+                                                    <td>
+                                                        {measure[at] && /^[-+$€£]?[\d.,]+\s?(%|[KMB])?$/.test(text)
+                                                            ? m(TraceableNumber, { provenance: traced!, text }, m.trust(cell))
+                                                            : m.trust(cell)}
+                                                    </td>
+                                                );
+                                            })}
                                         </tr>
                                     ))}
                                 </tbody>
@@ -508,7 +538,31 @@ const fixTextResponse = (text?: string) =>
         chunk: VPTypeAIChats.ChunkTabs;
         colorStore?: VPTypeApp.ColorStore;
     }> = () => {
-        let active = 0;
+        let active = 0,
+            tabs: Array<string> = [],
+            stop: (() => void) | undefined;
+        /**
+         * "View SQL" / "Lineage" in a number's popover: show that tab of the answer the number belongs to. The number may
+         * sit in the card (KPI, table) or in the summary above it, so the event is heard on the document and handled by
+         * the answer that holds the number.
+         */
+        const listen = (card: HTMLElement) => {
+            const heard = (e: Event) => {
+                const from = e.target as HTMLElement | null,
+                    scope = from?.closest("ul.ResponseChunks"),
+                    view = (e as CustomEvent).detail?.view as string;
+                // a number inside a card answers for that card; one in the summary text answers for the first card
+                const own = from?.closest("[data-chunk-tabs]");
+                if (own ? own != card : !scope?.contains(card) || scope.querySelector("[data-chunk-tabs]") != card) return;
+                const at = tabs.indexOf(view);
+                if (at >= 0) {
+                    active = at;
+                    m.redraw();
+                }
+            };
+            document.addEventListener(TRACE_SHOW_EVENT, heard);
+            stop = () => document.removeEventListener(TRACE_SHOW_EVENT, heard);
+        };
         const setContentActive = (dom: Element | HTMLElement) => {
             const element = dom as HTMLElement;
             [...element.children].forEach((child, index) =>
@@ -528,11 +582,12 @@ const fixTextResponse = (text?: string) =>
                     action = attrs.action,
                     // what the answer measures, how much it covers, what it assumes: above the chart
                     context = answerContextOf({ chunks: [attrs.chunk] } as any);
+                tabs = data.map((c) => (c as any).type as string);
                 // "[3] Most impacted routes": the step number becomes a badge, the rest the card title
                 const step = /^\[(\d+)\]\s*(.*)$/.exec(title ?? ""),
                     cardTitle = step ? step[2] : title;
                 return (
-                    <li data-chunk-tabs data-card>
+                    <li data-chunk-tabs data-card oncreate={({ dom }) => listen(dom as HTMLElement)} onremove={() => stop?.()}>
                         <div>
                             {/** card header: title on the left, the views (chart, table, SQL, ontology, lineage) on the right */}
                             <div data-card-head>
@@ -569,6 +624,11 @@ const fixTextResponse = (text?: string) =>
                                         chunk,
                                         action,
                                         colorStore: attrs.colorStore,
+                                        provenance: context?.provenance && {
+                                            ...context.provenance,
+                                            lineageAvailable: tabs.includes("lineage"),
+                                            sqlAvailable: tabs.includes("sql"),
+                                        },
                                     } as m.Attributes;
                                     switch (chunk.type) {
                                         case "table":
@@ -813,7 +873,11 @@ const clearOfExpand = <T,>(option: T, expanded: boolean): T => {
 };
 
 export const ResponseChunks: m.Component<ResponseChunks> = {
-    view: ({ attrs: { chunks, action, colorStore } }) => (
+    view: ({ attrs: { chunks, action, colorStore } }) => {
+        // the summary's numbers trace to the answer's single card; a report with several cards has no one source for them
+        const cards = (chunks ?? []).filter((c) => c.type == "tabs").map((c) => answerContextOf({ chunks: [c] } as any)),
+            trace = cards.length == 1 && isTraceable(cards[0]?.provenance) ? cards[0] : undefined;
+        return (
         <ul class="ResponseChunks">
             {chunks?.map((chunk) => {
                 // Explorer: the chart drawn from PulseIQ's query result, kept in the answer
@@ -829,9 +893,9 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                     case "introduction":
                         return m(ChunkIntroduction, { action, chunk });
                     case "html":
-                        return m(ChunkHTML, { action, chunk });
+                        return m(ChunkHTML, { action, chunk, trace });
                     case "markdown":
-                        return m(ChunkMarkdown, { action, chunk });
+                        return m(ChunkMarkdown, { action, chunk, trace });
                     case "buttons":
                         return m(ChunkButtons, { action, chunk });
                     case "quality":
@@ -874,5 +938,6 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                 }
             })}
         </ul>
-    ),
+        );
+    },
 };

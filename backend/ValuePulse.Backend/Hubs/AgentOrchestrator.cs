@@ -651,6 +651,9 @@ public class AgentOrchestrator
                 IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
                 _ => v.ToString() ?? "",
             };
+            // what the number popover needs from the result itself: the one number of a KPI answer, and the measure columns with their values
+            var resultCells = a.Rows.Select(r => r.Select(x => (object?)Cell(x)).ToList()).ToList();
+            context.NoteResult(a.Columns, resultCells);
             var table = new FormatTableDto
             {
                 Data = new FormatTableDto.ViewTableDto

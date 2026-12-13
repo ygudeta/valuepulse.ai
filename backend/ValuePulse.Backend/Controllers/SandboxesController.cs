@@ -20,8 +20,10 @@ public sealed class SandboxesController : ControllerBase
     private readonly AppDbContext _app;
     private readonly ICurrentUserContext _current;
 
-    public SandboxesController(SandboxService sandboxes, SandboxDbContext db, AppDbContext app, ICurrentUserContext current) =>
-        (_sandboxes, _db, _app, _current) = (sandboxes, db, app, current);
+    private readonly IConfiguration _config;
+
+    public SandboxesController(SandboxService sandboxes, SandboxDbContext db, AppDbContext app, ICurrentUserContext current, IConfiguration config) =>
+        (_sandboxes, _db, _app, _current, _config) = (sandboxes, db, app, current, config);
 
     public sealed record HostPayload(string? Name, string? Provider, decimal RatePerHour);
     public sealed record TemplatePayload(Guid? Id, string? Name, Guid HostId, string? Image, decimal Cpu, int MemoryMb, int DiskMb, string? Network,
@@ -39,6 +41,9 @@ public sealed class SandboxesController : ControllerBase
 
     private async Task<IActionResult> Run(Func<SandboxCaller, Task<IActionResult>> action, CancellationToken ct)
     {
+        // off unless an operator switches it on: until then nothing touches the database or the container engine
+        if (!string.Equals(_config["Sandboxes:LocalDocker:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
+            return StatusCode(409, new { message = "Sandboxes are switched off in this server's settings (Sandboxes:LocalDocker:Enabled)." });
         try
         {
             await _db.EnsureSchemaAsync(ct);
@@ -130,7 +135,7 @@ public sealed class SandboxesController : ControllerBase
     }
 
     [HttpPost("sandboxes")]
-    public Task<IActionResult> Request([FromBody] RequestPayload p, CancellationToken ct) => Run(async me =>
+    public Task<IActionResult> Start([FromBody] RequestPayload p, CancellationToken ct) => Run(async me =>
     {
         if (p.Task?.WorkItemId != null) return BadRequest(new { message = "Work items can't be linked to sandboxes yet." });
         var sandbox = await _sandboxes.RequestAsync(me, p.Template, p.Task?.Key, p.Task?.Title, ct);
@@ -178,7 +183,7 @@ public sealed class SandboxesController : ControllerBase
 
     /// <summary>A file from the running sandbox.</summary>
     [HttpGet("sandboxes/{id:guid}/content")]
-    public Task<IActionResult> Content(Guid id, [FromQuery] string? path, CancellationToken ct) => Run(async me =>
+    public Task<IActionResult> ReadContent(Guid id, [FromQuery] string? path, CancellationToken ct) => Run(async me =>
         File(await _sandboxes.ReadFileAsync(me, id, path, ct), "application/octet-stream", Path.GetFileName(path)), ct);
 
     /// <summary>A file kept on record: uploaded, saved on removal, or the patch of unsaved work.</summary>

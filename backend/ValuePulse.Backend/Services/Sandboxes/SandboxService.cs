@@ -664,7 +664,8 @@ public sealed partial class SandboxService
 
             foreach (var s in live.Where(s => hosts.Contains(s.HostId)))
             {
-                if (_shared.Starts.ContainsKey(s.Id)) continue;
+                // the minute covers the moment between a request being recorded and its start being registered
+                if (_shared.Starts.ContainsKey(s.Id) || (s.State == SandboxStates.Starting && now < s.CreatedAt.AddMinutes(1))) continue;
                 string? reason = null;
                 if (s.ContainerId != null && !containers.ContainsKey(s.Id)) reason = "Container no longer exists";
                 else if (s.State == SandboxStates.Starting) reason = "The server restarted while it was starting";

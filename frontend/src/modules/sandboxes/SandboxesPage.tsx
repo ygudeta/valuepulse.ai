@@ -283,7 +283,8 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                 )),
                 "No templates yet.",
             ),
-            <form
+            // keyed so that Edit fills a fresh form; in its own list, because siblings must all be keyed or none
+            [<form
                 key={t?.id ?? "new"}
                 data-sandbox-form
                 aria-label="Template"
@@ -353,7 +354,7 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                 {field("Paths to save on release, one per line", "savePaths", { rows: 2, ...value("savePaths") }, err("savePaths"))}
                 <p data-sandbox-note>Databases for sandboxes are not available yet: a sandbox starts without any.</p>
                 <button type="submit">Save template</button>
-            </form>,
+            </form>],
         ];
     };
 

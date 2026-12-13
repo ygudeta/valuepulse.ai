@@ -31,13 +31,13 @@ Steps:
 21. Audit log, searched for acceptance: one row under each agent's account
 22. Audit log: who asked and who invited, and the meeting by name, without the question's words
 23. Regression: an ordinary meeting with people only has no agents, no agent note and no agent buttons
-24. Integrations: add a test agent with an agent role; its one-time client id and secret are blurred
+24. Access management, Agents: add a test agent with an agent role; its one-time client id and secret are blurred
 25. Invite the test agent from the calendar: it shows Accepted
 26. A3: with the agent's own token, its calendar lists the event
 27. A8: with the agent's own token, adding a guest is refused (403) and the guest list is unchanged
 28. People only: the guest picker lists people without an AI agent badge
 29. People only: after saving, each person shows a pending RSVP (email delivery not tested)
-30. Clean up: the agent test meetings are cancelled, the test agent and test work item deleted
+30. Clean up: the agent test meetings are cancelled, the test agent deactivated, the test work item deleted
 
 Full recording: [MP4 (download)](https://github.com/ygudeta/valuepulse.ai/releases/download/pr-evidence/feat-eng-collab-agents-in-meetings-after.mp4) · [full-length GIF](https://github.com/ygudeta/valuepulse.ai/releases/download/pr-evidence/feat-eng-collab-agents-in-meetings-after.gif) (GitHub doesn't play videos stored in a repository)
 

@@ -5971,4 +5971,5 @@ export const $L = {
     l6917: "and %n% more",
     l6918: "row %n%",
     l6919: "This is the saved query of the widget. The filters you picked on this board are not in it:",
+    l12900: "AI agents are managed under Access management →",
 };

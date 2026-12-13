@@ -127,6 +127,21 @@ namespace ValuePulse.Backend.API.Service
             return "";
         }
 
+        /// <summary>After a page reload the product analyst starts with no earlier question. The chat's last turn supplies
+        /// it, only when that turn was about the same product: its saved route names the product, or (a chat pinned with
+        /// "@Product", which saves no route) the question mentions it. Otherwise null.</summary>
+        public static string RestoredQuestion(string lastQuestion, string lastRoute, long productId, string productName)
+        {
+            if (string.IsNullOrWhiteSpace(lastQuestion)) return null;
+            if (lastRoute?.Contains($"(productId {productId},") == true) return lastQuestion;
+            var mentioned = lastRoute == UnroutedTurn && !string.IsNullOrWhiteSpace(productName)
+                && Regex.IsMatch(lastQuestion, "@" + Regex.Escape(productName) + @"(?!\s*\d)(?!\w)", RegexOptions.IgnoreCase);
+            return mentioned ? lastQuestion : null;
+        }
+
+        /// <summary>The route a reopened chat gives a saved turn that has none.</summary>
+        public const string UnroutedTurn = "earlier answer";
+
         /// <summary>When an elliptical follow-up has no earlier turn, the reading says what was assumed.</summary>
         public const string NoEarlierQuestion = "No earlier question was available, so this reads the question on its own. ";
     }

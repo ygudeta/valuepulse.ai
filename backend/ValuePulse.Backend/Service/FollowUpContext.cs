@@ -100,6 +100,16 @@ namespace ValuePulse.Backend.API.Service
                 .Select(p => p.Predicate).Distinct().ToList();
         }
 
+        /// <summary>An elliptical follow-up to a filtered query: only an answer that went through the filter guard may be
+        /// given for it.</summary>
+        public static bool CarriesFilters(string question, string previousSql) =>
+            IsElliptical(question) && WherePredicates(previousSql).Count > 0;
+
+        /// <summary>What the user is told when a follow-up could not be answered with the previous filters.</summary>
+        public const string FiltersNotKept =
+            "This follow-up should keep the filters of the previous question, but no query that keeps them could be run. " +
+            "Please ask the full question, naming what to count and any filters.";
+
         /// <summary>The problem to give the SQL writer when an elliptical follow-up lost the previous filters; null when
         /// the guard does not apply or the filters were kept.</summary>
         public static string KeepFiltersProblem(string question, string previousSql, string newSql)

@@ -184,7 +184,7 @@ namespace ValuePulse.Backend.API.Service
                             keeper = redo;
                     }
                     if (keeper == null)
-                        return Fail("This follow-up should keep the filters of the previous question, but no query that keeps them could be run. Please ask the full question (for example, \"cancelled flights by month\").");
+                        return Fail(FollowUpContext.FiltersNotKept);
                     chosen = keeper;
                     answer.Agreeing = 1;
                     answer.Timings["keep_filters"] = 1;

@@ -20,7 +20,7 @@ import {
     highlightFigures,
     emphasize,
 } from "@modules/aichats/AnswerContext";
-import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
+import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn, plainText } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
@@ -266,7 +266,7 @@ const fixTextResponse = (text?: string) =>
                                     {data.rows.map((row) => (
                                         <tr>
                                             {row.map((cell, at) => {
-                                                const text = String(cell ?? "").replace(/<[^>]*>/g, "").trim();
+                                                const text = plainText(String(cell ?? "")).trim();
                                                 return (
                                                     <td>
                                                         {measure[at] && /^[-+$€£]?[\d.,]+\s?(%|[KMB])?$/.test(text)

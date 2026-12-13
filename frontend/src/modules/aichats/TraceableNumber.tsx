@@ -16,7 +16,11 @@ export const TRACE_SHOW_EVENT = "vp-trace-show";
 export const isTraceable = (p?: VPTypeAIChats.Provenance | null): p is VPTypeAIChats.Provenance =>
     !!p && (!!p.tables?.length || !!p.product || !!p.sql);
 
-const bare = (s: string) => s.replace(/<[^>]*>/g, "").replace(/[\s_]+/g, "").toLowerCase();
+/** What a cell reads as: result cells and headers may hold markup. The browser's parser does it; nothing is run or shown. */
+export const plainText = (html: string) =>
+    /[<&]/.test(html) ? (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "") : html;
+
+const bare = (s: string) => plainText(s).replace(/[\s_]+/g, "").toLowerCase();
 
 /** A result column holds the answer's measure (the server names them); dimensions, ids and dates do not. */
 export const isMeasureColumn = (header: string, p: VPTypeAIChats.Provenance) => {

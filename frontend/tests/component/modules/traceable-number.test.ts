@@ -9,6 +9,7 @@ import {
     matchCells,
     quotedCells,
     isMeasureColumn,
+    plainText,
     provenanceRows,
     traceTextFigures,
 } from "@modules/aichats/TraceableNumber";
@@ -280,5 +281,14 @@ describe("matching a summary number to its result cell", () => {
         expect(matchCells("$1,234,568", p)).toHaveLength(1);
         expect(matchCells("$40", p)).toHaveLength(0);
         expect(matchCells("40%", p)).toHaveLength(0);
+    });
+});
+
+describe("plainText", () => {
+    test("reads a cell's markup as its text, with nothing left to run", () => {
+        expect(plainText("3,066")).toBe("3,066");
+        expect(plainText("<b>3,066</b>")).toBe("3,066");
+        expect(plainText("R&amp;D")).toBe("R&D");
+        expect(plainText("<scr<script>ipt>alert(1)</script>")).not.toContain("<script");
     });
 });

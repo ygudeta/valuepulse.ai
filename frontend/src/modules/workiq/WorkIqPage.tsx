@@ -14,6 +14,13 @@ import { WorkIqMove } from "@modules/workiq/WorkIqMove";
 import { WorkIqComputers } from "@modules/workiq/WorkIqComputers";
 import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
 import { WorkIqMenu, chord, isMac, type WorkIqMenuItem } from "@modules/workiq/WorkIqMenu";
+import { VideoPoster, WorkIqMedia } from "@modules/workiq/WorkIqMedia";
+
+/** a file's icon, or for a video its first frame as a thumbnail */
+const glyph = (f: WorkIq.File) =>
+    f.kind == "other" && WorkIqMedia.kind(f.name) == "video" && !f.trashed
+        ? m(VideoPoster, { file: f, icon: "vp:i-[solar--videocamera-record-bold-duotone] vp:opacity-60" })
+        : m("i", { class: WorkIq.kindIcon[f.kind] });
 
 type View = string; // home | files | recent | starred | shared | trash | label:<id>
 type SortBy = "name" | "modified" | "size";
@@ -795,7 +802,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                         >
                                             <td>
                                                 <span data-workiq-name>
-                                                    <i class={WorkIq.kindIcon[f.kind]} />
+                                                    {glyph(f)}
                                                     <span class="vp:truncate">{f.name}</span>
                                                     {badges(f)}
                                                 </span>
@@ -1632,7 +1639,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                         ondblclick={() => open(f)}
                                         oncontextmenu={(e: MouseEvent) => openCtx(e, f)}
                                     >
-                                        <i class={WorkIq.kindIcon[f.kind]} />
+                                        {glyph(f)}
                                         <footer>
                                             {nameCell(f)}
                                             {badges(f)}
@@ -1712,7 +1719,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                             </td>
                                             <td>
                                                 <span data-workiq-name>
-                                                    <i class={WorkIq.kindIcon[f.kind]} />
+                                                    {glyph(f)}
                                                     {nameCell(f)}
                                                     {badges(f)}
                                                 </span>

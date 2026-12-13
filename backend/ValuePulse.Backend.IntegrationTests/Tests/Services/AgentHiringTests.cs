@@ -263,6 +263,38 @@ public class AgentHiringTests
     }
 
     [Fact]
+    public async Task Import_refuses_ambiguous_matches_instead_of_taking_over_another_bots_account()
+    {
+        var w = await MakeAsync();
+        Status(await w.Agents().Import(Bundle())).Should().Be(200);
+        var before = (await w.Profiles.ForCompanyAsync(Co)).Values.Select(p => (p.UserId, p.ExternalId)).ToList();
+        var guardId = before.Single(p => p.ExternalId == "eng-guard").UserId;
+        var guardName = (await w.Db.Users.SingleAsync(u => u.Id == guardId)).Name;
+
+        // a renamed bot id whose name and title match an account already linked to eng-guard
+        var renamed = Bundle() with { Bots = new List<AgentsController.ImportBot>
+        {
+            new("manager", "Lead", "Factory Manager", "Agent · Operations"),
+            new("eng-guard-2", "Guard", "Staff Engineer, Identity & Security", "Agent · Engineering"),
+        } };
+        var taken = await w.Agents().Import(renamed);
+        Status(taken).Should().Be(409);
+        Body(taken).GetProperty("message").GetString().Should().Contain("already linked to eng-guard");
+
+        // the same bot listed twice (refused by the payload check, before matching)
+        var twice = Bundle() with { Bots = new List<AgentsController.ImportBot>
+        {
+            new("manager", "Lead", "Factory Manager", "Agent · Operations"),
+            new("manager", "Lead", "Factory Manager", "Agent · Operations"),
+        } };
+        Status(await w.Agents().Import(twice)).Should().BeOneOf(400, 409);
+
+        // nothing moved: same accounts, same links, no new accounts
+        (await w.Profiles.ForCompanyAsync(Co)).Values.Select(p => (p.UserId, p.ExternalId)).Should().BeEquivalentTo(before);
+        (await w.Db.Users.CountAsync(u => u.Name == guardName)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task Import_keeps_the_sources_is_idempotent_and_keeps_admin_edits()
     {
         var w = await MakeAsync();

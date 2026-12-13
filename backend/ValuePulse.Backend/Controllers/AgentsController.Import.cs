@@ -90,11 +90,25 @@ public sealed partial class AgentsController
         var plan = new List<Planned>();
         var newRoles = new Dictionary<string, CatalogRole>();
         var matched = new HashSet<AgentOrgFiles.Row>();
+        var ambiguous = new SortedSet<string>();
+        foreach (var dup in p.Bots!.GroupBy(b => b.Bot).Where(g => g.Count() > 1)) ambiguous.Add($"{dup.Key} is listed {dup.Count()} times.");
         foreach (var bot in p.Bots!)
         {
             var planned = Plan(bot, rows, p.Routing, matched);
             var held = profiles.Values.FirstOrDefault(x => x.ExternalId == bot.Bot);
-            planned.User = accounts.FirstOrDefault(u => u.Id == held?.UserId) ?? accounts.FirstOrDefault(u => u.Name == planned.Name);
+            planned.User = accounts.FirstOrDefault(u => u.Id == held?.UserId);
+            if (planned.User == null)
+            {
+                // a name match is used only when it is unambiguous and the account is not already another bot's
+                var byName = accounts.Where(u => u.Name == planned.Name).ToList();
+                if (byName.Count > 1) ambiguous.Add($"{bot.Bot}: {byName.Count} agent accounts are named \"{planned.Name}\".");
+                else if (byName.Count == 1)
+                {
+                    var other = profiles.GetValueOrDefault(byName[0].Id)?.ExternalId;
+                    if (other != null && other != bot.Bot) ambiguous.Add($"{bot.Bot}: \"{planned.Name}\" is already linked to {other}.");
+                    else planned.User = byName[0];
+                }
+            }
             var key = AgentCatalog.KeyOf(planned.Want.Title);
             var catalog = AgentCatalog.BuiltIn.FirstOrDefault(r => r.Key == key) ?? ownRoles.FirstOrDefault(r => r.Key == key);
             if (catalog == null && key.Length > 0)
@@ -108,6 +122,9 @@ public sealed partial class AgentsController
         }
 
         // every check comes before the first write: an import is refused as a whole
+        foreach (var same in plan.Where(x => x.User != null).GroupBy(x => x.User!.Id).Where(g => g.Count() > 1))
+            ambiguous.Add($"{string.Join(", ", same.Select(x => x.Bot.Bot))} would all attach to the same agent account.");
+        if (ambiguous.Count > 0) return Conflict(new { message = "Some bots can't be matched safely: " + string.Join(" ", ambiguous) + " Nothing was changed." });
         var missing = new SortedSet<string>();
         foreach (var team in plan.Select(x => x.Team).Distinct(StringComparer.OrdinalIgnoreCase))
             if ((await TeamRoleAsync(team, create: false)).Problem is { } problem) missing.Add(problem);

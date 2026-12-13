@@ -15,9 +15,10 @@ public class CollabController : ControllerBase
     private readonly CollabChatService _chat;
     private readonly CollabRecordingService _rec;
     private readonly ICurrentUserContext _user;
+    private readonly CollabAgentService _agents;
 
-    public CollabController(CollabService svc, CollabMailService mail, CollabChatService chat, CollabRecordingService rec, ICurrentUserContext user)
-    { _svc = svc; _mail = mail; _chat = chat; _rec = rec; _user = user; }
+    public CollabController(CollabService svc, CollabMailService mail, CollabChatService chat, CollabRecordingService rec, ICurrentUserContext user, CollabAgentService agents)
+    { _svc = svc; _mail = mail; _chat = chat; _rec = rec; _user = user; _agents = agents; }
 
     private long C => _user.CompanyId;
     private long U => _user.UserId;
@@ -49,6 +50,24 @@ public class CollabController : ControllerBase
 
     [HttpPost("meetings/{id:guid}/cancel")]
     public Task<ActionResult> Cancel(Guid id, [FromQuery] string? scope, CancellationToken ct) => Run(() => _svc.CancelAsync(_user.CompanyId, _user.UserId, id, ct, scope));
+
+    // ---- AI agents in meetings ----
+
+    /// <summary>The company's AI agents for the guest picker (empty when the caller may not invite them).</summary>
+    [HttpGet("agents")]
+    public Task<ActionResult> Agents([FromQuery] Guid? meetingId, CancellationToken ct) => Run(() => _agents.ListAsync(C, U, meetingId, ct));
+
+    /// <summary>Agents that accepted join the meeting (when it is about to start or running) and post their status.</summary>
+    [HttpPost("meetings/{id:guid}/agents/join")]
+    public Task<ActionResult> AgentsJoin(Guid id, CancellationToken ct) => Run(async () =>
+    {
+        await _svc.GetAsync(C, U, id, ct); // the caller must be able to see the meeting
+        return await _agents.JoinForAsync(C, U, id, ct);
+    });
+
+    /// <summary>A question in the meeting chat; agents @mentioned answer in the chat.</summary>
+    [HttpPost("meetings/{id:guid}/agents/ask")]
+    public Task<ActionResult> AgentsAsk(Guid id, [FromBody] CollabPostInput p, CancellationToken ct) => Run(() => _agents.AskAsync(C, U, id, p.Body, ct));
 
     [HttpGet("calendar/people/{personId:long}")]
     public Task<ActionResult> PersonCalendar(long personId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken ct) =>

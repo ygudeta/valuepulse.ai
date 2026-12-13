@@ -191,12 +191,22 @@ const restore = () => {
 };
 
 /** recipients as chips; typing suggests people (CollabIQ mailboxes first) */
-export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string; autofocus?: boolean }> = () => {
+export const Recipients: m.ClosureComponent<{
+    list: Array<string>;
+    label: string;
+    autofocus?: boolean;
+    /** the calendar's guest picker also offers the company's AI agents (when the person may invite them) */
+    agents?: boolean;
+    /** the meeting being edited: only its organizer may invite agents */
+    meetingId?: string;
+}> = () => {
     // whoever shows the field first loads the people (Mail, Calendar guests…)
     if (!composer.people.length) collabApi.people().then((p) => ((composer.people = p), m.redraw()));
     let text = "",
         active = 0,
+        agentList: Array<Collab.Agent> | null = null,
         input: HTMLInputElement | null = null;
+    const isAgent = (email: string) => !!agentList?.some((a) => a.email.toLowerCase() == email.toLowerCase());
     const add = (list: Array<string>, raw: string) => {
         for (const x of raw
             .split(/[,;\n]+/)
@@ -207,27 +217,45 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
     };
     return {
         view: ({ attrs }) => {
+            if (attrs.agents && agentList == null) {
+                agentList = [];
+                collabApi
+                    .agents(attrs.meetingId)
+                    .then((r) => ((agentList = r.agents), m.redraw()))
+                    .catch(() => m.redraw());
+            }
             const t = text.trim().toLowerCase();
-            const hits = t
-                ? composer.people
-                      .filter((p) => (p.name + " " + (p.mailbox ?? "") + " " + p.email).toLowerCase().includes(t))
-                      .map((p) => ({ name: p.name, email: p.mailbox ?? p.email, online: p.online }))
-                      .filter((p) => !attrs.list.some((x) => x.includes(p.email)))
-                      .slice(0, 6)
+            const fresh = <T extends { email: string }>(rows: Array<T>) => rows.filter((p) => !attrs.list.some((x) => x.includes(p.email)));
+            const agentHits = !t
+                ? []
+                : fresh(
+                      (attrs.agents ? (agentList ?? []) : [])
+                          .filter((a) => a.name.toLowerCase().includes(t))
+                          .map((a) => ({ name: a.name, email: a.email, online: undefined as boolean | undefined, agent: true })),
+                  );
+            // people are listed as ever; agents come in addition, in their own group below them
+            const peopleHits = t
+                ? fresh(
+                      composer.people
+                          .filter((p) => (p.name + " " + (p.mailbox ?? "") + " " + p.email).toLowerCase().includes(t))
+                          .map((p) => ({ name: p.name, email: p.mailbox ?? p.email, online: p.online as boolean | undefined, agent: false })),
+                  ).slice(0, 6)
                 : [];
+            const hits = [...peopleHits, ...agentHits.slice(0, 6)];
             return (
                 <div data-rcpt onclick={() => input?.focus()}>
                     <span data-rcpt-label>{attrs.label}</span>
                     {attrs.list.map((x, i) => {
                         const email = /<([^>]+)>/.exec(x)?.[1] ?? x;
-                        const name = stripTags(x).trim() || email;
+                        const name = (stripTags(x).trim() || email).replace(/\s*\(AI agent\)\s*$/i, "");
                         const bad = !/^[^@\s]+@[^@\s]+$/.test(email);
                         return (
                             <span data-chip data-bad={bad} title={email}>
-                                <span data-avatar data-small style={`--h:${hue(email)}`}>
+                                <span data-avatar data-small data-agent={isAgent(email)} style={`--h:${hue(email)}`}>
                                     {initials(name)}
                                 </span>
                                 {name}
+                                {isAgent(email) && <small data-agent-badge>AI agent</small>}
                                 <button
                                     type="button"
                                     aria-label={$L.l2838}
@@ -256,6 +284,9 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                             if (hits.length && (e.key == "ArrowDown" || e.key == "ArrowUp")) {
                                 e.preventDefault();
                                 active = (active + (e.key == "ArrowDown" ? 1 : hits.length - 1)) % hits.length;
+                                // the list scrolls when people and agents don't both fit: keep the highlighted one in view
+                                const list = (e.target as HTMLElement).parentElement?.querySelector("[data-rcpt-suggest]");
+                                list?.querySelectorAll("button")[active]?.scrollIntoView({ block: "nearest" });
                             } else if ((e.key == "Enter" || e.key == "Tab") && hits.length) {
                                 e.preventDefault();
                                 attrs.list.push(`${hits[active]!.name} <${hits[active]!.email}>`);
@@ -269,6 +300,7 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                         <ul data-rcpt-suggest>
                             {hits.map((p, i) => (
                                 <li>
+                                    {p.agent && i == peopleHits.length && <div data-rcpt-group>AI agents</div>}
                                     <button
                                         type="button"
                                         data-active={i == active}
@@ -281,13 +313,14 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                                         <span
                                             data-avatar
                                             data-small
+                                            data-agent={p.agent}
                                             style={`--h:${hue(p.email)}`}
                                             data-presence={!!p.online}
                                         >
                                             {initials(p.name)}
                                         </span>
-                                        <b>{p.name}</b>
-                                        <small>{p.email}</small>
+                                        <b>{p.agent ? p.name.replace(/\s*\(AI agent\)\s*$/i, "") : p.name}</b>
+                                        {p.agent ? <small data-agent-badge>AI agent</small> : <small>{p.email}</small>}
                                     </button>
                                 </li>
                             ))}

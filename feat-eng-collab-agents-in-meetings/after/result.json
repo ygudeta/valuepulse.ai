@@ -3,13 +3,13 @@
  "failure": null,
  "appScreens": [
   "/collab/calendar",
-  "/workiq/wiki/page/90",
+  "/workiq/wiki/page/101",
   "/collab/meet",
   "/access/audit",
-  "/access/integrations"
+  "/access/agents"
  ],
  "a11y": [],
- "seconds": 235.8,
+ "seconds": 224.5,
  "steps": [
   "Open CollabIQ Calendar",
   "New event: Standup with agents, tomorrow 9:00",
@@ -34,13 +34,13 @@
   "Audit log, searched for acceptance: one row under each agent's account",
   "Audit log: who asked and who invited, and the meeting by name, without the question's words",
   "Regression: an ordinary meeting with people only has no agents, no agent note and no agent buttons",
-  "Integrations: add a test agent with an agent role; its one-time client id and secret are blurred",
+  "Access management, Agents: add a test agent with an agent role; its one-time client id and secret are blurred",
   "Invite the test agent from the calendar: it shows Accepted",
   "A3: with the agent's own token, its calendar lists the event",
   "A8: with the agent's own token, adding a guest is refused (403) and the guest list is unchanged",
   "People only: the guest picker lists people without an AI agent badge",
   "People only: after saving, each person shows a pending RSVP (email delivery not tested)",
-  "Clean up: the agent test meetings are cancelled, the test agent and test work item deleted"
+  "Clean up: the agent test meetings are cancelled, the test agent deactivated, the test work item deleted"
  ],
  "pageErrors": [],
  "mp4": "journey.mp4",

@@ -1,2 +1,7 @@
 # <sha256>  <release asset name>
-# Not pinned yet: the build station has no network access, and a checksum must never be written without the file.
+# Oxigraph 0.4.11 (GitHub release v0.4.11). The release publishes no checksums: each file was downloaded twice over HTTPS
+# on 2026-12-13 and both copies matched.
+f47429c9e5ef8082448d4792fc789d92c0dc761704fc78aec2e72b9b5d863c36  oxigraph_v0.4.11_aarch64_apple
+7e08348fe1d86ffc6182833494110ecdf22164756d245aee0e13b72e905bb09f  oxigraph_v0.4.11_x86_64_apple
+8f4a374c3a0b135eee70ab238c4f3f91c62d4d0e79bda56c5af3e944c2b132ec  oxigraph_v0.4.11_x86_64_linux_gnu
+c23506b6ff9c729dde413abc19d74f9ad5a793213f1e2f37dcac8160d4b22be3  oxigraph_v0.4.11_aarch64_linux_gnu

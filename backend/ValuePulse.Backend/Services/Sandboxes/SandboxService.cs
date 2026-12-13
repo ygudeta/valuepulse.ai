@@ -386,7 +386,7 @@ public sealed partial class SandboxService
             await _checkout.CloneAsync(template.Repository, template.Branch, folder, ct);
             await provider.CopyInAsync(sandbox.ContainerId, folder, Workspace, ct);
             var head = await provider.ExecAsync(sandbox.ContainerId, $"cd {Workspace} && git checkout -q -b {Quote(sandbox.Branch)} && git rev-parse HEAD", TimeSpan.FromMinutes(1), 4096, null, ct);
-            if (head.ExitCode != 0) throw new SandboxException(409, "The task branch could not be created. The image needs git.");
+            if (head.ExitCode != 0) throw new SandboxException(409, $"The task branch could not be created: {SandboxMask.Apply(Tail(head.Text))}");
             sandbox.BaseCommit = head.Text.Trim();
             await StepAsync("Setup");
             foreach (var command in Lines(template.SetupCommands))
@@ -616,7 +616,8 @@ public sealed partial class SandboxService
             _shared.Ended(id);
             row.DurationMs = timer.ElapsedMilliseconds;
             await TouchAsync(sandbox);
-            await AuditAsync(me.CompanyId, id.ToString(), me.UserId, "sandbox.command.done", row.ExitCode == 0,
+            // the command was allowed whatever it returned: "denied" means refused, the exit code is in the detail
+            await AuditAsync(me.CompanyId, id.ToString(), me.UserId, "sandbox.command.done", true,
                 $"task {sandbox.TaskKey}: exit {(row.ExitCode?.ToString() ?? "unknown")}, {row.DurationMs} ms");
         }
         return row;
@@ -666,7 +667,7 @@ public sealed partial class SandboxService
         };
     }
 
-    public object View(SandboxDb s, SandboxUsage? usage)
+    public object View(SandboxDb s, SandboxUsage? usage, int savedFiles = 0)
     {
         var live = SandboxStates.Live.Contains(s.State);
         var timeLimit = s.CreatedAt.AddMinutes(s.TimeLimitMinutes);
@@ -676,7 +677,7 @@ public sealed partial class SandboxService
             s.Id, s.AgentId, s.AgentName, s.TaskKey, s.TaskTitle, s.TemplateName, s.HostName, s.Branch, s.State, s.Step, s.Reason, s.StopReason,
             s.Cpu, s.MemoryMb, s.DiskMb, s.CreatedAt, s.EndedAt, s.RecordingState,
             StopsAt = !live ? (DateTime?)null : idle < timeLimit && !_shared.IsBusy(s.Id) ? idle : timeLimit,
-            CpuPercent = usage?.CpuPercent, MemoryUsed = usage?.Memory,
+            CpuPercent = usage?.CpuPercent, MemoryUsed = usage?.Memory, SavedFiles = savedFiles,
         };
     }
 

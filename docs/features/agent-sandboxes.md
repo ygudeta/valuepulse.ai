@@ -140,6 +140,12 @@ Share of agent tickets whose build and recording ran in a sandbox; zero sandboxe
 ## Out of scope
 Building any provider other than local Docker; the vault itself (W14); interactive terminal or taking over a sandbox; MCP tools for sandboxes; changing the factory's own tools; the organisation's data model, skill profiles, role catalog, org chart and import (W16); pushing from a sandbox; masking data while copying; copying the search index; automatic retention and size limits for saved files (they are kept until a follow-up adds this); assigning work, stand-ups and agent documents (other tickets); building images from the UI; snapshots and resume.
 
+## Follow-up ticket proposed: databases and repository sign-in
+- **Ruling: database copies (A29–A33) and private repository sign-in (A34–A37), with A38 and the database parts of A3, A9, A13, A14, A24 and A25, move to a follow-up ticket** · they are steps 2 and 3 of the build order, each adds stored credentials and access to company data that needs its own owner approval and security review, and adding them would more than double this change · until then a sandbox starts with no database, only public repositories check out, and agents that need data cannot use a sandbox.
+
+### Verified on a real engine (2026-12-13)
+The journey ran on local Docker with the base image: checkout and task branch, two app processes, allow list and None networks, headless browser and recording (with a second one waiting), release, admin stop, quota refusal, idle stop, time limit, audit, and the views of the responsible person and of a person without access. Not exercised there: the Open network, the disk limit, a server restart and Docker hosts other than this one.
+
 ## Risk
 Owner approval needed: new permissions and access rules, stored host, database and repository credentials, copies of a company database that agents can read, server settings, database migrations, deletion of sandbox databases, control of the local container engine.
 

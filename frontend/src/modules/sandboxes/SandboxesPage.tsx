@@ -25,6 +25,7 @@ type Sandbox = {
     cpuPercent?: number;
     memoryUsed?: string;
     recordingState?: string;
+    savedFiles?: number;
 };
 type Detail = {
     sandbox: Sandbox;
@@ -148,8 +149,8 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
         return table(
             tab,
             running
-                ? ["Agent", "Task", "Age", "CPU", "Memory", "Stops in", "State", "Actions"]
-                : ["Agent", "Task", "Template", "Ran", "State", "What happened", "Actions"],
+                ? ["Agent", "Task", "Age", "CPU", "Memory", "Stops in", "State", "Template and host", "Actions"]
+                : ["Agent", "Task", "Template", "Ran", "State", "What happened", "Saved files", "Actions"],
             rows.map((s) => (
                 <tr key={s.id}>
                     <td>{s.agentName}</td>
@@ -163,12 +164,16 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                               <td>{s.memoryUsed ?? `— / ${s.memoryMb} MB`}</td>,
                               <td>{left(s.stopsAt)}</td>,
                               <td>{s.step ? `${s.state}: ${s.step}` : s.state}</td>,
+                              <td>
+                                  {s.templateName} on {s.hostName}
+                              </td>,
                           ]
                         : [
                               <td>{s.templateName}</td>,
                               <td>{s.endedAt ? age(s.createdAt, new Date(s.endedAt).getTime()) : "—"}</td>,
                               <td>{s.state}</td>,
                               <td>{s.stopReason || s.reason}</td>,
+                              <td>{s.savedFiles ?? 0}</td>,
                           ]}
                     <td>
                         {m(m.route.Link, { href: `/sandboxes/${s.id}` }, "Open")}
@@ -572,7 +577,8 @@ export const SandboxesPage: m.ClosureComponent = () => {
                     {error && <p role="alert">{error}</p>}
                     {access &&
                         (id
-                            ? m(One, { key: id, id })
+                            ? // keyed so another sandbox gets a fresh page; in its own list, because siblings must all be keyed or none
+                              [m(One, { key: id, id })]
                             : access.canSee
                               ? m(List, { access })
                               : m("p", { role: "status" }, "You don't have access to sandboxes. Ask an administrator for the Use or Manage sandboxes permission."))}

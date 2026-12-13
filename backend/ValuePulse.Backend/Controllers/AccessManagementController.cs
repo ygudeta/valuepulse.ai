@@ -282,7 +282,7 @@ public sealed partial class AccessManagementController : ControllerBase
         {
             var existing = current.FirstOrDefault(x => x.Scope == scope && x.Permission == perm && x.Live);
             if (existing != null) { next.Add(existing); continue; }
-            if (!Can(scope, perm)) { missing.Add($"{scope}:{perm}"); continue; }
+            if (!DirectoryGuard.MayGrant(User, scope, perm)) { missing.Add($"{scope}:{perm}"); continue; }
             next.Add(new UserPermissionExtra { Scope = scope, Permission = perm, ExpiresAt = body.ExpiresAt, Reason = body.Reason, By = Me, At = DateTime.UtcNow });
         }
         if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));

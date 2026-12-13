@@ -125,7 +125,13 @@ public sealed class SandboxesController : ControllerBase
     {
         var rows = await _sandboxes.ListAsync(me, history, ct);
         var usage = await Task.WhenAll(history ? rows.Select(_ => Task.FromResult<SandboxUsage?>(null)).ToArray() : await UsagesAsync(rows, ct));
-        return Ok(rows.Select((s, i) => _sandboxes.View(s, usage[i])));
+        // what each one left behind: uploads are the agent's own input, so they don't count as saved
+        var ids = rows.Select(s => s.Id).ToList();
+        var saved = history
+            ? await _db.SandboxFiles.AsNoTracking().Where(f => ids.Contains(f.SandboxId) && f.Kind != "upload")
+                .GroupBy(f => f.SandboxId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct)
+            : new Dictionary<Guid, int>();
+        return Ok(rows.Select((s, i) => _sandboxes.View(s, usage[i], saved.GetValueOrDefault(s.Id))));
     }, ct);
 
     private async Task<Task<SandboxUsage?>[]> UsagesAsync(List<SandboxDb> rows, CancellationToken ct)

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ValuePulse.Backend.API.Services.Sandboxes;
 
@@ -163,12 +164,27 @@ public sealed class SandboxDbContext : DbContext
         model.Entity<SandboxCommandDb>().HasIndex(x => x.SandboxId);
         model.Entity<SandboxFileDb>().HasIndex(x => x.SandboxId);
         model.Entity<SandboxQuotaDb>().HasIndex(x => new { x.CompanyId, x.Subject }).IsUnique();
+
+        // every time here is UTC; saying so makes it leave the server with its zone, or a browser reads it as local time
+        var utc = new ValueConverter<DateTime, DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        foreach (var property in model.Model.GetEntityTypes().SelectMany(t => t.GetProperties()))
+            if (property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)) property.SetValueConverter(utc);
     }
 
     private static readonly SemaphoreSlim SchemaGate = new(1, 1);
     private static bool _schemaReady;
 
-    /// <summary>Creates the sandbox tables the first time they are needed. Only adds; nothing is altered or dropped.</summary>
+    /// <summary>Columns added after a table's first version: nullable, so adding them leaves every row as it was.</summary>
+    private string AddedColumns()
+    {
+        var table = Model.FindEntityType(typeof(SandboxDb))!;
+        var name = table.GetTableName();
+        return string.Concat(new[] { nameof(SandboxDb.RecordingState), nameof(SandboxDb.RecordingAskedAt) }
+            .Select(p => table.FindProperty(p)!)
+            .Select(p => $"ALTER TABLE \"{name}\" ADD COLUMN IF NOT EXISTS \"{p.GetColumnName()}\" {p.GetColumnType()};"));
+    }
+
+    /// <summary>Creates the sandbox tables the first time they are needed. Only adds; nothing is changed or dropped.</summary>
     public async Task EnsureSchemaAsync(CancellationToken ct = default)
     {
         if (_schemaReady || !Database.IsRelational()) return;
@@ -181,6 +197,8 @@ public sealed class SandboxDbContext : DbContext
                 .Replace("CREATE UNIQUE INDEX ", "CREATE UNIQUE INDEX IF NOT EXISTS ")
                 .Replace("CREATE INDEX ", "CREATE INDEX IF NOT EXISTS ");
             await Database.ExecuteSqlRawAsync(sql.Replace("{", "{{").Replace("}", "}}"), ct);
+            // an installation that switched the feature on before recording existed has the table without these
+            await Database.ExecuteSqlRawAsync(AddedColumns(), ct);
             _schemaReady = true;
         }
         finally { SchemaGate.Release(); }

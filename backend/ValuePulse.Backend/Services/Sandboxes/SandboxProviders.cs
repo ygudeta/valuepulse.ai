@@ -296,11 +296,29 @@ public sealed class LocalDockerProvider : ISandboxProvider
     {
         // unpacked inside the container by its own user, so the files belong to it
         using var tar = new MemoryStream();
-        await TarFile.CreateFromDirectoryAsync(localDirectory, tar, includeBaseDirectory: false, ct);
+        await WriteTarAsync(localDirectory, tar, ct);
         tar.Position = 0;
         var args = new[] { "exec", "-i", "--user", User, id, "sh", "-c", $"mkdir -p {targetDirectory} && tar -xf - -C {targetDirectory}" };
         var result = await DockerAsync(args, ct, TimeSpan.FromMinutes(5), tar);
         if (result.ExitCode != 0) throw new SandboxException(409, "The files could not be copied into the sandbox.");
+    }
+
+    /// <summary>
+    /// Everything in the folder, dot files included (the framework's own helper leaves out .git). A link is stored as a
+    /// link and never followed, so a repository can't pull the server's own files into its sandbox.
+    /// </summary>
+    public static async Task WriteTarAsync(string directory, Stream output, CancellationToken ct)
+    {
+        await using var writer = new TarWriter(output, leaveOpen: true);
+        var everything = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false };
+        var folders = new Stack<DirectoryInfo>();
+        folders.Push(new DirectoryInfo(directory));
+        while (folders.Count > 0)
+            foreach (var entry in folders.Pop().EnumerateFileSystemInfos("*", everything))
+            {
+                await writer.WriteEntryAsync(entry.FullName, Path.GetRelativePath(directory, entry.FullName).Replace('\\', '/'), ct);
+                if (entry is DirectoryInfo folder && folder.LinkTarget == null) folders.Push(folder);
+            }
     }
 
     public async Task<SandboxUsage?> UsageAsync(string id, CancellationToken ct)

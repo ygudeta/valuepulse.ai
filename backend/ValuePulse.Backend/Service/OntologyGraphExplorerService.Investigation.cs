@@ -670,7 +670,14 @@ namespace ValuePulse.Backend.API.Service
             static string Role(string col) => Norm(System.Text.RegularExpressions.Regex.Replace(col ?? "", "_?id$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
             string RoleCol((string LeftCol, string RightCol) p) => sameLeft ? p.RightCol : p.LeftCol;
             var text = Norm(roleText);
-            var hits = pairs.Where(p => Role(RoleCol(p)) is { Length: > 0 } r && text.Contains(r)).ToList();
+            // The exact column (or its role) wins. Otherwise the longest role in the words: HAS_BILLING_ADDRESS also
+            // contains "address", which must not make billing_address_id unreachable beside address_id.
+            var hits = pairs.Where(p => Norm(RoleCol(p)) == text || Role(RoleCol(p)) == text).ToList();
+            if (hits.Count != 1)
+            {
+                var contained = pairs.Where(p => Role(RoleCol(p)) is { Length: > 0 } r && text.Contains(r)).ToList();
+                hits = contained.Where(p => !contained.Any(o => Role(RoleCol(o)) is var longer && Role(RoleCol(p)) is var r && longer != r && longer.Contains(r))).ToList();
+            }
             if (hits.Count == 1) return (hits, null);
             return (pairs, string.Join(", ", pairs.Select(RoleCol)));
         }

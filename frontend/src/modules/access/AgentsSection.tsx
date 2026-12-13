@@ -634,7 +634,6 @@ export const AgentsSection: m.ClosureComponent = () => {
 
                 {hiring &&
                     m(AgentHire, {
-                        key: hiring,
                         mode: hiring,
                         people,
                         managers: [...people, ...list.filter((x) => x.status != "retired")],

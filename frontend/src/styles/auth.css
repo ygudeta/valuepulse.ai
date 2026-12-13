@@ -328,7 +328,8 @@
     [data-chip-needs] {
         @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-warning vp:bg-warning/10 vp:px-2 vp:py-0.5 vp:text-xs;
     }
-    [data-agent-profile] {
+    [data-agent-profile],
+    [data-skills-view] {
         @apply vp:mb-3 vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-4 vp:gap-y-1 vp:text-sm;
         dt {
             @apply vp:opacity-70;

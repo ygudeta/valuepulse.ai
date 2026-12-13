@@ -317,8 +317,9 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
                 ) : attrs.mode == "catalog" ? (
                     catalog(attrs, false)
                 ) : (
-                    <div data-integration-form data-hire-step={step} key={step}>
-                        {stepBody(attrs)}
+                    <div data-integration-form data-hire-step={step}>
+                        {/* one keyed child per step, so no field keeps the text of the step before */}
+                        {[<div key={step} class="vp:contents">{stepBody(attrs)}</div>]}
                     </div>
                 )}
                 {error && (

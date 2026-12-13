@@ -108,7 +108,7 @@ const row = (label: string, items: (string | undefined)[], key: string) =>
     items.filter(Boolean).length ? [<dt>{label}</dt>, <dd data-skill={key}>{items.map((x) => <div>{x}</div>)}</dd>] : null;
 
 export const skillView = (s: Skills) => (
-    <dl data-agent-profile>
+    <dl data-skills-view>
         {row($L.l9001, [s.seniority], "seniority")}
         {row($L.l9004, s.expertise, "expertise")}
         {row($L.l9002, s.skills.map((k) => `${k.name} · ${k.level}`), "skills")}

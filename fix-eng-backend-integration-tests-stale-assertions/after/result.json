@@ -1,0 +1,30 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/integrations",
+  "/collab/chat"
+ ],
+ "seconds": 18.4,
+ "steps": [
+  "Open Access management \u2192 Integrations",
+  "Open the Bridge AI agent integration",
+  "Add a picture (PNG under 256 KB)",
+  "Open CollabIQ #ai-factory",
+  "Open Bridge's conversation: the picture shows next to its messages",
+  "Remove the picture (cleanup)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-integrations.png",
+  "02-detail.png",
+  "03-picture-on-row.png",
+  "04-channel.png",
+  "05-picture-in-collabiq.png",
+  "06-removed.png",
+  "failure.png"
+ ]
+}

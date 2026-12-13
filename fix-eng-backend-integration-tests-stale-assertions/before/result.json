@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "failure": null,
+ "seconds": 1.7,
+ "steps": [
+  "Real test run with the stale expectations: 22 passed, 4 failed"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-home.png",
+  "01-test-result.png",
+  "failure.png"
+ ]
+}

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Shared;
@@ -33,7 +34,24 @@ public sealed class AgentRoleCatalogController : ControllerBase
     {
         if (!CanView) return No();
         var own = await _store.RolesAsync(_current.CompanyId);
-        return Ok(new { roles = AgentCatalog.BuiltIn.Concat(own.OrderBy(r => r.Title)), canEdit = CanEdit });
+        var all = AgentCatalog.BuiltIn.Concat(own.OrderBy(r => r.Title)).ToList();
+        // what each team's agent role permits, in the words of the Roles screen, for the Access step of hiring
+        var labels = ValuePulse.Backend.Models.API.Governance.GovernancePermissionDictionary.CreateScopes().ToDictionary(s => s.Key);
+        var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == _current.CompanyId).ToListAsync();
+        var teams = all.Select(r => r.Team).Concat(roles.Where(r => AgentRules.IsAgentRole(r.Name)).Select(r => r.Name[AgentRules.RolePrefix.Length..]))
+            .Distinct(StringComparer.OrdinalIgnoreCase).Order().Select(team =>
+            {
+                var role = roles.FirstOrDefault(r => string.Equals(r.Name, AgentRules.RolePrefix + team, StringComparison.OrdinalIgnoreCase));
+                var scopes = role?.Scopes ?? AgentsController.LeastPrivilege();
+                return new
+                {
+                    team,
+                    exists = role != null,
+                    permissions = scopes.Where(kv => labels.ContainsKey(kv.Key)).Select(kv =>
+                        $"{labels[kv.Key].Label}: {string.Join(", ", labels[kv.Key].Permissions.Where(p => kv.Value.Contains(p.Key)).Select(p => p.Label))}"),
+                };
+            }).ToList();
+        return Ok(new { roles = all, canEdit = CanEdit, teams });
     }
 
     private static string? Problem(CatalogRole r)

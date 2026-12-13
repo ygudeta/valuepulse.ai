@@ -11,7 +11,7 @@ namespace ValuePulse.Backend.API.Controllers;
 public sealed partial class AgentsController
 {
     /// <summary>What a team's agent role gets when it doesn't exist yet: its own documents and team chat, nothing to administer.</summary>
-    private static Dictionary<string, List<string>> LeastPrivilege() => new()
+    internal static Dictionary<string, List<string>> LeastPrivilege() => new()
     {
         ["workiq"] = new() { "workiqAccess", "workiqFileCreate", "workiqFileShare" },
         ["collabiq"] = new() { "collabAccess" },

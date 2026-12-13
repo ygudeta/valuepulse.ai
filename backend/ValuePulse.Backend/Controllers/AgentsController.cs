@@ -71,7 +71,8 @@ public sealed partial class AgentsController : ControllerBase
         bool NeedsResponsible, string Responsibilities, string? Voice, string? ExternalId, string? Image, string Status, DateTime CreatedAt,
         DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null,
         string? ManagerId = null, string? ManagerName = null, string? DepartmentId = null, string? Department = null, decimal? DailyBudgetUsd = null,
-        decimal SpentTodayUsd = 0, decimal SpentMonthUsd = 0, string BudgetState = "none", string? PausedReason = null);
+        decimal SpentTodayUsd = 0, decimal SpentMonthUsd = 0, string BudgetState = "none", string? PausedReason = null,
+        IReadOnlyDictionary<string, string>? Source = null);
     public sealed record OrgNode(string Id, string Name, string Kind, string Title, string? Department, string? ManagerId, string? Status);
 
     private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
@@ -159,7 +160,8 @@ public sealed partial class AgentsController : ControllerBase
             profile?.Responsibilities ?? "", profile?.Voice, profile?.ExternalId, AvatarImage.Url(_blob, user.Image), status,
             sp?.CreatedAt ?? user.CreatedDate, sp?.LastUsedAt, secrets, extraAreas, activity ? await ActivityAsync(user.Id) : null,
             managerId?.ToString(), manager, profile?.DepartmentId, department,profile?.DailyBudgetUsd, used.Today, used.Month,
-            AgentSpend.State(profile?.DailyBudgetUsd, used.Today), orphaned ? "responsible_inactive" : null);
+            AgentSpend.State(profile?.DailyBudgetUsd, used.Today), orphaned ? "responsible_inactive" : null,
+            activity && profile?.Source.Count > 0 ? profile.Source : null);
     }
 
     /// <summary>The agent's history, newest first, as event codes the screen puts into words. Never a secret or token.</summary>

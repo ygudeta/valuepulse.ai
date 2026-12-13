@@ -4,6 +4,8 @@ import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { copy } from "@modules/auth/MfaPage";
 import { AgentActivity } from "@modules/access/AgentActivity";
+import { AgentProfileTab } from "@modules/access/AgentSkills";
+import { AgentHire, type Limits } from "@modules/access/AgentHire";
 
 /**
  * Access management → Agents: AI agents as colleagues. Each has a title, an agent role (its team), a responsible person,
@@ -38,6 +40,7 @@ type Agent = {
     spentMonthUsd?: number;
     budgetState?: "none" | "ok" | "warning" | "reached";
     pausedReason?: string | null;
+    source?: Record<string, string> | null;
 };
 type Option = { id: string; name: string };
 type OrgNode = { id: string; name: string; kind: "person" | "agent"; department?: string | null; managerId?: string | null; status?: string | null };
@@ -163,7 +166,8 @@ export const AgentsSection: m.ClosureComponent = () => {
         error = "",
         formError = "",
         busy = false,
-        creating = false,
+        hiring: "" | "catalog" | "hire" = "",
+        limits: Limits | undefined,
         editing = false,
         form = blank(),
         shown: { agentId: string; clientId: string; secret: string } | null = null,
@@ -173,8 +177,9 @@ export const AgentsSection: m.ClosureComponent = () => {
 
     const load = async () => {
         try {
-            const r = await api<{ agents: Agent[]; canEdit: boolean; tokenUrl: string; departments?: Option[] }>("/access/agents");
+            const r = await api<{ agents: Agent[]; canEdit: boolean; tokenUrl: string; departments?: Option[]; limits?: Limits }>("/access/agents");
             list = r.agents;
+            limits = r.limits;
             departments = r.departments ?? [];
             if (showOrg) org = (await api<{ nodes: OrgNode[] }>("/access/agents/orgchart")).nodes;
             canEdit = r.canEdit;
@@ -233,9 +238,7 @@ export const AgentsSection: m.ClosureComponent = () => {
         `curl -s -X POST ${tokenUrl} \\\n  -d grant_type=client_credentials \\\n  -d client_id=${clientId} \\\n  -d client_secret=${secret}`;
 
     const problem = () =>
-        !form.name.trim()
-            ? $L.l6840
-            : !form.title.trim()
+        !form.title.trim()
               ? $L.l6841
               : !form.roleId
                 ? $L.l6842
@@ -255,20 +258,18 @@ export const AgentsSection: m.ClosureComponent = () => {
         departmentId: form.departmentId,
         dailyBudgetUsd: form.budget.trim() ? Number(form.budget) : -1,
     });
-    const create = (e: Event) => {
-        e.preventDefault();
-        formError = problem();
-        if (formError) return;
+    const hired = (r: { agent: { id: string; clientId: string }; secret: string }, picture: File | null) => {
+        shown = { agentId: r.agent.id, clientId: r.agent.clientId, secret: r.secret };
+        hiring = "";
+        // the agent exists now: a picture that can't be stored is reported without hiding its secret
         act(async () => {
-            const r = await api<{ agent: Agent; secret: string }>("/access/agents", "POST", { ...body(), name: form.name.trim() });
-            shown = { agentId: r.agent.id, clientId: r.agent.clientId, secret: r.secret };
-            creating = false;
-            // the agent exists now: a picture that can't be stored is reported without hiding its secret
-            if (form.picture) await setPicture(r.agent.id, form.picture);
+            if (picture) await setPicture(r.agent.id, picture);
         });
     };
     const save = (a: Agent) => (e: Event) => {
         e.preventDefault();
+        formError = problem();
+        if (formError) return;
         act(async () => {
             const b = body();
             await api(`/access/agents/${a.id}`, "PATCH", {
@@ -297,7 +298,7 @@ export const AgentsSection: m.ClosureComponent = () => {
         if (!form.roleId) form.roleId = a.role.id;
     };
 
-    const fields = (mode: "create" | "edit") => [
+    const fields = () => [
         <label>
             <span>{$L.l5524}</span>
             <input
@@ -343,7 +344,7 @@ export const AgentsSection: m.ClosureComponent = () => {
             <span>{$L.l6862}</span>
             <select class="vp:select vp:select-sm" name="manager" value={form.managerId} onchange={(e: Event) => (form.managerId = value(e))}>
                 <option value="">{$L.l6863}</option>
-                {[...people, ...list.filter((x) => x.status != "retired" && !(mode == "edit" && x.id == open))].map((p) => (
+                {[...people, ...list.filter((x) => x.status != "retired" && x.id != open)].map((p) => (
                     <option value={p.id}>{p.name}</option>
                 ))}
             </select>
@@ -389,18 +390,6 @@ export const AgentsSection: m.ClosureComponent = () => {
                 ))}
             </select>
         </label>,
-        mode == "create" && (
-            <label>
-                <span>{$L.l6809}</span>
-                <input
-                    type="file"
-                    class="vp:file-input vp:file-input-sm"
-                    name="picture"
-                    accept="image/png,image/jpeg"
-                    onchange={(e: Event) => (form.picture = (e.target as HTMLInputElement).files?.[0] ?? null)}
-                />
-            </label>
-        ),
         formError && (
             <p data-error role="alert" tabindex={-1} oncreate={reveal}>
                 {formError}
@@ -440,7 +429,7 @@ export const AgentsSection: m.ClosureComponent = () => {
         <div data-agent-detail={a.id}>
             {editing ? (
                 <form data-integration-form novalidate onsubmit={save(a)}>
-                    {fields("edit")}
+                    {fields()}
                     <footer>
                         <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((editing = false), (formError = ""))}>
                             {$L.l080}
@@ -482,6 +471,7 @@ export const AgentsSection: m.ClosureComponent = () => {
                     </dd>
                 </dl>
             )}
+            {m(AgentProfileTab, { agentId: a.id, canEdit: canEdit && a.status != "retired", source: a.source })}
             <h4>{$L.l5532}</h4>
             <ul data-secrets>
                 {a.secrets.map((s) => (
@@ -613,19 +603,28 @@ export const AgentsSection: m.ClosureComponent = () => {
                     >
                         <i class="vp:i-[hugeicons--hierarchy]" aria-hidden="true" /> {showOrg ? $L.l6878 : $L.l6877}
                     </button>
-                    {canEdit && !creating && (
-                        <button
-                            type="button"
-                            class="vp:btn vp:btn-primary vp:btn-sm"
-                            data-new-agent
-                            onclick={() => ((creating = true), (editing = false), (formError = ""), (form = blank()))}
-                        >
-                            <i class="vp:i-[hugeicons--add-01]" aria-hidden="true" /> {$L.l6802}
+                    {canEdit && !hiring && (
+                        <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" data-catalog-open onclick={() => (hiring = "catalog")}>
+                            {$L.l9059}
+                        </button>
+                    )}
+                    {canEdit && !hiring && (
+                        <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" data-new-agent onclick={() => ((hiring = "hire"), (editing = false))}>
+                            <i class="vp:i-[hugeicons--add-01]" aria-hidden="true" /> {$L.l9060}
                         </button>
                     )}
                 </header>
                 <p data-explain>{$L.l6801}</p>
-                {error && !creating && !editing && (
+                {limits?.agentLimit != null && (
+                    <p data-agent-limit>{$L.l9066.replace("%used%", String(limits.agentsCounted)).replace("%limit%", String(limits.agentLimit))}</p>
+                )}
+                {limits?.monthlySpendUsd != null && (
+                    <p data-spend-limit data-budget={limits.spentMonthUsd >= limits.monthlySpendUsd ? "reached" : limits.spentMonthUsd >= limits.monthlySpendUsd * 0.8 ? "warning" : "ok"}>
+                        {$L.l9067.replace("%used%", usd(limits.spentMonthUsd)).replace("%limit%", usd(limits.monthlySpendUsd))}
+                        {limits.spentMonthUsd >= limits.monthlySpendUsd * 0.8 ? ` · ${limits.spentMonthUsd >= limits.monthlySpendUsd ? $L.l6870 : $L.l6869}` : ""}
+                    </p>
+                )}
+                {error && !editing && (
                     <p data-error role="alert">
                         {error}
                     </p>
@@ -633,19 +632,18 @@ export const AgentsSection: m.ClosureComponent = () => {
 
                 {shown && !secretInRow() && secretPanel(shown)}
 
-                {creating && (
-                    <form data-integration-form data-agent-form novalidate onsubmit={create}>
-                        {fields("create")}
-                        <footer>
-                            <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((creating = false), (formError = ""))}>
-                                {$L.l080}
-                            </button>
-                            <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy}>
-                                {$L.l6803}
-                            </button>
-                        </footer>
-                    </form>
-                )}
+                {hiring &&
+                    m(AgentHire, {
+                        key: hiring,
+                        mode: hiring,
+                        people,
+                        managers: [...people, ...list.filter((x) => x.status != "retired")],
+                        departments,
+                        limits,
+                        onhired: hired,
+                        onhire: () => (hiring = "hire"),
+                        oncancel: () => (hiring = ""),
+                    })}
 
                 {showOrg && (org ? orgChart(org) : <p class="vp:h-6 vp:skeleton" />)}
 

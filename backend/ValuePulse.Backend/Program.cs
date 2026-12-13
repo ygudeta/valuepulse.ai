@@ -311,6 +311,8 @@ namespace ValuePulse.Backend
             builder.Services.AddSignalR(o =>
             {
                 o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+                // a busy server or a long-polling browser can miss the 30 s default and get dropped mid-answer
+                ValuePulse.Backend.API.Services.HubTimeouts.Apply(o);
                 // hub work keeps knowing who asked even when the transport isn't a WebSocket
                 Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.Auth.HubUserFilter());
             });
@@ -1005,9 +1007,10 @@ namespace ValuePulse.Backend
 
             // liveness for load balancers and the deploy scripts (no data, no auth)
             app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-            app.MapHub<AgentHub>("/hub/AgentHub");
+            app.MapHub<AgentHub>("/hub/AgentHub", ValuePulse.Backend.API.Services.HubTimeouts.Apply);
             app.MapHub<DashboardHub>("/hub/DashboardHub");
-            app.MapHub<SearchHub>("/hubs/search");
+            // the home page's PulseIQ chat runs on the search hub, so it gets the same long-poll timing as the agent hub
+            app.MapHub<SearchHub>("/hubs/search", ValuePulse.Backend.API.Services.HubTimeouts.Apply);
             app.MapHub<ValuePulse.Backend.API.Services.Collab.CollabHub>("/hubs/collab");
 
 

@@ -26,7 +26,7 @@ public class AgentHiringTests
     private sealed class Ctx : ICurrentUserContext
     {
         public long UserId { get; init; }
-        public long CompanyId => Co;
+        public long CompanyId { get; init; } = Co;
         public long RoleId => 1;
     }
 
@@ -41,10 +41,12 @@ public class AgentHiringTests
     private sealed class Hiring : IAgentHiringStore
     {
         public CompanyAgentLimits Limits = CompanyAgentLimits.None;
-        public readonly List<CatalogRole> Own = new();
-        public Task<List<CatalogRole>> RolesAsync(long companyId) => Task.FromResult(Own.ToList());
-        public Task SaveRoleAsync(long companyId, CatalogRole role) { Own.RemoveAll(r => r.Key == role.Key); Own.Add(role); return Task.CompletedTask; }
-        public Task DeleteRoleAsync(long companyId, string key) { Own.RemoveAll(r => r.Key == key); return Task.CompletedTask; }
+        private readonly Dictionary<long, List<CatalogRole>> _roles = new();
+        private List<CatalogRole> Of(long companyId) => _roles.TryGetValue(companyId, out var own) ? own : _roles[companyId] = new();
+        public List<CatalogRole> Own => Of(Co);
+        public Task<List<CatalogRole>> RolesAsync(long companyId) => Task.FromResult(Of(companyId).ToList());
+        public Task SaveRoleAsync(long companyId, CatalogRole role) { Of(companyId).RemoveAll(r => r.Key == role.Key); Of(companyId).Add(role); return Task.CompletedTask; }
+        public Task DeleteRoleAsync(long companyId, string key) { Of(companyId).RemoveAll(r => r.Key == key); return Task.CompletedTask; }
         public Task<CompanyAgentLimits> LimitsAsync(long companyId) => Task.FromResult(Limits);
         public Task SaveLimitsAsync(long companyId, CompanyAgentLimits limits) { Limits = limits; return Task.CompletedTask; }
     }
@@ -73,6 +75,11 @@ public class AgentHiringTests
         public (string Token, int ExpiresInSeconds) CreateAccessToken(UserDB user, RoleDB? role, IEnumerable<Claim> extra) => ("t", 60);
     }
 
+    private sealed class Pictures : ValuePulse.Backend.Shared.AzureBlobStorage
+    {
+        public override Task<string> UploadBlobFromBase64Async(string base64String, string finalFileName, string containerName) => Task.FromResult(finalFileName);
+    }
+
     private sealed class World
     {
         public readonly AppDbContext Db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -83,7 +90,7 @@ public class AgentHiringTests
         {
             var audit = new Audit(Db);
             var c = new AgentsController(Db, new ServicePrincipalService(Db, new MemoryCache(new MemoryCacheOptions()), new Tokens(), audit),
-                new Ctx { UserId = as_ }, audit, Profiles, new Access(Db), spend: new AgentSpend(Db, Profiles, hiring: Hiring), hiring: Hiring);
+                new Ctx { UserId = as_ }, audit, Profiles, new Access(Db), new Pictures(), spend: new AgentSpend(Db, Profiles, hiring: Hiring), hiring: Hiring);
             var http = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity((scopes ?? Full).Select(s => new Claim("scope", s)), "test")) };
             http.Request.Scheme = "https";
             http.Request.Host = new HostString("vp.test");
@@ -364,6 +371,181 @@ public class AgentHiringTests
         (await w.AgentCountAsync()).Should().Be(0);
         (await w.Db.Roles.CountAsync()).Should().Be(0);
         w.Hiring.Own.Should().BeEmpty();
+    }
+
+    // made-up files with every source field the spec lists (A28)
+    private const string FullOrg = """
+| Bot | Dept | Works on the platform | Follows |
+|---|---|---|---|
+| fx-guard | Trust | keeps sign-in safe | passkey news |
+| fx-maker | Studio | draws the screens | colour research |
+
+| Bot | Expertise |
+|---|---|
+| fx-guard | sign-in, key rotation |
+
+Design department
+
+| Bot | Owns |
+|---|---|
+| fx-maker | the design system and every icon |
+
+Safety, compliance and operations additions
+
+| Bot | Owns |
+|---|---|
+| fx-guard | access reviews and the audit trail |
+| fx-ghost | an orphan duty |
+
+| Dept | Responsible for | Can | Cannot |
+|---|---|---|---|
+| Trust | protecting accounts | rotate keys, read audit | delete customer data |
+
+| Bot | Title | Work | Starts work from |
+|---|---|---|---|
+| fx-guard | + Drill runner | runs recovery drills | the drill calendar |
+| fx-maker | Designer | tidies screens | a weekly design check |
+""";
+
+    [Fact]
+    public async Task Import_keeps_every_source_field_and_shows_it_on_the_agent_page()
+    {
+        var w = await MakeAsync();
+        w.Db.Companies.Add(new CompanyDB { Id = Co, Name = "factory-test Co", Status = "active", Address = "", Note = "", Email = "factory-test@x.local", Phone = "" });
+        await w.Db.SaveChangesAsync();
+        const string profileJson = """{"bot":"fx-guard","name":"Gale","extra_setting":"kept word for word"}""";
+        // the smallest picture the upload check accepts: a PNG signature
+        var picture = "data:image/png;base64," + Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+        var bots = new List<AgentsController.ImportBot>
+        {
+            new("manager", "Lead", "Factory Manager", "Agent · Operations"),
+            new("fx-guard", "Gale", "Staff Engineer", "Agent · Trust",
+                PlatformWork: JsonSerializer.SerializeToElement("signs people in"),
+                TrendTopics: JsonSerializer.SerializeToElement(new[] { "hardware keys" }),
+                TrendSources: JsonSerializer.SerializeToElement(new[] { "standards drafts" }),
+                DisplayName: "Gale · Gatekeeper (AI agent)", Kind: "specialist", Charter: "Guards the door.",
+                Avatar: picture, ProfileJson: profileJson),
+            new("fx-maker", "Mo", "Senior Designer", "Agent · Studio"),
+        };
+        var routing = JsonSerializer.SerializeToElement(new
+        {
+            areas = new
+            {
+                identity = new { pm = "manager", builder = "fx-guard", qa = new[] { "fx-guard" } },
+                screens = new { designer = "fx-maker" },
+            },
+        });
+
+        var imported = await w.Agents().Import(new(bots, FullOrg, routing));
+
+        Status(imported).Should().Be(200);
+        Body(imported).GetProperty("unmatchedRows").EnumerateArray().Select(r => r.GetString())
+            .Should().ContainSingle(r => r!.Contains("fx-ghost") && r.Contains("an orphan duty"));
+        var profiles = (await w.Profiles.ForCompanyAsync(Co)).Values.ToList();
+        var lead = profiles.Single(p => p.ExternalId == "manager");
+        var id = profiles.Single(p => p.ExternalId == "fx-guard").UserId;
+
+        // what the agent page is given
+        var page = Body(await w.Agents().Get(id));
+        string Text(JsonElement e, string name) => e.GetProperty(name).GetString()!;
+        List<string> List(JsonElement e, string name) => e.GetProperty(name).EnumerateArray().Select(v => v.GetString()!).ToList();
+        Text(page, "externalId").Should().Be("fx-guard");
+        Text(page, "name").Should().Be("Gale · Gatekeeper (AI agent)");
+        Text(page, "title").Should().Be("Staff Engineer");
+        Text(page.GetProperty("role"), "name").Should().Be("Agent · Trust");
+        Text(page, "department").Should().Be("Trust");
+        Text(page, "managerId").Should().Be(lead.UserId.ToString());
+        (await w.Db.Users.SingleAsync(u => u.Id == id)).Image.Should().StartWith($"user_{id}_");
+
+        var about = page.GetProperty("about");
+        Text(about, "charter").Should().Be("Guards the door.");
+        Text(about, "platformWork").Should().Contain("signs people in").And.Contain("keeps sign-in safe");
+        List(about, "trendTopics").Should().Equal("hardware keys", "passkey news");
+        List(about, "trendSources").Should().Equal("standards drafts");
+        List(about, "triggers").Should().Equal("the drill calendar");
+
+        var source = page.GetProperty("source");
+        Text(source, "profile.json").Should().Be(profileJson);
+        Text(source, "kind").Should().Be("specialist");
+        Text(source, "ORG.md").Should().ContainAll("keeps sign-in safe", "passkey news", "sign-in, key rotation",
+            "access reviews and the audit trail", "protecting accounts", "delete customer data", "Drill runner", "the drill calendar");
+
+        var skills = (await w.Profiles.ForCompanyAsync(Co))[id].Skills!;
+        skills.Seniority.Should().Be("Staff");
+        skills.Expertise.Should().Equal("sign-in", "key rotation");
+        skills.Owns.Should().Be("access reviews and the audit trail");
+        skills.Limits.ResponsibleFor.Should().Be("protecting accounts");
+        skills.Limits.Can.Should().Equal("rotate keys", "read audit");
+        skills.Limits.Cannot.Should().Equal("delete customer data");
+        skills.AlsoResponsibleFor.Should().Equal(new AgentSideRole("Drill runner", "runs recovery drills", "the drill calendar"));
+        skills.Areas.Should().BeEquivalentTo(new[] { new AgentArea("identity", "builder"), new AgentArea("identity", "QA") });
+
+        // the design department's "Owns" table, routing's designer part, and a self-starting row without "+"
+        var maker = profiles.Single(p => p.ExternalId == "fx-maker");
+        maker.Skills!.Owns.Should().Be("the design system and every icon");
+        maker.Skills.Areas.Should().Equal(new AgentArea("screens", "designer"));
+        maker.Skills.AlsoResponsibleFor.Should().BeEmpty();
+        maker.Triggers.Should().Equal("a weekly design check");
+        lead.Skills!.Areas.Should().Equal(new AgentArea("identity", "product"));
+    }
+
+    [Fact]
+    public async Task Another_companys_admin_neither_sees_nor_changes_a_company_role()
+    {
+        var w = await MakeAsync();
+        AgentRoleCatalogController Catalog(long company)
+        {
+            var c = new AgentRoleCatalogController(w.Hiring, new Ctx { UserId = Admin, CompanyId = company }, new Audit(w.Db), w.Db);
+            var user = new ClaimsPrincipal(new ClaimsIdentity(new[] { "roles:rolesList", "roles:roleUpdate" }.Select(s => new Claim("scope", s)), "test"));
+            c.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = user } };
+            return c;
+        }
+        CatalogRole Role(string title) => new()
+        {
+            Title = title, Department = "Trust", Team = "Trust", DailyBudgetUsd = 2,
+            Skills = new AgentSkillProfile { Seniority = "Senior", Skills = new() { new AgentSkill("drills", "Strong") } },
+        };
+        List<string> Titles(IActionResult r) => Body(r).GetProperty("roles").EnumerateArray().Select(x => x.GetProperty("title").GetString()!).ToList();
+
+        Status(await Catalog(Co).Add(Role("factory-test Drill lead"))).Should().Be(200);
+        var key = w.Hiring.Own.Single().Key;
+
+        Titles(await Catalog(Co).List()).Should().Contain("factory-test Drill lead");
+        Titles(await Catalog(Co + 1).List()).Should().NotContain("factory-test Drill lead").And.HaveCount(23);
+        Status(await Catalog(Co + 1).Change(key, Role("factory-test Taken over"))).Should().Be(404);
+        Status(await Catalog(Co + 1).Remove(key)).Should().Be(404);
+        w.Hiring.Own.Single().Title.Should().Be("factory-test Drill lead");
+    }
+
+    [Fact]
+    public async Task A_closed_months_statement_and_csv_show_agent_use_without_adding_it_to_the_total()
+    {
+        var w = await MakeAsync();
+        await w.Agents().Create(FromCatalog("factory-test Pim", "qa-engineer"));
+        var agent = await AgentRules.Agents(w.Db, Co).SingleAsync();
+        var thisMonth = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var closed = thisMonth.AddMonths(-1);
+        w.Db.AiUsageRecords.Add(new AiUsageRecordDb { CompanyId = Co, UserId = agent.Id, CreatedAt = closed.AddDays(2), EstimatedTotalCost = 1.25m });
+        w.Db.UsageStatements.Add(new UsageStatementDb
+        {
+            Id = Guid.NewGuid(), CompanyId = Co, CompanyName = "factory-test Co", PeriodStart = closed, PeriodEnd = thisMonth,
+            Subtotal = 40m, Total = 40m,
+        });
+        await w.Db.SaveChangesAsync();
+        var billing = new ValuePulse.Backend.API.Controllers.Backoffice.BillingController(w.Db, null!, null!, agentSpend: new AgentSpend(w.Db, w.Profiles));
+
+        var shown = Body(await billing.Statements(closed.ToString("yyyy-MM"), default));
+
+        shown.GetProperty("total").GetDecimal().Should().Be(40m);
+        var statement = shown.GetProperty("statements").EnumerateArray().Single();
+        statement.GetProperty("total").GetDecimal().Should().Be(40m);
+        var row = statement.GetProperty("agents").EnumerateArray().Single();
+        row.GetProperty("name").GetString().Should().Be(agent.Name);
+        row.GetProperty("costUsd").GetDecimal().Should().Be(1.25m);
+
+        var file = (FileContentResult)await billing.Csv(closed.ToString("yyyy-MM"), default);
+        var line = System.Text.Encoding.UTF8.GetString(file.FileContents).Split('\n').Single(l => l.Contains("AI agents: "));
+        line.TrimEnd().Should().EndWith("USD of AI cost,0.00,40.00,0.00,40.00");
     }
 
     [Fact]

@@ -89,9 +89,10 @@ public sealed partial class AgentsController
         var ownRoles = _hiring == null ? new List<CatalogRole>() : await _hiring.RolesAsync(co);
         var plan = new List<Planned>();
         var newRoles = new Dictionary<string, CatalogRole>();
+        var matched = new HashSet<AgentOrgFiles.Row>();
         foreach (var bot in p.Bots!)
         {
-            var planned = Plan(bot, rows.Where(r => r.Bots.Contains(bot.Bot)).ToList(), p.Routing);
+            var planned = Plan(bot, rows, p.Routing, matched);
             var held = profiles.Values.FirstOrDefault(x => x.ExternalId == bot.Bot);
             planned.User = accounts.FirstOrDefault(u => u.Id == held?.UserId) ?? accounts.FirstOrDefault(u => u.Name == planned.Name);
             var key = AgentCatalog.KeyOf(planned.Want.Title);
@@ -132,7 +133,7 @@ public sealed partial class AgentsController
             x.Action = x.User == null ? "create" : existing?.ExternalId == null ? "attach" : "update";
             x.Want.DepartmentId = departments.GetValueOrDefault(x.Department);
         }
-        var unmatched = rows.Where(r => r.Bots.Count == 0 && r.Cell("dept") == null).Select(r => r.Text).ToList();
+        var unmatched = rows.Where(r => r.Bots.Count == 0 && !matched.Contains(r)).Select(r => r.Text).ToList();
         var missingBots = profiles.Values.Where(x => x.ExternalId != null && accounts.Any(a => a.Id == x.UserId) && p.Bots!.All(b => b.Bot != x.ExternalId))
             .Select(x => x.ExternalId!).ToList();
 
@@ -222,8 +223,9 @@ public sealed partial class AgentsController
     }
 
     /// <summary>What the files say about one bot.</summary>
-    private static Planned Plan(ImportBot bot, List<AgentOrgFiles.Row> rows, JsonElement? routing)
+    private static Planned Plan(ImportBot bot, List<AgentOrgFiles.Row> all, JsonElement? routing, HashSet<AgentOrgFiles.Row> matched)
     {
+        var rows = all.Where(r => r.Bots.Contains(bot.Bot)).ToList();
         var shortName = string.IsNullOrWhiteSpace(bot.Name) ? bot.Bot : bot.Name.Trim();
         var title = (bot.Title ?? "").Trim();
         var seniority = AgentCatalog.Seniorities.FirstOrDefault(s => title.StartsWith(s, StringComparison.OrdinalIgnoreCase)) ?? "Senior";
@@ -231,6 +233,11 @@ public sealed partial class AgentsController
         if (team.Length is 0 or > 40) team = "Operations";
         string Joined(string header) => string.Join("\n", rows.Select(r => r.Cell(header)).Where(v => !string.IsNullOrWhiteSpace(v)));
         var department = rows.Select(r => r.Cell("dep")).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? team;
+        // a row about a whole department (Dept, Responsible for, Can, Cannot) applies to each of its bots
+        var shared = all.Where(r => r.Bots.Count == 0
+            && string.Equals(r.Cell("dep")?.Split('(')[0].Trim(), department.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        matched.UnionWith(shared);
+        rows.AddRange(shared);
         var expertise = AgentOrgFiles.Items(Joined("expert"));
         var owns = Joined("owns");
         var side = new List<AgentSideRole>();
@@ -255,7 +262,7 @@ public sealed partial class AgentsController
             Limits = new AgentLimitsText
             {
                 ResponsibleFor = Joined("responsible for"),
-                Can = AgentOrgFiles.Items(Joined("can").Split('\n').Length > 0 ? Cells(rows, "Can") : ""),
+                Can = AgentOrgFiles.Items(Cells(rows, "Can")),
                 Cannot = AgentOrgFiles.Items(Cells(rows, "Cannot")),
             },
         };

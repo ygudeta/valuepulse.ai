@@ -72,7 +72,9 @@ public sealed partial class AgentsController : ControllerBase
         DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null,
         string? ManagerId = null, string? ManagerName = null, string? DepartmentId = null, string? Department = null, decimal? DailyBudgetUsd = null,
         decimal SpentTodayUsd = 0, decimal SpentMonthUsd = 0, string BudgetState = "none", string? PausedReason = null,
-        IReadOnlyDictionary<string, string>? Source = null);
+        IReadOnlyDictionary<string, string>? Source = null, AgentAbout? About = null);
+    public sealed record AgentAbout(string? Charter, string? PlatformWork, IReadOnlyList<string> TrendTopics, IReadOnlyList<string> TrendSources,
+        IReadOnlyList<string> Triggers);
     public sealed record OrgNode(string Id, string Name, string Kind, string Title, string? Department, string? ManagerId, string? Status);
 
     private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
@@ -161,7 +163,8 @@ public sealed partial class AgentsController : ControllerBase
             sp?.CreatedAt ?? user.CreatedDate, sp?.LastUsedAt, secrets, extraAreas, activity ? await ActivityAsync(user.Id) : null,
             managerId?.ToString(), manager, profile?.DepartmentId, department,profile?.DailyBudgetUsd, used.Today, used.Month,
             AgentSpend.State(profile?.DailyBudgetUsd, used.Today), orphaned ? "responsible_inactive" : null,
-            activity && profile?.Source.Count > 0 ? profile.Source : null);
+            activity && profile?.Source.Count > 0 ? profile.Source : null,
+            activity && profile != null ? new AgentAbout(profile.Charter, profile.PlatformWork, profile.TrendTopics, profile.TrendSources, profile.Triggers) : null);
     }
 
     /// <summary>The agent's history, newest first, as event codes the screen puts into words. Never a secret or token.</summary>

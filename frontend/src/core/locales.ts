@@ -6030,4 +6030,7 @@ export const $L = {
     l9068: "AI agents (already included above)",
     l9069: "No limit",
     l9070: "Save limits",
+    l9071: "Works on the platform",
+    l9072: "Follows",
+    l9073: "Sources it follows",
 };

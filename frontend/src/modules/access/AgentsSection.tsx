@@ -4,7 +4,7 @@ import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { copy } from "@modules/auth/MfaPage";
 import { AgentActivity } from "@modules/access/AgentActivity";
-import { AgentProfileTab } from "@modules/access/AgentSkills";
+import { AgentProfileTab, type About } from "@modules/access/AgentSkills";
 import { AgentHire, type Limits } from "@modules/access/AgentHire";
 
 /**
@@ -41,6 +41,7 @@ type Agent = {
     budgetState?: "none" | "ok" | "warning" | "reached";
     pausedReason?: string | null;
     source?: Record<string, string> | null;
+    about?: About | null;
 };
 type Option = { id: string; name: string };
 type OrgNode = { id: string; name: string; kind: "person" | "agent"; department?: string | null; managerId?: string | null; status?: string | null };
@@ -471,7 +472,7 @@ export const AgentsSection: m.ClosureComponent = () => {
                     </dd>
                 </dl>
             )}
-            {m(AgentProfileTab, { agentId: a.id, canEdit: canEdit && a.status != "retired", source: a.source })}
+            {m(AgentProfileTab, { agentId: a.id, canEdit: canEdit && a.status != "retired", source: a.source, about: a.about })}
             <h4>{$L.l5532}</h4>
             <ul data-secrets>
                 {a.secrets.map((s) => (

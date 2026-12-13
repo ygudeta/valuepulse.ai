@@ -12,6 +12,9 @@
   says so · cost if wrong: an outside sync that used one must run as a signed-in person.
 - Ruling: statement rows are worked out from the recorded AI usage when read, with amount 0 in the CSV · no second charge,
   no change to closed statements · cost if wrong: a renamed or deleted agent reads differently in an old month.
+- Ruling: a `Dept` table row that names no bot applies to every bot of that department (its team name when no row gives it
+  a department); a row no bot takes is listed in the result · the responsibilities table is per department · cost if
+  wrong: an agent shows another group's "Can" and "Cannot" text (descriptive only, it grants nothing).
 
 ## Not done or not verified
 - A tool listed on a profile is not marked "no access" when the agent role does not permit it.

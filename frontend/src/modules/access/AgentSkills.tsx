@@ -104,7 +104,7 @@ export const skillFields = (s: Skills) => [
     listField($L.l9010, "cannot", s.limits.cannot, (v) => (s.limits.cannot = v)),
 ];
 
-const row = (label: string, items: (string | undefined)[], key: string) =>
+const row = (label: string, items: m.Children[], key: string) =>
     items.filter(Boolean).length ? [<dt>{label}</dt>, <dd data-skill={key}>{items.map((x) => <div>{x}</div>)}</dd>] : null;
 
 export const skillView = (s: Skills) => (
@@ -126,8 +126,21 @@ export const skillView = (s: Skills) => (
     </dl>
 );
 
+export type About = { charter?: string | null; platformWork?: string | null; trendTopics: string[]; trendSources: string[]; triggers: string[] };
+
+/** What the agent is for in words: its charter, its platform work, what it follows and what starts its work. */
+const aboutView = (a: About) => (
+    <dl data-agent-about>
+        {row($L.l9047, [a.charter && <p class="vp:whitespace-pre-wrap">{a.charter}</p>], "charter")}
+        {row($L.l9071, [a.platformWork && <p class="vp:whitespace-pre-wrap">{a.platformWork}</p>], "platformWork")}
+        {row($L.l9072, a.trendTopics, "trendTopics")}
+        {row($L.l9073, a.trendSources, "trendSources")}
+        {row($L.l9053, a.triggers, "triggers")}
+    </dl>
+);
+
 /** The Profile part of an agent's page. */
-export const AgentProfileTab: m.ClosureComponent<{ agentId: string; canEdit: boolean; source?: Record<string, string> | null }> = ({ attrs }) => {
+export const AgentProfileTab: m.ClosureComponent<{ agentId: string; canEdit: boolean; source?: Record<string, string> | null; about?: About | null }> = ({ attrs }) => {
     let skills: Skills | null = null,
         draft: Skills | null = null,
         error = "";
@@ -153,7 +166,7 @@ export const AgentProfileTab: m.ClosureComponent<{ agentId: string; canEdit: boo
         m.redraw();
     };
     return {
-        view: ({ attrs: { canEdit, source } }) => (
+        view: ({ attrs: { canEdit, source, about } }) => (
             <div data-skill-profile>
                 <h4>{$L.l9000}</h4>
                 <p data-explain>{$L.l9011}</p>
@@ -184,6 +197,7 @@ export const AgentProfileTab: m.ClosureComponent<{ agentId: string; canEdit: boo
                         ),
                     ]
                 )}
+                {about && aboutView(about)}
                 {source && Object.keys(source).length ? (
                     <details data-agent-source>
                         <summary>{$L.l9020}</summary>

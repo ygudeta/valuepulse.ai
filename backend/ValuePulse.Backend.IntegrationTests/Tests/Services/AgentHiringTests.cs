@@ -125,6 +125,11 @@ public class AgentHiringTests
 | Bot | Owns |
 |---|---|
 | nobody-here | an orphan row |
+
+| Dept | Responsible for | Can | Cannot |
+|---|---|---|---|
+| Engineering | shipping code | open pull requests, run tests | merge to main |
+| Finance | budgets | report spend | pay anyone |
 """;
 
     private static AgentsController.ImportPayload Bundle(bool dryRun = false, string title = "Staff Engineer, Identity & Security") => new(
@@ -288,6 +293,28 @@ public class AgentHiringTests
         kept.Title.Should().Be("Principal Engineer, Identity");
         kept.Skills!.WorkingStyle.Should().Be("edited by an admin");
         kept.DailyBudgetUsd.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task Import_gives_department_rows_to_their_bots_reports_the_rest_and_shows_the_charter()
+    {
+        var w = await MakeAsync();
+        var bundle = Bundle();
+        bundle.Bots![1] = bundle.Bots[1] with { Charter = "Guards identity.", TrendTopics = JsonSerializer.SerializeToElement(new[] { "passkeys" }) };
+
+        var result = Body(await w.Agents().Import(bundle));
+
+        var guard = (await w.Profiles.ForCompanyAsync(Co)).Values.Single(p => p.ExternalId == "eng-guard");
+        guard.Skills!.Limits.ResponsibleFor.Should().Be("shipping code");
+        guard.Skills.Limits.Can.Should().Equal("open pull requests", "run tests");
+        guard.Skills.Limits.Cannot.Should().Equal("merge to main");
+        guard.Source["ORG.md"].Should().Contain("shipping code");
+        var unmatched = result.GetProperty("unmatchedRows").EnumerateArray().Select(r => r.GetString()).ToList();
+        unmatched.Should().Contain(r => r!.Contains("pay anyone"));
+        unmatched.Should().NotContain(r => r!.Contains("shipping code"));
+        var about = Body(await w.Agents().Get(guard.UserId)).GetProperty("about");
+        about.GetProperty("charter").GetString().Should().Be("Guards identity.");
+        about.GetProperty("trendTopics").EnumerateArray().Select(v => v.GetString()).Should().Equal("passkeys");
     }
 
     [Fact]

@@ -508,6 +508,10 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 if (!DirectoryGuard.Has(User, "roles", "roleMemberCreate")) return Deny("You don't have permission to change people's roles.");
                 bulkRole = long.Parse(payload.Role);
+                // agent roles are for AI agents and only for them; agents' roles are changed under Integrations
+                if (usersToUpdate.Any(u => u.Kind == "service" && AgentRoles.IsAiAgent(u.Name))) return BadRequest(new { message = AgentRoles.AgentProblem });
+                if (AgentRoles.IsAgentRole(await _context.Roles.Where(r => r.Id == bulkRole && r.CompanyId == _currentUser.CompanyId).Select(r => r.Name).FirstOrDefaultAsync()))
+                    return BadRequest(new { message = AgentRoles.PersonProblem });
                 var assign = await _guard.CanAssignRoleAsync(User, _currentUser.CompanyId, bulkRole.Value);
                 if (assign != null) return Deny(assign);
             }

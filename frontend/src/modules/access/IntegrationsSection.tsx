@@ -25,6 +25,9 @@ type Role = { id: string; name: string; permissions: number };
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
     $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
 const MAX_PICTURE = 256 * 1024;
+/** AI agents take agent roles; other integrations take the other roles (the API enforces the same). */
+const isAiAgent = (name: string) => name.trim().toLowerCase().endsWith("(ai agent)");
+const isAgentRole = (name: string) => name.trim().startsWith("Agent · ");
 const readPicture = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
         const r = new FileReader();
@@ -138,7 +141,17 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                     >
                         <label>
                             <span>{$L.l5524}</span>
-                            <input class="vp:input vp:input-sm" required value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} />
+                            <input
+                                class="vp:input vp:input-sm"
+                                required
+                                value={form.name}
+                                oninput={(e: Event) => {
+                                    const next = (e.target as HTMLInputElement).value;
+                                    if (isAiAgent(next) != isAiAgent(form.name)) form.roleId = ""; // the offered roles change
+                                    form.name = next;
+                                }}
+                            />
+                            <small>End the name with "(AI agent)" for an AI agent: it then takes an "Agent · …" role.</small>
                         </label>
                         <label>
                             <span>{$L.l5525}</span>
@@ -148,7 +161,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                             <span>{$L.l5526}</span>
                             <select class="vp:select vp:select-sm" required value={form.roleId} onchange={(e: Event) => (form.roleId = (e.target as HTMLSelectElement).value)}>
                                 <option value="">—</option>
-                                {roles.map((r) => (
+                                {roles.filter((r) => isAgentRole(r.name) == isAiAgent(form.name)).map((r) => (
                                     <option value={r.id}>
                                         {r.name} ({r.permissions})
                                     </option>

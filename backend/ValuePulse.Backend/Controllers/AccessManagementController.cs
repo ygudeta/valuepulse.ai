@@ -100,6 +100,9 @@ public sealed partial class AccessManagementController : ControllerBase
         ["collabiq:collabAccess"] = "Use CollabIQ: their own mail, calendar, chat and meetings.",
         ["collabiq:collabCompanion"] = "Record meetings with the CollabIQ Companion browser extension.",
         ["aimodels:aimodelUpdate"] = "Choose AI models and keys for the company.",
+        ["work:read"] = "See the work tracker: projects, work items, comments, links and their history.",
+        ["work:write"] = "Create and change work items and comment on them. AI agents change only their own.",
+        ["work:admin"] = "Create projects, delete work items and see all activity. Never applies to integrations.",
     };
 
     public static object Catalog() => GovernancePermissionDictionary.CreateScopes().Select(sc => new
@@ -196,6 +199,8 @@ public sealed partial class AccessManagementController : ControllerBase
         if (id == _me.UserId) return Deny("You can't change your own roles. Ask another administrator.");
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _me.CompanyId);
         if (user == null) return NotFound();
+        // an AI agent has one agent role, set under Integrations; it never takes a role meant for people
+        if (user.Kind == "service" && AgentRoles.IsAiAgent(user.Name)) return BadRequest(new { message = AgentRoles.AgentProblem });
         var before = await _access.ForUserAsync(id);
         if (before != null && DirectoryGuard.Missing(User, before.Scopes()).Count > 0) return Deny("They hold permissions you don't, so you can't change their roles.");
         var primary = long.TryParse(body.PrimaryRoleId, out var p) ? p : user.RoleId;
@@ -203,6 +208,8 @@ public sealed partial class AccessManagementController : ControllerBase
         var currentExtras = await _extras.GetRolesAsync(id);
         foreach (var rid in extras.Append(primary).Distinct())
         {
+            var roleName = await _db.Roles.Where(r => r.Id == rid && r.CompanyId == _me.CompanyId).Select(r => r.Name).FirstOrDefaultAsync();
+            if (rid != user.RoleId && !currentExtras.Contains(rid) && AgentRoles.IsAgentRole(roleName)) return BadRequest(new { message = AgentRoles.PersonProblem });
             if (rid == user.RoleId || currentExtras.Contains(rid)) { if (!await _db.Roles.AnyAsync(r => r.Id == rid && r.CompanyId == _me.CompanyId)) return BadRequest(new { message = "Unknown role." }); continue; }
             var why = await _guard.CanAssignRoleAsync(User, _me.CompanyId, rid);
             if (why != null) return Deny(why);
@@ -360,6 +367,8 @@ public sealed partial class AccessManagementController : ControllerBase
     public async Task<IActionResult> AddRoleMembers(long id, [FromBody] MembersPayload body)
     {
         if (!Can("roles", "roleMemberCreate") || !Can("users", "userUpdate")) return Deny("You don't have permission to change role members.");
+        if (AgentRoles.IsAgentRole(await _db.Roles.Where(r => r.Id == id && r.CompanyId == _me.CompanyId).Select(r => r.Name).FirstOrDefaultAsync()))
+            return BadRequest(new { message = AgentRoles.PersonProblem });
         var why = await _guard.CanAssignRoleAsync(User, _me.CompanyId, id);
         if (why != null) return Deny(why);
         var ids = body.UserIds.Select(x => long.TryParse(x, out var v) ? v : 0).Where(v => v > 0).Distinct().ToList();

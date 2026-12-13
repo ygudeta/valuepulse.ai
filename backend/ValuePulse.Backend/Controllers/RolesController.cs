@@ -258,6 +258,7 @@ namespace ValuePulse.Backend.API.Controllers
             var userIds = payload.Users.Select(long.Parse).ToList();
             var usersToUpdate = await _context.Users.Where(u => userIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId).ToListAsync();
             if (usersToUpdate.Count != userIds.Count) return BadRequest("One or more user IDs were not found.");
+            if (usersToUpdate.Any(u => u.Kind == "service" && AgentRoles.IsAiAgent(u.Name))) return BadRequest(AgentRoles.IntegrationProblem(AgentRoles.NameSuffix, ""));
             // moving someone out of a role above you is not yours to do either
             var currentRoles = usersToUpdate.Select(u => u.RoleId).Distinct().ToList();
             foreach (var cr in await _context.Roles.AsNoTracking().Where(r => currentRoles.Contains(r.Id)).ToListAsync())

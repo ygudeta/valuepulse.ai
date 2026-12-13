@@ -14,6 +14,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Follow-up 'and by month' drops the cancelled filter and returns all flights per month](fix-eng-ai-agents-followup-keeps-filters/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/35)
 - [Threads page Edit and Delete both fail with 405 (frontend uses PUT /threads/{id} and DELET](fix-eng-ai-agents-n1-threads-page-edit-and-delete-both-fai/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/20)
 - [Integration test project compiles again](fix-eng-backend-integration-tests-compile/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/13)
+- [Update four stale integration test expectations to current behaviour](fix-eng-backend-integration-tests-stale-assertions/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/36)
 - [Calculated-field check recognises the dataset's real columns](fix-eng-bi-viz-calc-check-real-columns/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/15)
 - [PulseIQ chat never reconnects after an AgentHub disconnect; input stuck on 'Connecting...'](fix-eng-performance-pulseiq-hub-reconnect/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/34)
 - [REST/UI ontology action requests are not audited (only MCP request_action and applied writ](fix-eng-platform-security-audit-ontology-action-requests/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/33)

@@ -843,7 +843,13 @@ public class AgentOrchestrator
                 if (quality != null) { tabs.Data.Add(new FormatQualityDto { Data = quality }); tabs.Names.Add("Data Quality"); }
                 Mark("extras", extrasClock.ElapsedMilliseconds);
             }
-            catch (Exception ex) when (!ProviderUnavailable(ex)) { _logger.LogInformation(ex, "SQL engine answer: no ontology/lineage tabs"); }
+            catch (Exception ex) when (!ProviderUnavailable(ex))
+            {
+                _logger.LogInformation(ex, "SQL engine answer: no ontology/lineage tabs");
+                // the tabs are optional, the certified check is not: figures that could not be checked are not shown
+                if (context.CertifiedOnly)
+                    return CertifiedRefusal(context, "Its sources couldn't be checked, so it is treated as not certified.", null);
+            }
             Mark("path_engine", 1);
             var chunks = new List<FormatCompoundBaseDto>
             {

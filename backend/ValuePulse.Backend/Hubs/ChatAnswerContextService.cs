@@ -163,7 +163,7 @@ public sealed class ChatAnswerContextService
                           + (model?.ProductName is { Length: > 0 } pn ? $" · {pn} ontology" : ""),
             },
         });
-        if (context.CertifiedOnly) answer.Certified = await CertifiedInfoAsync(context, product.Id, answer, definitions, k);
+        if (context.CertifiedOnly) answer.Certified = await CertifiedInfoAsync(context, product.Id, answer, definitions, k, sql);
         return answer;
     }
 
@@ -173,7 +173,7 @@ public sealed class ChatAnswerContextService
     /// and the caller replaces the answer with the plain refusal. Anything that can't be read counts as uncertified.
     /// </summary>
     private async Task<CertifiedSourcesInfo> CertifiedInfoAsync(OrchestrationContext context, long productId, AnswerContext answer,
-        TraceDefinitions? definitions, DashboardBusinessKnowledge? k)
+        TraceDefinitions? definitions, DashboardBusinessKnowledge? k, string? sql)
     {
         var info = new CertifiedSourcesInfo();
         var ids = answer.Assets.Where(a => a.Used).Select(a => a.Id).Append(productId).Distinct().ToList();
@@ -216,6 +216,21 @@ public sealed class ChatAnswerContextService
         {
             info.Refused = true;
             info.Reason = $"It would need {string.Join(", ", bad.Take(3))}, and only certified metrics are used.";
+        }
+        else
+        {
+            // the definitions above only name what they recognise: everything the query computes must be certified too
+            var used = answer.Assets.Where(a => a.Used && a.TableKey != null).Select(a => a.TableKey!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var formulas = (k?.SavedKpis ?? new()).Where(x => x.Certified).Select(x => x.Expression)
+                .Concat((context.SemanticViews ?? new()).Where(v => used.Contains(Key(v.TableId))).SelectMany(v => v.Measures ?? new())
+                    .Where(m => CertifiedSourcesPolicy.IsCertifiedMetric("semantic", false, m.BusinessSource)).Select(m => m.Expression))
+                .Concat((k?.Metrics ?? new()).Where(b => glossaryCertified && (b.Source ?? "").Contains("glossary", StringComparison.OrdinalIgnoreCase)
+                    && (b.TableKey == null || used.Contains(Key(b.TableKey)))).Select(b => b.Formula));
+            if (!CertifiedSqlCheck.ComputesOnlyCertified(sql, formulas))
+            {
+                info.Refused = true;
+                info.Reason = "It would need a calculation that isn't a certified metric.";
+            }
         }
         if (info.Refused) { info.Products.Clear(); info.GlossaryTerms.Clear(); info.Metrics.Clear(); }
         return info;

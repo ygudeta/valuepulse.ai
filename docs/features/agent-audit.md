@@ -47,19 +47,19 @@ Rules:
 - Rows show an "Agent" badge and a Result column. CSV export follows the filters and includes actor kind and result.
 - The filter state is in the address (`?actor=agent&who=<id>`), so a view can be linked.
 
-### Agent profile (Access management → Integrations → open an agent)
-- New **Activity** section: newest first, grouped by day, one sentence per event with time and result, "Load more", and "Open in Audit log".
+### Agent profile (Access management → Agents → open an agent)
+- **Work activity** section (beside the account activity from `agent-identity-provider.md`): newest first, grouped by day, one sentence per event with time and result, "Load more", and "Open in Audit log".
 - Empty state: "No activity recorded yet."
 
 ### Permissions
 The timeline has the same rule as the Audit log: only people who administer roles or the company. The server refuses everyone else. Agents cannot read the log unless their role grants that.
 
 ## Journey
-1. Admin opens Access management → Integrations → New integration, creates `factory-test Scribe (AI agent)` with an `Agent · …` role and creates a secret.
+1. Admin opens Access management → Agents → New agent, creates `factory-test Scribe` with an `Agent · …` role and a responsible person, and gets its secret.
 2. With that client id and secret, the agent gets a token at `/oauth/token`.
 3. As the agent: post a message in a CollabIQ channel, create a WorkIQ document, run a query in Explorer on the demo connection.
 4. Admin opens Audit log, clicks **Agents**, then picks the agent.
-5. Admin opens the agent on Integrations and reads its Activity.
+5. Admin opens the agent on Agents and reads its Work activity.
 
 Expected at the end: three rows (message, document, query), each with the agent's name, the Agent badge, resource, result and time; the same three sentences on the agent's Activity.
 

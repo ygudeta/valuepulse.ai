@@ -119,8 +119,18 @@ export namespace Collab {
         questions?: Array<string>;
         context?: Array<{ kind: string; title: string; detail?: string }>;
     };
-    export type Agent = { id: number; name: string; shortName: string; email: string; agent: true };
+    /** An AI agent offered in the meeting guest picker. */
+    export type GuestAgent = { id: number; name: string; shortName: string; email: string; agent: true };
     export type Person = { id: number; name: string; email: string; mailbox?: string | null; online?: boolean };
+    /** An active AI agent, offered when starting a new message. */
+    export type Agent = {
+        id: number;
+        name: string;
+        team?: string | null;
+        title: string;
+        responsibilities: string;
+        responsible?: { id: number; name: string } | null;
+    };
     export type Channel = {
         id: string;
         kind: "channel" | "dm" | "meeting";
@@ -308,8 +318,8 @@ export const collabApi = {
     // chat
     people: () => bg<Array<Collab.Person>>("/collab/chat/people"),
     /** AI agents for the guest picker; empty (canInvite false) when the caller may not invite them */
-    agents: (meetingId?: string) =>
-        bg<{ canInvite: boolean; agents: Array<Collab.Agent> }>("/collab/agents", meetingId ? { meetingId } : undefined),
+    guestAgents: (meetingId?: string) =>
+        bg<{ canInvite: boolean; agents: Array<Collab.GuestAgent> }>("/collab/agents", meetingId ? { meetingId } : undefined),
     agentsJoin: (id: string) =>
         q<{ channelId?: string | null; joined: number; agents: Array<{ id: number; name: string; shortName: string }> }>(
             "POST",
@@ -319,6 +329,7 @@ export const collabApi = {
         q<{ ok: boolean; channelId: string; answered: Array<string> }>("POST", `/collab/meetings/${id}/agents/ask`, {
             body: { body },
         }),
+    agents: () => bg<Array<Collab.Agent>>("/collab/chat/agents"),
     channels: () => bg<Array<Collab.Channel>>("/collab/chat/channels"),
     newChannel: (body: object) => q<{ id: string }>("POST", "/collab/chat/channels", { body }),
     direct: (people: Array<number>) => q<{ id: string }>("POST", "/collab/chat/direct", { body: { people } }),

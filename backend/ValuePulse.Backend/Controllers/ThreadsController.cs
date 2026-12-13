@@ -325,16 +325,23 @@ namespace ValuePulse.Backend.API.Controllers
             return Ok(new { link = thread.LinkShared, people = valid.Count });
         }
 
-        /// <summary>Renames a thread (its owner only).</summary>
+        private const int MaxNoteLength = 4000;
+
+        /// <summary>Renames, describes or pins a thread (its owner only). Omitted fields stay as they are.</summary>
         [HttpPatch("{id}")]
         public async Task<IActionResult> Rename(string id, [FromBody] ThreadRename body)
         {
             var name = body?.Name?.Trim();
-            if (body?.Pinned == null && string.IsNullOrEmpty(name)) return BadRequest(new { message = "A name is required." });
+            var note = body?.Note?.Trim(); // "" clears the description
+            if (name?.Length == 0 || (name == null && note == null && body?.Pinned == null))
+                return BadRequest(new { message = "A name is required." });
+            if (note?.Length > MaxNoteLength)
+                return BadRequest(new { message = $"The description can have at most {MaxNoteLength} characters." });
             var thread = await _graphService.GetThreadByIdAsync(id);
             if (thread == null) return NotFound();
             if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
-            if (!string.IsNullOrEmpty(name)) thread.Name = name.Length > 120 ? name[..120] : name;
+            if (name != null) thread.Name = name.Length > 120 ? name[..120] : name;
+            if (note != null) thread.Note = note;
             if (body?.Pinned is bool pin) thread.Pinned = pin;
             await _graphService.UpdateVertexAsync("Threads", id, thread);
             return NoContent();
@@ -348,6 +355,28 @@ namespace ValuePulse.Backend.API.Controllers
             if (thread == null) return NotFound();
             if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
             await _graphService.DeleteDocumentAsync("Threads", id);
+            return NoContent();
+        }
+
+        /// <summary>
+        /// Deletes several threads (their owner only). Every id is checked before anything is removed: one unknown or
+        /// foreign thread and nothing is deleted.
+        /// </summary>
+        [HttpDelete]
+        public async Task<IActionResult> DeleteMany([FromBody] ThreadDelete body)
+        {
+            var ids = body?.Threads?.Distinct().ToList();
+            if (ids == null || ids.Count == 0 || ids.Any(string.IsNullOrWhiteSpace))
+                return BadRequest(new { message = "Choose at least one thread." });
+            // the agent audit names each thread; ids only, a title can repeat the question. A refusal marks each one.
+            foreach (var id in ids) AgentActionScope.Current?.Target(id, null);
+            foreach (var id in ids)
+            {
+                var thread = await _graphService.GetThreadByIdAsync(id);
+                if (thread == null) return NotFound();
+                if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
+            }
+            await _graphService.DeleteDocumentsAsync("Threads", ids);
             return NoContent();
         }
 
@@ -409,7 +438,14 @@ namespace ValuePulse.Backend.API.Controllers
     {
         /// <summary>optional: a pin-only update has no name</summary>
         public string? Name { get; set; }
+        /// <summary>the description; omitted = unchanged</summary>
+        public string? Note { get; set; }
         public bool? Pinned { get; set; }
+    }
+
+    public class ThreadDelete
+    {
+        public List<string>? Threads { get; set; }
     }
 
     #endregion

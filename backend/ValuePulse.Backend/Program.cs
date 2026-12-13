@@ -133,6 +133,8 @@ namespace ValuePulse.Backend
             ValuePulse.Backend.Shared.AzureBlobStorage.ConnectionString = builder.Configuration["Storage:Azure:ConnectionString"];
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.Mfa.MfaService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentProfileStore, ValuePulse.Backend.API.Services.Auth.ArangoAgentProfileStore>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentAccess, ValuePulse.Backend.API.Services.Auth.EffectiveAgentAccess>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Promotion.PromotionService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
             // The application name scopes everything Data Protection encrypts (authenticator secrets, connector tokens,

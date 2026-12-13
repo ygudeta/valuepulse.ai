@@ -48,8 +48,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AccessEventDb> AccessEvents { get; set; }
         public DbSet<UserMfaDB> UserMfa { get; set; }
         public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
-        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
-        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
+        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }

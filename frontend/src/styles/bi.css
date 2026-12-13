@@ -1208,7 +1208,12 @@
         & > div {
             @apply vp:flex-wrap vp:items-baseline vp:gap-x-3 vp:gap-y-1;
             font-stretch: normal;
-            & > b {
+            /* a traceable value sits inside its popover wrapper: same headline style, no extra box */
+            & > [data-traceable] {
+                display: contents;
+            }
+            & > b,
+            [data-traceable-number] > b {
                 @apply vp:text-[30px] vp:leading-none vp:font-bold vp:tracking-[-0.02em];
             }
         }
@@ -1635,6 +1640,25 @@
 
     &[data-kpi-goal="met"] > [data-bar] > span {
         @apply vp:bg-success;
+    }
+}
+
+/* The SQL behind a widget's number: long queries wrap and scroll inside the dialog, the close button stays in view */
+[data-widget-sql] {
+    @apply vp:box-border vp:flex vp:w-full vp:min-w-0 vp:max-w-full vp:flex-col vp:gap-3 vp:p-5;
+
+    & > header {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-3;
+    }
+
+    & > div,
+    .SyntaxHighlighter {
+        @apply vp:flex vp:w-full vp:min-w-0 vp:max-w-full vp:flex-col vp:gap-2;
+    }
+
+    .SyntaxHighlighter > article {
+        @apply vp:max-h-[60vh] vp:max-w-full vp:overflow-auto vp:text-sm;
+        overflow-wrap: anywhere;
     }
 }
 

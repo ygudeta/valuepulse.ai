@@ -261,6 +261,21 @@
     }
     & [data-people-pick] {
         @apply vp:-mt-2 vp:flex vp:max-h-60 vp:flex-col vp:overflow-y-auto vp:rounded-lg vp:border vp:border-base-300;
+        & [data-agent-pick] {
+            @apply vp:shrink-0;
+        }
+        & [data-agent-card] {
+            @apply vp:mx-3 vp:mb-2 vp:rounded-lg vp:bg-base-200 vp:p-3 vp:text-xs;
+            & dl {
+                @apply vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-3 vp:gap-y-1;
+            }
+            & dt {
+                @apply vp:text-base-content/70;
+            }
+            & button {
+                @apply vp:mt-2 vp:cursor-pointer vp:font-medium vp:text-primary vp:hover:underline;
+            }
+        }
         & label {
             @apply vp:cursor-pointer vp:flex-row vp:items-center vp:gap-3 vp:px-3 vp:py-2 vp:hover:bg-base-200;
             & > span:last-child {

@@ -204,7 +204,7 @@ export const Recipients: m.ClosureComponent<{
     if (!composer.people.length) collabApi.people().then((p) => ((composer.people = p), m.redraw()));
     let text = "",
         active = 0,
-        agentList: Array<Collab.Agent> | null = null,
+        agentList: Array<Collab.GuestAgent> | null = null,
         input: HTMLInputElement | null = null;
     const isAgent = (email: string) => !!agentList?.some((a) => a.email.toLowerCase() == email.toLowerCase());
     const add = (list: Array<string>, raw: string) => {
@@ -220,7 +220,7 @@ export const Recipients: m.ClosureComponent<{
             if (attrs.agents && agentList == null) {
                 agentList = [];
                 collabApi
-                    .agents(attrs.meetingId)
+                    .guestAgents(attrs.meetingId)
                     .then((r) => ((agentList = r.agents), m.redraw()))
                     .catch(() => m.redraw());
             }

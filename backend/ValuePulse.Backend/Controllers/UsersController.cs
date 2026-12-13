@@ -321,6 +321,7 @@ namespace ValuePulse.Backend.API.Controllers
             if (id == _currentUser.UserId) return Deny("You can't change your own access. Ask another administrator.");
             var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _currentUser.CompanyId);
             if (user == null) return NotFound();
+            if (ValuePulse.Backend.API.Services.Auth.AgentRules.IsAgent(user)) return Deny("An AI agent has only what its agent role allows.");
             var above = await AboveYouAsync(new[] { user.RoleId });
             if (above != null) return Deny(above);
             if (payload.ExpiresAt is { } exp && exp <= DateTime.UtcNow) return BadRequest(new { message = "The expiry date must be in the future." });
@@ -499,6 +500,7 @@ namespace ValuePulse.Backend.API.Controllers
             if (!Can("userUpdate")) return Deny("You don't have permission to edit people.");
             var usersToUpdate = await _context.Users.Where(u => userIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId).ToListAsync();
             if (usersToUpdate.Count == 0) return NotFound();
+            if (usersToUpdate.Any(ValuePulse.Backend.API.Services.Auth.AgentRules.IsAgent)) return Deny("Change AI agents under Access management → Agents.");
             if ((!string.IsNullOrEmpty(payload.Status) || !string.IsNullOrEmpty(payload.Role)) && userIds.Contains(_currentUser.UserId))
                 return Deny("You can't change your own role or status.");
             var aboveBulk = await AboveYouAsync(usersToUpdate.Select(u => u.RoleId));

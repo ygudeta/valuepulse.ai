@@ -65,6 +65,20 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                             )}
                         </li>
                     ),
+                    /** Sandboxes: the computers agents work in */
+                    !$U.auth.can("sandboxManage", "sandboxes") && !$U.auth.can("sandboxUse", "sandboxes") ? undefined : (
+                        <li>
+                            {m(
+                                m.route.Link,
+                                {
+                                    href: $V.routes.list.sandboxes,
+                                    "data-menu-active": isLinkActive(["sandboxes"]),
+                                },
+                                <i class={$A.icons.ui.serverDT} />,
+                                "Sandboxes",
+                            )}
+                        </li>
+                    ),
                     /** Threads moved to the PulseIQ page's left menu (with "All company threads" for admins) */
                     /** Efficiency: hidden until the page has content (it is an empty placeholder today); the route stays */
                     !EFFICIENCY_READY || !$U.auth.can($A.permissions.efficiencyPage, $A.scopes.efficiency) ? undefined : (
@@ -397,6 +411,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                 data-option-active={isLinkActive([
                                                     "workflows",
                                                     "efficiency",
+                                                    "sandboxes",
                                                     "governance",
                                                     "jobs",
                                                     "boCompanies",

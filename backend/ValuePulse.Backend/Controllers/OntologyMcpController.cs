@@ -58,7 +58,7 @@ public sealed class OntologyMcpController : ControllerBase
     private static (string Name, string Description, JsonObject Schema)[] VaultTools() => new (string, string, JsonObject)[]
     {
         ("list_secrets", "Vault secrets you have been granted: name, description, what for and until when. Values are never returned here; your code fetches them at run time with POST /vault/fetch and its API token.", Schema()),
-        ("request_secret_access", "Ask a vault secret's owner for access. It waits for their approval.",
+        ("request_secret_access", "Ask a vault secret's owner for access. It waits for their approval; a waiting request cannot be changed.",
             Schema(("name", "string", "The secret's name", true), ("purpose", "string", "What it is for", true), ("hours", "integer", "For how many hours", true))),
     };
 
@@ -269,7 +269,7 @@ public sealed class OntologyMcpController : ControllerBase
                         int.TryParse(S("hours"), out var hours) ? hours : 0, ct);
                     return problem != null
                         ? Result(new { reason = problem.Reason, message = problem.Message }, isError: true)
-                        : Result(new { message = "If there is a secret of that name, its owner will see your request." });
+                        : Result(new { message = ValuePulse.Backend.API.Services.Vault.VaultService.RequestSent });
                 }
                 case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
                 {

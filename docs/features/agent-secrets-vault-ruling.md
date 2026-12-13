@@ -10,10 +10,14 @@ The in-memory tests do not show this.
 
 **Cost if wrong.** New tables only; rolling back drops them and the stored secrets with them.
 
-**Owner decision.** Add the migration (or allow the builder to). Either run
-`dotnet ef migrations add AddCredentialVault` in `backend/ValuePulse.Backend` (this also updates the model snapshot),
-or add the file below as `Migrations/20261213090000_AddCredentialVault.cs` and then regenerate the snapshot. The file
-below was written by hand and has never been compiled or applied.
+**Status 2026-12-13.** Review round 1 still blocks on this. No approval to add the migration has been given in the ticket
+chat, so the branch still has none. The approved spec lists the migration under "Owner approval needed"; approving the
+spec was not read as approving the migration file.
+
+**Owner decision.** Preferred: in `backend/ValuePulse.Backend` run `dotnet ef migrations add AddCredentialVault` (this
+also updates the model snapshot), check that it creates only the three `Vault*` tables and their indexes, and commit it
+to this branch. Or allow the builder to do that. The code below is only a preview of the expected tables: it was written
+by hand, has never been compiled or applied, and does not update the snapshot.
 
 ```csharp
 using System;

@@ -268,4 +268,30 @@ public class VaultTests
         Status(await w.FetchAsync()).Should().Be(200);
         JsonSerializer.Serialize(await w.Vault.MineAsync(Co, Agent, false, default)).Should().Contain("Publish notes").And.NotContain(Value);
     }
+
+    [Fact]
+    public async Task Approval_grants_what_the_owner_was_shown()
+    {
+        var w = new World();
+        var id = await w.SecretAsync(owner: Tom);
+        await w.As(Agent).Ask(new(Name, "Publish notes", 1), default);
+        var shown = await w.Db.VaultRequests.AsNoTracking().SingleAsync();
+
+        // the requester asks again for a year while the owner is looking at the first one
+        var again = await w.As(Agent).Ask(new(Name, "Something else", 8760), default);
+        var unknown = await w.As(Agent).Ask(new("no-such-secret", "Something else", 8760), default);
+        Status(again).Should().Be(202);
+        Json(again).Should().Be(Json(unknown));
+        await w.As(Tom).Decide(id, shown.Id, "approve", default);
+
+        var grant = await w.Db.VaultGrants.SingleAsync();
+        grant.Purpose.Should().Be("Publish notes");
+        (grant.EndsAt - grant.StartsAt).Should().Be(TimeSpan.FromHours(1));
+        (await w.Db.VaultRequests.CountAsync()).Should().Be(1);
+        Json(await w.As(Tom).Log(id, default)).Should().Contain("already_waiting").And.Contain("8760h");
+
+        // once decided, the next request is a new one with its own id
+        await w.As(Agent).Ask(new(Name, "Something else", 8760), default);
+        (await w.Db.VaultRequests.SingleAsync(r => r.Status == "pending")).Id.Should().NotBe(shown.Id);
+    }
 }

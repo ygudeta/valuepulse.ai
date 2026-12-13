@@ -90,6 +90,7 @@ const REASONS: Record<string, string> = {
     token_required: "API token required",
     unreadable: "could not be decrypted",
     denied: "no permission",
+    already_waiting: "a request is already waiting",
 };
 const PRESETS: Array<[string, number]> = [
     ["1 hour", 1],
@@ -266,7 +267,7 @@ export const SecretsSection: m.ClosureComponent<{ id?: string }> = (initial) => 
                     aria-label="Ask for access"
                     onsubmit={submit(async () => {
                         await api("/vault/requests", "POST", { name: f.name, purpose: f.purpose, hours: Number(f.hours) });
-                    }, "Sent. If there is a secret of that name, its owner will see your request.")}
+                    }, "Sent. If there is a secret of that name, its owner will see your request. A request already waiting is not changed.")}
                 >
                     {field("Secret name", text("name", { autocomplete: "off" }))}
                     {field("Purpose", text("purpose", { maxlength: 200 }))}

@@ -24,6 +24,8 @@ public sealed class VaultService
 {
     public const string Kind = "secret";
     public const int MaxValueBytes = 16 * 1024, MaxText = 200, MaxHours = 24 * 365;
+    /// <summary>The answer to every well-formed request, so it says nothing about which names exist.</summary>
+    public const string RequestSent = "If there is a secret of that name, its owner will see your request. A request already waiting is not changed.";
     private static readonly Regex NameRule = new(@"^[a-z0-9._-]{1,80}\z", RegexOptions.CultureInvariant);
 
     private readonly AppDbContext _db;
@@ -133,12 +135,18 @@ public sealed class VaultService
 
         var secret = await _db.VaultSecrets.AsNoTracking().FirstOrDefaultAsync(s => s.CompanyId == companyId && s.Name == name && s.RevokedAt == null, ct);
         if (secret == null) return null;
-        var request = await _db.VaultRequests.FirstOrDefaultAsync(r => r.SecretId == secret.Id && r.UserId == userId && r.Status == "pending", ct);
-        if (request == null)
-            _db.VaultRequests.Add(request = new VaultRequestDb { Id = Guid.NewGuid(), CompanyId = companyId, SecretId = secret.Id, UserId = userId });
-        (request.Purpose, request.Hours, request.CreatedAt) = (purpose, hours, DateTime.UtcNow);
-        await _db.SaveChangesAsync(ct);
-        await RecordAsync(companyId, secret.Id, userId, "vault.request", true, "change", detail: $"{hours}h · {purpose}", ct: ct);
+        // A waiting request is never changed: approval grants exactly what the owner was shown. A repeat is only logged.
+        var waiting = await _db.VaultRequests.AnyAsync(r => r.SecretId == secret.Id && r.UserId == userId && r.Status == "pending", ct);
+        if (!waiting)
+        {
+            _db.VaultRequests.Add(new VaultRequestDb
+            {
+                Id = Guid.NewGuid(), CompanyId = companyId, SecretId = secret.Id, UserId = userId,
+                Purpose = purpose, Hours = hours, CreatedAt = DateTime.UtcNow,
+            });
+            await _db.SaveChangesAsync(ct);
+        }
+        await RecordAsync(companyId, secret.Id, userId, "vault.request", !waiting, waiting ? "already_waiting" : "change", detail: $"{hours}h · {purpose}", ct: ct);
         return null;
     }
 

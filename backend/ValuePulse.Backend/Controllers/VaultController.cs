@@ -357,5 +357,5 @@ public sealed class VaultController : ControllerBase
     public async Task<IActionResult> Ask([FromBody] RequestPayload p, CancellationToken ct) =>
         await _vault.RequestAsync(_me.CompanyId, _me.UserId, IsSupport, p.Name, p.Purpose, p.Hours, ct) is { } problem
             ? Fail(problem)
-            : Accepted(new { message = "If there is a secret of that name, its owner will see your request." });
+            : Accepted(new { message = VaultService.RequestSent });
 }

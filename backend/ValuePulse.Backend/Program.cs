@@ -604,7 +604,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             // governance reasoning over the graph sidecar (optional: nothing changes when it isn't running)
-            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.GovernanceGraph.IGraphStore, ValuePulse.Backend.API.Services.GovernanceGraph.OxigraphStore>();
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.GovernanceGraph.IGraphStore, ValuePulse.Backend.API.Services.GovernanceGraph.OxigraphStore>()
+                .RemoveAllLoggers(); // an absent sidecar is normal: don't log a stack trace at every probe
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceGraphState>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceGraphService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceDemoSeed>();

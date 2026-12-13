@@ -8,7 +8,7 @@ namespace ValuePulse.Backend.Models.API.Repository.DataQuality
         public string Id { get; set; } // This will be the ColumnVertex ID, e.g., "Column/12345"
 
         [JsonPropertyName("note")]
-        public string Note { get; set; }
+        public string? Note { get; set; }
 
         [JsonPropertyName("classification")]
         public ClassificationUpdatePayload? Classification { get; set; }

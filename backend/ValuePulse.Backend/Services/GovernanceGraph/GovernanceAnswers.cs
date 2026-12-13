@@ -80,7 +80,7 @@ SELECT DISTINCT ?kpi ?kpiName ?owner ?table ?tableName ?product ?productName ?co
                         Stated(table, "is a table of", product),
                         Stated(product, "is used by", result.Name),
                         Inferred(result.Name, "uses column", $"{table}.{col}", Gov.Chain),
-                        Inferred(result.Name, "is", "sensitive", Gov.R1),
+                        Inferred(result.Name, Value(r, "personal") == "true" ? "is" : "would be", "sensitive", Gov.R1),
                     });
                 }
                 answer.Results.Add(result);

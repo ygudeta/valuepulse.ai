@@ -99,6 +99,7 @@ public class GovernanceGraphTests
 
         Assert.True(answer.WhatIf);
         Assert.StartsWith("What-if", answer.Headline);
+        Assert.All(answer.Results, r => Assert.Equal("would be", r.Chains.Single()[^1].Relation));
         Assert.Equal(2, answer.Results.Count);
         Assert.DoesNotContain(store.Graphs.Values.SelectMany(g => g.Triples), t => t.Object.ToString() == Gov.Ns + "Sensitive");
     }

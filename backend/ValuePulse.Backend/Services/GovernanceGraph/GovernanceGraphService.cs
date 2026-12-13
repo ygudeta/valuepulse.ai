@@ -210,7 +210,7 @@ public sealed class GovernanceGraphService
             var clock = Stopwatch.StartNew();
             var skipped = new List<string>();
             var known = _state.Companies.GetOrAdd(companyId, _ => new());
-            var first = known.IsEmpty;
+            var first = !_state.Reports.ContainsKey(companyId); // no full sync yet in this process
             var snapshot = await SnapshotAsync(companyId, skipped, ct, only);
             var seen = new HashSet<string>();
             int changed = 0, removed = 0, triples = 0, inferred = 0;

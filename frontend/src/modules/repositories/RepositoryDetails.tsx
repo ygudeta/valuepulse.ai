@@ -347,7 +347,7 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                                             <td>
                                                 <div data-class-cell>
                                                     {m(ClassificationChips, { classification: definition.classification })}
-                                                    {definition.personalData === true && <span class="vp:badge vp:badge-sm vp:badge-outline" data-personal-data>Personal data</span>}
+                                                    {definition.personalData === true && <span class="vp:badge vp:badge-sm vp:badge-outline vp:whitespace-nowrap" data-personal-data>Personal data</span>}
                                                     {canDetailsUpdate && !isGenerated && needsReview(definition) && (
                                                         <button
                                                             type="button"

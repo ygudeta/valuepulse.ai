@@ -8,7 +8,7 @@ namespace ValuePulse.Backend.Models.API.Repository.DataQuality
     public class RepositoryUpdatePayload
     {
         [JsonPropertyName("note")]
-        public string Note { get; set; }
+        public string? Note { get; set; }
 
         [JsonPropertyName("definitions")]
         public List<DefinitionUpdatePayload> Definitions { get; set; }

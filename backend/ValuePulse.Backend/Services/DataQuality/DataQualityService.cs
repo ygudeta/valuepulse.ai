@@ -211,6 +211,10 @@ public class DataQualityService
                 if (defPayload.PersonalData is { } personal && personal != (column.PersonalData == true))
                 {
                     column.PersonalData = personal;
+                    if (_serviceProvider.GetService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>() is { } audit
+                        && _serviceProvider.GetService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>() is { } who)
+                        await audit.WriteAsync(who.CompanyId, "Repository", ParseVertexId(tableId).Item2, who.UserId, "column.personalData", true,
+                            personal ? "marked" : "unmarked", detail: column.Name, collapse: false);
                     (steward.ClassificationBy, steward.ClassificationByName, steward.ClassificationAt) = ("person", userName.Value, now);
                     changed = true;
                 }
@@ -977,6 +981,7 @@ public class DataQualityService
         Classification = col.Classification.ToClassification(),
         Tags = col.Tags,
         Stewardship = col.Stewardship,
+        PersonalData = col.PersonalData,
         Values = col.Values,
         Facts = col.Facts
     };

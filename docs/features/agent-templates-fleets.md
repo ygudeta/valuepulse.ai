@@ -7,12 +7,26 @@ run every agent from one place. The provider wants to set each company's limits 
 The first customer is our own agent organization, which must load into the product without losing anything.
 
 ## What exists today
-- **Access management → Integrations** creates service accounts with a role, secrets, an avatar and `/oauth/token`
-  client credentials. An agent **is** such an account plus an agent profile. There is no second identity system.
-- **Access management** has Users, Teams, Roles and Departments. There is no agent list, skill profile or org chart.
+**Access management → Agents is already on `main`. This feature extends it; nothing below is rebuilt.**
+
+- An agent is a service account with an agent profile (title, responsibilities, voice, external id), stored in the
+  `AgentProfiles` document collection. There is no second identity system.
+- The list shows name, team (agent role), responsible person, status and last sign-in. An agent row opens its details,
+  secrets (issue, revoke), picture, activity and history.
+- **New agent** asks for name, title, agent role, responsible person, responsibilities, voice and picture, and shows the
+  secret once. `POST`/`PATCH /access/agents` and `GET /access/agents?externalId=` already serve an outside sync.
+- **Deactivate / Activate** exists: a deactivated agent gets no token, and issued tokens are checked on their next request.
+- Already enforced: no escalation through an agent, agents never administer users, roles or the company, unique name and
+  external id per company, role administrators only for changes.
+- **Integrations hides agents** and refuses to change them.
+- **Not there yet:** skill profile, role catalog, guided hire, department, manager, org chart, budgets, spend, retire,
+  pausing when the responsible person is inactive, `/access/agents/me`, the import, company limits and statement rows.
 - **Back office → Billing** has organisations, price plans and monthly statements.
 - AI requests are recorded per company and per account. That record is the only meter for agent spend.
-- If an Agents tab from earlier agent work is on `main` at build time, extend it; otherwise add it.
+
+So in this spec: **Pause / Resume** are today's Deactivate / Activate; **Hire an agent** replaces **New agent**; "add"
+and "migration" mean only what is missing. Existing fields, secret handling, history and API payloads keep working: new
+request fields are optional for existing callers, who get the defaults (no budget set, no department).
 
 ## Words used
 - **Agent**: service account named `<Name> · <Title> (AI agent)` with an agent profile.
@@ -38,9 +52,8 @@ The first customer is our own agent organization, which must load into the produ
 | Company limits and agent statement rows | Back office → Billing | back-office administrators |
 
 ## Journey
-**The journey images are mockups**, not screens of the built product: the app slot did not start at the spec station. The
-builder records the real "before" on the current screens (Access management, Back office → Billing) before changing code,
-and the real "after" for each PR.
+The journeys in `.factory/cuj/cuj.md` start from screenshots of today's Agents, Integrations and Billing screens. Images
+of new screens are mockups. The builder records the "before" again on each PR's branch, and the "after" for each PR.
 
 1. Back office → Billing → the organisation: set **Agent limit** and **Monthly agent spend limit** (empty = no limit).
 2. Access management → Agents → **Hire an agent**. The role catalog is grouped by department.
@@ -500,8 +513,9 @@ An existing role of that name is used as it is and is never widened by hiring or
 - **Responsible person required.** If that person is deactivated, the agent cannot get or use a token and shows
   "Paused · responsible person inactive" until someone assigns an active person and resumes it.
 - **Pause**: new token requests fail and issued tokens are refused on their next request. **Resume** restores.
-- **Retire**: permanent. Secrets are revoked, history stays, the agent leaves the limit count and cannot be re-enabled
-  from Integrations, where agents are read-only and link to Agents. Its direct reports move to its manager.
+- **Retire**: permanent. Secrets are revoked, history stays, the agent leaves the limit count and cannot be activated
+  again by any route (`PATCH` status included). Integrations keeps hiding agents and refusing to change them. Its direct
+  reports move to its manager.
 - **Manager loops** are refused.
 - **Daily budget**: at 80% a warning; at 100% the next AI request is refused with a clear message; a request already
   running finishes. $0 means no AI requests. Non-AI requests still work.
@@ -532,7 +546,7 @@ block an earlier one.
 
 | PR | Contains | Acceptance items |
 |---|---|---|
-| **(a) Fleet** | Agent profile on service accounts; Agents list, agent page and org chart; a one-page Hire form (name, title, avatar, responsible person, manager, department, team, daily budget); agent roles; no-escalation check; pause, resume, retire; responsible-person rule; daily budget; read-only agents in Integrations; audit; migration | A4, A5, A6, A7, A8, A9, A14, A15, A16, A17, A21, A22, A29 |
+| **(a) Fleet** | On the existing Agents screen: manager, department and org chart; New agent becomes the one-page Hire form (adds manager, department, daily budget); Deactivate/Activate shown as Pause/Resume; retire; responsible-person rule; daily budget, spend and budget columns; audit of the new changes; new profile fields | A4, A5, A6, A7, A8, A9, A14, A15, A16, A17, A21, A22, A29 |
 | **(b) Skill profiles and catalog** | Profile tab and skills API; the 23 built-in roles and company roles; the five-step Hire flow, which replaces the one-page form; charter, model and triggers; `/access/agents/me`; migration | A1, A2, A3, A18, A19, A20, A30, A31 |
 | **(c) Import** | Import API with dry run, script, person-only and no-escalation checks, attaching to existing accounts, Owns, second responsibilities, Source, re-sync; migration for external id and source fields | A23, A24, A25, A26, A27, A28, A32, A33, A34, A35 |
 | **(d) Billing and provider limits** | Agent limit and monthly agent spend limit in Back office, their enforcement for hiring, AI requests and import, remaining limit in the Hire flow, AI agents rows on statements; migration | A10, A11, A12, A13, A36, A37, A38 |

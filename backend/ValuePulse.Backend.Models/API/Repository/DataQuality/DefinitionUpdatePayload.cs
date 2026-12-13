@@ -13,6 +13,10 @@ namespace ValuePulse.Backend.Models.API.Repository.DataQuality
         [JsonPropertyName("classification")]
         public ClassificationUpdatePayload? Classification { get; set; }
 
+        /// <summary>Null when not sent: the marker is left as it is.</summary>
+        [JsonPropertyName("personalData")]
+        public bool? PersonalData { get; set; }
+
         [JsonPropertyName("rules")]
         /// <summary>Null when not sent: the column's rules are then left exactly as they are.</summary>
         public List<RuleUpdatePayload>? Rules { get; set; }

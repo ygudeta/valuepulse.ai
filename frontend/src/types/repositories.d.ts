@@ -43,6 +43,8 @@ declare global {
             /** Structured description: short label and rule of use (AI draft or confirmed by a person) */
             facts?: { label?: string | null; rule?: string | null; by?: string | null; byName?: string | null } | null;
             tags?: Array<string>;
+            /** A person marked this column as personal data */
+            personalData?: boolean | null;
             classification?: {
                 /**
                  * Classification Semantic

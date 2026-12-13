@@ -130,6 +130,16 @@ export const DefinitionUpdate: m.ClosureComponent<DefinitionUpdate> = () => {
                                         </small>
                                     </div>
                                 )}
+                                {/** Personal data: a person's statement, apart from the class and sensitivity */}
+                                <label class="vp:flex vp:items-center vp:gap-2 vp:text-sm">
+                                    <input
+                                        type="checkbox"
+                                        class="vp:checkbox vp:checkbox-sm"
+                                        checked={definition.personalData === true}
+                                        onchange={(e: Event) => (definition.personalData = (e.target as HTMLInputElement).checked)}
+                                    />
+                                    <span>Personal data</span>
+                                </label>
                                 {/** Who set it: a person's choice is kept, the AI only suggests */}
                                 {(() => {
                                     const st = (definition as any).stewardship,

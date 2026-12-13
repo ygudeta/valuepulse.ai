@@ -37,6 +37,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatIntroductionDto), "introduction")]
     [JsonDerivedType(typeof(FormatDocumentDto), "document")]
     [JsonDerivedType(typeof(FormatInvestigationDto), "investigation")]
+    [JsonDerivedType(typeof(FormatGovernanceDto), "governance")]
     public abstract class FormatCompoundBaseDto
     {
         [JsonPropertyName("id")]

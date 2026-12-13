@@ -1322,6 +1322,45 @@
     }
 }
 
+/* ---------------------------------------------------------------- governance graph answers */
+.ConversationList {
+    [data-chunk-governance] {
+        @apply vp:flex vp:flex-col vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:bg-base-100 vp:p-4;
+        h3 {
+            @apply vp:text-base vp:font-semibold;
+        }
+        h4 {
+            @apply vp:flex vp:flex-wrap vp:items-baseline vp:gap-2 vp:font-medium;
+        }
+        [data-gov-whatif],
+        [data-gov-kind] {
+            @apply vp:self-start vp:rounded-full vp:border vp:border-base-300 vp:px-2 vp:text-xs vp:uppercase;
+        }
+        [data-gov-result] {
+            @apply vp:flex vp:flex-col vp:gap-2 vp:border-t vp:border-base-300 vp:pt-3;
+        }
+        [data-gov-graph] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm;
+        }
+        [data-gov-node] {
+            @apply vp:flex vp:flex-col vp:rounded-field vp:border vp:border-base-300 vp:px-2 vp:py-1 vp:break-words;
+        }
+        /* inferred differs by its label and a dashed border, not by colour alone */
+        [data-gov-node][data-inferred] {
+            @apply vp:border-dashed vp:border-base-content/50;
+        }
+        [data-gov-edge] {
+            @apply vp:flex vp:flex-col vp:items-center vp:text-xs;
+        }
+        [data-gov-text] ol {
+            @apply vp:list-decimal vp:pl-5 vp:text-sm;
+        }
+        [data-gov-meta] {
+            @apply vp:border-t vp:border-base-300 vp:pt-2 vp:text-xs;
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- search answers (enterprise, web, broadcast) */
 .ConversationList {
     /* the summary first, as a card */

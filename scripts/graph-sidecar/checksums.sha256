@@ -1,0 +1,2 @@
+# <sha256>  <release asset name>
+# Not pinned yet: the build station has no network access, and a checksum must never be written without the file.

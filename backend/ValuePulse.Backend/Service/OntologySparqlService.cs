@@ -19,6 +19,8 @@ namespace ValuePulse.Backend.API.Service
         Task<SparqlResultSet> ExecuteSelectAsync(string productId, string selectQuery);
         Task<bool> ExecuteAskAsync(string productId, string askQuery);
         Task<IGraph> ExecuteConstructAsync(string productId, string constructQuery);
+        /// <summary>The product's ontology as RDF (what the graph sidecar stores for a certified one).</summary>
+        Task<IGraph> LoadGraphAsync(string productId);
     }
 
     public class OntologySparqlService : IOntologySparqlService
@@ -90,6 +92,8 @@ namespace ValuePulse.Backend.API.Service
 
             throw new InvalidOperationException("CONSTRUCT query did not return a graph.");
         }
+
+        public Task<IGraph> LoadGraphAsync(string productId) => LoadOntologyGraphAsync(productId);
 
         private async Task<IGraph> LoadOntologyGraphAsync(string productId)
         {

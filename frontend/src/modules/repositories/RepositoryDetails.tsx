@@ -46,8 +46,9 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                     params: { id: entity.id },
                     body: {
                         note: only ? undefined : repository?.note,
-                        definitions: (only ? [only] : repository?.definitions)?.map(({ id, note, tags, rules, classification, values, facts }) => ({
+                        definitions: (only ? [only] : repository?.definitions)?.map(({ id, note, tags, rules, classification, values, facts, personalData }) => ({
                             id,
+                            personalData: personalData ?? undefined,
                             note,
                             tags,
                             // only value meanings a person edited or confirmed (they become certified)
@@ -346,6 +347,7 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                                             <td>
                                                 <div data-class-cell>
                                                     {m(ClassificationChips, { classification: definition.classification })}
+                                                    {definition.personalData === true && <span class="vp:badge vp:badge-sm vp:badge-outline" data-personal-data>Personal data</span>}
                                                     {canDetailsUpdate && !isGenerated && needsReview(definition) && (
                                                         <button
                                                             type="button"

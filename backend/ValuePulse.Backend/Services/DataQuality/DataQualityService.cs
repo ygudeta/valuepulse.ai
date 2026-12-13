@@ -208,6 +208,12 @@ public class DataQualityService
                     column.Tags = defPayload.Tags;
                     changed = true;
                 }
+                if (defPayload.PersonalData is { } personal && personal != (column.PersonalData == true))
+                {
+                    column.PersonalData = personal;
+                    (steward.ClassificationBy, steward.ClassificationByName, steward.ClassificationAt) = ("person", userName.Value, now);
+                    changed = true;
+                }
                 if (defPayload.Classification != null)
                 {
                     var next = defPayload.Classification.ToDataClassification();

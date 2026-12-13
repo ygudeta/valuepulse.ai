@@ -33,6 +33,8 @@ namespace ValuePulse.Backend.Models.Graph
         public string Sensitivity { get; set; }
 
         public DataClassification Classification { get; set; }
+        /// <summary>A person marked this column as personal data (null: nobody said). Re-classifying never changes it.</summary>
+        public bool? PersonalData { get; set; }
         public List<string> Tags { get; set; }
 
         /// <summary>

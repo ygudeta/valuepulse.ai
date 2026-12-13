@@ -111,6 +111,9 @@ namespace ValuePulse.Backend.API.Hubs
                 // Work: a researched deck or report instead of a chat answer
                 if (!string.IsNullOrEmpty(request.Work))
                     return await ExecuteWorkAsync(request);
+                // governance impact questions are answered from the graph, never by a model's own links
+                if (request.Mode is SearchMode.Auto or SearchMode.Enterprise && await GovernanceAsync(request) is { } governed)
+                    return governed;
                 switch (request.Mode)
                 {
                     case SearchMode.Auto:
@@ -134,6 +137,24 @@ namespace ValuePulse.Backend.API.Hubs
                 Console.Error.WriteLine(ex);
                 return CreateErrorResponse($"An unexpected error occurred: {ex.Message}");
             }
+        }
+
+        private async Task<Conversation?> GovernanceAsync(HubSearchRequest request)
+        {
+            if (ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceAnswers.Recognise(request.Query) == null) return null;
+            await SendReasoningStep("Following the governance graph...");
+            using var scope = _scopes.CreateScope();
+            var graph = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceGraphService>();
+            var answer = await graph.TryAnswerAsync(request.Query, _currentUser.CompanyId, _currentUser.UserId, Context.User!, Context.ConnectionAborted);
+            if (answer == null) return null;
+            await scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+                .WriteAsync(_currentUser.CompanyId, "Chat", request.ThreadId ?? request.SessionId ?? "-", _currentUser.UserId, "graph.question", true, answer.Kind,
+                    detail: request.Query.Length > 200 ? request.Query[..200] + "…" : request.Query, collapse: false);
+            return await KeepAsync(request, new Conversation
+            {
+                Type = "response",
+                Chunks = new List<FormatCompoundBaseDto> { new FormatGovernanceDto { Data = answer } },
+            }, PulseSupervisor.Enterprise);
         }
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)

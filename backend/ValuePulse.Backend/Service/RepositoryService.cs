@@ -1271,6 +1271,7 @@ namespace ValuePulse.Backend.Services
             Classification = col.Classification.ToClassification(),
             Tags = col.Tags,
             Stewardship = col.Stewardship,
+            PersonalData = col.PersonalData,
             Values = col.Values,
             Facts = col.Facts
         };

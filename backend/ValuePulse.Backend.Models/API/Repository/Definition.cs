@@ -20,6 +20,10 @@ namespace ValuePulse.Backend.Models.API.Repository
        // public string? Classification { get; set; }
         public Classification? Classification { get; set; }
 
+        /// <summary>A person marked this column as personal data.</summary>
+        [JsonPropertyName("personalData")]
+        public bool? PersonalData { get; set; }
+
         // Rules and Masking can be added here as complex types if needed
         // public List<QualityRule>? Rules { get; set; }
         // public object? Masking { get; set; }

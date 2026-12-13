@@ -376,7 +376,28 @@ declare global {
             | VPTypeAIChats.ChunkContext
             | VPTypeAIChats.ChunkEvidence
             | VPTypeAIChats.ChunkIntroduction
-            | VPTypeAIChats.ChunkInvestigation;
+            | VPTypeAIChats.ChunkInvestigation
+            | VPTypeAIChats.ChunkGovernance;
+
+        type GovernanceLink = { from: string; relation: string; to: string; inferred: boolean; rule?: string | null };
+
+        /** A governance question answered from the standards graph */
+        type ChunkGovernance = {
+            id: string;
+            type: "governance";
+            title?: string;
+            data: {
+                kind: "impact" | "kpi" | "unavailable";
+                headline: string;
+                whatIf: boolean;
+                results: Array<{ kind: string; name: string; url?: string | null; owner?: string | null; chains: GovernanceLink[][] }>;
+                rules: Array<{ id: string; sentence: string }>;
+                syncedAt?: string | null;
+                reasoner?: string | null;
+                skipped: string[];
+                accessLine?: string | null;
+            };
+        };
 
         /** An answer traced through the product's ontology: KPI path, explanation, graph, SQL per step */
         type ChunkInvestigation = {

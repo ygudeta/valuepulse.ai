@@ -904,17 +904,33 @@ Use human values only: flight numbers, routes, airport names, dates written like
             if (string.IsNullOrWhiteSpace(request?.Query))
                 return BadRequest("SPARQL query is required.");
 
+            if (ValuePulse.Backend.API.Services.GovernanceGraph.SparqlGuard.Refusal(request.Query) is { } refused)
+                return BadRequest(new { error = refused });
+
+            var services = HttpContext.RequestServices;
+            var me = services.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
+            var graph = services.GetRequiredService<ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceGraphService>();
             try
             {
-                var resultSet = await _ontologySparql.ExecuteQueryAsync(id.ToString(), request.Query);
+                VDS.RDF.Query.SparqlResultSet? resultSet = null;
+                try { resultSet = await graph.SparqlAsync(me.CompanyId, me.UserId, id, request.Query, User, HttpContext.RequestAborted); }
+                catch (HttpRequestException) { /* the sidecar went away: memory answers */ }
+                var source = resultSet == null ? "memory" : "sidecar";
+                resultSet ??= await _ontologySparql.ExecuteQueryAsync(id.ToString(), request.Query);
+                const int limit = ValuePulse.Backend.API.Services.GovernanceGraph.SparqlGuard.RowLimit;
                 var response = new SparqlQueryResult
                 {
                     Variables = resultSet.Variables.ToList(),
-                    Results = resultSet.Select(r => r.Variables.ToDictionary(
+                    Results = resultSet.Take(limit).Select(r => r.Variables.ToDictionary(
                         v => v,
-                        v => r[v]?.ToString() ?? ""
+                        v => r.HasBoundValue(v) ? r[v]?.ToString() ?? "" : ""
                     )).ToList()
                 };
+                Response.Headers["X-Graph-Source"] = source;
+                if (resultSet.Count > limit) Response.Headers["X-Graph-Truncated"] = $"first {limit} rows";
+                await services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
+                    .WriteAsync(me.CompanyId, "Product", id.ToString(), me.UserId, "graph.sparql", true, source,
+                        detail: request.Query.Length > 200 ? request.Query[..200] + "…" : request.Query, collapse: false);
 
                 return Ok(response);
             }
@@ -961,6 +977,26 @@ Use human values only: flight numbers, routes, airport names, dates written like
                     "b" => await _ontologyReasoning.RunTierBAsync(id.ToString()),
                     _ => await _ontologyReasoning.RunReasoningAsync(id.ToString())
                 };
+                // with the sidecar up, the whole-product run also carries the rule engine's facts, each naming its rule
+                if (string.IsNullOrEmpty(tier) || tier.Equals("all", StringComparison.OrdinalIgnoreCase))
+                {
+                    var me = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
+                    var graph = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.GovernanceGraph.GovernanceGraphService>();
+                    try
+                    {
+                        if (await graph.ReasonAsync(me.CompanyId, me.UserId, id, User, HttpContext.RequestAborted) is { } made)
+                        {
+                            result.DerivedEdges.AddRange(made.Select(i => new DerivedEdge
+                            {
+                                From = i.Fact.S, To = i.Fact.O.Value, EdgeCollection = "GovernanceRule",
+                                Label = $"{i.Rule}: {i.Fact.P.Split('#').Last()}", Inferred = true,
+                            }));
+                            result.DerivedTriplesCount += made.Count;
+                            result.Summary = $"{result.Summary} {made.Count} facts inferred by the governance rules.".Trim();
+                        }
+                    }
+                    catch (HttpRequestException) { /* the sidecar went away: today's result stands */ }
+                }
                 return Ok(result);
             }
             catch (Exception ex)

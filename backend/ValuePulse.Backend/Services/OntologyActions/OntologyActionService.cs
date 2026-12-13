@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Service;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.Collab;
+using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Models.Graph.Base;
 using ValuePulse.Backend.Models.Graph.Semantic;
@@ -58,6 +59,14 @@ public sealed class ActionDecision
     [JsonPropertyName("note")] public string? Note { get; set; }
 }
 
+/// <summary>The audit-log detail for an action step: action name, row key, changed column NAMES and run key. Never the new or previous cell values.</summary>
+public static class ActionAuditDetail
+{
+    public static string Build(string state, OntologyActionRunDoc run, string? automation) =>
+        $"{state}; action \"{run.ActionName}\"; {run.KeyColumn} = {run.KeyValue}; columns: {string.Join(", ", run.Changes.Keys)}; run {run.Key}"
+        + (automation == null ? "" : $"; automation \"{automation}\"");
+}
+
 public sealed class ActionException(int status, string message) : Exception(message)
 {
     public int Status { get; } = status;
@@ -79,11 +88,30 @@ public sealed class OntologyActionService
     private readonly CollabMailService _mail;
     private readonly IConfiguration _cfg;
     private readonly ILogger<OntologyActionService> _log;
+    private readonly AccessEventLog? _events;
 
     public OntologyActionService(ArangoGraphService arango, AppDbContext db, IOntologyGraphExplorerService data, ICurrentUserContext user,
-        CollabMailService mail, IConfiguration cfg, ILogger<OntologyActionService> log)
+        CollabMailService mail, IConfiguration cfg, ILogger<OntologyActionService> log, AccessEventLog? events = null)
     {
-        _arango = arango; _db = db; _data = data; _user = user; _mail = mail; _cfg = cfg; _log = log;
+        _arango = arango; _db = db; _data = data; _user = user; _mail = mail; _cfg = cfg; _log = log; _events = events;
+    }
+
+    /// <summary>
+    /// Records one step of an action run on the product's audit log (action.request, .approve, .reject, .undo, .failed). The detail names the
+    /// action, the row key, the changed column names and the run key, never the cell values. Never throws: auditing must not change the action.
+    /// </summary>
+    private async Task AuditEventAsync(long productId, string action, OntologyActionRunDoc run, long actorId, string state, string? automation, CancellationToken ct)
+    {
+        if (_events == null) return; // the app always registers the log; only a hand-built service has none
+        try
+        {
+            var detail = ActionAuditDetail.Build(state, run, automation);
+            await _events.WriteAsync(_user.CompanyId, "product", productId.ToString(), actorId, action, true, null, null, detail, false, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Ontology action: audit event {Action} not recorded", action);
+        }
     }
 
     public async Task<object> ListAsync(long productId, CancellationToken ct)
@@ -163,10 +191,12 @@ public sealed class OntologyActionService
         };
         if (!action.RequiresApproval)
         {
+            await AuditEventAsync(productId, "action.request", run, who.Id, "auto-applied", automation, ct);
             await ApplyAsync(productId, run, target, who, ct);
             return run;
         }
         await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
+        await AuditEventAsync(productId, "action.request", run, who.Id, "pending", automation, ct);
         var product = await _db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId, ct);
         if (product != null)
             await MailAsync(who.Id, product.OwnerId, $"Approval needed: {action.Name} · {entity.Name} {run.KeyValue}",
@@ -188,6 +218,7 @@ public sealed class OntologyActionService
         try { target = await _data.ActionTargetAsync(productId.ToString(), run.EntityId, action?.KeyColumn ?? run.KeyColumn); }
         catch (InvalidOperationException ex) { throw new ActionException(409, ex.Message); }
         run.Note = string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim();
+        await AuditEventAsync(productId, "action.approve", run, who.Id, "approved", null, ct);
         await ApplyAsync(productId, run, target, who, ct);
         await MailAsync(who.Id, run.RequestedById, $"{(run.Status == "applied" ? "Approved" : "Failed")}: {run.ActionName} · {run.EntityName} {run.KeyValue}",
             Card(run.Status == "applied" ? $"{who.Name} approved your change" : "Your approved change could not be written",
@@ -204,6 +235,7 @@ public sealed class OntologyActionService
         run.Status = "rejected"; run.DecidedBy = who.Name; run.DecidedAt = DateTime.UtcNow;
         run.Note = string.IsNullOrWhiteSpace(d.Note) ? null : d.Note.Trim();
         await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
+        await AuditEventAsync(productId, "action.reject", run, who.Id, "declined", null, ct);
         await MailAsync(who.Id, run.RequestedById, $"Declined: {run.ActionName} · {run.EntityName} {run.KeyValue}",
             Card($"{who.Name} declined your change", $"{run.EntityName} <b>{E(run.KeyValue)}</b>:", Diff(run), run.Note, "Open", $"{AppUrl}/products?actions={productId}"), ct);
         return run;
@@ -238,6 +270,7 @@ public sealed class OntologyActionService
             throw new ActionException(502, $"Undo failed: {ex.Message}");
         }
         await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
+        await AuditEventAsync(productId, "action.undo", run, who.Id, "reverted", null, ct);
         return run;
     }
 
@@ -260,6 +293,7 @@ public sealed class OntologyActionService
             _log.LogWarning(ex, "Ontology action {Action} on {Key} failed", run.ActionName, LogSafe.Clean(run.KeyValue));
         }
         await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
+        if (run.Status == "failed") await AuditEventAsync(productId, "action.failed", run, who.Id, "failed", null, ct);
     }
 
     private async Task AuditAsync(OntologyGraphExplorerService.ActionTarget t, string sql, long userId, CancellationToken ct)

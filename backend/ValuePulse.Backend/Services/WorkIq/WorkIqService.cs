@@ -96,7 +96,7 @@ public sealed class WorkIqException : Exception
     public WorkIqException(int status, string message) : base(message) { Status = status; }
 }
 
-public sealed partial class WorkIqService
+public partial class WorkIqService
 {
     public const long MaxUploadBytes = 200L * 1024 * 1024;
     private static readonly string[] Providers = { "local", "azure", "s3" };
@@ -261,6 +261,7 @@ public sealed partial class WorkIqService
         public Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct) =>
             _inner.PutAsync(key, content, contentType, metadata, ct);
         public Task<Stream> GetAsync(string key, CancellationToken ct) => _inner.GetAsync(key, ct);
+        public Task<Stream> OpenSeekableAsync(string key, CancellationToken ct) => _inner.OpenSeekableAsync(key, ct);
         public Task DeleteAsync(string key, CancellationToken ct) => _inner.DeleteAsync(key, ct);
         public Task CopyAsync(string fromKey, string toKey, CancellationToken ct) => _inner.CopyAsync(fromKey, toKey, ct);
         public void Dispose() => (_inner as IDisposable)?.Dispose();
@@ -343,6 +344,19 @@ public sealed partial class WorkIqService
         ".pdf" => "application/pdf",
         ".csv" => "text/csv",
         ".txt" or ".md" => "text/plain",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".svg" => "image/svg+xml",
+        ".mp4" or ".m4v" => "video/mp4",
+        ".webm" => "video/webm",
+        ".mov" => "video/quicktime",
+        ".mkv" => "video/x-matroska",
+        ".mp3" => "audio/mpeg",
+        ".wav" => "audio/wav",
+        ".m4a" => "audio/mp4",
+        ".ogg" or ".oga" => "audio/ogg",
         _ => "application/octet-stream",
     };
 
@@ -771,12 +785,16 @@ public sealed partial class WorkIqService
         if (edited) row.EditedAt = DateTime.UtcNow;
     }
 
-    public async Task<(Stream Content, string Name, string ContentType)> ReadAsync(long companyId, long userId, Guid id, CancellationToken ct)
+    /// <param name="markOpened">False for a list thumbnail: showing a folder must not count as opening each video.</param>
+    public virtual async Task<(Stream Content, string Name, string ContentType)> ReadAsync(long companyId, long userId, Guid id, CancellationToken ct, bool markOpened = true)
     {
         var (f, _) = await AccessAsync(companyId, userId, id, Viewer, ct);
-        f.LastOpenedAt = DateTime.UtcNow;
-        await TouchAsync(f.Id, userId, true, false, ct);
-        await _db.SaveChangesAsync(ct);
+        if (markOpened)
+        {
+            f.LastOpenedAt = DateTime.UtcNow;
+            await TouchAsync(f.Id, userId, true, false, ct);
+            await _db.SaveChangesAsync(ct);
+        }
         return await OpenAsync(f, ct);
     }
 
@@ -811,7 +829,7 @@ public sealed partial class WorkIqService
     {
         if (f.Kind == "folder" || f.StorageKey == null) throw new WorkIqException(400, "Not a file.");
         var store = await StoreAsync(f.CompanyId, f.StorageProvider, ct);
-        return (await store.GetAsync(f.StorageKey, ct), f.Name, f.ContentType ?? ContentTypeOf(f.Name));
+        return (await store.OpenSeekableAsync(f.StorageKey, ct), f.Name, f.ContentType ?? ContentTypeOf(f.Name));
     }
 
     /// <summary>

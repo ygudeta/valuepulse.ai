@@ -221,7 +221,7 @@ public sealed class CollabService
         var all = m.SeriesId is Guid sid ? await _db.CollabMeetings.Where(x => x.SeriesId == sid).ToListAsync(ct) : new List<CollabMeetingDb> { m };
         foreach (var x in all)
         {
-            x.Attendees = x.Attendees.Select(a => emails.Contains(a.Email) ? new CollabAttendee { Email = a.Email, Name = a.Name, Status = response } : a).ToList();
+            x.Attendees = x.Attendees.Select(a => emails.Contains(a.Email) ? new CollabAttendee { Email = a.Email, Name = a.Name, Status = response, Agent = a.Agent, AgentUserId = a.AgentUserId, JoinedAt = a.JoinedAt } : a).ToList();
             x.UpdatedDate = DateTime.UtcNow;
         }
         await _db.SaveChangesAsync(ct);
@@ -255,6 +255,9 @@ public sealed class CollabService
             if (attendees.All(a => a.Email != email)) attendees.Add(new CollabAttendee { Email = email, Name = name });
         }
         if (attendees.Count > 100) throw new CollabException(400, "Invite 100 people at most.");
+        // AI agents never invite; people can invite agents, who accept by themselves
+        var agentSvc = _services.GetRequiredService<CollabAgentService>();
+        var acceptedAgents = await agentSvc.PrepareAsync(companyId, userId, attendees, ct);
 
         var m = new CollabMeetingDb
         {
@@ -286,12 +289,13 @@ public sealed class CollabService
                 {
                     Id = Guid.NewGuid(), CompanyId = companyId, OrganizerUserId = userId, Title = m.Title, Agenda = m.Agenda,
                     StartsAt = at, EndsAt = at.AddMinutes(minutes), TimeZone = m.TimeZone, Room = m.Room,
-                    Uid = $"{local}-{i++}@valuepulse.collabiq", Attendees = attendees.Select(a => new CollabAttendee { Email = a.Email, Name = a.Name }).ToList(),
+                    Uid = $"{local}-{i++}@valuepulse.collabiq", Attendees = attendees.Select(a => new CollabAttendee { Email = a.Email, Name = a.Name, Agent = a.Agent, AgentUserId = a.AgentUserId, Status = a.Agent ? a.Status : "needs-action" }).ToList(),
                     SeriesId = m.Id, SeriesRule = m.SeriesRule, OriginalStart = at, InviteLog = "Part of a repeating meeting.",
                 });
             }
         }
         await _db.SaveChangesAsync(ct);
+        await agentSvc.AuditAcceptedAsync(companyId, userId, m.Id, m.Title, acceptedAgents, ct);
 
         m.InviteLog = await DeliverAsync(m, "REQUEST", ct);
         m.UpdatedDate = DateTime.UtcNow;
@@ -394,6 +398,8 @@ public sealed class CollabService
         }
         else if (input.Minutes is >= 5 and <= 720) m.EndsAt = m.StartsAt.AddMinutes(input.Minutes);
         var removed = new List<CollabAttendee>();
+        var agentSvc = _services.GetRequiredService<CollabAgentService>();
+        var acceptedAgents = new List<(long Id, string Name)>();
         if (input.Attendees is { Count: > 0 } || input.ReplaceAttendees)
         {
             var next = new List<CollabAttendee>();
@@ -405,12 +411,14 @@ public sealed class CollabService
                 if (own.Contains(email)) continue; // the organizer isn't their own guest
                 if (next.All(a => a.Email != email)) next.Add(m.Attendees.FirstOrDefault(a => a.Email == email) ?? new CollabAttendee { Email = email, Name = name });
             }
+            acceptedAgents = await agentSvc.PrepareAsync(companyId, userId, next, ct);
             removed = m.Attendees.Where(a => next.All(n => n.Email != a.Email) && !own.Contains(a.Email)).ToList();
             m.Attendees = next;
         }
         m.Sequence++;
         m.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await agentSvc.AuditAcceptedAsync(companyId, userId, m.Id, m.Title, acceptedAgents, ct);
         if (_services.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnMeetingAsync(m);
         if (m.SeriesId is Guid series)
         {
@@ -528,7 +536,9 @@ public sealed class CollabService
     private async Task<string> SendInviteAsync(CollabMeetingDb m, string method, string? organizerName, string? organizerEmail, CancellationToken ct, bool updated = false)
     {
         var to = m.Attendees.Where(a => CanDeliver(a.Email)).ToList();
-        var skipped = m.Attendees.Count - to.Count;
+        // AI agents get the invite in their own calendar, not by email: they are not outside guests
+        var skipped = m.Attendees.Count(a => !a.Agent && !CanDeliver(a.Email));
+        if (to.Count == 0 && skipped == 0) return "";
         if (to.Count == 0) return $"No email sent: {skipped} address(es) are outside {MailDomain}, and this server doesn't send outside it.";
 
         var sender = C("SmtpUser") ?? $"collab@{MailDomain}";

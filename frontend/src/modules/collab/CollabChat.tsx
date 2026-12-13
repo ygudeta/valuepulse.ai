@@ -744,7 +744,21 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
     (attrs as Required<VPTypeApp.DialogAttributes>)._screen.size = "small";
     const f = { name: "", topic: "", priv: false, filter: "", picked: new Set<number>() };
     let answered = false,
-        busy = false;
+        busy = false,
+        agents: Array<Collab.Agent> = [];
+    // AI agents are only offered for a new message, never added to channels
+    if (attrs.mode == "dm")
+        collabApi
+            .agents()
+            .then((a) => ((agents = a), m.redraw()))
+            .catch(() => {});
+    const messagePerson = async (id: number) => {
+        try {
+            finish((await collabApi.direct([id])).id);
+        } catch {
+            m.redraw();
+        }
+    };
     const finish = (id: string | null) => {
         if (answered) return;
         answered = true;
@@ -776,6 +790,7 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
                 (p) => p.id != myId() && (p.name + p.email).toLowerCase().includes(f.filter.toLowerCase()),
             );
             const valid = attrs.mode == "channel" ? f.name.trim().length > 0 : f.picked.size > 0;
+            const bots = agents.filter((a) => a.name.toLowerCase().includes(f.filter.toLowerCase()));
             return (
                 <article data-collab-new role="dialog" aria-modal="true" aria-labelledby="collab-new-conv-title">
                     <h3 id="collab-new-conv-title">{attrs.mode == "channel" ? $L.l3297 : $L.l3261}</h3>
@@ -842,7 +857,44 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
                                 </label>
                             </li>
                         ))}
-                        {others.length == 0 && <li data-none>{$L.l3303}</li>}
+                        {bots.map((a) => (
+                            <li data-agent-pick={a.id}>
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        checked={f.picked.has(a.id)}
+                                        onchange={(e: Event) =>
+                                            (e.target as HTMLInputElement).checked ? f.picked.add(a.id) : f.picked.delete(a.id)
+                                        }
+                                    />
+                                    <span data-avatar style={`--h:${hue(a.name)}`}>
+                                        {initials(a.name)}
+                                    </span>
+                                    <span>
+                                        {a.name}
+                                        <small data-agent-label>{$L.l6855}</small>
+                                    </span>
+                                </label>
+                                {(f.filter || f.picked.has(a.id)) && (
+                                    <div data-agent-card>
+                                        <dl>
+                                            <dt>{$L.l6805}</dt>
+                                            <dd>{a.team}</dd>
+                                            <dt>{$L.l6807}</dt>
+                                            <dd>{a.responsibilities || $L.l6823}</dd>
+                                            <dt>{$L.l6806}</dt>
+                                            <dd>{a.responsible?.name ?? $L.l6829}</dd>
+                                        </dl>
+                                        {a.responsible && a.responsible.id != myId() && (
+                                            <button type="button" onclick={() => messagePerson(a.responsible!.id)}>
+                                                {$L.l6856.replace("%name%", a.responsible.name)}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </li>
+                        ))}
+                        {others.length == 0 && bots.length == 0 && <li data-none>{$L.l3303}</li>}
                     </ul>
                     <div data-ask-actions>
                         <button type="button" onclick={() => finish(null)}>

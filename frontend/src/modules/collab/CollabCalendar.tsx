@@ -1391,7 +1391,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
                     </div>
                     <div data-quick-row data-top>
                         <i class="vp:i-[solar--users-group-rounded-linear]" />
-                        <div data-quick-guests>{m(Recipients, { list: e.guests, label: "" })}</div>
+                        <div data-quick-guests>{m(Recipients, { list: e.guests, label: "", agents: true, meetingId: e.id })}</div>
                     </div>
                     {findTime(e)}
                     <div data-quick-row>
@@ -1503,10 +1503,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                             </li>
                             {e.attendees.map((a) => (
                                 <li>
-                                    <span data-avatar data-small style={`--h:${hue(a.email)}`}>
+                                    <span data-avatar data-small data-agent={!!a.agent} style={`--h:${hue(a.email)}`}>
                                         {initials(a.name ?? a.email)}
                                     </span>
-                                    <span title={a.email}>{a.name || a.email.split("@")[0]!.split(/[._-]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")}</span>
+                                    <span title={a.agent ? a.name ?? "" : a.email}>{a.agent ? (a.name ?? "").replace(/\s*\(AI agent\)\s*$/i, "") : a.name || a.email.split("@")[0]!.split(/[._-]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")}</span>
+                                    {a.agent && <small data-agent-badge>AI agent</small>}
                                     {personFor(a.email) && (
                                         <button
                                             type="button"

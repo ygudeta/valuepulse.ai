@@ -263,6 +263,7 @@ public sealed class ChatResearchService
             var allSql = string.Join("\n;\n", runs.Where(r => r.Ok).Select(r => r.Sql));
             var tables = runs.Where(r => r.Ok).SelectMany(r => TablesIn(r.Sql)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             context.AnswerBasis = null;
+            context.NoteResult(null, null); // nor the previous query's row count or figures
             answer = await _answerContext.BuildAsync(context, tables, allSql);
             if (answer != null) AddResearchStages(answer, plan, runs, report);
         }
@@ -420,6 +421,7 @@ Return JSON only:
         try
         {
             context.AnswerBasis = null;
+            context.NoteResult(null, null); // nor the previous query's row count or figures
             // the step's query from the ontology-grounded SQL engine (two candidates, the data looked at first, code checks,
             // one repair) when the chat is about a data product; the classic generator otherwise, or if the engine has
             // no answer. Everything after the SQL (figures, visual, ontology, lineage, report) is the same either way.
@@ -516,6 +518,7 @@ Return JSON only:
         {
             var tables = TablesIn(run.Sql).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             context.AnswerBasis = null;
+            context.NoteResult(null, null); // nor the previous query's row count or figures
             run.Context = await _answerContext.BuildAsync(context, tables, run.Sql);
             var main = run.Context?.Assets.FirstOrDefault(a => a.Used && a.TableKey != null)?.TableKey;
             if (main != null) run.Lineage = await _repositories.GetRepositoryDetailsAsync("Table/" + main);

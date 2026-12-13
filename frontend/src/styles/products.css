@@ -3097,7 +3097,8 @@
         }
     }
     > nav {
-        @apply vp:px-5;
+        /* the dialog lets every child shrink and scroll; a long list must not squeeze the tabs away */
+        @apply vp:shrink-0! vp:grow-0! vp:px-5;
     }
     > [data-body] {
         @apply vp:grid vp:content-start vp:gap-3 vp:px-5 vp:pt-3 vp:pb-5;

@@ -18,6 +18,8 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIWidgetProfile } from "@modules/bi/BIWidgetProfile";
 import { BIWidgetOptions } from "@modules/bi/BIWidgetOptions";
+import { mayShowQuery, widgetNumber, widgetProvenance } from "@modules/bi/BIWidgetSource";
+import { isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { prepareChartView, tableCellText, widgetHtmlMarkup } from "@modules/bi/BIWidgetTools";
 
 const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
@@ -66,6 +68,8 @@ export interface BIWidgetsGrid {
     onPage?: (page: string) => void;
     /** Page (tab) shown; the grid holds only that page's widgets. Remount the grid when it changes. */
     page?: string;
+    /** the filter values the viewer has on screen (listed in a number's source popover) */
+    filters?: Record<string, any>;
     /** shown instead of the default "No widgets" notice (the builder's start and building states) */
     empty?: m.Children;
 }
@@ -404,7 +408,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
             );
             isModeView && gridInstance.setStatic(true);
         },
-        view: ({ attrs: { busy, active, disabled, className = "", empty } }) => {
+        view: ({ attrs: { busy, active, disabled, className = "", empty, filters } }) => {
             // the board's palette; entity -> colour slots are shared by every chart of the board
             colorStore.palette = board.palette;
             colorStore.fixed = valueColors(board);
@@ -460,6 +464,9 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                 }[option.sign as string] || "";
                         }
                         isChart && prepareChartView(widget);
+                        // a table's cells share one provenance, built once per render
+                        let tableProv: VPTypeAIChats.Provenance | undefined;
+                        const tableProvenance = () => (tableProv ??= widgetProvenance(widget, board, filters, !mayShowQuery(board, widget)));
                         return (
                             <div
                                 key={id}
@@ -548,16 +555,18 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                 {isKPI && (
                                                     <div data-widget-kpi>
                                                         <div>
-                                                            <b>
-                                                                {$U.number.formatted(
+                                                            {(() => {
+                                                                const shown = $U.number.formatted(
                                                                     option.value,
                                                                     effectiveFormat(
                                                                         (option as any).format,
                                                                         widget.display,
                                                                         [Number(option.value)],
                                                                     ),
-                                                                )}
-                                                            </b>
+                                                                );
+                                                                // hover, focus or tap: where this number comes from
+                                                                return widgetNumber(widget, board, String(shown), <b>{shown}</b>, widgetProvenance(widget, board, filters, !mayShowQuery(board, widget)));
+                                                            })()}
                                                             {/* a data-backed comparison replaces the model's guessed trend arrow */}
                                                             {!(option as any).compare &&
                                                                 ({
@@ -653,11 +662,17 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                     : undefined
                                                                             }
                                                                         >
-                                                                            {tableCellText(
-                                                                                cell,
-                                                                                option?.columns?.[c] ?? "",
-                                                                                (option?.rows ?? []).map((r) => r[c]),
-                                                                            )}
+                                                                            {(() => {
+                                                                                const text = tableCellText(
+                                                                                    cell,
+                                                                                    option?.columns?.[c] ?? "",
+                                                                                    (option?.rows ?? []).map((r) => r[c]),
+                                                                                );
+                                                                                // measure cells only: numeric columns the widget defines as metrics or aggregates
+                                                                                return numericColumns(option?.rows)[c] && isMeasureColumn(String(option?.columns?.[c] ?? ""), tableProvenance())
+                                                                                    ? widgetNumber(widget, board, text, text, tableProvenance())
+                                                                                    : text;
+                                                                            })()}
                                                                         </td>
                                                                     ))}
                                                                 </tr>

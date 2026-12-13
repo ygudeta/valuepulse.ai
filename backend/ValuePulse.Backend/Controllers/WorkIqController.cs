@@ -309,16 +309,25 @@ public class WorkIqController : ControllerBase
         Run(() => HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Data.SheetToTableService>().SaveAsync(_user.CompanyId, _user.UserId, User, id, p, ct));
 
     [HttpGet("files/{id:guid}/content")]
-    public async Task<ActionResult> Content(Guid id, CancellationToken ct)
+    public async Task<ActionResult> Content(Guid id, CancellationToken ct, [FromQuery] bool thumb = false)
     {
         try
         {
-            var (s, name, type) = await _svc.ReadAsync(_user.CompanyId, _user.UserId, id, ct);
+            var (s, name, type) = await _svc.ReadAsync(_user.CompanyId, _user.UserId, id, ct, markOpened: !thumb);
             Response.Headers.CacheControl = "no-store";
-            return File(s, type, name);
+            // media: never sniffed, and a picture (an SVG can hold a script) is served sandboxed so nothing in it runs
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
+            // range processing: video and audio seek without downloading the whole file (the access check above is the same)
+            return File(s, type, name, enableRangeProcessing: true);
         }
         catch (WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
     }
+
+    /// <summary>The videos and audio files a Word document links to, each with whether this person may play it (a placeholder when not).</summary>
+    [HttpGet("files/{id:guid}/media")]
+    public Task<ActionResult> DocumentMedia(Guid id, CancellationToken ct) =>
+        Run(() => _svc.MediaInDocumentAsync(_user.CompanyId, _user.UserId, id, ct));
 
     [HttpPut("files/{id:guid}/content")]
     [DisableFormValueModelBinding]

@@ -94,7 +94,7 @@ export const ThreadsList: m.ClosureComponent = () => {
                                                         field: "threads",
                                                         from: "thread",
                                                         callback: callbacks.delete,
-                                                        path: $V.api.endpoints.products.collection,
+                                                        path: $V.api.endpoints.threads.collection,
                                                         entities: selections?.list,
                                                     })
                                                 }
@@ -158,7 +158,7 @@ export const ThreadsList: m.ClosureComponent = () => {
                                             <b>{thread.counts?.conversations}</b>
                                             <i class={$A.icons.ui.aiChat} />
                                         </div>
-                                        {m(ThreadOptions, { entity: thread })}
+                                        {m(ThreadOptions, { entity: thread, callbacks })}
                                     </li>
                                 );
                             })}

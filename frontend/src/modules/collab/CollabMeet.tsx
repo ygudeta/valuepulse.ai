@@ -5,6 +5,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { clock, collabApi, copyText, duration } from "./collab";
 import { recordHere, recorder, recorderElapsed } from "./CollabRecordings";
+import { agentVoice, linesToSpeak } from "./agentVoice";
 
 const tx = (s: string) => s;
 
@@ -104,6 +105,19 @@ export const CollabMeet: m.ClosureComponent = () => {
         hand: false,
         blur: false,
         tiles: true,
+        // AI agents that joined the meeting, and the meeting chat they post into (kept by CollabIQ, unlike the call's chat)
+        agents: [] as Array<{ id: number; name: string; shortName: string }>,
+        agentMuted: false,
+        agentChannel: "",
+        agentMsgs: [] as Array<{
+            id: number;
+            from: string;
+            mine: boolean;
+            text: string;
+            at: Date;
+            agent: boolean;
+            private?: boolean;
+        }>,
         chatOpen: false,
         chatUnread: 0,
         peopleOpen: false,
@@ -474,9 +488,86 @@ export const CollabMeet: m.ClosureComponent = () => {
         }
         m.redraw();
     };
-    const sendChat = () => {
+    // ---- AI agents: they join when the meeting starts, post a status, answer questions typed in the chat ----
+    let agentTimer: number | undefined,
+        agentSeen = new Set<number>(),
+        gone = false, // left the call or the page: nothing more is spoken
+        openedAt = Date.now();
+    const voices = agentVoice(() => $V.api.endpoints.root);
+    const hush = () => voices.hush();
+    const say = (agentId: number, text: string) => {
+        // only to someone who is in the call; muted: the chat message is still there
+        if (s.phase != "call" || gone || s.agentMuted) return;
+        voices.say(agentId, text);
+    };
+    const expectedAgents = () => (s.mt?.attendees ?? []).filter((a) => a.agent && a.status == "accepted").length;
+    let polling = false, // one round at a time, also on a slow connection
+        heardOnce = false;
+    const pollAgents = async () => {
+        const id = s.mt?.id;
+        if (polling || gone || !id || s.mt?.found === false || !expectedAgents()) return;
+        polling = true;
+        try {
+            if (!s.agentChannel || s.agents.length < expectedAgents()) {
+                const r = await collabApi.agentsJoin(id);
+                s.agents = r.agents;
+                if (r.channelId) s.agentChannel = r.channelId;
+            }
+            // before joining, only the agents are brought in: their messages are read (and spoken) once you're in the call
+            if (!s.agentChannel || s.phase != "call") return m.redraw();
+            const me = Number(($V.user.me as any)?.id ?? 0);
+            const ids = new Set(s.agents.map((a) => a.id));
+            const r = await collabApi.chat(s.agentChannel);
+            const fresh = r.items.filter((x) => !x.deleted && !agentSeen.has(x.id)); // everything in the meeting's own thread: agents' updates and answers, and every participant's questions
+            const inOrder = [...fresh].sort((a, b) => a.id - b.id);
+            for (const x of inOrder) {
+                agentSeen.add(x.id);
+                s.agentMsgs.push({ id: x.id, from: x.author, mine: x.userId == me, text: x.body, at: new Date(x.createdAt), agent: ids.has(x.userId) });
+            }
+            const fromAgents = inOrder.filter((x) => ids.has(x.userId));
+            const start = s.mt?.startsAt ? new Date(s.mt.startsAt).getTime() : openedAt;
+            for (const x of linesToSpeak(fromAgents, !heardOnce, start, openedAt)) {
+                say(x.userId, `${x.author.replace(/\s*\(AI agent\)\s*$/i, "")}. ${x.body}`);
+                if (s.panel != "chat") s.chatUnread++;
+            }
+            if (fromAgents.length) heardOnce = true;
+        } catch (e: any) {
+            // not invited: asking again won't change that. Anything else is tried on the next round
+            if ((e?.code ?? e?.status) == 403) clearInterval(agentTimer);
+        } finally {
+            polling = false;
+        }
+        m.redraw();
+    };
+    // agents invited to this meeting join when it starts and post their status in its chat
+    const watchAgents = () => {
+        clearInterval(agentTimer);
+        if (gone || !expectedAgents()) return;
+        pollAgents();
+        agentTimer = window.setInterval(pollAgents, 4000);
+    };
+    const stopAgents = () => {
+        gone = true;
+        clearInterval(agentTimer);
+        hush();
+    };
+    const agentMention =(text: string) =>
+        s.agents.some((a) => new RegExp("@\\s*" + a.shortName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(text));
+    const sendChat = async () => {
         const text = s.draft.trim();
-        if (!text || !api) return;
+        if (!text) return;
+        // a question for an agent goes to the meeting chat, where the agent answers; everything else to the call
+        if (s.mt?.id && agentMention(text)) {
+            s.draft = "";
+            try {
+                await collabApi.agentsAsk(s.mt.id, text);
+            } catch {
+                /* toast shown */
+            }
+            pollAgents();
+            return;
+        }
+        if (!api) return;
         api.executeCommand("sendChatMessage", text);
         s.draft = "";
     };
@@ -601,14 +692,40 @@ export const CollabMeet: m.ClosureComponent = () => {
                                 </li>
                             ))}
                         </ul>
-                        {s.mt && s.mt.found !== false && s.mt.attendees.length > 0 && (
+                        {s.agents.length > 0 && (
+                            <>
+                                <h5>
+                                    {tx("AI agents")} · {s.agents.length}
+                                </h5>
+                                <ul data-agents-in>
+                                    {s.agents.map((a) => (
+                                        <li data-agent-in>
+                                            <span
+                                                data-avatar
+                                                data-agent
+                                                style={`--h:${[...a.name].reduce((x, c) => x + c.charCodeAt(0), 0) % 360}`}
+                                            >
+                                                {initials2(a.shortName)}
+                                            </span>
+                                            <span data-who>
+                                                <b>{a.name.replace(/\s*\(AI agent\)\s*$/i, "")}</b>
+                                                <small>{tx("In the meeting chat")}</small>
+                                            </span>
+                                            <small data-agent-badge>{tx("AI agent")}</small>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </>
+                        )}
+                        {s.mt && s.mt.found !== false && s.mt.attendees.some((a) => !s.agents.some((g) => g.name == a.name)) && (
                             <>
                                 <h5>{tx("Invited")}</h5>
                                 <ul data-invited>
                                     {s.mt.attendees
                                         .filter(
                                             (a) =>
-                                                !s.roster.some((p) => p.name.toLowerCase() == nameOf(a).toLowerCase()),
+                                                !s.roster.some((p) => p.name.toLowerCase() == nameOf(a).toLowerCase()) &&
+                                                !s.agents.some((g) => g.name == a.name),
                                         )
                                         .map((a) => (
                                             <li>
@@ -638,24 +755,54 @@ export const CollabMeet: m.ClosureComponent = () => {
                     <section data-side-chat>
                         <p data-chat-note>
                             <i class="vp:i-[solar--info-circle-linear]" />{" "}
-                            {tx("Messages are seen by everyone in the call and disappear when it ends.")}
+                            {s.agents.length > 0
+                                ? tx("Messages are seen by everyone in the call and disappear when it ends, except messages that mention an AI agent: those are kept in the meeting chat under your name, processed by AI and noted in the audit log. AI agents' replies are kept too.")
+                                : tx("Messages are seen by everyone in the call and disappear when it ends.")}
                         </p>
-                        <ul onupdate={({ dom }) => (dom.scrollTop = dom.scrollHeight)}>
-                            {s.chat.map((x, i) => {
-                                const grouped = i > 0 && s.chat[i - 1]!.from == x.from;
-                                return (
-                                    <li data-mine={x.mine} data-grouped={grouped}>
-                                        {!grouped && (
-                                            <small>
-                                                <b>{x.mine ? tx("You") : x.from}</b> {clock(x.at)}
-                                                {x.private && ` · ${tx("private")}`}
-                                            </small>
-                                        )}
-                                        <p>{x.text}</p>
-                                    </li>
+                        {s.agents.length > 0 && (
+                            <p data-chat-note data-agents-note>
+                                <i class="vp:i-[solar--chat-round-dots-linear]" />{" "}
+                                {tx("AI agents are in this chat. Mention @Name in a message to ask one.")}
+                            </p>
+                        )}
+                        <ul role="log" aria-live="polite" onupdate={({ dom }) => (dom.scrollTop = dom.scrollHeight)}>
+                            {(() => {
+                                const all = [...s.chat.map((x) => ({ ...x, agent: false })), ...s.agentMsgs].sort(
+                                    (a, b) => a.at.getTime() - b.at.getTime(),
                                 );
-                            })}
+                                return all.map((x, i) => {
+                                    const grouped = i > 0 && all[i - 1]!.from == x.from;
+                                    return (
+                                        <li data-mine={x.mine} data-grouped={grouped} data-agent-msg={x.agent}>
+                                            {!grouped && (
+                                                <small>
+                                                    <b>{x.mine ? tx("You") : x.agent ? x.from.replace(/\s*\(AI agent\)\s*$/i, "") : x.from}</b>
+                                                    {x.agent && <span data-agent-badge>{tx("AI agent")}</span>}{" "}
+                                                    {clock(x.at)}
+                                                    {x.private && ` · ${tx("private")}`}
+                                                </small>
+                                            )}
+                                            <p>{x.text}</p>
+                                        </li>
+                                    );
+                                });
+                            })()}
                         </ul>
+                        {s.agents.length > 0 && (
+                            <div data-agent-asks>
+                                {s.agents.map((a) => (
+                                    <button type="button" data-plain onclick={() => (s.draft = `@${a.shortName} ${s.draft}`)}>
+                                        @{a.shortName}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        {agentMention(s.draft) && (
+                            <p data-chat-note data-keep-note role="status">
+                                <i class="vp:i-[solar--archive-linear]" />{" "}
+                                {tx("This message will be kept in the meeting chat and processed by AI.")}
+                            </p>
+                        )}
                         <div data-chat-send>
                             <input
                                 type="text"
@@ -931,6 +1078,7 @@ export const CollabMeet: m.ClosureComponent = () => {
 
     const leave = async () => {
         if (s.phase == "left") return;
+        stopAgents(); // at once: saving notes below can take a while
         if (s.notesState == "on") await stopNotes();
         api?.dispose();
         api = null;
@@ -1196,6 +1344,20 @@ export const CollabMeet: m.ClosureComponent = () => {
         <div data-meet-call data-panel={!!s.panel}>
             <header data-meet-top>
                 <span data-spacer />
+                {/* here, not in the chat panel: visible on every screen size for as long as you're in the call */}
+                {expectedAgents() > 0 && (
+                    <button
+                        type="button"
+                        data-agent-voices
+                        onclick={() => {
+                            s.agentMuted = !s.agentMuted;
+                            if (s.agentMuted) hush();
+                        }}
+                    >
+                        <i class={s.agentMuted ? "vp:i-[solar--volume-cross-linear]" : "vp:i-[solar--volume-loud-linear]"} />{" "}
+                        {s.agentMuted ? tx("Unmute agent voices") : tx("Mute agent voices")}
+                    </button>
+                )}
                 {s.notesState == "on" && (
                     <button type="button" data-notes-live title={$L.l3660} onclick={stopNotes}>
                         <i data-dot /> {$L.l3661} {duration(notesElapsed())}{" "}
@@ -1233,8 +1395,9 @@ export const CollabMeet: m.ClosureComponent = () => {
             m.redraw();
             startPreview();
             tick = window.setInterval(() => ((s.now = new Date()), m.redraw()), 1000);
+            watchAgents(); // does nothing if the page was already closed while the meeting loaded
         },
-        onremove: () => (stopPreview(), clearInterval(tick), api?.dispose()),
+        onremove: () => (stopPreview(), clearInterval(tick), stopAgents(), api?.dispose()),
         view: () => {
             if (!s.name && meNow().name) s.name = String(meNow().name);
             return (
@@ -1257,7 +1420,16 @@ export const CollabMeet: m.ClosureComponent = () => {
                                 </p>
                             )}
                             <div>
-                                <button type="button" onclick={() => ((s.phase = "lobby"), startPreview())}>
+                                <button
+                                    type="button"
+                                    onclick={() => (
+                                        (s.phase = "lobby"),
+                                        startPreview(),
+                                        (gone = false),
+                                        (openedAt = Date.now()),
+                                        watchAgents()
+                                    )}
+                                >
                                     {$L.l3667}
                                 </button>
                                 <button type="button" data-primary onclick={() => m.route.set("/collab")}>

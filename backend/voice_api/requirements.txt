@@ -1,0 +1,12 @@
+# Voice sidecar environments. These are the versions installed in the prepared runtime; setup.sh reproduces them.
+# Environment 1 (Kokoro and Qwen3-TTS):
+fastapi
+uvicorn
+httpx
+soundfile
+numpy
+kokoro
+qwen-tts
+huggingface_hub
+# Environment 2 (Chatterbox Turbo; it needs a newer transformers than qwen-tts, so it is kept apart):
+#   chatterbox-tts, fastapi, uvicorn, httpx, soundfile, "setuptools<81"

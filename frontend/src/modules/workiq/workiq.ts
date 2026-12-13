@@ -417,6 +417,12 @@ export const WorkIq = {
             if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
             return res.arrayBuffer();
         },
+        /** Videos and audio the document links to; each says whether this person may play it (a placeholder when not). */
+        media: async (id: string) => {
+            const res = await fetch(root() + `/workiq/files/${id}/media`, { credentials: "include" });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
+            return (await res.json()) as Array<{ id: string; kind: "video" | "audio"; access: boolean; name?: string | null; caption?: string | null }>;
+        },
         /** a document with tabs as one Word file: every tab, each from a new page */
         combined: async (id: string) => {
             const res = await fetch(root() + `/workiq/files/${id}/combined`, { credentials: "include" });

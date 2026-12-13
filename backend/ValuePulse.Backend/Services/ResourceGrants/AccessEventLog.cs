@@ -106,7 +106,8 @@ public class AccessEventLog
             var scope = AgentActionScope.Current is { } s && s.UserId == userId && s.CompanyId == companyId ? s : null;
             var actor = scope != null ? AuditActors.Agent : await ResolveActorAsync(ctx, userId);
             // inside an agent's action: a permission check, something done on the way, or the module's record of it
-            var part = collapse ? AuditPart.Check : action is "query.run" or "chat.sources" ? AuditPart.Side : AuditPart.Own;
+            var part = collapse ? AuditPart.Check
+                : action is "query.run" or "chat.sources" || AgentActionScope.IsActionStep(action) ? AuditPart.Side : AuditPart.Own;
             if (actor == AuditActors.Agent)
             {
                 detail = AgentActionScope.SafeDetail(action, via, detail);

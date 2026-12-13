@@ -82,7 +82,7 @@ public class WorkTrackerAccessTests
     {
         var db = NewDb();
         var guard = Guard(db, out _, out _, out _);
-        Assert.Equal(AgentRoles.PersonProblem, await guard.CanAssignRoleAsync(Claims(), Company, AgentRole));
+        Assert.Contains("is an agent role", await guard.CanAssignRoleAsync(Claims(), Company, AgentRole));
         Assert.Null(await guard.CanAssignRoleAsync(Claims(), Company, PersonRole));
     }
 

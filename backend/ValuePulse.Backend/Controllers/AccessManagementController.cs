@@ -199,8 +199,7 @@ public sealed partial class AccessManagementController : ControllerBase
         if (id == _me.UserId) return Deny("You can't change your own roles. Ask another administrator.");
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _me.CompanyId);
         if (user == null) return NotFound();
-        // an AI agent has one agent role, set under Integrations; it never takes a role meant for people
-        if (user.Kind == "service" && AgentRoles.IsAiAgent(user.Name)) return BadRequest(new { message = AgentRoles.AgentProblem });
+        if (ValuePulse.Backend.API.Services.Auth.AgentRules.IsAgent(user)) return Deny("An AI agent's role is set under Access management → Agents.");
         var before = await _access.ForUserAsync(id);
         if (before != null && DirectoryGuard.Missing(User, before.Scopes()).Count > 0) return Deny("They hold permissions you don't, so you can't change their roles.");
         var primary = long.TryParse(body.PrimaryRoleId, out var p) ? p : user.RoleId;
@@ -270,6 +269,7 @@ public sealed partial class AccessManagementController : ControllerBase
         if (id == _me.UserId) return Deny("You can't change your own access. Ask another administrator.");
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _me.CompanyId);
         if (user == null) return NotFound();
+        if (ValuePulse.Backend.API.Services.Auth.AgentRules.IsAgent(user)) return Deny("An AI agent has only what its agent role allows.");
         var before = await _access.ForUserAsync(id);
         if (before != null && DirectoryGuard.Missing(User, before.Scopes()).Count > 0) return Deny("They hold permissions you don't, so you can't change their access.");
         if (body.ExpiresAt is { } exp && exp <= DateTime.UtcNow) return BadRequest(new { message = "The expiry date must be in the future." });
@@ -352,6 +352,8 @@ public sealed partial class AccessManagementController : ControllerBase
         if (bad != null) return BadRequest(new { message = $"Unknown permission {bad}." });
         var missing = DirectoryGuard.Missing(User, scopes);
         if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));
+        if (ValuePulse.Backend.API.Services.Auth.AgentRules.IsAgentRole(role.Name) && ValuePulse.Backend.API.Services.Auth.AgentRules.Forbidden(scopes).Count > 0)
+            return Deny("Agent roles can't administer users, roles or the company.");
         var lockout = await _guard.LockoutReasonAsync(_me.CompanyId, roleChange: (rid, sc) => rid == id ? scopes : sc);
         if (lockout != null) return Deny(lockout);
         role.Scopes = scopes;

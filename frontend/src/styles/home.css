@@ -2541,7 +2541,10 @@ fieldset:has(> .ChatInput) {
    top over the app bar instead, compact, where it hides navigation for a few seconds rather than what you're reading */
 @media (max-width: 640px) {
     body:has(.HomePage) .PageCommons > ul,
-    body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul {
+    body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul,
+    /* as specific as the desktop "above the chat box" rule: its bottom would otherwise stay set beside this top, and
+       the empty list would stretch over the whole screen and take every tap */
+    body:has(.HomePage [data-chat-input][data-input-sticky]) .PageCommons > ul:not([data-toasts-corner]) {
         top: 0.25rem;
         bottom: auto;
         @apply vp:w-[calc(100vw-1rem)] vp:pt-0;

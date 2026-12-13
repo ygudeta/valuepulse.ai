@@ -320,7 +320,39 @@
     }
 }
 
-/** Access management → Audit log */
+/** Access management → Agents (shares the integrations look) */
+[data-agents] {
+    [data-agent-open] {
+        @apply vp:cursor-pointer vp:text-left;
+    }
+    [data-chip-needs] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-warning vp:bg-warning/10 vp:px-2 vp:py-0.5 vp:text-xs;
+    }
+    [data-agent-profile] {
+        @apply vp:mb-3 vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-4 vp:gap-y-1 vp:text-sm;
+        dt {
+            @apply vp:opacity-70;
+        }
+        dd {
+            @apply vp:whitespace-pre-line;
+        }
+    }
+    [data-integration-actions] {
+        @apply vp:flex-wrap;
+    }
+    [data-agent-history] {
+        @apply vp:mt-1 vp:max-h-64 vp:overflow-y-auto vp:text-sm;
+        li {
+            @apply vp:grid vp:grid-cols-[9rem_1fr_auto] vp:gap-3 vp:border-b vp:border-base-200 vp:py-1;
+        }
+        time,
+        small {
+            @apply vp:opacity-70;
+        }
+    }
+}
+
+/** What one agent did (Agents detail); the outcome colours match the Audit log */
 [data-agent-activity] {
     @apply vp:mb-4;
     header {

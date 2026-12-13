@@ -333,8 +333,7 @@ public sealed class DirectoryGuard
     {
         var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roleId && r.CompanyId == companyId);
         if (role == null) return "That role doesn't exist in your company.";
-        // every caller of this puts a person in a role; agent roles go to AI agents under Integrations
-        if (Auth.AgentRoles.IsAgentRole(role.Name)) return Auth.AgentRoles.PersonProblem;
+        if (Auth.AgentRules.IsAgentRole(role.Name)) return $"\"{role.Name}\" is an agent role: only AI agents can hold it (Access management → Agents).";
         var missing = Missing(user, role.Scopes);
         return missing.Count == 0 ? null : $"You can't put people in the \"{role.Name}\" role: it has permissions you don't hold ({string.Join(", ", missing.Take(4))}{(missing.Count > 4 ? "…" : "")}).";
     }

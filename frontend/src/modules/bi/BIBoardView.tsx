@@ -459,6 +459,7 @@ export const BIBoardView: m.ClosureComponent = () => {
                                         onPage: (id: string) => (showPage(id), (viewID = $U.random.id()), m.redraw()),
                                         page: resolvePage(board, activePage),
                                         onPick: pick,
+                                        filters: filterPayload,
                                         oncreate: ({ dom }) => (gridWrapper = dom as HTMLElement),
                                     })}
                                 </div>,

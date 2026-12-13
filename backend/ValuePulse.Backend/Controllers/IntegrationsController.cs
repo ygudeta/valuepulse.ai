@@ -42,11 +42,15 @@ public sealed class IntegrationsController : ControllerBase
     private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate");
     private IActionResult NoEdit() => StatusCode(403, new { message = "Only people who manage roles can change integrations." });
 
+    private const string UseAgents = "AI agents are managed under Access management → Agents.";
+    private IActionResult IsAgent() => BadRequest(new { message = UseAgents });
+
     /// <summary>The role must be this company's and hold nothing the caller lacks.</summary>
     private async Task<string?> RoleProblemAsync(long roleId)
     {
         var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roleId && r.CompanyId == _current.CompanyId);
         if (role == null) return "Pick one of your company's roles.";
+        if (AgentRules.IsAgentRole(role.Name)) return "Agent roles are for AI agents. " + UseAgents;
         var missing = DirectoryGuard.Missing(User, role.Scopes);
         return missing.Count == 0 ? null : $"You can't give an integration permissions you don't have yourself ({string.Join(", ", missing.Take(5))}).";
     }
@@ -95,8 +99,9 @@ public sealed class IntegrationsController : ControllerBase
         var rows = new List<object>();
         foreach (var id in ids)
         {
-            var status = await _db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.Status).FirstAsync();
-            if (status == "deleted") continue;
+            // removing a service account on the people screen leaves its principal behind: nothing to list
+            var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null || user.Status == "deleted" || AgentRules.IsAgent(user)) continue;
             rows.Add((await RowAsync(id))!);
         }
         return Ok(new { integrations = rows, canEdit = CanEdit, tokenUrl = $"{Request.Scheme}://{Request.Host}/oauth/token" });
@@ -108,6 +113,7 @@ public sealed class IntegrationsController : ControllerBase
     {
         if (!CanEdit) return NoEdit();
         if (string.IsNullOrWhiteSpace(p.Name)) return BadRequest(new { message = "Give the integration a name." });
+        if (AgentRules.IsAgentName(p.Name)) return IsAgent();
         if (await RoleProblemAsync(p.RoleId) is { } problem) return BadRequest(new { message = problem });
         if (await AgentProblemAsync(p.Name, p.RoleId) is { } mismatch) return BadRequest(new { message = mismatch });
         var created = await _sp.CreateAsync(_current.CompanyId, p.Name, p.Description, p.RoleId, _current.UserId);
@@ -122,6 +128,7 @@ public sealed class IntegrationsController : ControllerBase
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
         var sp = await _db.ServicePrincipals.FirstOrDefaultAsync(x => x.UserId == id && x.CompanyId == _current.CompanyId);
         if (user == null || sp == null) return NotFound();
+        if (AgentRules.IsAgent(user) || AgentRules.IsAgentName(p.Name)) return IsAgent();
         var nextName = string.IsNullOrWhiteSpace(p.Name) ? user.Name : p.Name.Trim();
         var nextRole = p.RoleId ?? user.RoleId;
         if ((nextRole != user.RoleId || AgentRoles.IsAiAgent(nextName) != AgentRoles.IsAiAgent(user.Name))
@@ -148,18 +155,8 @@ public sealed class IntegrationsController : ControllerBase
         if (!CanEdit) return NoEdit();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
         if (user == null) return NotFound();
-        var (bytes, problem) = AvatarImage.Validate(p?.Image);
-        if (bytes == null) return BadRequest(new { message = problem });
-        // the file name is ours, never taken from the upload; the stored picture is re-encoded as PNG
-        var fileName = $"user_{id}_{Guid.NewGuid().ToString("N")[..8]}.png";
-        string? uri;
-        try { uri = await _blob.UploadBlobFromBase64Async(Convert.ToBase64String(bytes), fileName, BlobContainer); }
-        catch (Exception) { uri = null; }
-        if (uri == null) return BadRequest(new { message = "That file could not be read as a picture. Use a PNG or JPEG." });
-        var previous = user.Image;
-        user.Image = fileName;
-        await _db.SaveChangesAsync();
-        if (!string.IsNullOrEmpty(previous)) _blob.DeleteBlob(previous, BlobContainer);
+        if (AgentRules.IsAgent(user)) return IsAgent();
+        if (await AvatarStore.SetAsync(_db, _blob, user, p?.Image, BlobContainer) is { } problem) return BadRequest(new { message = problem });
         await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.avatar.set", true, "service", collapse: false);
         return Ok(await RowAsync(id));
     }
@@ -171,10 +168,8 @@ public sealed class IntegrationsController : ControllerBase
         if (!CanEdit) return NoEdit();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
         if (user == null) return NotFound();
-        var previous = user.Image;
-        user.Image = null;
-        await _db.SaveChangesAsync();
-        if (!string.IsNullOrEmpty(previous)) _blob.DeleteBlob(previous, BlobContainer);
+        if (AgentRules.IsAgent(user)) return IsAgent();
+        await AvatarStore.RemoveAsync(_db, _blob, user, BlobContainer);
         await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.avatar.remove", true, "service", collapse: false);
         return Ok(await RowAsync(id));
     }
@@ -186,6 +181,7 @@ public sealed class IntegrationsController : ControllerBase
         if (!CanEdit) return NoEdit();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service");
         if (user == null) return NotFound();
+        if (AgentRules.IsAgent(user)) return IsAgent(); // agents are deactivated, not deleted
         user.Status = "deleted";
         await _db.SaveChangesAsync();
         await _sp.RevokeAllAsync(id);
@@ -199,7 +195,9 @@ public sealed class IntegrationsController : ControllerBase
     public async Task<IActionResult> AddSecret(long id, [FromBody] SecretPayload? p)
     {
         if (!CanEdit) return NoEdit();
-        if (!await _db.Users.AnyAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted")) return NotFound();
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service" && u.Status != "deleted");
+        if (user == null) return NotFound();
+        if (AgentRules.IsAgent(user)) return IsAgent();
         var s = await _sp.AddSecretAsync(id, _current.CompanyId, p?.Label, p?.Days ?? 180, _current.UserId);
         return Ok(new { secret = s.Value, integration = await RowAsync(id) });
     }
@@ -208,6 +206,7 @@ public sealed class IntegrationsController : ControllerBase
     public async Task<IActionResult> RevokeSecret(long id, Guid secretId)
     {
         if (!CanEdit) return NoEdit();
+        if (await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId) is { } user && AgentRules.IsAgent(user)) return IsAgent();
         return await _sp.RevokeSecretAsync(id, _current.CompanyId, secretId, _current.UserId) ? Ok(await RowAsync(id)) : NotFound();
     }
 }

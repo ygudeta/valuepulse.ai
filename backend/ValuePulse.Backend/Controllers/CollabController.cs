@@ -148,6 +148,9 @@ public class CollabController : ControllerBase
     [HttpGet("chat/people")]
     public Task<ActionResult> People(CancellationToken ct) => Run(() => _chat.PeopleAsync(C, ct));
 
+    [HttpGet("chat/agents")]
+    public Task<ActionResult> Agents(CancellationToken ct) => Run(() => _chat.AgentsAsync(C, ct));
+
     [HttpGet("chat/channels")]
     public Task<ActionResult> Channels(CancellationToken ct) => Run(() => _chat.ChannelsAsync(C, U, ct));
 

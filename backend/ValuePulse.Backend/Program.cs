@@ -301,6 +301,9 @@ namespace ValuePulse.Backend
                     var uid = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                     if (uid == null) return Window("anon:" + ip, Limit("AnonymousPerMinute", 300));
                     var service = ctx.User.FindFirst("principal_type")?.Value == "service";
+                    // speech is generated on the CPU and shared by everyone, so each caller gets far fewer of these
+                    if (ValuePulse.Backend.API.Services.Voice.VoiceService.IsSpeechRequest(ctx.Request.Method, ctx.Request.Path.Value))
+                        return Window("voice:" + uid, Limit("VoicePerMinute", 30));
                     return service ? Window("sp:" + uid, Limit("IntegrationPerMinute", 600)) : Window("user:" + uid, Limit("PersonPerMinute", 3000));
                 });
             });
@@ -541,6 +544,13 @@ namespace ValuePulse.Backend
                 client.Timeout = TimeSpan.FromMinutes(30);
             });
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqService>();
+            // Natural voices for agents: local text-to-speech sidecar (backend/voice_api); the address defaults in code
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.Voice.VoiceClient>(client =>
+            {
+                client.BaseAddress = new Uri((builder.Configuration["Voice:BaseUrl"] ?? "http://localhost:8765").TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromMinutes(6); // the first line after a start loads the model
+            });
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Voice.VoiceService>();
             // Composable engines (Trino / Dremio / DuckDB) reading Iceberg REST catalogs with vended credentials
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Engines.CatalogTokenBroker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>();

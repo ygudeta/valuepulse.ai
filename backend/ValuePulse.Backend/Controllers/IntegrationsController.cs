@@ -22,10 +22,12 @@ public sealed class IntegrationsController : ControllerBase
     private readonly AccessEventLog _audit;
     private readonly AzureBlobStorage _blob;
     private const string BlobContainer = "maincontainer";
+    private readonly ValuePulse.Backend.API.Services.Voice.VoiceService? _voice;
 
     // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
-    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, AzureBlobStorage? blob = null)
+    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, AzureBlobStorage? blob = null, ValuePulse.Backend.API.Services.Voice.VoiceService? voice = null)
     {
+        _voice = voice;
         _blob = blob ?? new AzureBlobStorage(ContainerNames.maincontainer);
         _db = db;
         _sp = sp;
@@ -174,6 +176,13 @@ public sealed class IntegrationsController : ControllerBase
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service");
         if (user == null) return NotFound();
         if (AgentRules.IsAgent(user)) return IsAgent(); // agents are deactivated, not deleted
+        // the agent's voice profile and any reference recording go with it; if the recording cannot be confirmed gone,
+        // the agent stays so the admin can retry (nothing is left behind unreferenced)
+        if (_voice != null)
+        {
+            try { await _voice.EraseAsync(_current.CompanyId, id); }
+            catch (ValuePulse.Backend.API.Services.Voice.VoiceException e) { return StatusCode(503, new { message = e.Message }); }
+        }
         user.Status = "deleted";
         await _db.SaveChangesAsync();
         await _sp.RevokeAllAsync(id);

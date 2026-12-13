@@ -48,7 +48,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AccessEventDb> AccessEvents { get; set; }
         public DbSet<UserMfaDB> UserMfa { get; set; }
         public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
-        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
+        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
+        public DbSet<AgentVoiceProfileDB> AgentVoiceProfiles { get; set; }
+        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -430,6 +432,12 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => e.Hash).IsUnique();
                 entity.HasIndex(e => e.UserId);
+            });
+            modelBuilder.Entity<AgentVoiceProfileDB>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.Property(e => e.UserId).ValueGeneratedNever();
+                entity.HasIndex(e => e.CompanyId);
             });
             modelBuilder.Entity<UserDB>().Property(e => e.Kind).HasDefaultValue("person");
 

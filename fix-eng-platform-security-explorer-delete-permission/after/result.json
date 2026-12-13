@@ -5,7 +5,7 @@
   "/explorer"
  ],
  "a11y": [],
- "seconds": 17.4,
+ "seconds": 18.4,
  "steps": [
   "Setup: a factory-test query of my own is saved in the background",
   "The saved query is listed under Queries",

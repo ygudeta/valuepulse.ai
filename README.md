@@ -11,6 +11,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Every action an AI agent takes is audited](feat-eng-platform-security-agent-audit/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/17)
 - [Onboard AI agents with their own identity, team and responsibilities](feat-eng-platform-security-agent-identity-provider/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/21)
 - [Integrations (service accounts and AI agents) can have a profile picture](feat-eng-platform-security-integration-avatars/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/16)
+- [Remove the vulnerable css-what version from the frontend dependencies](fix-deps-security-css-what-vulnerability/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/38)
 - [Follow-up 'and by month' drops the cancelled filter and returns all flights per month](fix-eng-ai-agents-followup-keeps-filters/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/35)
 - [Threads page Edit and Delete both fail with 405 (frontend uses PUT /threads/{id} and DELET](fix-eng-ai-agents-n1-threads-page-edit-and-delete-both-fai/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/20)
 - [Integration test project compiles again](fix-eng-backend-integration-tests-compile/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/13)

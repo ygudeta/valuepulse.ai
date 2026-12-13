@@ -95,8 +95,15 @@ public class WorkTrackerAccessTests
         var db = NewDb();
         var before = RoleOf(db, user);
         var result = await AccessManagement(db).SetUserRoles(user, new AccessManagementController.RolesPayload(role.ToString(), new()));
-        Assert.IsType<BadRequestObjectResult>(result);
+        Refused(result, user);
         Assert.Equal(before, RoleOf(db, user));
+    }
+
+    /// <summary>An AI agent's role is changed only under Access management → Agents (403); a person given an agent role is a bad request (400).</summary>
+    private static void Refused(IActionResult result, long user)
+    {
+        if (user == Atlas) Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
+        else Assert.IsType<BadRequestObjectResult>(result);
     }
 
     [Fact]
@@ -120,7 +127,7 @@ public class WorkTrackerAccessTests
         var before = RoleOf(db, user);
         var controller = As(new UsersController(db, new Me(), null!, null!, null!, Guard(db, out _, out _, out _)));
         var result = await controller.BulkEdit(new() { Users = new() { user.ToString() }, Role = role.ToString() });
-        Assert.IsType<BadRequestObjectResult>(result);
+        Refused(result, user);
         Assert.Equal(before, RoleOf(db, user));
     }
 
@@ -130,7 +137,7 @@ public class WorkTrackerAccessTests
         var db = NewDb();
         var controller = As(new RolesController(db, new Me(), null!, null!, null!, Guard(db, out _, out _, out _)));
         var agent = await controller.UpdateMembers(PersonRole, new() { Users = new() { Atlas.ToString() } });
-        Assert.IsType<BadRequestObjectResult>(agent.Result);
+        Refused(agent.Result!, Atlas);
         var person = await controller.UpdateMembers(AgentRole, new() { Users = new() { Person.ToString() } });
         Assert.Equal(403, Assert.IsType<ObjectResult>(person.Result).StatusCode);
         Assert.Equal(AgentRole, RoleOf(db, Atlas));

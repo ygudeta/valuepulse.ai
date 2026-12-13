@@ -34,6 +34,7 @@ namespace ValuePulse.Backend.API.Controllers
         private readonly IResourceGrantEmbedService _grantEmbed;
         private readonly IResourceAccessEvaluator _resourceAccess;
         private readonly IEffectivePermissionsService _effectivePermissions;
+        private readonly AccessEventLog? _accessLog;
 
         public ExplorerController(
             ArangoGraphService arangoService,
@@ -45,8 +46,10 @@ namespace ValuePulse.Backend.API.Controllers
             IResourceGrantService grantService,
             IResourceGrantEmbedService grantEmbed,
             IResourceAccessEvaluator resourceAccess,
-            IEffectivePermissionsService effectivePermissions)
+            IEffectivePermissionsService effectivePermissions,
+            AccessEventLog? accessLog = null)
         {
+            _accessLog = accessLog;
             _arangoService = arangoService;
             _context = context;
             _repositoryService = repositoryService;
@@ -639,24 +642,46 @@ namespace ValuePulse.Backend.API.Controllers
                 return BadRequest("No valid query IDs were provided.");
             }
 
+            idsToDelete = idsToDelete.Distinct().ToList();
+
             var entities = await _context.Explorers
                 .Where(e => idsToDelete.Contains(e.Id) && e.CompanyId == _currentUser.CompanyId)
                 .ToListAsync();
 
-            // the ids are in the body: name each query on an agent's audit trail, before it is gone
+            // Per query: the owner or someone with the querySave permission (the same check Update uses) may delete.
+            // Ids that don't exist, belong to another company, or aren't permitted are all reported as failed alike.
+            var allowed = new List<ExplorerDb>();
+            foreach (var entity in entities)
+            {
+                if (await _resourceAccess.HasExplorerPermissionAsync(entity.Id, "querySave", User))
+                    allowed.Add(entity);
+            }
+
+            var deleted = allowed.Select(e => e.Id).ToList();
+            var failed = idsToDelete.Except(deleted).ToList();
+
+            // the ids are in the body: name each query on an agent's audit trail, before it is gone (missing or refused = failed)
             foreach (var id in idsToDelete.Distinct())
             {
                 var found = entities.FirstOrDefault(e => e.Id == id);
-                AgentActionScope.Current?.Target(id.ToString(), found?.Name, found == null ? "failed" : null);
+                AgentActionScope.Current?.Target(id.ToString(), found?.Name, deleted.Contains(id) ? null : "failed");
             }
 
-            if (entities.Any())
+            if (allowed.Count == 0) return Forbid();
+
+            _context.Explorers.RemoveRange(allowed);
+            await _context.SaveChangesAsync();
+
+            // An agent's action already leaves one named row per query (above); an event here would replace those rows.
+            if (_accessLog != null && AgentActionScope.Current == null)
             {
-                _context.Explorers.RemoveRange(entities);
-                await _context.SaveChangesAsync();
+                foreach (var id in deleted)
+                    await _accessLog.WriteAsync(_currentUser.CompanyId, "explorer", id.ToString(), _currentUser.UserId,
+                        "explorer.delete", true, "owner_or_permission", collapse: false);
             }
 
-            return NoContent();
+            if (failed.Count == 0) return NoContent();
+            return Ok(new { deleted, failed });
         }
 
         [HttpPost("generate")]

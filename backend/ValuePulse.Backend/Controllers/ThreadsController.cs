@@ -28,8 +28,11 @@ namespace ValuePulse.Backend.API.Controllers
         private readonly AzureBlobStorage _azureBlob;
         private readonly ICurrentUserContext _currentUser;
 
-        public ThreadsController(ArangoGraphService graphService, AppDbContext context, ILogger<ThreadsController> logger, ICurrentUserContext currentUser)
+        private readonly AccessEventLog? _audit;
+
+        public ThreadsController(ArangoGraphService graphService, AppDbContext context, ILogger<ThreadsController> logger, ICurrentUserContext currentUser, AccessEventLog? audit = null)
         {
+            _audit = audit;
             _graphService = graphService;
             _context = context;
             _logger = logger;
@@ -351,10 +354,21 @@ namespace ValuePulse.Backend.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(string id)
         {
+            const string action = "threads.Delete";
             var thread = await _graphService.GetThreadByIdAsync(id);
-            if (thread == null) return NotFound();
-            if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
-            await _graphService.DeleteDocumentAsync("Threads", id);
+            var mine = thread != null && thread.CompanyId == _currentUser.CompanyId && thread.OwnerId == _currentUser.UserId;
+            if (!mine)
+            {
+                await RecordDeleteAsync(new[] { id }, action, "denied");
+                return thread == null ? NotFound() : Forbid();
+            }
+            try { await _graphService.DeleteDocumentAsync("Threads", id); }
+            catch
+            {
+                await RecordDeleteAsync(new[] { id }, action, "failed");
+                throw;
+            }
+            await RecordDeleteAsync(new[] { id }, action, "delete");
             return NoContent();
         }
 
@@ -370,14 +384,41 @@ namespace ValuePulse.Backend.API.Controllers
                 return BadRequest(new { message = "Choose at least one thread." });
             // the agent audit names each thread; ids only, a title can repeat the question. A refusal marks each one.
             foreach (var id in ids) AgentActionScope.Current?.Target(id, null);
+            const string action = "threads.DeleteMany";
             foreach (var id in ids)
             {
                 var thread = await _graphService.GetThreadByIdAsync(id);
-                if (thread == null) return NotFound();
-                if (thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId) return Forbid();
+                if (thread == null || thread.CompanyId != _currentUser.CompanyId || thread.OwnerId != _currentUser.UserId)
+                {
+                    // nothing is deleted, so every chosen thread was refused
+                    await RecordDeleteAsync(ids, action, "denied");
+                    return thread == null ? NotFound() : Forbid();
+                }
             }
-            await _graphService.DeleteDocumentsAsync("Threads", ids);
+            try { await _graphService.DeleteDocumentsAsync("Threads", ids); }
+            catch
+            {
+                await RecordDeleteAsync(ids, action, "failed");
+                throw;
+            }
+            await RecordDeleteAsync(ids, action, "delete");
             return NoContent();
+        }
+
+        /// <summary>
+        /// A person's delete in the audit log: one row per thread, ids only (a title can repeat the question).
+        /// <paramref name="outcome"/> is "delete" (allowed), "denied" or "failed". An agent's delete is left to the
+        /// agent audit, which already writes one row per thread. Never changes how the delete itself ends.
+        /// </summary>
+        private async Task RecordDeleteAsync(IReadOnlyCollection<string> ids, string action, string outcome)
+        {
+            if (_audit == null || AgentActionScope.Current != null) return;
+            try
+            {
+                foreach (var id in ids)
+                    await _audit.WriteAsync(_currentUser.CompanyId, "pulseiq", id, _currentUser.UserId, action, outcome == "delete", outcome, collapse: false);
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Could not record {Action} in the audit log", action); }
         }
 
         /// <summary>

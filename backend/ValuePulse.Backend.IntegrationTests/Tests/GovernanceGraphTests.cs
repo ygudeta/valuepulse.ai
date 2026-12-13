@@ -143,7 +143,25 @@ public class GovernanceGraphTests
     [InlineData("SELECT * WHERE { SERVICE <http://example.org/sparql> { ?s ?p ?o } }")]
     [InlineData("SELECT * WHERE { service silent ?x { ?s ?p ?o } }")]
     [InlineData("SELECT * WHERE { \\u0053ERVICE <http://example.org/> {} }")]
+    // security review bypasses: a comment ended by \r, and \# or \' escaped inside prefixed names
+    [InlineData("SELECT * WHERE { #\r SERVICE <http://127.0.0.1:7878/query> { GRAPH ?g { ?s ?p ?o } } }")]
+    [InlineData("PREFIX ex: <urn:x/> SELECT * WHERE { ?s ex:a\\# ?o . SERVICE <http://127.0.0.1:7878/query> { GRAPH ?g { ?s ?p ?o } } }")]
+    [InlineData("PREFIX ex: <urn:x/> SELECT * WHERE { ?s ex:a\\' ?o . SERVICE <http://127.0.0.1:7878/query> { ?s ?p ?o } . ?s ex:b\\' ?o }")]
+    [InlineData("SELECT * WHERE { ?s ?p ?o FILTER EXISTS { SERVICE <http://127.0.0.1:7878/query> { ?s ?p ?o } } }")]
+    [InlineData("this is not SPARQL")]
     public void UpdatesAndService_AreRefused(string query) => Assert.NotNull(SparqlGuard.Refusal(query));
+
+    [Theory]
+    [InlineData("SELECT ?service WHERE { ?service <urn:add> \"DELETE me\" } # DROP")]
+    [InlineData("PREFIX vp: <urn:x/> SELECT ?s (COUNT(?o) AS ?n) WHERE { ?s vp:service/vp:load* ?o } GROUP BY ?s")]
+    public void Allowed_queries_are_run_as_their_parsed_rewrite(string query)
+    {
+        var (prepared, refused) = SparqlGuard.Prepare(query);
+        Assert.Null(refused);
+        Assert.NotNull(prepared);
+        Assert.DoesNotContain("#", prepared!.Replace("<urn:", "").Replace("\"DELETE me\"", "")); // comments are gone
+        Assert.Null(SparqlGuard.Refusal(prepared)); // the rewrite is itself a valid, allowed query
+    }
 
     [Theory]
     [InlineData("SELECT ?service WHERE { ?service <urn:add> \"DELETE me\" } # DROP")]

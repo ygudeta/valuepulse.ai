@@ -904,8 +904,10 @@ Use human values only: flight numbers, routes, airport names, dates written like
             if (string.IsNullOrWhiteSpace(request?.Query))
                 return BadRequest("SPARQL query is required.");
 
-            if (ValuePulse.Backend.API.Services.GovernanceGraph.SparqlGuard.Refusal(request.Query) is { } refused)
-                return BadRequest(new { error = refused });
+            // only the parsed and re-written query is run, never the raw text (see SparqlGuard.Prepare)
+            var (query, refused) = ValuePulse.Backend.API.Services.GovernanceGraph.SparqlGuard.Prepare(request.Query);
+            if (refused != null || query == null)
+                return BadRequest(new { error = refused ?? "The query could not be read." });
 
             var services = HttpContext.RequestServices;
             var me = services.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>();
@@ -913,10 +915,10 @@ Use human values only: flight numbers, routes, airport names, dates written like
             try
             {
                 VDS.RDF.Query.SparqlResultSet? resultSet = null;
-                try { resultSet = await graph.SparqlAsync(me.CompanyId, me.UserId, id, request.Query, User, HttpContext.RequestAborted); }
+                try { resultSet = await graph.SparqlAsync(me.CompanyId, me.UserId, id, query, User, HttpContext.RequestAborted); }
                 catch (HttpRequestException) { /* the sidecar went away: memory answers */ }
                 var source = resultSet == null ? "memory" : "sidecar";
-                resultSet ??= await _ontologySparql.ExecuteQueryAsync(id.ToString(), request.Query);
+                resultSet ??= await _ontologySparql.ExecuteQueryAsync(id.ToString(), query);
                 const int limit = ValuePulse.Backend.API.Services.GovernanceGraph.SparqlGuard.RowLimit;
                 var response = new SparqlQueryResult
                 {

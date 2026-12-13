@@ -106,13 +106,39 @@ public static class SparqlGuard
     private static readonly Regex Update = new(@"(?<![\w?$:\-])(INSERT|DELETE|LOAD|CLEAR|CREATE|DROP|COPY|MOVE|ADD)(?![\w:\-])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Null when allowed, else why not.</summary>
-    public static string? Refusal(string query)
+    public static string? Refusal(string query) => Prepare(query).Refusal;
+
+    /// <summary>
+    /// The query to run, or why it is refused. A text scan alone can be fooled (a comment ended by \r, an escaped \# or \'
+    /// in a prefixed name), so the query is parsed with a real SPARQL parser, re-written from the parsed form, and the
+    /// re-written text is tokenised and checked again. Only that re-written text is ever run, so the engine executes
+    /// exactly what was checked.
+    /// </summary>
+    public static (string? Query, string? Refusal) Prepare(string query)
     {
         // \u escapes are decoded before SPARQL is tokenised, so they could spell a refused keyword
-        if (query.Contains("\\u", StringComparison.OrdinalIgnoreCase)) return "Unicode escapes are not allowed in queries here.";
+        if (query.Contains("\\u", StringComparison.OrdinalIgnoreCase)) return (null, "Unicode escapes are not allowed in queries here.");
         var bare = Quoted.Replace(query, " ");
-        if (Update.IsMatch(bare)) return "Only read queries are allowed: SPARQL Update is refused.";
-        if (Service.IsMatch(bare)) return "SERVICE is refused: queries can't call other endpoints.";
-        return null;
+        if (Update.IsMatch(bare)) return (null, "Only read queries are allowed: SPARQL Update is refused.");
+        if (Service.IsMatch(bare)) return (null, ServiceRefused);
+        string canonical;
+        try { canonical = new SparqlQueryParser(SparqlQuerySyntax.Sparql_1_1).ParseFromString(query).ToString(); }
+        catch (Exception e) when (e is RdfParseException or RdfQueryException or NotSupportedException)
+        {
+            return (null, "The query could not be read as a SPARQL query: " + e.Message);
+        }
+        if (HasServiceToken(canonical)) return (null, ServiceRefused);
+        return (canonical, null);
+    }
+
+    private const string ServiceRefused = "SERVICE is refused: queries can't call other endpoints.";
+
+    private static bool HasServiceToken(string sparql)
+    {
+        using var reader = new System.IO.StringReader(sparql);
+        var tokens = new VDS.RDF.Parsing.Tokens.SparqlTokeniser(reader, SparqlQuerySyntax.Sparql_1_1);
+        for (var t = tokens.GetNextToken(); t.TokenType != VDS.RDF.Parsing.Tokens.Token.EOF; t = tokens.GetNextToken())
+            if (t.TokenType == VDS.RDF.Parsing.Tokens.Token.SERVICE) return true;
+        return false;
     }
 }

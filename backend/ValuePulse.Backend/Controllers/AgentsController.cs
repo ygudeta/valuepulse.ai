@@ -31,11 +31,14 @@ public sealed class AgentsController : ControllerBase
     private readonly AzureBlobStorage _blob;
     private readonly IAgentProfileStore _profiles;
     private readonly IAgentAccess _access;
+    private readonly AgentSpend _spend;
+    private const decimal MaxDailyBudget = 100_000m;
 
     // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
     public AgentsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, IAgentProfileStore profiles,
-        IAgentAccess access, AzureBlobStorage? blob = null)
+        IAgentAccess access, AzureBlobStorage? blob = null, AgentSpend? spend = null)
     {
+        _spend = spend ?? new AgentSpend(db, profiles);
         _access = access;
         _profiles = profiles;
         _db = db;
@@ -46,9 +49,12 @@ public sealed class AgentsController : ControllerBase
     }
 
     public sealed record CreatePayload(string? Name, string? Title, long RoleId, long? ResponsibleUserId, string? Responsibilities = null,
-        string? Voice = null, string? ExternalId = null, int? SecretDays = null);
+        string? Voice = null, string? ExternalId = null, int? SecretDays = null, long? ManagerId = null, string? DepartmentId = null,
+        decimal? DailyBudgetUsd = null);
     public sealed record UpdatePayload(string? Name = null, string? Title = null, long? RoleId = null, long? ResponsibleUserId = null,
-        string? Responsibilities = null, string? Voice = null, string? ExternalId = null, string? Status = null);
+        string? Responsibilities = null, string? Voice = null, string? ExternalId = null, string? Status = null,
+        // ManagerId 0 (back to the responsible person), DepartmentId "" and DailyBudgetUsd -1 clear the value
+        long? ManagerId = null, string? DepartmentId = null, decimal? DailyBudgetUsd = null);
     public sealed record AvatarPayload(string? Image);
     public sealed record SecretPayload(string? Label, int? Days);
 
@@ -58,7 +64,10 @@ public sealed class AgentsController : ControllerBase
     public sealed record ActivityRow(DateTime At, string Event, string Actor, string? Detail);
     public sealed record AgentDto(string Id, string ClientId, string Name, string ShortName, string Title, RoleRef Role, PersonRef? Responsible,
         bool NeedsResponsible, string Responsibilities, string? Voice, string? ExternalId, string? Image, string Status, DateTime CreatedAt,
-        DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null);
+        DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null,
+        string? ManagerId = null, string? ManagerName = null, string? DepartmentId = null, string? Department = null, decimal? DailyBudgetUsd = null,
+        decimal SpentTodayUsd = 0, decimal SpentMonthUsd = 0, string BudgetState = "none", string? PausedReason = null);
+    public sealed record OrgNode(string Id, string Name, string Kind, string Title, string? Department, string? ManagerId, string? Status);
 
     private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
     private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate");
@@ -131,10 +140,19 @@ public sealed class AgentsController : ControllerBase
         // areas where it holds more than its role gives, so whoever manages it sees that
         var extraAreas = Named((await HeldAsync(user.Id))
             .Where(kv => kv.Value.Any(p => role?.Scopes?.GetValueOrDefault(kv.Key)?.Contains(p) != true)).Select(kv => kv.Key));
+        var managerId = profile?.ManagerId ?? sp?.OwnerUserId;
+        var manager = managerId is long mid ? await _db.Users.AsNoTracking().Where(u => u.Id == mid && u.CompanyId == co).Select(u => u.Name).FirstOrDefaultAsync() : null;
+        var department = profile?.DepartmentId is { } did ? (await DepartmentNamesAsync()).GetValueOrDefault(did) : null;
+        var used = (await _spend.ForAsync(co, new[] { user.Id })).GetValueOrDefault(user.Id) ?? new AgentSpend.Used(0, 0);
+        var retired = user.Status == AgentRules.Retired;
+        var orphaned = !retired && responsible is not { Active: true };
+        var status = retired ? AgentRules.Retired : user.Status == "active" && !orphaned ? "active" : "inactive";
         return new AgentDto(user.Id.ToString(), sp?.ClientId ?? "", user.Name, shortName, profile?.Title ?? "",
             new RoleRef(user.RoleId.ToString(), role?.Name, areas), responsible, responsible is not { Active: true },
-            profile?.Responsibilities ?? "", profile?.Voice, profile?.ExternalId, AvatarImage.Url(_blob, user.Image), user.Status,
-            sp?.CreatedAt ?? user.CreatedDate, sp?.LastUsedAt, secrets, extraAreas, activity ? await ActivityAsync(user.Id) : null);
+            profile?.Responsibilities ?? "", profile?.Voice, profile?.ExternalId, AvatarImage.Url(_blob, user.Image), status,
+            sp?.CreatedAt ?? user.CreatedDate, sp?.LastUsedAt, secrets, extraAreas, activity ? await ActivityAsync(user.Id) : null,
+            managerId?.ToString(), manager, profile?.DepartmentId, department,profile?.DailyBudgetUsd, used.Today, used.Month,
+            AgentSpend.State(profile?.DailyBudgetUsd, used.Today), orphaned ? "responsible_inactive" : null);
     }
 
     /// <summary>The agent's history, newest first, as event codes the screen puts into words. Never a secret or token.</summary>
@@ -152,8 +170,13 @@ public sealed class AgentsController : ControllerBase
             {
                 "sp.create" => ("created", (string?)null),
                 "sp.update" or "agent.update" => ("updated", null),
-                "agent.deactivate" => ("deactivated", null),
-                "agent.activate" => ("activated", null),
+                "agent.deactivate" or "agent.pause" => ("deactivated", null),
+                "agent.activate" or "agent.resume" => ("activated", null),
+                "agent.hire" => ("hired", r.Detail),
+                "agent.budget" => ("budget_changed", r.Detail),
+                "agent.responsible" => ("responsible_changed", r.Detail),
+                "agent.manager" => ("manager_changed", null),
+                "agent.retire" => ("retired", null),
                 "sp.secret.create" => ("secret_issued", r.Detail),
                 "sp.secret.revoke" => ("secret_revoked", r.Detail),
                 "sp.token" when r.Allowed => ("signed_in", null),
@@ -177,7 +200,8 @@ public sealed class AgentsController : ControllerBase
         }
         var agents = new List<AgentDto>();
         foreach (var u in users) agents.Add(await DtoAsync(u));
-        return Ok(new { agents, canEdit = CanEdit, tokenUrl = $"{Request.Scheme}://{Request.Host}/oauth/token" });
+        var departments = (await DepartmentNamesAsync()).OrderBy(d => d.Value).Select(d => new { id = d.Key, name = d.Value }).ToList();
+        return Ok(new { agents, canEdit = CanEdit, tokenUrl = $"{Request.Scheme}://{Request.Host}/oauth/token", departments });
     }
 
     [HttpGet("{id:long}")]
@@ -199,6 +223,7 @@ public sealed class AgentsController : ControllerBase
         if (FieldProblem(name, title, responsibilities, p.Voice, externalId) is { } invalid) return Bad(invalid);
         if (await RoleProblemAsync(p.RoleId) is { } roleProblem) return Bad(roleProblem);
         if (await ResponsibleProblemAsync(p.ResponsibleUserId) is { } personProblem) return Bad(personProblem);
+        if (await PlaceProblemAsync(null, p.ManagerId, p.DepartmentId, p.DailyBudgetUsd) is { } placeProblem) return Bad(placeProblem);
 
         var fullName = AgentRules.Compose(name, title);
         await WriteGate.WaitAsync();
@@ -213,6 +238,8 @@ public sealed class AgentsController : ControllerBase
             {
                 UserId = created.User.Id, CompanyId = _current.CompanyId, Title = title, Responsibilities = responsibilities,
                 Voice = string.IsNullOrEmpty(p.Voice) ? null : p.Voice, ExternalId = externalId,
+                ManagerId = p.ManagerId is > 0 ? p.ManagerId : null, DepartmentId = string.IsNullOrEmpty(p.DepartmentId) ? null : p.DepartmentId,
+                DailyBudgetUsd = p.DailyBudgetUsd is >= 0 ? p.DailyBudgetUsd : null,
             });
             if (holder != null)
             {
@@ -224,6 +251,7 @@ public sealed class AgentsController : ControllerBase
                 await AuditAsync(created.User.Id, "agent.discard");
                 return Conflict(new { message = "This agent already exists.", id = holder.Value.ToString() });
             }
+            await AuditAsync(created.User.Id, "agent.hire", $"{fullName}, {Money(p.DailyBudgetUsd)}");
             var secret = await _sp.AddSecretAsync(created.User.Id, _current.CompanyId, "First secret", p.SecretDays ?? 180, _current.UserId);
             return Ok(new { agent = await DtoAsync(created.User), secret = secret.Value });
         }
@@ -293,6 +321,7 @@ public sealed class AgentsController : ControllerBase
         var user = await FindAsync(id);
         var sp = await _db.ServicePrincipals.FirstOrDefaultAsync(x => x.UserId == id && x.CompanyId == _current.CompanyId);
         if (user == null || sp == null) return NotFound();
+        if (user.Status == AgentRules.Retired) return Bad(IsRetired);
         if (await AboveYouAsync(user) is { } above) return above;
 
         var name = p.Name?.Trim();
@@ -304,6 +333,10 @@ public sealed class AgentsController : ControllerBase
         if (status != null && status is not ("active" or "inactive")) return Bad("Status must be active or inactive.");
         if (p.RoleId is long roleId && roleId != user.RoleId && await RoleProblemAsync(roleId) is { } roleProblem) return Bad(roleProblem);
         if (p.ResponsibleUserId is long person && person != sp.OwnerUserId && await ResponsibleProblemAsync(person) is { } personProblem) return Bad(personProblem);
+
+        if (await PlaceProblemAsync(id, p.ManagerId, p.DepartmentId, p.DailyBudgetUsd) is { } placeProblem) return Bad(placeProblem);
+        if (status == "active" && user.Status != "active" && await ResponsibleProblemAsync(p.ResponsibleUserId ?? sp.OwnerUserId) != null)
+            return Bad("Assign an active responsible person before you resume this agent.");
 
         var profile = (await _profiles.ForCompanyAsync(_current.CompanyId)).GetValueOrDefault(id);
         var (oldShort, oldTitle) = AgentRules.Split(user.Name);
@@ -317,14 +350,22 @@ public sealed class AgentsController : ControllerBase
 
         var changed = false;
         AgentProfileDoc? before = null; // put back if the account commit fails (an empty one if there was none)
-        if (title != null || responsibilities != null || p.Voice != null || externalId != null)
+        var managerChanged = p.ManagerId is long m && (m > 0 ? m : (long?)null) != profile?.ManagerId;
+        var departmentChanged = p.DepartmentId != null && (p.DepartmentId.Length == 0 ? null : p.DepartmentId) != profile?.DepartmentId;
+        var budgetChanged = p.DailyBudgetUsd is decimal b && (b >= 0 ? b : (decimal?)null) != profile?.DailyBudgetUsd;
+        var words = title != null || responsibilities != null || p.Voice != null || externalId != null;
+        if (words || managerChanged || departmentChanged || budgetChanged)
         {
             profile ??= new AgentProfileDoc { UserId = id, CompanyId = _current.CompanyId };
             before = new AgentProfileDoc
             {
                 UserId = id, CompanyId = _current.CompanyId, Title = profile.Title, Responsibilities = profile.Responsibilities,
                 Voice = profile.Voice, ExternalId = profile.ExternalId,
+                ManagerId = profile.ManagerId, DepartmentId = profile.DepartmentId, DailyBudgetUsd = profile.DailyBudgetUsd,
             };
+            if (managerChanged) profile.ManagerId = p.ManagerId is > 0 ? p.ManagerId : null;
+            if (departmentChanged) profile.DepartmentId = string.IsNullOrEmpty(p.DepartmentId) ? null : p.DepartmentId;
+            if (budgetChanged) profile.DailyBudgetUsd = p.DailyBudgetUsd is >= 0 ? p.DailyBudgetUsd : null;
             if (title != null) profile.Title = title;
             if (responsibilities != null) profile.Responsibilities = responsibilities;
             if (p.Voice != null) profile.Voice = p.Voice.Length == 0 ? null : p.Voice;
@@ -332,11 +373,16 @@ public sealed class AgentsController : ControllerBase
             // saved before anything else changes, so losing the external id to another instance changes nothing
             if (await SaveProfileAsync(profile) is long holder)
                 return Conflict(new { message = "Another agent already has that name or external id.", id = holder.ToString() });
-            changed = true;
+            changed = words || departmentChanged;
         }
         if (fullName != user.Name) { user.Name = fullName; changed = true; }
         if (p.RoleId is long newRole && newRole != user.RoleId) { user.RoleId = newRole; changed = true; }
-        if (p.ResponsibleUserId is long newOwner && newOwner != sp.OwnerUserId) { sp.OwnerUserId = newOwner; changed = true; }
+        string? newResponsible = null;
+        if (p.ResponsibleUserId is long newOwner && newOwner != sp.OwnerUserId)
+        {
+            sp.OwnerUserId = newOwner;
+            newResponsible = await _db.Users.Where(u => u.Id == newOwner).Select(u => u.Name).FirstAsync();
+        }
         var statusChange = status != null && !string.Equals(status, user.Status, StringComparison.OrdinalIgnoreCase) ? status : null;
         if (statusChange != null) user.Status = statusChange;
         try { await _db.SaveChangesAsync(); }
@@ -349,12 +395,105 @@ public sealed class AgentsController : ControllerBase
         // tokens already issued are checked against this on their next request
         ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
         if (changed) await AuditAsync(id, "agent.update");
-        if (statusChange != null) await AuditAsync(id, statusChange == "active" ? "agent.activate" : "agent.deactivate");
+        if (newResponsible != null) await AuditAsync(id, "agent.responsible", newResponsible);
+        if (managerChanged) await AuditAsync(id, "agent.manager");
+        if (budgetChanged) await AuditAsync(id, "agent.budget", Money(p.DailyBudgetUsd));
+        if (statusChange != null) await AuditAsync(id, statusChange == "active" ? "agent.resume" : "agent.pause");
         return Ok(await DtoAsync(user));
     }
 
-    private Task AuditAsync(long id, string action) =>
-        _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, action, true, "service", collapse: false);
+    /// <summary>The company's departments (Settings › Departments) by id.</summary>
+    private async Task<Dictionary<string, string>> DepartmentNamesAsync() =>
+        ((await _db.Companies.AsNoTracking().Where(c => c.Id == _current.CompanyId).Select(c => c.Departments).FirstOrDefaultAsync()) ?? new())
+            .Where(d => !string.IsNullOrEmpty(d.Id)).GroupBy(d => d.Id!).ToDictionary(g => g.Key, g => g.First().Name ?? g.Key);
+
+    private const string IsRetired ="This agent is retired. Retiring is permanent: hire a new agent instead.";
+
+    private static string Money(decimal? budget) => budget is decimal b && b >= 0
+        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"${b:0.00} a day") : "no daily budget";
+
+    private Task AuditAsync(long id, string action, string? detail = null) =>
+        _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, action, true, "service", detail: detail, collapse: false);
+
+    /// <summary>Manager (an active person or another agent, never in a loop), department and budget.</summary>
+    private async Task<string?> PlaceProblemAsync(long? agentId, long? managerId, string? departmentId, decimal? budget)
+    {
+        var co = _current.CompanyId;
+        if (budget is decimal b && b != -1 && (b < 0 || b > MaxDailyBudget)) return "Enter a daily budget between 0 and 100,000 USD.";
+        if (!string.IsNullOrEmpty(departmentId) && !(await DepartmentNamesAsync()).ContainsKey(departmentId)) return "Pick one of your company's departments.";
+        if (managerId is not long chosen || chosen <= 0) return null;
+        if (chosen == agentId) return "An agent can't be its own manager.";
+        var agents = await AgentRules.Agents(_db, co).AsNoTracking().Where(u => u.Status != AgentRules.Retired).Select(u => u.Id).ToListAsync();
+        if (!agents.Contains(chosen))
+            return await ResponsibleProblemAsync(chosen) == null ? null : "The manager must be an active person or an agent in your company.";
+        var profiles = await _profiles.ForCompanyAsync(co);
+        var owners = await _db.ServicePrincipals.AsNoTracking().Where(s => s.CompanyId == co).ToDictionaryAsync(s => s.UserId, s => s.OwnerUserId);
+        var seen = new HashSet<long>();
+        for (long? at = chosen; at is long current && agents.Contains(current) && seen.Add(current);
+             at = profiles.GetValueOrDefault(current)?.ManagerId ?? owners.GetValueOrDefault(current))
+            if (current == agentId) return "That would make a loop: this agent is already above that manager in the org chart.";
+        return null;
+    }
+
+    [HttpPost("{id:long}/pause")]
+    public Task<IActionResult> Pause(long id) => Update(id, new UpdatePayload(Status: "inactive"));
+
+    [HttpPost("{id:long}/resume")]
+    public Task<IActionResult> Resume(long id) => Update(id, new UpdatePayload(Status: "active"));
+
+    /// <summary>Permanent: secrets are revoked, history stays, and its direct reports move to its manager.</summary>
+    [HttpPost("{id:long}/retire")]
+    public async Task<IActionResult> Retire(long id)
+    {
+        if (!CanEdit) return NoEdit();
+        await WriteGate.WaitAsync();
+        try
+        {
+            var user = await FindAsync(id);
+            var sp = await _db.ServicePrincipals.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == id && x.CompanyId == _current.CompanyId);
+            if (user == null || sp == null) return NotFound();
+            if (user.Status == AgentRules.Retired) return Bad(IsRetired);
+            if (await AboveYouAsync(user) is { } above) return above;
+            user.Status = AgentRules.Retired;
+            await _db.SaveChangesAsync();
+            await _sp.RevokeAllAsync(id);
+            ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
+            var profiles = await _profiles.ForCompanyAsync(_current.CompanyId);
+            var myManager = profiles.GetValueOrDefault(id)?.ManagerId ?? sp.OwnerUserId;
+            foreach (var report in profiles.Values.Where(x => x.ManagerId == id))
+            {
+                report.ManagerId = myManager;
+                await _profiles.SaveAsync(report);
+            }
+            await AuditAsync(id, "agent.retire");
+            return Ok(await DtoAsync(user));
+        }
+        finally { WriteGate.Release(); }
+    }
+
+    /// <summary>People and agents with who each reports to; retired agents are left out.</summary>
+    [HttpGet("orgchart")]
+    public async Task<IActionResult> OrgChart()
+    {
+        if (!CanView) return NoView();
+        var co = _current.CompanyId;
+        var agents = await AgentRules.Agents(_db, co).AsNoTracking().Where(u => u.Status != AgentRules.Retired).OrderBy(u => u.Name).ToListAsync();
+        var profiles = await _profiles.ForCompanyAsync(co);
+        var owners = await _db.ServicePrincipals.AsNoTracking().Where(s => s.CompanyId == co).ToDictionaryAsync(s => s.UserId, s => s.OwnerUserId);
+        var departments = await DepartmentNamesAsync();
+        var nodes = agents.Select(a =>
+        {
+            var profile = profiles.GetValueOrDefault(a.Id);
+            return new OrgNode(a.Id.ToString(), a.Name, "agent", profile?.Title ?? "",
+                profile?.DepartmentId is { } d ? departments.GetValueOrDefault(d) : null,
+                (profile?.ManagerId ?? owners.GetValueOrDefault(a.Id))?.ToString(), a.Status == "active" ? "active" : "inactive");
+        }).ToList();
+        var above = nodes.Where(n => n.ManagerId != null).Select(n => long.Parse(n.ManagerId!)).Except(agents.Select(a => a.Id)).ToList();
+        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == co && u.Kind != "service" && u.Kind != "support" && above.Contains(u.Id))
+            .OrderBy(u => u.Name).ToListAsync();
+        nodes.AddRange(people.Select(u => new OrgNode(u.Id.ToString(), u.Name, "person", "", null, null, null)));
+        return Ok(new { nodes });
+    }
 
     [HttpPut("{id:long}/avatar")]
     public async Task<IActionResult> SetAvatar(long id, [FromBody] AvatarPayload? p)
@@ -387,6 +526,7 @@ public sealed class AgentsController : ControllerBase
         if (!CanEdit) return NoEdit();
         var user = await FindAsync(id);
         if (user == null) return NotFound();
+        if (user.Status == AgentRules.Retired) return Bad(IsRetired);
         if (await AboveYouAsync(user) is { } above) return above;
         var secret = await _sp.AddSecretAsync(id, _current.CompanyId, p?.Label, p?.Days ?? 180, _current.UserId);
         return Ok(new { secret = secret.Value, agent = await DtoAsync(user) });

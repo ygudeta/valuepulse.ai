@@ -23,6 +23,38 @@ namespace ValuePulse.Backend.Repository
             : base(options)
         {
         }
+
+        /// <summary>Raised with the account id of an AI agent paused by <see cref="SaveChangesAsync(bool, CancellationToken)"/>.</summary>
+        public static event Action<long>? AgentPaused;
+
+        /// <summary>
+        /// Deactivating or removing a person, by whatever route, pauses the AI agents they are responsible for. The pause
+        /// stays until someone assigns an active person and resumes the agent.
+        /// </summary>
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            var paused = new List<long>();
+            var stopped = ChangeTracker.Entries<UserDB>()
+                .Where(e => e.Entity.Kind != "service" && (e.State == EntityState.Deleted
+                    || (e.State == EntityState.Modified && e.Property(u => u.Status).IsModified
+                        && !string.Equals(e.Entity.Status, "active", StringComparison.OrdinalIgnoreCase))))
+                .Select(e => e.Entity.Id).ToList();
+            if (stopped.Count > 0)
+            {
+                var owned = await ServicePrincipals.AsNoTracking()
+                    .Where(p => p.OwnerUserId != null && stopped.Contains(p.OwnerUserId.Value)).Select(p => p.UserId).ToListAsync(cancellationToken);
+                var agents = await Users.Where(u => owned.Contains(u.Id) && u.Kind == "service" && u.Status == "active"
+                    && u.Name.ToLower().EndsWith("(ai agent)")).ToListAsync(cancellationToken);
+                foreach (var agent in agents)
+                {
+                    agent.Status = "owner_inactive";
+                    paused.Add(agent.Id);
+                }
+            }
+            var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            foreach (var id in paused) AgentPaused?.Invoke(id);
+            return written;
+        }
         public DbSet<ExplorerDb> Explorers { get; set; }
         public DbSet<ProductDB> Products { get; set; }
         public DbSet<ConnectionDB> Connections { get; set; }

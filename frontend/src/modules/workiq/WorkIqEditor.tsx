@@ -591,7 +591,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         // the next insert must not replace this picture (an animated GIF, a video's still picture)
         return exec("insert.picture", { data: b64, alt: name }).then(() => {
             // say why it stands still, so it does not look broken
-            if (mime == "image/gif" && !canDecodeGif()) ($U.toast.open({ type: "info", message: $L.l6833 }), m.redraw());
+            if (mime == "image/gif" && !canDecodeGif()) ($U.toast.open({ type: "info", message: $L.l9733 }), m.redraw());
             return WorkIqMedia.collapse(editor());
         });
     };
@@ -731,7 +731,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const doc = state.tab ?? f.id;
         const here = () => doc == (state.tab ?? f.id);
         // the still picture and the save check take seconds: say so, or people insert the same file twice
-        notices.say({ type: "info", message: $L.l6830 }, true);
+        notices.say({ type: "info", message: $L.l9730 }, true);
         m.redraw();
         // only a Word file keeps a link the players can be read back from
         const docx = /\.docx$/i.test(f.name);
@@ -752,7 +752,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                     poster: still,
                     caption,
                     origin: location.origin,
-                    label: $L.l6818,
+                    label: $L.l9718,
                 });
                 pictured = done.poster;
                 await WorkIqMedia.collapse(ed);
@@ -765,13 +765,13 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         notices.done();
         // the caller says so: what became of the file differs between an upload and a file picked from WorkIQ
         if (result == "failed") return result;
-        if (kind == "video" && docx && !pictured) notices.say({ type: "warning", message: $L.l6827 });
-        if (result == "unsaved") notices.say({ type: "warning", message: $L.l6826 });
+        if (kind == "video" && docx && !pictured) notices.say({ type: "warning", message: $L.l9727 });
+        if (result == "unsaved") notices.say({ type: "warning", message: $L.l9726 });
         m.redraw();
         return result;
     };
     // a toast alone doesn't redraw, and these come from a file input's own event: redraw, or nothing shows
-    const notAdded = (message: string = $L.l6825) => {
+    const notAdded = (message: string = $L.l9725) => {
         notices.done();
         notices.say({ type: "error", message });
         m.redraw();
@@ -779,8 +779,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     /** An optional caption, saved in the link's own text. Null when cancelled: nothing is uploaded or inserted. */
     const askCaption = async (kind: "video" | "audio") => {
         const answer = await WorkIqDialog.ask({
-            title: $L.l6824,
-            message: kind == "video" ? $L.l6828 : $L.l6832,
+            title: $L.l9724,
+            message: kind == "video" ? $L.l9728 : $L.l9732,
             value: "",
             optional: true,
         });
@@ -801,7 +801,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             if (!file) return;
             notices.clear();
             // a picker can be switched to "all files": nothing is uploaded that would never get a player
-            if (!WorkIqMedia.insertable(file.name, kind)) return notAdded($L.l6831);
+            if (!WorkIqMedia.insertable(file.name, kind)) return notAdded($L.l9731);
             const caption = await askCaption(kind);
             if (caption == null) return;
             try {
@@ -815,7 +815,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         // a large recording takes a while: say what is happening, and where it goes if not here
                         const elsewhere = !!state.file?.parentId && folder != state.file.parentId;
                         // where it goes stays readable; "adding" goes when the work ends
-                        notices.say({ type: "info", message: elsewhere ? $L.l6837 : $L.l6830 }, !elsewhere);
+                        notices.say({ type: "info", message: elsewhere ? $L.l9737 : $L.l9730 }, !elsewhere);
                         m.redraw();
                         return (await WorkIq.api.upload([file], folder))[0];
                     },
@@ -824,7 +824,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                     discard: (f) => WorkIq.api.patch(f.id, { trashed: true }),
                 });
                 if (result == "not-ready" || result == "failed") notAdded();
-                if (result == "left") notAdded($L.l6829);
+                if (result == "left") notAdded($L.l9729);
             } catch (e: any) {
                 notAdded(e?.message ?? $L.l104);
             }
@@ -833,7 +833,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     };
     const mediaFromFiles = () =>
         $U.dialog.open(PickDialog, {
-            title: $L.l6817,
+            title: $L.l9717,
             load: async (q: string) =>
                 ((await WorkIq.api.list(q ? { q } : { view: "recent" }))?.items ?? [])
                     .filter(
@@ -2522,7 +2522,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                 {app == "wordcraft" && gifs.animated() && (
                                     <button type="button" data-gif-toggle onclick={gifs.toggle}>
                                         <i class={gifs.paused() ? "vp:i-[solar--play-bold]" : "vp:i-[solar--pause-bold]"} />
-                                        {gifs.paused() ? $L.l6838 : $L.l6839}
+                                        {gifs.paused() ? $L.l9738 : $L.l9739}
                                     </button>
                                 )}
                                 {app == "gridcraft" && state.visuals.length > 0 && (

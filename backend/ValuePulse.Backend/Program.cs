@@ -359,7 +359,12 @@ namespace ValuePulse.Backend
             });
             builder.Services.Configure<AiProviderRuntimeOptions>(builder.Configuration.GetSection("Ai:Providers"));
             builder.Services.Configure<AiModelRoutingOptions>(builder.Configuration.GetSection("Ai:Routing"));
-            builder.Services.AddScoped<IAiRuntimeServiceFactory, AiRuntimeServiceFactory>();
+            // every chat completion passes the agent budget first (people are unaffected)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentSpend>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentAiGate>();
+            builder.Services.AddScoped<AiRuntimeServiceFactory>();
+            builder.Services.AddScoped<IAiRuntimeServiceFactory>(s => new ValuePulse.Backend.API.Services.Auth.BudgetedAiRuntime(
+                s.GetRequiredService<AiRuntimeServiceFactory>(), s.GetRequiredService<ValuePulse.Backend.API.Services.Auth.AgentAiGate>()));
             builder.Services.AddScoped<IAiChatCompletionClient, DefaultAiChatCompletionClient>();
             builder.Services.AddScoped<IAiEmbeddingClient, DefaultAiEmbeddingClient>();
             builder.Services.AddSingleton<AiLocalModelCatalog>();
@@ -935,6 +940,16 @@ namespace ValuePulse.Backend
                 await next();
             });
             app.UseAuthentication();
+            // an agent over its daily budget gets the reason, not a server error
+            app.Use(async (ctx, next) =>
+            {
+                try { await next(); }
+                catch (ValuePulse.Backend.API.Services.Auth.AiBudgetExceededException ex) when (!ctx.Response.HasStarted)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    await ctx.Response.WriteAsJsonAsync(new { message = ex.Message });
+                }
+            });
             // every write an AI agent makes is in the audit log; before authorization, so refusals are too
             ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.UseAuthorizationWithAgentAudit(app);
             app.UseRateLimiter();

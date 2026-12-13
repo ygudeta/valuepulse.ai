@@ -178,6 +178,11 @@ export const $V = {
             workiqpublic: "/w/:token",
             wiki: "/workiq/wiki",
             wikipage: "/workiq/wiki/page/:id",
+            workiqmemory: "/workiq/memory",
+            workiqmemorynote: "/workiq/memory/:id",
+            workiqcodemaps: "/workiq/codemaps",
+            workiqcodemap: "/workiq/codemaps/:id",
+            workiqdrawing: "/workiq/codemaps/:id/drawing/:page",
             test: "/test",
             help: "/help", //Help & docs: the user guide shipped with this build
             helppage: "/help/:page...",

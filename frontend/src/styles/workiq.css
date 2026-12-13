@@ -717,7 +717,8 @@
 }
 
 /** WorkIQ Wiki: its own left menu (space switcher, page tree), article with on-page contents, side panels */
-[data-rail-wiki] {
+[data-rail-wiki],
+[data-rail-knowledge] {
     @apply vp:flex vp:items-center vp:gap-3 vp:mx-0 vp:px-4 vp:py-2 vp:rounded-full vp:cursor-pointer vp:text-sm vp:bg-base-200;
 }
 [data-wiki] {

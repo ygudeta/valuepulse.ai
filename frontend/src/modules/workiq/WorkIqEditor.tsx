@@ -19,13 +19,14 @@ import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
 import { AssistantToggle } from "@elements/AssistantPanel";
 import { WorkIqAssistant } from "@modules/workiq/WorkIqAssistant";
 import { WorkIqVersions } from "@modules/workiq/WorkIqVersions";
+import { WorkIqDrawingView, WorkIqDrawingsPanel } from "@modules/workiq/WorkIqDrawing";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
 import { editorMenus } from "@modules/workiq/WorkIqEditorMenus";
 import { loadFromDataSource } from "@modules/workiq/WorkIqDataSource";
 import { saveSheetToDatabase } from "@modules/workiq/WorkIqSaveToDatabase";
 import { WorkIqChartGallery, WorkIqVisualViewer, visualsHere, type VisualSpec } from "@modules/workiq/WorkIqCharts";
 
-type Panel = "" | "ai" | "versions" | "comments";
+type Panel = "" | "ai" | "versions" | "comments" | "drawings";
 
 /**
  * A WorkIQ file in its editor, with a Google Docs-style header: name (click to rename), star, move and save state;
@@ -1710,6 +1711,21 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         shortcuts: () => $U.toast.open({ type: "info", message: $L.l2233 }),
         comments: () => setPanel("comments"),
     });
+    /** Insert › Drawing asks the drawings panel to open its picker, once */
+    let insertAsked = false;
+    const takeInsert = () => {
+        const asked = insertAsked;
+        insertAsked = false;
+        return asked;
+    };
+    /** what's typed is stored before the server changes the document */
+    const saveFirst = async () => {
+        if (!link?.isDirty()) return true;
+        await link.saveNow();
+        for (let i = 0; i < 40 && (state.save != "saved" || link.isDirty()); i++)
+            await new Promise((r) => setTimeout(r, 250));
+        return state.save == "saved" && !link.isDirty();
+    };
     return {
         onremove: () => {
             link?.disconnect();
@@ -1825,6 +1841,22 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                           }),
                       )
                     : [];
+            const takesDrawings = !!f && /\.docx$/i.test(f.name);
+            if (takesDrawings && menuRank >= 3) {
+                const insert = (menus as Array<[string, Array<any>]>).find(([t]) => t == $L.l2229);
+                const open = () => ((state.panel = "drawings"), (insertAsked = true));
+                // Insert › Drawing already lists shapes: the WorkIQ drawing goes in that submenu, not beside it
+                const shapes = insert?.[1].find((i: any) => i?.label == $L.l4781 && i.items);
+                if (shapes) shapes.items.push("divider", { label: $L.workiqDrawingFromWorkIq, run: open });
+                else insert?.[1].push("divider", { label: $L.workiqDrawing, run: open });
+            }
+            // a drawing has its own screen: there is no office editor behind it
+            if (f?.kind == "drawing")
+                return m(
+                    PageWrapper,
+                    { className: "WorkIqEditor", scroll: false },
+                    m(WorkIqDrawingView, { key: f.id, file: f, reload } as any),
+                );
             // the editor's full Office-style toolbar, for anything the WorkIQ toolbar leaves out (View menu)
             if (app && ["wordcraft", "gridcraft", "deckcraft", "pdfcraft"].includes(app)) {
                 const view = (menus as Array<[string, Array<any>]>).find(([t]) => t == $L.l2228);
@@ -2008,6 +2040,18 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     onclick={() => setPanel("versions")}
                                 >
                                     <i class="vp:i-[solar--history-linear]" />
+                                </button>
+                            )}
+                            {takesDrawings && (
+                                <button
+                                    type="button"
+                                    data-drawings-toggle
+                                    data-active={state.panel == "drawings"}
+                                    title={$L.workiqDrawingsInDocument}
+                                    aria-label={$L.workiqDrawingsInDocument}
+                                    onclick={() => setPanel("drawings")}
+                                >
+                                    <i class={WorkIq.kindIcon.drawing} />
                                 </button>
                             )}
                             {f && app && rank >= 2 && (
@@ -2359,10 +2403,21 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         data-side-tabs
                                         role="tablist"
                                         hidden={
-                                            [rank >= 2, WorkIq.can("workiqAIAssist"), rank >= 3].filter(Boolean)
-                                                .length < 2
+                                            [rank >= 2, WorkIq.can("workiqAIAssist"), rank >= 3, takesDrawings].filter(
+                                                Boolean,
+                                            ).length < 2
                                         }
                                     >
+                                        {takesDrawings && (
+                                            <button
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={state.panel == "drawings"}
+                                                onclick={() => (state.panel = "drawings")}
+                                            >
+                                                {$L.workiqDrawing}
+                                            </button>
+                                        )}
                                         {rank >= 2 && (
                                             <button
                                                 type="button"
@@ -2420,6 +2475,19 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                             compose: state.compose,
                                             close: () => setPanel("comments"),
                                             count: (n) => ((state.openComments = n), m.redraw()),
+                                        })}
+                                    {state.panel == "drawings" &&
+                                        takesDrawings &&
+                                        m(WorkIqDrawingsPanel, {
+                                            file: tabFile()!,
+                                            canEdit: menuRank >= 3,
+                                            save: saveFirst,
+                                            changed: async () => {
+                                                await reload();
+                                                state.frameKey++;
+                                            },
+                                            close: () => setPanel("drawings"),
+                                            takeInsert,
                                         })}
                                     {state.panel == "versions" &&
                                         m(WorkIqVersions, {

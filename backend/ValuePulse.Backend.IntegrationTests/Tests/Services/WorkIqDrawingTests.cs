@@ -148,6 +148,29 @@ public sealed class WorkIqDrawingTests : IDisposable
     }
 
     [Fact]
+    public void A_large_drawing_is_described_in_full()
+    {
+        var doc = WorkIqDrawingFile.New();
+        var elements = doc["elements"]!.AsArray();
+        for (var i = 0; i < 300; i++)
+        {
+            elements.Add(new System.Text.Json.Nodes.JsonObject { ["id"] = $"b{i}", ["type"] = "rectangle" });
+            elements.Add(new System.Text.Json.Nodes.JsonObject { ["id"] = $"t{i}", ["type"] = "text", ["containerId"] = $"b{i}", ["text"] = $"Service number {i}" });
+        }
+        elements.Add(new System.Text.Json.Nodes.JsonObject
+        {
+            ["id"] = "last", ["type"] = "arrow",
+            ["startBinding"] = new System.Text.Json.Nodes.JsonObject { ["elementId"] = "b298" },
+            ["endBinding"] = new System.Text.Json.Nodes.JsonObject { ["elementId"] = "b299" },
+        });
+
+        var words = WorkIqDrawingFile.Describe(doc);
+
+        words.Should().Contain("300 boxes: Service number 0,").And.Contain("Service number 299.")
+            .And.EndWith("Connections: Service number 298 to Service number 299.");
+    }
+
+    [Fact]
     public async Task Export_returns_the_pictures_of_the_current_version_only()
     {
         var d = await Create();

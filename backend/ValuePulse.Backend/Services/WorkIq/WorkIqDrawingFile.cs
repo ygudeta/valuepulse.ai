@@ -14,7 +14,7 @@ public static class WorkIqDrawingFile
 {
     public const string Extension = ".excalidraw";
     public const string Kind = "drawing";
-    public const int MaxMermaid = 50_000, MaxElements = 5_000, MaxDescription = 2_000;
+    public const int MaxMermaid = 50_000, MaxElements = 5_000;
     public const int MaxFileBytes = 10 * 1024 * 1024, MaxPngBytes = 6 * 1024 * 1024, MaxSvgChars = 3 * 1024 * 1024;
 
     /// <summary>Flowchart, sequence and class diagrams become editable shapes; other types would be one flat picture.</summary>
@@ -198,7 +198,7 @@ public static class WorkIqDrawingFile
         if (links.Count > 0) parts.Add($"Connections: {string.Join("; ", links)}.");
         if (notes.Count > 0) parts.Add($"Text: {string.Join("; ", notes)}.");
         if (Pending(doc)) parts.Add("Newer Mermaid text is waiting to be drawn.");
-        var all = parts.Count > 0 ? string.Join(' ', parts) : "A freehand drawing.";
-        return all.Length > MaxDescription ? all[..MaxDescription] + "…" : all;
+        // never cut short: every box and connection must be named (the element and file limits bound the length)
+        return parts.Count > 0 ? string.Join(' ', parts) : "A freehand drawing.";
     }
 }

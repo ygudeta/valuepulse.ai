@@ -1,0 +1,34 @@
+{
+ "ok": false,
+ "failure": "BUG: the follow-up SQL dropped the cancelled filter",
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 60.3,
+ "steps": [
+  "Open PulseIQ",
+  "Pin the chat to the flights product",
+  "Ask how many flights were cancelled",
+  "Reload the page (new connection, same chat)",
+  "Follow up: \"and by month\"",
+  "Check the follow-up SQL keeps the cancelled filter",
+  "FAILED: BUG: the follow-up SQL dropped the cancelled filter"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-app-loads.png",
+  "02-product-pinned.png",
+  "03-first-answer.png",
+  "04-reloaded.png",
+  "05-follow-up-answer.png",
+  "06-follow-up-sql.png",
+  "failure.png"
+ ],
+ "commit": "83b26508c6a4fb4be5c3efec3dbe66bb31a4cfbe",
+ "how": "Recorded on commit 83b26508 with this branch's follow-up fix switched off by four temporary source edits (previous SQL not passed, summary gets no previous question, no 'no earlier question' prompt note or reading prefix), so the engine behaves as on main d70586f1. git checkout of main was not allowed in the build session. The edits were reverted right after recording (git status was clean).",
+ "stale_files": "02-first-answer.png, 04-follow-up-answer.png, 05-follow-up-sql.png and 06-follow-up-table.png are left over from earlier runs and are not part of this recording (the build session could not delete files)."
+}

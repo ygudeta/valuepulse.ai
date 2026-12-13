@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 60.1,
+ "steps": [
+  "Open PulseIQ",
+  "Pin the chat to the flights product",
+  "Ask how many flights were cancelled",
+  "Reload the page (new connection, same chat)",
+  "Follow up: \"and by month\"",
+  "Check the follow-up SQL keeps the cancelled filter",
+  "Check the monthly rows add up to 41,016"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-app-loads.png",
+  "01-integrations.png",
+  "02-detail.png",
+  "02-first-answer.png",
+  "02-mention-menu.png",
+  "02-product-pinned.png",
+  "03-first-answer.png",
+  "03-picture-on-row.png",
+  "04-channel.png",
+  "04-follow-up-answer.png",
+  "04-reloaded.png",
+  "05-follow-up-answer.png",
+  "05-follow-up-sql.png",
+  "05-follow-up-table.png",
+  "05-picture-in-collabiq.png",
+  "06-follow-up-sql.png",
+  "06-removed.png",
+  "07-follow-up-table.png",
+  "failure.png"
+ ]
+}

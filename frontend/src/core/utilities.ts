@@ -5,6 +5,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $V } from "@core/values";
 import { $A } from "./associatives";
+import { hubTransport } from "./hubTransport";
 import { LanguageIdEnum, TokenClassConsts, postfixTokenClass } from "monaco-sql-languages";
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import {
@@ -2340,17 +2341,6 @@ export const $U = {
             hub.connection = undefined;
             connection?.stop().catch(() => {});
         },
-        /** the transport in use: a silent fallback to long polling is the usual cause of drops under load */
-        transport: (connection: HubConnection) => {
-            const raw: string = (connection as any)?.connection?.transport?.constructor?.name ?? "";
-            return raw.includes("WebSocket")
-                ? "WebSockets"
-                : raw.includes("ServerSentEvents")
-                  ? "ServerSentEvents"
-                  : raw.includes("LongPolling")
-                    ? "LongPolling"
-                    : "unknown";
-        },
         /** the person asked to connect again (the automatic retries gave up): "Connecting" again, and start over */
         reconnect: (hub: VPTypeApp.HubInstance) => {
             clearTimeout(hub.retryTimer);
@@ -2386,7 +2376,7 @@ export const $U = {
                     clearTimeout(hub.waitTimer);
                     hub.waitTimer = undefined;
                     hub.gaveUp = false;
-                    const transport = $U.socket.transport(connection);
+                    const transport = hubTransport(connection);
                     if (transport == "LongPolling")
                         console.warn("hub_transport", hub.url, transport, "(fell back to long polling: it can miss the server's timeout under load)");
                     else console.info("hub_transport", hub.url, transport);

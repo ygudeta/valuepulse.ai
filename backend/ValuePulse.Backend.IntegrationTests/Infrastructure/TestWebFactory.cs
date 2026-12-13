@@ -1,10 +1,14 @@
+using System.Security.Cryptography;
 using Hangfire;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ValuePulse.Backend.Repository;
 
 namespace ValuePulse.Backend.IntegrationTests.Infrastructure;
 
@@ -23,7 +27,7 @@ public class TestWebFactory : WebApplicationFactory<Program>
     public Dictionary<string, string?> ConfigOverrides { get; } = new();
 
     private const string LocalPostgres =
-        "Host=localhost;Port=5432;Database=valuepulse_test;Username=postgres;Password=postgres";
+        "Host=localhost;Port=5433;Database=valuepulse_test;Username=postgres;Password=postgres";
 
     public TestWebFactory()
     {
@@ -32,6 +36,41 @@ public class TestWebFactory : WebApplicationFactory<Program>
         var local = Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION") ?? LocalPostgres;
         Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", local);
         Environment.SetEnvironmentVariable("ConnectionStrings__HangFireConnection", local);
+
+        // The host refuses to start with a placeholder signing key, so each test run makes its own.
+        Environment.SetEnvironmentVariable("Jwt__SigningKey", TestSigningKey);
+    }
+
+    private static readonly string TestSigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+
+    private static readonly object DatabaseLock = new();
+    private static bool _databaseReady;
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        EnsureTestDatabase(host.Services);
+        return host;
+    }
+
+    /// <summary>
+    /// Creates the local test database and its tables on first use. It does nothing to a
+    /// database that already has tables, and it only runs for a database named "*_test".
+    /// </summary>
+    private static void EnsureTestDatabase(IServiceProvider services)
+    {
+        lock (DatabaseLock)
+        {
+            if (_databaseReady) return;
+
+            using var scope = services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (db.Database.IsNpgsql()
+                && db.Database.GetDbConnection().Database.EndsWith("_test", StringComparison.Ordinal))
+                db.Database.EnsureCreated();
+
+            _databaseReady = true;
+        }
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

@@ -31,14 +31,14 @@ public sealed class TestHangfireStorage : JobStorage
             if (type.IsGenericType)
             {
                 var def = type.GetGenericTypeDefinition();
-                var args = type.GetGenericArguments();
+                var items = type.GetGenericArguments();
                 if (def == typeof(Task<>))
-                    return typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(args[0])
-                        .Invoke(null, new[] { args[0].IsValueType ? Activator.CreateInstance(args[0]) : null });
-                if (args.Length == 1 && type.IsAssignableFrom(typeof(List<>).MakeGenericType(args[0])))
-                    return Activator.CreateInstance(typeof(List<>).MakeGenericType(args[0]));
-                if (args.Length == 2 && type.IsAssignableFrom(typeof(Dictionary<,>).MakeGenericType(args)))
-                    return Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(args));
+                    return typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(items[0])
+                        .Invoke(null, new[] { items[0].IsValueType ? Activator.CreateInstance(items[0]) : null });
+                if (items.Length == 1 && type.IsAssignableFrom(typeof(List<>).MakeGenericType(items[0])))
+                    return Activator.CreateInstance(typeof(List<>).MakeGenericType(items[0]));
+                if (items.Length == 2 && type.IsAssignableFrom(typeof(Dictionary<,>).MakeGenericType(items)))
+                    return Activator.CreateInstance(typeof(Dictionary<,>).MakeGenericType(items));
             }
             if (type.IsInterface)
                 return typeof(EmptyProxy<>).MakeGenericType(type).GetMethod(nameof(Create))!.Invoke(null, null);

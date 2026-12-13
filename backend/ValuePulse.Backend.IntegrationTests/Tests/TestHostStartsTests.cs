@@ -1,3 +1,7 @@
+using Hangfire;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ValuePulse.Backend.IntegrationTests.Infrastructure;
 
 namespace ValuePulse.Backend.IntegrationTests.Tests;
@@ -11,12 +15,27 @@ public class TestHostStartsTests : IClassFixture<TestWebFactory>
     [Fact]
     public async Task Host_starts_and_answers_an_http_request()
     {
-        var client = _factory.CreateApiClient();
+        // The dashboard sets an antiforgery cookie that is https only.
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
 
         var response = await client.GetAsync("/hangfire");
 
-        // Any HTTP answer proves the host started; the dashboard must not be open without credentials.
-        ((int)response.StatusCode).Should().NotBe(200);
+        // An HTTP answer proves the host started; the dashboard must not be open without credentials.
+        response.StatusCode.Should().Be(System.Net.HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public void Hangfire_is_offline_and_runs_no_job_server_in_tests()
+    {
+        _factory.Services.GetRequiredService<JobStorage>().Should().BeOfType<TestHangfireStorage>();
+
+        _factory.Services.GetServices<IHostedService>()
+            .Select(s => s.GetType().Name)
+            .Should().NotContain("BackgroundJobServerHostedService");
     }
 
     [Fact]

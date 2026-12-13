@@ -255,6 +255,10 @@ public sealed class CollabRecordingService
         var key = _cfg["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? _cfg["OpenAi:Key"];
         if (string.IsNullOrWhiteSpace(key)) throw new CollabException(503, "Transcripts need a speech-to-text key (OpenAI) on the server.");
         var fileId = r.AudioFileId ?? r.VideoFileId ?? throw new CollabException(400, "Nothing to transcribe.");
+        // runs in the background with nobody signed in: an agent's own recording counts against its budget
+        using (var budget = _scopes.CreateScope())
+            if (budget.ServiceProvider.GetService<ValuePulse.Backend.API.Services.Auth.AgentSpend>() is { } spend)
+                await spend.EnsureWithinBudgetAsync(r.UserId);
         var (content, _, _) = await _files.ReadAsync(r.CompanyId, r.UserId, fileId, ct);
         using var buffer = new MemoryStream();
         await using (content) await content.CopyToAsync(buffer, ct);

@@ -49,6 +49,12 @@ namespace ValuePulse.Backend.Repository
                 {
                     agent.Status = "owner_inactive";
                     paused.Add(agent.Id);
+                    // the pause is audited like one made by hand; the person is left empty because the system did it
+                    AccessEvents.Add(new AccessEventDb
+                    {
+                        CompanyId = agent.CompanyId, ResourceKind = "serviceprincipal", ResourceId = agent.Id.ToString(),
+                        Action = "agent.pause", Allowed = true, AtUtc = DateTime.UtcNow, Via = "responsible person inactive",
+                    });
                 }
             }
             var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);

@@ -16,7 +16,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("access/agents")]
-public sealed class AgentsController : ControllerBase
+public sealed partial class AgentsController : ControllerBase
 {
     public static readonly string[] Voices = { "af_heart", "am_michael", "bf_emma", "bm_george" };
     private const string BlobContainer = "maincontainer";
@@ -32,12 +32,14 @@ public sealed class AgentsController : ControllerBase
     private readonly IAgentProfileStore _profiles;
     private readonly IAgentAccess _access;
     private readonly AgentSpend _spend;
+    private readonly IAgentHiringStore? _hiring;
     private const decimal MaxDailyBudget = 100_000m;
 
     // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
     public AgentsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, IAgentProfileStore profiles,
-        IAgentAccess access, AzureBlobStorage? blob = null, AgentSpend? spend = null)
+        IAgentAccess access, AzureBlobStorage? blob = null, AgentSpend? spend = null, IAgentHiringStore? hiring = null)
     {
+        _hiring = hiring;
         _spend = spend ?? new AgentSpend(db, profiles);
         _access = access;
         _profiles = profiles;
@@ -50,7 +52,10 @@ public sealed class AgentsController : ControllerBase
 
     public sealed record CreatePayload(string? Name, string? Title, long RoleId, long? ResponsibleUserId, string? Responsibilities = null,
         string? Voice = null, string? ExternalId = null, int? SecretDays = null, long? ManagerId = null, string? DepartmentId = null,
-        decimal? DailyBudgetUsd = null);
+        decimal? DailyBudgetUsd = null,
+        // hired from the role catalog: with RoleId 0 the team's "Agent · <team>" role is used (created on first use)
+        string? CatalogKey = null, string? Team = null, AgentSkillProfile? Skills = null, string? Charter = null, string? Model = null,
+        List<string>? Triggers = null);
     public sealed record UpdatePayload(string? Name = null, string? Title = null, long? RoleId = null, long? ResponsibleUserId = null,
         string? Responsibilities = null, string? Voice = null, string? ExternalId = null, string? Status = null,
         // ManagerId 0 (back to the responsible person), DepartmentId "" and DailyBudgetUsd -1 clear the value
@@ -70,7 +75,9 @@ public sealed class AgentsController : ControllerBase
     public sealed record OrgNode(string Id, string Name, string Kind, string Title, string? Department, string? ManagerId, string? Status);
 
     private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
-    private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate");
+    // fleet changes are for signed-in people: a service account is refused even when its role can manage roles
+    private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate")
+        && !_db.Users.Any(u => u.Id == _current.UserId && u.Kind == "service");
     private IActionResult NoView() => StatusCode(403, new { message = "You don't have access to agents." });
     private IActionResult NoEdit() => StatusCode(403, new { message = "Only people who manage roles can change agents." });
     private IActionResult Bad(string message) => BadRequest(new { message });
@@ -177,6 +184,8 @@ public sealed class AgentsController : ControllerBase
                 "agent.responsible" => ("responsible_changed", r.Detail),
                 "agent.manager" => ("manager_changed", null),
                 "agent.retire" => ("retired", null),
+                "agent.skills" => ("skills_changed", null),
+                "agent.import" => ("imported", null),
                 "sp.secret.create" => ("secret_issued", r.Detail),
                 "sp.secret.revoke" => ("secret_revoked", r.Detail),
                 "sp.token" when r.Allowed => ("signed_in", null),
@@ -201,7 +210,13 @@ public sealed class AgentsController : ControllerBase
         var agents = new List<AgentDto>();
         foreach (var u in users) agents.Add(await DtoAsync(u));
         var departments = (await DepartmentNamesAsync()).OrderBy(d => d.Value).Select(d => new { id = d.Key, name = d.Value }).ToList();
-        return Ok(new { agents, canEdit = CanEdit, tokenUrl = $"{Request.Scheme}://{Request.Host}/oauth/token", departments });
+        var limit = await LimitsAsync();
+        var limits = new
+        {
+            agentLimit = limit.AgentLimit, agentsCounted = await CountedAgentsAsync(), monthlySpendUsd = limit.MonthlySpendUsd,
+            spentMonthUsd = await _spend.CompanyMonthAsync(_current.CompanyId),
+        };
+        return Ok(new { agents, canEdit = CanEdit, tokenUrl = $"{Request.Scheme}://{Request.Host}/oauth/token", departments, limits });
     }
 
     [HttpGet("{id:long}")]
@@ -221,8 +236,20 @@ public sealed class AgentsController : ControllerBase
         var externalId = string.IsNullOrWhiteSpace(p.ExternalId) ? null : p.ExternalId.Trim();
         var responsibilities = p.Responsibilities?.Trim() ?? "";
         if (FieldProblem(name, title, responsibilities, p.Voice, externalId) is { } invalid) return Bad(invalid);
-        if (await RoleProblemAsync(p.RoleId) is { } roleProblem) return Bad(roleProblem);
+        var catalog = p.CatalogKey == null ? null : await CatalogRoleAsync(p.CatalogKey);
+        if (p.CatalogKey != null && catalog == null) return Bad("That role is not in the catalog.");
+        var team = p.Team ?? catalog?.Team;
+        var roleId = p.RoleId;
+        var byTeam = roleId == 0 && !string.IsNullOrWhiteSpace(team);
+        if (byTeam)
+        {
+            if (team!.Trim().Length > 40) return Bad("Keep the team name under 40 characters.");
+            if ((await TeamRoleAsync(team, create: false)).Problem is { } teamProblem) return Bad(teamProblem);
+        }
+        else if (await RoleProblemAsync(roleId) is { } roleProblem) return Bad(roleProblem);
         if (await ResponsibleProblemAsync(p.ResponsibleUserId) is { } personProblem) return Bad(personProblem);
+        if (SkillsProblem(p.Skills) is { } skillsProblem) return Bad(skillsProblem);
+        if (p.Charter is { Length: > 20_000 } || p.Model is { Length: > 100 } || p.Triggers is { Count: > 30 }) return Bad("The charter, model or triggers are too long.");
         if (await PlaceProblemAsync(null, p.ManagerId, p.DepartmentId, p.DailyBudgetUsd) is { } placeProblem) return Bad(placeProblem);
 
         var fullName = AgentRules.Compose(name, title);
@@ -231,7 +258,9 @@ public sealed class AgentsController : ControllerBase
         {
             if (await ExistingAsync(externalId, fullName, except: null) is long existing)
                 return Conflict(new { message = "This agent already exists.", id = existing.ToString() });
-            var created = await _sp.CreateAsync(_current.CompanyId, fullName, null, p.RoleId, _current.UserId);
+            if (await AgentLimitProblemAsync() is { } full) return Conflict(new { message = full });
+            if (byTeam) roleId = (await TeamRoleAsync(team!, create: true)).RoleId;
+            var created = await _sp.CreateAsync(_current.CompanyId, fullName, null, roleId, _current.UserId);
             created.Principal.OwnerUserId = p.ResponsibleUserId;
             await _db.SaveChangesAsync();
             var holder = await SaveProfileAsync(new AgentProfileDoc
@@ -240,6 +269,10 @@ public sealed class AgentsController : ControllerBase
                 Voice = string.IsNullOrEmpty(p.Voice) ? null : p.Voice, ExternalId = externalId,
                 ManagerId = p.ManagerId is > 0 ? p.ManagerId : null, DepartmentId = string.IsNullOrEmpty(p.DepartmentId) ? null : p.DepartmentId,
                 DailyBudgetUsd = p.DailyBudgetUsd is >= 0 ? p.DailyBudgetUsd : null,
+                // a copy: later changes to the catalog entry never change agents already hired
+                Skills = p.Skills ?? (catalog == null ? null : System.Text.Json.JsonSerializer.Deserialize<AgentSkillProfile>(System.Text.Json.JsonSerializer.Serialize(catalog.Skills))),
+                CatalogKey = catalog?.Key, Charter = p.Charter ?? catalog?.Charter, Model = p.Model,
+                Triggers = (p.Triggers ?? catalog?.Triggers ?? new()).ToList(),
             });
             if (holder != null)
             {
@@ -334,11 +367,13 @@ public sealed class AgentsController : ControllerBase
         if (p.RoleId is long roleId && roleId != user.RoleId && await RoleProblemAsync(roleId) is { } roleProblem) return Bad(roleProblem);
         if (p.ResponsibleUserId is long person && person != sp.OwnerUserId && await ResponsibleProblemAsync(person) is { } personProblem) return Bad(personProblem);
 
-        if (await PlaceProblemAsync(id, p.ManagerId, p.DepartmentId, p.DailyBudgetUsd) is { } placeProblem) return Bad(placeProblem);
+        var profile = (await _profiles.ForCompanyAsync(_current.CompanyId)).GetValueOrDefault(id);
+        // only what changes is checked: a form sends the stored manager and department back even after they are gone
+        if (await PlaceProblemAsync(id, p.ManagerId == profile?.ManagerId ? null : p.ManagerId,
+                p.DepartmentId == profile?.DepartmentId ? null : p.DepartmentId, p.DailyBudgetUsd) is { } placeProblem) return Bad(placeProblem);
         if (status == "active" && user.Status != "active" && await ResponsibleProblemAsync(p.ResponsibleUserId ?? sp.OwnerUserId) != null)
             return Bad("Assign an active responsible person before you resume this agent.");
 
-        var profile = (await _profiles.ForCompanyAsync(_current.CompanyId)).GetValueOrDefault(id);
         var (oldShort, oldTitle) = AgentRules.Split(user.Name);
         // an existing name is only rewritten when its name or title is what's being edited
         var fullName = user.Name;
@@ -357,12 +392,7 @@ public sealed class AgentsController : ControllerBase
         if (words || managerChanged || departmentChanged || budgetChanged)
         {
             profile ??= new AgentProfileDoc { UserId = id, CompanyId = _current.CompanyId };
-            before = new AgentProfileDoc
-            {
-                UserId = id, CompanyId = _current.CompanyId, Title = profile.Title, Responsibilities = profile.Responsibilities,
-                Voice = profile.Voice, ExternalId = profile.ExternalId,
-                ManagerId = profile.ManagerId, DepartmentId = profile.DepartmentId, DailyBudgetUsd = profile.DailyBudgetUsd,
-            };
+            before = profile.Copy();
             if (managerChanged) profile.ManagerId = p.ManagerId is > 0 ? p.ManagerId : null;
             if (departmentChanged) profile.DepartmentId = string.IsNullOrEmpty(p.DepartmentId) ? null : p.DepartmentId;
             if (budgetChanged) profile.DailyBudgetUsd = p.DailyBudgetUsd is >= 0 ? p.DailyBudgetUsd : null;
@@ -464,6 +494,7 @@ public sealed class AgentsController : ControllerBase
             {
                 report.ManagerId = myManager;
                 await _profiles.SaveAsync(report);
+                await AuditAsync(report.UserId, "agent.manager");
             }
             await AuditAsync(id, "agent.retire");
             return Ok(await DtoAsync(user));

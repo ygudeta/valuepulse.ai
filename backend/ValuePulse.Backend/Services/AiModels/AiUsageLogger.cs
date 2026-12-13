@@ -34,7 +34,7 @@ public sealed class AiUsageLogger : IAiUsageLogger
             {
                 CompanyId = entry.Context.CompanyId.Value,
                 // a call that doesn't say who it is for still counts against the signed-in account (agent budgets)
-                UserId = entry.Context.UserId ?? _caller?.UserId,
+                UserId = entry.Context.UserId ?? await AgentCallerAsync(db, _caller?.UserId),
                 SessionId = entry.Context.SessionId,
                 ThreadId = entry.Context.ThreadId,
                 ComponentId = entry.Context.ComponentId,
@@ -61,5 +61,13 @@ public sealed class AiUsageLogger : IAiUsageLogger
         {
             _logger.LogWarning(ex, "Failed to persist AI usage record.");
         }
+    }
+
+    /// <summary>A call that names nobody counts against the signed-in agent (its budget), never against a person.</summary>
+    private static async Task<long?> AgentCallerAsync(AppDbContext db, long? userId)
+    {
+        if (userId is not long id) return null;
+        var user = await db.Users.FindAsync(id);
+        return user != null && Services.Auth.AgentRules.IsAgent(user) ? id : null;
     }
 }

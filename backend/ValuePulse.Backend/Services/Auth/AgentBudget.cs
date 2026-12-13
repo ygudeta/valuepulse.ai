@@ -11,6 +11,11 @@ public sealed class AiBudgetExceededException : Exception
     public AiBudgetExceededException(decimal budget)
         : base(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"Daily budget reached: this agent's AI budget is ${budget:0.00} a day. It resets at 00:00 UTC, or an administrator can raise it under Access management → Agents.")) { }
+
+    private AiBudgetExceededException(string message) : base(message) { }
+
+    public static AiBudgetExceededException Company(decimal limit) => new(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"Monthly agent spend limit reached: this company's agents may use ${limit:0.00} of AI a month. It resets next month, or your provider can raise it."));
 }
 
 /// <summary>What an agent's AI requests cost, from the company's AI usage records, and whether it may make another.</summary>
@@ -20,8 +25,11 @@ public sealed class AgentSpend
     private readonly IAgentProfileStore _profiles;
     private readonly AiLocalModelCatalog? _catalog;
 
-    public AgentSpend(AppDbContext db, IAgentProfileStore profiles, AiLocalModelCatalog? catalog = null)
+    private readonly IAgentHiringStore? _hiring;
+
+    public AgentSpend(AppDbContext db, IAgentProfileStore profiles, AiLocalModelCatalog? catalog = null, IAgentHiringStore? hiring = null)
     {
+        _hiring = hiring;
         _db = db;
         _profiles = profiles;
         _catalog = catalog;
@@ -49,6 +57,33 @@ public sealed class AgentSpend
         });
     }
 
+    public sealed record StatementRow(string Name, int Requests, decimal CostUsd);
+
+    /// <summary>One row per agent for a statement month: a breakdown of usage already charged, never a new charge.</summary>
+    public async Task<List<StatementRow>> StatementAsync(long companyId, DateTime from)
+    {
+        var agents = await AgentRules.Agents(_db, companyId).AsNoTracking().Select(u => new { u.Id, u.Name, u.CreatedDate }).ToListAsync();
+        var ids = agents.Select(a => a.Id).ToList();
+        var to = from.AddMonths(1);
+        var rows = await _db.AiUsageRecords.AsNoTracking()
+            .Where(r => r.CompanyId == companyId && r.UserId != null && ids.Contains(r.UserId.Value) && r.CreatedAt >= from && r.CreatedAt < to)
+            .Select(r => new { UserId = r.UserId!.Value, r.ProviderId, r.ModelId, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.EstimatedTotalCost })
+            .ToListAsync();
+        return agents.Where(a => a.CreatedDate < to || rows.Any(r => r.UserId == a.Id)).OrderBy(a => a.Name)
+            .Select(a =>
+            {
+                var mine = rows.Where(r => r.UserId == a.Id).ToList();
+                return new StatementRow(a.Name, mine.Count, mine.Sum(r => Price(r.ProviderId, r.ModelId, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.EstimatedTotalCost)));
+            }).ToList();
+    }
+
+    /// <summary>This month's AI cost of all the company's agents, retired ones included.</summary>
+    public async Task<decimal> CompanyMonthAsync(long companyId)
+    {
+        var ids = await AgentRules.Agents(_db, companyId).Select(u => u.Id).ToListAsync();
+        return (await ForAsync(companyId, ids)).Values.Sum(u => u.Month);
+    }
+
     /// <summary>The recorded cost, else the catalog's per-1M prices (as the AI Models page estimates it).</summary>
     private decimal Price(string providerId, string modelId, int input, int output, int cacheRead, decimal recorded)
     {
@@ -65,6 +100,10 @@ public sealed class AgentSpend
         if (userId is not long id) return;
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
         if (user == null || !AgentRules.IsAgent(user)) return;
+        // the company's monthly limit covers all its agents together, with or without their own daily budget
+        if (_hiring != null && (await _hiring.LimitsAsync(user.CompanyId)).MonthlySpendUsd is decimal limit
+            && await CompanyMonthAsync(user.CompanyId) >= limit)
+            throw AiBudgetExceededException.Company(limit);
         if ((await _profiles.ForCompanyAsync(user.CompanyId)).GetValueOrDefault(id)?.DailyBudgetUsd is not decimal budget) return;
         var used = (await ForAsync(user.CompanyId, new[] { id })).GetValueOrDefault(id)?.Today ?? 0;
         if (State(budget, used) == "reached") throw new AiBudgetExceededException(budget);

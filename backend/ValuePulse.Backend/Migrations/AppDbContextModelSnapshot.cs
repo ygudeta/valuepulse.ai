@@ -145,6 +145,47 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("AccessLevels");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.AgentVoiceProfileDB", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Accent")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Engine")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("HasReference")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("Speed")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("UpdatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Voice")
+                        .HasColumnType("text");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.ToTable("AgentVoiceProfiles");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.AiComponentModelSelectionDb", b =>
                 {
                     b.Property<long>("Id")

@@ -1,0 +1,20 @@
+{
+ "ok": true,
+ "failure": null,
+ "seconds": 7.8,
+ "steps": [
+  "Open Explorer",
+  "Empty id list is rejected with 400",
+  "Owner saves and deletes their own query",
+  "Second user deleting the first user's query (needs two users)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-explorer.png",
+  "03-owner-delete.png",
+  "04-second-user-untested.png"
+ ]
+}

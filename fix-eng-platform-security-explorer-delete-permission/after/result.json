@@ -1,0 +1,44 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/explorer"
+ ],
+ "a11y": [],
+ "seconds": 17.4,
+ "steps": [
+  "Setup: a factory-test query of my own is saved in the background",
+  "The saved query is listed under Queries",
+  "Open it and choose Delete from its tab menu",
+  "Confirm the delete",
+  "The query is gone from the Queries list"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-explorer.png",
+  "01-integrations.png",
+  "02-detail.png",
+  "02-queries-list-before-delete.png",
+  "03-delete-confirm.png",
+  "03-owner-delete.png",
+  "03-picture-on-row.png",
+  "04-after-ui-delete.png",
+  "04-channel.png",
+  "04-queries-list-before-delete.png",
+  "04-second-user-untested.png",
+  "04-undeletable-id.png",
+  "05-after-ui-delete.png",
+  "05-delete-confirm.png",
+  "05-picture-in-collabiq.png",
+  "05-queries-list-after-delete.png",
+  "05-second-user-untested.png",
+  "06-queries-list-after-delete.png",
+  "06-removed.png",
+  "07-undeletable-id.png",
+  "08-second-user-untested.png",
+  "failure.png"
+ ]
+}

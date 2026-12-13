@@ -20,6 +20,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Update four stale integration test expectations to current behaviour](fix-eng-backend-integration-tests-stale-assertions/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/36)
 - [Calculated-field check recognises the dataset's real columns](fix-eng-bi-viz-calc-check-real-columns/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/15)
 - [PulseIQ chat never reconnects after an AgentHub disconnect; input stuck on 'Connecting...'](fix-eng-performance-pulseiq-hub-reconnect/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/34)
+- [Data access request create/withdraw/approve/reject are not written to the audit log](fix-eng-platform-security-audit-data-access-requests/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/40)
 - [REST/UI ontology action requests are not audited (only MCP request_action and applied writ](fix-eng-platform-security-audit-ontology-action-requests/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/33)
 - [Deleting threads is recorded in the audit for people, not only AI agents](fix-eng-platform-security-audit-thread-deletes-by-people/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/24)
 - [DELETE /explorer removes any saved query in the company without a permission check](fix-eng-platform-security-explorer-delete-permission/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/32)

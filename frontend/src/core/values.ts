@@ -384,6 +384,8 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                evalRuns: "/pulseiq/evals/runs",
+                evalSchedule: "/pulseiq/evals/schedule",
             },
             enums: {
                 authentications: "/proto/data/enums.authentications.json",
@@ -595,6 +597,8 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                evalRuns: "/pulseiq/evals/runs",
+                evalSchedule: "/pulseiq/evals/schedule",
             },
             enums: {
                 Xauthentications: "/proto/data/enums.authentications.json",
@@ -833,6 +837,8 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                evalRuns: "/pulseiq/evals/runs",
+                evalSchedule: "/pulseiq/evals/schedule",
             },
             enums: {
                 authentications: "/enums/authentications",

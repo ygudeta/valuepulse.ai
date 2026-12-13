@@ -518,6 +518,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqEvalService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Hubs.PulseIqEvalScheduler>();
             builder.Services.AddScoped<PlannerAgent>();
             builder.Services.AddScoped<IAgentResponseMapper, AgentResponseMapper>();
 

@@ -8,6 +8,7 @@ import { DialogControls } from "@elements/DialogControls";
 import { formatFigure, answerTitleText } from "@modules/aichats/AnswerContext";
 import { ResearchSlides } from "@modules/aichats/ResearchSlides";
 import { AddToDashboard, answerVisuals } from "@modules/aichats/AddToDashboard";
+import { EvalsPanel } from "@modules/aichats/EvalsPanel";
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -314,7 +315,7 @@ const figuresLine = (f: any) =>
  * review. Benchmark: questions with the answer the team accepted, re-asked through the agent to check they still hold.
  */
 export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
-    let tab: "monitor" | "benchmark" = "monitor",
+    let tab: "monitor" | "benchmark" | "evals" = "monitor",
         filter: "" | "down" | "up" = "",
         feedback: Array<Feedback> | undefined,
         bench: Array<BenchmarkItem> | undefined,
@@ -379,16 +380,18 @@ export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
                     </header>
                     <section>
                         <div class="vp:join" data-team-tabs>
-                            {(["monitor", "benchmark"] as const).map((t) => (
-                                <button type="button" class="vp:join-item vp:btn vp:btn-sm" aria-pressed={tab == t ? "true" : "false"} onclick={() => (tab = t)}>
-                                    <i class={t == "monitor" ? "vp:i-[hugeicons--view]" : "vp:i-[hugeicons--target-02]"} />
-                                    {t == "monitor" ? $L.l1819 : $L.l1820}
-                                    <small>{t == "monitor" ? (feedback?.length ?? "…") : (bench?.length ?? "…")}</small>
+                            {(["monitor", "benchmark", "evals"] as const).map((t) => (
+                                <button type="button" class="vp:join-item vp:btn vp:btn-sm" data-tab={t} aria-pressed={tab == t ? "true" : "false"} onclick={() => (tab = t)}>
+                                    <i class={t == "monitor" ? "vp:i-[hugeicons--view]" : t == "evals" ? "vp:i-[hugeicons--checkmark-circle-02]" : "vp:i-[hugeicons--target-02]"} />
+                                    {t == "monitor" ? $L.l1819 : t == "evals" ? $L.l9901 : $L.l1820}
+                                    {t != "evals" && <small>{t == "monitor" ? (feedback?.length ?? "…") : (bench?.length ?? "…")}</small>}
                                 </button>
                             ))}
                         </div>
 
-                        {tab == "monitor" ? (
+                        {tab == "evals" ? (
+                            m(EvalsPanel, { productId })
+                        ) : tab == "monitor" ? (
                             <div data-team-panel>
                                 <p data-team-intro>{$L.l1821}</p>
                                 <div data-team-filters>

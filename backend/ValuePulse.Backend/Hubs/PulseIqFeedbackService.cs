@@ -49,6 +49,17 @@ public sealed class BenchmarkItemDoc
     [JsonPropertyName("lastRunAt")] public DateTime? LastRunAt { get; set; }
     [JsonPropertyName("lastFigures")] public AnswerFiguresDto? LastFigures { get; set; }
     [JsonPropertyName("lastMetric")] public string? LastMetric { get; set; }
+
+    // ---- answer accuracy evals (older items have none of these and count as "figures")
+    /// <summary>figures (the accepted answer's figures) | value (expected number with a tolerance) | sql (ground-truth SELECT)</summary>
+    [JsonPropertyName("expectation")] public string? Expectation { get; set; }
+    [JsonPropertyName("expectedValue")] public double? ExpectedValue { get; set; }
+    [JsonPropertyName("tolerance")] public double? Tolerance { get; set; }
+    /// <summary>absolute | percent</summary>
+    [JsonPropertyName("toleranceMode")] public string? ToleranceMode { get; set; }
+    [JsonPropertyName("groundTruthSql")] public string? GroundTruthSql { get; set; }
+    [JsonPropertyName("lastActual")] public string? LastActual { get; set; }
+    [JsonPropertyName("lastGeneratedSql")] public string? LastGeneratedSql { get; set; }
 }
 
 /// <summary>
@@ -121,65 +132,17 @@ public sealed class PulseIqFeedbackService
 
     public Task DeleteBenchmarkAsync(string key) => _graph.DeleteDocumentAsync(BenchmarkCollection, key);
 
-    /// <summary>
-    /// Re-asks every benchmark question of a product through the full agent, in the background, one at a time, as the
-    /// user who started the run. Each item is marked running, then pass / fail / error with what differed.
-    /// </summary>
+    /// <summary>Re-asks every question of a product (kept for existing callers): the same run as the evals page, with history.</summary>
     public async Task<int> StartRunAsync(long companyId, long productId, ClaimsPrincipal user)
     {
-        var items = await ListBenchmarkAsync(companyId, productId);
-        foreach (var i in items) await SetStatusAsync(i.Key!, "running", null, null, null);
-        var principal = new ClaimsPrincipal(user.Identities.Select(x => x.Clone()));
-        _ = Task.Run(async () =>
-        {
-            foreach (var item in items)
-            {
-                try { await RunOneAsync(item, companyId, productId, principal); }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Benchmark item {Key} failed to run.", item.Key);
-                    await SetStatusAsync(item.Key!, "error", "The question could not be answered.", null, null);
-                }
-            }
-        });
-        return items.Count;
-    }
-
-    private async Task RunOneAsync(BenchmarkItemDoc item, long companyId, long productId, ClaimsPrincipal user)
-    {
         using var scope = _scopes.CreateScope();
-        // the services read the user from the HTTP context: give this background scope the user who started the run
-        var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();
-        accessor.HttpContext = new DefaultHttpContext { User = user, RequestServices = scope.ServiceProvider };
-        var sessions = scope.ServiceProvider.GetRequiredService<ISessionManager>();
-        var orchestrator = scope.ServiceProvider.GetRequiredService<AgentOrchestrator>();
-        var userId = long.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : 0;
-
-        var request = new UserMessageRequest
-        {
-            SessionId = "benchmark-" + Guid.NewGuid().ToString("N")[..10],
-            Message = item.Question,
-            ProductId = productId,
-            UserId = userId,
-            TenantId = companyId,
-        };
-        var context = await sessions.GetActiveContextForRequestAsync(request, request.SessionId);
-        context.Message = item.Question;
-        context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = item.Question });
-        context.ResolvedConceptLabels = new List<string>();
-        context.AnswerBasis = null;
-        context.SkipPersist = true;
-
-        var result = await orchestrator.ProcessAsync(context);
-        var figures = context.AnswerBasis?.Figures;
-        var got = figures == null ? null : new AnswerFiguresDto
-        {
-            Measure = figures.Measure, Format = figures.Format, Rows = figures.Rows, Total = figures.Total, Average = figures.Average,
-            Min = figures.Min, Max = figures.Max, MinLabel = figures.MinLabel, MaxLabel = figures.MaxLabel, Top5Share = figures.Top5Share,
-        };
-        var (status, note) = result.Success ? Compare(item.Expected, got) : ("error", "The agent could not answer the question.");
-        await SetStatusAsync(item.Key!, status, note, got, context.AnswerBasis?.Metric);
+        var run = await scope.ServiceProvider.GetRequiredService<PulseIqEvalService>().StartRunAsync(companyId, productId, user, "manual");
+        return run.Total;
     }
+
+    /// <summary>One benchmark item of the product (null when the key is not this company's or this product's).</summary>
+    public async Task<BenchmarkItemDoc?> GetBenchmarkAsync(long companyId, long productId, string key) =>
+        (await ListBenchmarkAsync(companyId, productId)).FirstOrDefault(x => x.Key == key);
 
     /// <summary>
     /// The answer holds when it covers the same number of rows and its total (or average, for a rate) and its highest
@@ -199,7 +162,8 @@ public sealed class PulseIqFeedbackService
         return diffs.Count == 0 ? ("pass", "Same rows, total and highest value as the accepted answer.") : ("fail", "Changed: " + string.Join("; ", diffs));
     }
 
-    private Task SetStatusAsync(string key, string status, string? note, AnswerFiguresDto? figures, string? metric)
+    /// <summary>Records the latest status of an item (the Benchmark tab reads these).</summary>
+    public Task SetStatusAsync(string key, string status, string? note, AnswerFiguresDto? figures, string? metric, string? actual = null, string? generatedSql = null)
     {
         var patch = new Dictionary<string, object?> { { "lastStatus", status }, { "lastNote", note } };
         if (status != "running")
@@ -207,6 +171,8 @@ public sealed class PulseIqFeedbackService
             patch["lastRunAt"] = DateTime.UtcNow;
             patch["lastFigures"] = figures;
             patch["lastMetric"] = metric;
+            patch["lastActual"] = actual;
+            patch["lastGeneratedSql"] = generatedSql;
         }
         return _graph.UpsertVertexAsync(BenchmarkCollection, key, patch);
     }

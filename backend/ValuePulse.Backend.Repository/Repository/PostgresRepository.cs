@@ -285,13 +285,20 @@ namespace ValuePulse.Backend.Repository.Repository
             return await ExecuteInternal(authConnection, request, true, cancellationToken);
         }
 
+        /// <summary>The same paged query inside a read-only transaction with a time limit: the database itself refuses writes.</summary>
+        public async Task<QueryModel> ExecutePostgresReadOnlyAsync(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
+        {
+            QueryAudit.Bind(request, authConnection);
+            return await ExecuteInternal(authConnection, request, true, cancellationToken, readOnly: true);
+        }
+
         public async Task<QueryModel> ExecuteQueryWithoutPaging(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken)
         {
             QueryAudit.Bind(request, authConnection);
             return await ExecuteInternal(authConnection, request, false, cancellationToken);
         }
 
-        private async Task<QueryModel> ExecuteInternal(ConnectionDB authConnection, QueryRequestModel request, bool usePaging, CancellationToken cancellationToken)
+        private async Task<QueryModel> ExecuteInternal(ConnectionDB authConnection, QueryRequestModel request, bool usePaging, CancellationToken cancellationToken, bool readOnly = false)
         {
             var builder = new NpgsqlConnectionStringBuilder
             {
@@ -339,7 +346,15 @@ namespace ValuePulse.Backend.Repository.Repository
                 await using var connection = new NpgsqlConnection(builder.ConnectionString);
                 await connection.OpenAsync(cancellationToken);
 
-                await using var command = new NpgsqlCommand(finalSql, connection);
+                // never committed: disposing it rolls back whatever the query did to the session
+                await using var transaction = readOnly ? await connection.BeginTransactionAsync(cancellationToken) : null;
+                if (transaction != null)
+                {
+                    await using var guard = new NpgsqlCommand("SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '60s'", connection, transaction);
+                    await guard.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await using var command = new NpgsqlCommand(finalSql, connection, transaction);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
                 for (int i = 0; i < reader.FieldCount; i++)

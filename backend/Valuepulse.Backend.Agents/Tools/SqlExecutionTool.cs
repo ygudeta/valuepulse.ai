@@ -156,6 +156,16 @@ namespace Valuepulse.Backend.Agents.Tools
             return cell;
         }
 
+        /// <summary>Runs one read-only query on the product's connection with the SQL engine's own page size (used by the answer accuracy evals).</summary>
+        public Task<QueryModel> RunReadOnlyAsync(ConnectionDB connection, string sql, CancellationToken cancellationToken = default)
+        {
+            var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(connection.PlatformName);
+            // Postgres can hold the query to read-only itself; other engines rely on the checks before it and in the connector
+            return connection.PlatformName?.ToLowerInvariant() is "postgres" or "postgresql"
+                ? _postgresRepository.ExecutePostgresReadOnlyAsync(connection, new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap }, cancellationToken)
+                : ExecuteSqlAsync(connection, sql, dialect, cancellationToken);
+        }
+
         private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken)
         {
             // the same page size on every engine: without it each connector uses its own default (MySQL 20 rows,

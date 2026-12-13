@@ -17,9 +17,12 @@ public class PulseIqController : ControllerBase
     private readonly ICurrentUserContext _current;
     private readonly IResourceAccessEvaluator _access;
 
-    public PulseIqController(PulseIqFeedbackService feedback, ICurrentUserContext current, IResourceAccessEvaluator access)
+    private readonly PulseIqEvalService _evals;
+
+    public PulseIqController(PulseIqFeedbackService feedback, PulseIqEvalService evals, ICurrentUserContext current, IResourceAccessEvaluator access)
     {
         _feedback = feedback;
+        _evals = evals;
         _current = current;
         _access = access;
     }
@@ -70,30 +73,88 @@ public class PulseIqController : ControllerBase
         public string? FeedbackKey { get; set; }
     }
 
+    /// <summary>Adds an eval question: accepted figures (from a rated answer), an expected value with a tolerance, or SQL ground truth.</summary>
     [HttpPost("benchmark")]
     public async Task<ActionResult<BenchmarkItemDoc>> AddBenchmark([FromBody] AddBenchmarkBody body)
     {
         if (!await CanManage(body.Item.ProductId)) return StatusCode(403, new { message = "Only people who manage this data product can add benchmark questions." });
+        body.Item.Key = null;
         body.Item.CompanyId = _current.CompanyId;
         body.Item.CreatedBy = _current.UserId;
         body.Item.CreatedAt = DateTime.UtcNow;
-        return Ok(await _feedback.AddBenchmarkAsync(body.Item, body.FeedbackKey));
+        body.Item.LastStatus = null; body.Item.LastNote = null; body.Item.LastRunAt = null; body.Item.LastFigures = null;
+        try { return Ok(await _evals.AddQuestionAsync(body.Item, body.FeedbackKey)); }
+        catch (EvalRequestException e) { return StatusCode(e.Status, new { message = e.Message }); }
     }
 
     [HttpDelete("benchmark/{key}")]
     public async Task<ActionResult> DeleteBenchmark([FromRoute] string key, [FromQuery] long productId)
     {
         if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can change its benchmark." });
+        // only this product's own questions can be removed
+        if (await _feedback.GetBenchmarkAsync(_current.CompanyId, productId, key) == null) return NotFound(new { message = "That question is not in this data product's evals." });
         await _feedback.DeleteBenchmarkAsync(key);
         return Ok(new { ok = true });
     }
 
-    /// <summary>Re-ask every benchmark question through the agent (in the background; the list shows progress).</summary>
+    /// <summary>Re-ask every eval question through the agent (in the background; the list shows progress). Also recorded in the run history.</summary>
     [HttpPost("benchmark/run")]
     public async Task<ActionResult> Run([FromQuery] long productId)
     {
         if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can run its benchmark." });
-        var count = await _feedback.StartRunAsync(_current.CompanyId, productId, User);
-        return Ok(new { started = count });
+        try
+        {
+            var run = await _evals.StartRunAsync(_current.CompanyId, productId, User, "manual");
+            return Ok(new { started = run.Total, runKey = run.Key });
+        }
+        catch (EvalRequestException e) { return StatusCode(e.Status, new { message = e.Message }); }
+    }
+
+    // ---------------------------------------------------------------- evals: history and schedule
+
+    /// <summary>The run history (newest first, latest 90) with the changes since the previous run; results are included for the two latest runs.</summary>
+    [HttpGet("evals/runs")]
+    public async Task<ActionResult> EvalRuns([FromQuery] long productId)
+    {
+        if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can see its evals." });
+        var runs = await _evals.ListRunsAsync(_current.CompanyId, productId);
+        var finished = runs.Where(r => r.Status == "done").ToList();
+        var changes = PulseIqEvalLogic.Changes(finished.ElementAtOrDefault(0), finished.ElementAtOrDefault(1));
+        var shown = runs.Select((r, i) => new
+        {
+            r.Key, r.Trigger, r.StartedBy, r.StartedAt, r.FinishedAt, r.Status, r.Passed, r.Failed, r.Errors, r.Total,
+            results = i < 2 ? r.Results : null,
+        });
+        return Ok(new { data = shown, changes });
+    }
+
+    [HttpGet("evals/runs/{key}")]
+    public async Task<ActionResult> EvalRun([FromRoute] string key, [FromQuery] long productId)
+    {
+        if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can see its evals." });
+        var run = await _evals.GetRunAsync(_current.CompanyId, productId, key);
+        return run == null ? NotFound(new { message = "That run is not in this data product's history." }) : Ok(run);
+    }
+
+    [HttpGet("evals/schedule")]
+    public async Task<ActionResult> EvalSchedule([FromQuery] long productId)
+    {
+        if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can see its evals." });
+        var s = await _evals.GetScheduleAsync(_current.CompanyId, productId);
+        return Ok(new { frequency = s?.Frequency ?? "off", nextRunAt = s?.NextRunAt, lastRunAt = s?.LastRunAt, userId = s?.UserId, pausedReason = s?.PausedReason ?? "" });
+    }
+
+    public sealed class EvalScheduleBody { public string Frequency { get; set; } = "off"; }
+
+    [HttpPut("evals/schedule")]
+    public async Task<ActionResult> SetEvalSchedule([FromQuery] long productId, [FromBody] EvalScheduleBody body)
+    {
+        if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can change its evals." });
+        try
+        {
+            var s = await _evals.SetScheduleAsync(_current.CompanyId, productId, body.Frequency, User);
+            return Ok(new { frequency = s.Frequency, nextRunAt = s.NextRunAt, lastRunAt = s.LastRunAt, userId = s.UserId, pausedReason = s.PausedReason });
+        }
+        catch (EvalRequestException e) { return StatusCode(e.Status, new { message = e.Message }); }
     }
 }

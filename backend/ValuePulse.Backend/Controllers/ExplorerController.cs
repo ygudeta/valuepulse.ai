@@ -34,6 +34,7 @@ namespace ValuePulse.Backend.API.Controllers
         private readonly IResourceGrantEmbedService _grantEmbed;
         private readonly IResourceAccessEvaluator _resourceAccess;
         private readonly IEffectivePermissionsService _effectivePermissions;
+        private readonly AccessEventLog? _accessLog;
 
         public ExplorerController(
             ArangoGraphService arangoService,
@@ -45,8 +46,10 @@ namespace ValuePulse.Backend.API.Controllers
             IResourceGrantService grantService,
             IResourceGrantEmbedService grantEmbed,
             IResourceAccessEvaluator resourceAccess,
-            IEffectivePermissionsService effectivePermissions)
+            IEffectivePermissionsService effectivePermissions,
+            AccessEventLog? accessLog = null)
         {
+            _accessLog = accessLog;
             _arangoService = arangoService;
             _context = context;
             _repositoryService = repositoryService;
@@ -639,17 +642,38 @@ namespace ValuePulse.Backend.API.Controllers
                 return BadRequest("No valid query IDs were provided.");
             }
 
+            idsToDelete = idsToDelete.Distinct().ToList();
+
             var entities = await _context.Explorers
                 .Where(e => idsToDelete.Contains(e.Id) && e.CompanyId == _currentUser.CompanyId)
                 .ToListAsync();
 
-            if (entities.Any())
+            // Per query: the owner or someone with the querySave permission (the same check Update uses) may delete.
+            // Ids that don't exist, belong to another company, or aren't permitted are all reported as failed alike.
+            var allowed = new List<ExplorerDb>();
+            foreach (var entity in entities)
             {
-                _context.Explorers.RemoveRange(entities);
-                await _context.SaveChangesAsync();
+                if (await _resourceAccess.HasExplorerPermissionAsync(entity.Id, "querySave", User))
+                    allowed.Add(entity);
             }
 
-            return NoContent();
+            var deleted = allowed.Select(e => e.Id).ToList();
+            var failed = idsToDelete.Except(deleted).ToList();
+
+            if (allowed.Count == 0) return Forbid();
+
+            _context.Explorers.RemoveRange(allowed);
+            await _context.SaveChangesAsync();
+
+            if (_accessLog != null)
+            {
+                foreach (var id in deleted)
+                    await _accessLog.WriteAsync(_currentUser.CompanyId, "explorer", id.ToString(), _currentUser.UserId,
+                        "explorer.delete", true, "owner_or_permission", collapse: false);
+            }
+
+            if (failed.Count == 0) return NoContent();
+            return Ok(new { deleted, failed });
         }
 
         [HttpPost("generate")]

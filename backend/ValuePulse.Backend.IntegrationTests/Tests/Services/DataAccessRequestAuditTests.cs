@@ -110,8 +110,10 @@ public class DataAccessRequestAuditTests
         db.SaveChanges();
         var me = new Me { UserId = Requester };
         var log = captureEvents ? new CapturingLog(db) : null;
-        // when not capturing, the real AccessEventLog runs; its raw SQL insert fails on the in-memory provider (the "audit write fails" case)
-        AccessEventLog events = log ?? new AccessEventLog(db, new HttpContextAccessor(), new MemoryCache(new MemoryCacheOptions()), NullLogger<AccessEventLog>.Instance);
+        // when not capturing, the real AccessEventLog runs on a disposed context (the "audit write fails" case)
+        var broken = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        broken.Dispose();
+        AccessEventLog events = log ?? new AccessEventLog(broken, new HttpContextAccessor(), new MemoryCache(new MemoryCacheOptions()), NullLogger<AccessEventLog>.Instance);
         var requests = new DataAccessRequests(db, me, new NoAccess(), new FakeGrants(db), null!, new ConfigurationBuilder().Build(),
             NullLogger<DataAccessRequests>.Instance, Options.Create(new AccessPolicyOptions()), new ServiceCollection().BuildServiceProvider(), events);
         return new Rig { Db = db, Current = me, Requests = requests, Log = log, ProductA = a.Id, ProductB = b.Id };
@@ -236,7 +238,7 @@ public class DataAccessRequestAuditTests
     [Fact]
     public async Task A_failing_audit_write_does_not_break_the_request_actions()
     {
-        // the real AccessEventLog on the in-memory provider: its raw SQL insert throws, and must be swallowed
+        // the real AccessEventLog on a disposed context: every write throws inside it, and must be swallowed
         var r = NewRig(captureEvents: false);
 
         var created = await r.Requests.CreateAsync(r.User, r.ProductA, Why, 7, default);
@@ -254,5 +256,24 @@ public class DataAccessRequestAuditTests
         var again = await r.Requests.CreateAsync(r.User, r.ProductB, Why, 7, default);
         r.Current.UserId = Owner;
         (await r.Requests.RejectAsync(r.User, again.Id, "No.", default)).Status.Should().Be("rejected");
+        r.Db.AccessEvents.Should().BeEmpty("no audit write got through, so this run really is the failing case");
     }
+
+    /// <summary>The Audit log page's sentence says it was a request: never that the product was created or approved.</summary>
+    [Theory]
+    [InlineData("request.create", "Requested access to the product “Sales”")]
+    [InlineData("request.withdraw", "Withdrew an access request for the product “Sales”")]
+    [InlineData("request.approve", "Approved an access request for the product “Sales”")]
+    [InlineData("request.reject", "Rejected an access request for the product “Sales”")]
+    public void The_audit_log_sentence_names_the_request(string action, string sentence) =>
+        AuditSentence.Of(action, "product", "Sales", "5").Should().Be(sentence);
+
+    /// <summary>An AI agent's events hold references, never free text (the reason or the rejection note).</summary>
+    [Theory]
+    [InlineData("request.create", "request #5: 7 days · factory-test reason", "request #5: 7 days")]
+    [InlineData("request.withdraw", "request #5", "request #5")]
+    [InlineData("request.approve", "request #5: access until 2027-01-02 10:00 UTC", "request #5: access until 2027-01-02 10:00 UTC")]
+    [InlineData("request.reject", "request #5: 30 days is too long", "request #5")]
+    public void An_agents_request_event_keeps_the_references_and_drops_free_text(string action, string detail, string kept) =>
+        AgentActionScope.SafeDetail(action, "change", detail).Should().Be(kept);
 }

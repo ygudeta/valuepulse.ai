@@ -199,7 +199,18 @@ public sealed class AgentActionScope
             return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
         }
         if (action == "chat.sources") return SourcesOnly(detail);
-        if (action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
+        if (action.StartsWith("request."))
+        {
+            // the request's number, days and end date stay; the reason and the rejection note are free text
+            var references = Regex.Match(detail, action switch
+            {
+                "request.create" => @"^request #\d+: \d+ days",
+                "request.approve" => @"^request #\d+: access until [\d :-]+ UTC",
+                _ => @"^request #\d+",
+            });
+            return references.Success ? references.Value : null;
+        }
+        if(action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
             return detail;
         var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
         return name.Success ? name.Value + "}" : null;

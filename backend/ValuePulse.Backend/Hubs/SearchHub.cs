@@ -536,8 +536,8 @@ namespace ValuePulse.Backend.API.Hubs
             }
             // the Deep research switch in the chat input (product chats)
             context.Mode = request.Research ? "research" : null;
-            // applies to this question only (the orchestrator also applies the company default)
-            context.CertifiedOnly = request.CertifiedOnly ?? context.CertifiedOnly;
+            // applies to this question only; the company default wins over what the client sent
+            context.CertifiedOnly = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Effective(certifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
 
             var result = await _agentOrchestrator.ProcessAsync(context);
             context.SkipPersist = skipPersist;

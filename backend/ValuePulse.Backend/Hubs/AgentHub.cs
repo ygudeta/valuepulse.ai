@@ -224,9 +224,8 @@ namespace ValuePulse.Backend.API.Hubs
         }
 
         /// <summary>
-        /// The company default for "Certified sources only" (off / on / choose). Not stored in the database yet (a new column
-        /// needs an owner-approved migration, see the ticket's Ruling): read from configuration, with an optional
-        /// per-company value PulseIQ:CertifiedSourcesMode:{companyId}. Unset = off.
+        /// The signed-in company's default for "Certified sources only" (off / on / choose), see
+        /// CertifiedSourcesController.CompanyModeAsync.
         /// </summary>
         private async Task<string?> CompanyCertifiedModeAsync()
         {

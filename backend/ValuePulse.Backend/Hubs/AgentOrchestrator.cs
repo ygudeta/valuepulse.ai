@@ -102,15 +102,7 @@ public class AgentOrchestrator
 
     public async Task<OrchestrationResult> ProcessAsync(OrchestrationContext context)
     {
-        // every entry point (chat hub, PulseIQ page, dispatcher) is bound by the company default: On forces the mode,
-        // Off clears it, "Let people choose" keeps what the chat's toggle set for this question
-        using (var scope = _scopes.CreateScope())
-        {
-            var mode = await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
-                scope.ServiceProvider, context.TenantId > 0 ? context.TenantId.ToString() : null);
-            // only ever adds the mode: a hub or toggle that already set it is never cleared here
-            if (CertifiedSourcesPolicy.NormalizeMode(mode) == CertifiedSourcesPolicy.On) context.CertifiedOnly = true;
-        }
+        await ApplyCompanyCertifiedModeAsync(context);
         _timing.Value = new Dictionary<string, long>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try { return await ProcessTimedAsync(context); }
@@ -123,6 +115,20 @@ public class AgentOrchestrator
                 string.Join(" ", t.Where(kv => !kv.Key.StartsWith("path_")).Select(kv => $"{kv.Key}={kv.Value}")),
                 (context.Message ?? "").Length > 80 ? context.Message[..80] : context.Message);
         }
+    }
+
+    /// <summary>
+    /// Every entry point (chat hub, PulseIQ page, dispatcher) is bound by the company default: On forces the mode,
+    /// Off clears it whatever the client sent, "Let people choose" keeps the chat's toggle for this question.
+    /// </summary>
+    private async Task ApplyCompanyCertifiedModeAsync(OrchestrationContext context)
+    {
+        using var scope = _scopes.CreateScope();
+        var mode = await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+            scope.ServiceProvider, context.TenantId > 0 ? context.TenantId.ToString() : null);
+        var effective = CertifiedSourcesPolicy.Effective(mode, context.CertifiedOnly);
+        // with no company on the context its setting is unknown, so a mode already on is never cleared
+        context.CertifiedOnly = context.TenantId > 0 ? effective : effective || context.CertifiedOnly;
     }
 
     private async Task<OrchestrationResult> ProcessTimedAsync(OrchestrationContext context)

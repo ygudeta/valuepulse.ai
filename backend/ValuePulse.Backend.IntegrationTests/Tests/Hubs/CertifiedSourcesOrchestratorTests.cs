@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Valuepulse.Backend.Agents.Pipeline;
@@ -119,6 +120,29 @@ public class CertifiedSourcesOrchestratorTests
 
         var clean = new AnswerContext { Question = "q", Certified = new() { Refused = false } };
         Assert.Null(m.Invoke(null, new object?[] { clean }));
+    }
+
+    [Theory]
+    [InlineData("off", true, 7, false)] // a client can't turn the mode on when the company has it off
+    [InlineData(null, true, 7, false)]
+    [InlineData("on", false, 7, true)]
+    [InlineData("choose", true, 7, true)]
+    [InlineData("choose", false, 7, false)]
+    [InlineData("off", true, 0, true)] // no company on the context: never cleared
+    public async Task CompanyDefault_IsTheExactPolicyForEveryEntryPoint(string? company, bool sent, long tenant, bool expected)
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["PulseIQ:CertifiedSourcesMode"] = company }).Build())
+            .BuildServiceProvider();
+        var o = (AgentOrchestrator)RuntimeHelpers.GetUninitializedObject(typeof(AgentOrchestrator));
+        Set(o, "_scopes", services.GetRequiredService<IServiceScopeFactory>());
+        var context = new OrchestrationContext { TenantId = tenant, CertifiedOnly = sent };
+
+        var m = typeof(AgentOrchestrator).GetMethod("ApplyCompanyCertifiedModeAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)m.Invoke(o, new object[] { context })!;
+
+        Assert.Equal(expected, context.CertifiedOnly);
     }
 
     [Fact]

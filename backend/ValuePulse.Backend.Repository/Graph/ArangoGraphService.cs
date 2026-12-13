@@ -196,7 +196,7 @@ namespace ValuePulse.Backend.Repository.Graph
         // Graph and Vertex/Edge Management
         // ====================================================================
 
-        public async Task CreateCollectionAsync(string collectionName)
+        public virtual async Task CreateCollectionAsync(string collectionName)
         {
             await _client.Collection.PostCollectionAsync(new PostCollectionBody { Name = collectionName });
         }
@@ -2409,7 +2409,7 @@ FOR db IN Database
         }
 
         /// <summary>Runs an AQL query and returns its results.</summary>
-        public async Task<List<T>> QueryAsync<T>(string aql, Dictionary<string, object> bindVars)
+        public virtual async Task<List<T>> QueryAsync<T>(string aql, Dictionary<string, object> bindVars)
         {
             var response = await _client.Cursor.PostCursorAsync<T>(new PostCursorBody { Query = aql, BindVars = bindVars });
             return response.Result.ToList();
@@ -2435,7 +2435,7 @@ FOR db IN Database
             });
         }
 
-        public async Task<string> UpsertVertexAsync<T>(string collectionName, string key, T document)
+        public virtual async Task<string> UpsertVertexAsync<T>(string collectionName, string key, T document)
         {
             // AQL UPSERT matches on the _key. 
             // INSERT: Merges the provided doc with the explicit key to ensure it is saved correctly.
@@ -2469,7 +2469,7 @@ FOR db IN Database
         /// Retrieves the Ontology Vertex for a specific product ID.
         /// Uses the deterministic key 'ontology_{productId}' for fast lookup.
         /// </summary>
-        public async Task<OntologyVertex> GetOntologyByProductIdAsync(string productId)
+        public virtual async Task<OntologyVertex> GetOntologyByProductIdAsync(string productId)
         {
             var key = $"ontology_{productId}";
             return await GetVertexByKeyAsync<OntologyVertex>("Ontology", key);

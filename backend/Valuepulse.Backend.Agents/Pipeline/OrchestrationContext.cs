@@ -283,6 +283,9 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public QueryModel? Result { get; set; }
         public string? Dialect { get; set; }
         public string? LastExecutedSql { get; set; }
+        /// <summary>The user question that produced <see cref="LastExecutedSql"/> via the SQL engine path; lets a follow-up
+        /// check the SQL came from the immediately preceding user turn before carrying its filters.</summary>
+        public string? LastExecutedSqlQuestion { get; set; }
     }
 
     public class PendingAction

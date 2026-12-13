@@ -47,6 +47,8 @@ public sealed partial class AgentsController
         Field("department", d => d.DepartmentId, (d, v) => d.DepartmentId = v),
         Field("manager", d => d.ManagerId, (d, v) => d.ManagerId = v),
         Field("source", d => d.Source, (d, v) => d.Source = v),
+        // from the agent's catalog role; an admin's edit on the agent page is kept and reported (A26)
+        Field("budget", d => d.DailyBudgetUsd, (d, v) => d.DailyBudgetUsd = v),
     };
 
     private static (string, Func<AgentProfileDoc, string>, Action<AgentProfileDoc, string>) Field<T>(string name, Func<AgentProfileDoc, T> get, Action<AgentProfileDoc, T> set) =>
@@ -118,6 +120,7 @@ public sealed partial class AgentsController
                     Skills = planned.Want.Skills!, Charter = planned.Want.Charter ?? "",
                 });
             planned.Want.CatalogKey = key;
+            planned.Want.DailyBudgetUsd = catalog?.DailyBudgetUsd ?? newRoles.GetValueOrDefault(key)?.DailyBudgetUsd;
             plan.Add(planned);
         }
 
@@ -173,7 +176,8 @@ public sealed partial class AgentsController
                 var want = get(x.Want);
                 var current = get(profile);
                 var had = profile.Imported.TryGetValue(field, out var last);
-                var edited = had && current != last;
+                // a budget set before the import tracked budgets counts as the admin's: never overwritten silently
+                var edited = had ? current != last : field == "budget" && current != "null";
                 if (!edited && current != want) { set(profile, want); x.Changes.Add(field); }
                 else if (edited && current != want) x.Conflicts.Add($"{field}: kept the value edited here");
                 if (!had || last != want) profile.Imported[field] = want;

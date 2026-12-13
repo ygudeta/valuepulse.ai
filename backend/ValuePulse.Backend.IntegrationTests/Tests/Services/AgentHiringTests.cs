@@ -321,6 +321,7 @@ public class AgentHiringTests
         again.GetProperty("changes").GetInt32().Should().Be(1);
         again.GetProperty("newAccounts").GetInt32().Should().Be(0);
         again.GetRawText().Should().Contain("skills: kept the value edited here");
+        again.GetRawText().Should().Contain("budget: kept the value edited here");
         var kept = (await w.Profiles.ForCompanyAsync(Co))[guard.UserId];
         kept.Title.Should().Be("Principal Engineer, Identity");
         kept.Skills!.WorkingStyle.Should().Be("edited by an admin");

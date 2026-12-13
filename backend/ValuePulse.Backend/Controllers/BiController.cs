@@ -1232,6 +1232,9 @@ namespace ValuePulse.Backend.API.Controllers
                     boardVertex.Key = finalKey;
                 }
 
+                // an agent's audit row names the board: its id and name are in the body or made here, not in the route
+                AgentActionScope.Current?.Target(finalKey, boardVertex.Name);
+
                 // 5. Handle Scheduling
                 // one recurring refresh per active schedule; paused or deleted ones have none
                 if (boardVertex.Schedules?.Count > 0)
@@ -1318,25 +1321,32 @@ namespace ValuePulse.Backend.API.Controllers
 
                 var key = rawId.Contains("/") ? rawId.Split('/')[1] : rawId;
 
+                var audited = false;
                 try
                 {
                     var boardToDelete = await _graphService.GetBoardByIdAsync($"Board/{key}");
+                    // the ids are in the body: name each board on an agent's audit trail
                     if (boardToDelete == null)
                     {
                         notFound.Add(key);
+                        AgentActionScope.Current?.Target(key, null, "failed");
                         continue;
                     }
                     if (boardToDelete.CompanyId != _currentUser.CompanyId)
                     {
                         notFound.Add(key);
+                        AgentActionScope.Current?.Target(key, null, "failed"); // no name: not this company's
                         continue;
                     }
 
                     await _graphService.DeleteBoardAsync(key);
+                    AgentActionScope.Current?.Target(key, boardToDelete.Name);
+                    audited = true;
                     _jobScheduler.RemoveDashboardSchedule(key);
                 }
                 catch (Exception ex)
                 {
+                    if (!audited) AgentActionScope.Current?.Target(key, null, "failed");
                     _logger.LogWarning(ex, "Failed to delete board {BoardId}", LogSafe.Clean(key));
                     notFound.Add(key);
                 }

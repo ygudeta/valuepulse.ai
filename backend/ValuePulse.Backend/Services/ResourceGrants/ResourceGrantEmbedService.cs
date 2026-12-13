@@ -22,8 +22,12 @@ public sealed class ResourceGrantEmbedService : IResourceGrantEmbedService
         _mapper = mapper;
     }
 
+    /// <summary>Deciding whether to show the sharing list is not something an agent tried to do: not on its trail.</summary>
+    private static IDisposable? ViewerProbe() => AgentActionScope.Current != null ? AccessEventLog.Quiet() : null;
+
     public async Task<IReadOnlyList<ResourceGrantDto>> GetGrantsForViewerAsync(string resourceKind, string resourceId, ClaimsPrincipal user, CancellationToken ct = default)
     {
+        using var probe = ViewerProbe();
         if (!await ResourceGrantViewPolicy.CanEmbedGrantsAsync(_db, _current, _access, user, resourceKind, resourceId, ct).ConfigureAwait(false))
             return Array.Empty<ResourceGrantDto>();
 
@@ -42,6 +46,7 @@ public sealed class ResourceGrantEmbedService : IResourceGrantEmbedService
         if (distinct.Count == 0)
             return emptyLists;
 
+        using var probe = ViewerProbe();
         var allowed = new List<string>();
         foreach (var id in distinct)
         {

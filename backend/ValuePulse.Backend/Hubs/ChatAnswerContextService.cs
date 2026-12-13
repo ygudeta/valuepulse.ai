@@ -135,6 +135,14 @@ public sealed class ChatAnswerContextService
         var definitions = Definitions(sql, k, context, usedKeys);
         if (definitions != null) answer.Stages.Add(new AnswerStage { Title = "Applied your business definitions", Stage = definitions });
 
+        // every column of the tables read, from the metadata graph itself: the session's metadata may be a subset
+        var columns = new List<TableColumns>();
+        try { columns = await ColumnsOfAsync(_arango, usedKeys); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Columns for the answer's provenance could not be read; its query is withheld."); }
+
+        try { answer.Provenance = BuildProvenance(answer, sql, k, context, usedKeys, definitions, columns); }
+        catch (Exception ex) { _logger.LogInformation(ex, "Provenance for the answer could not be built"); }
+
         var model = DashboardTraceBuilder.Model(k, usedKeys, context.Datasets);
         if (model != null)
         {
@@ -164,6 +172,130 @@ public sealed class ChatAnswerContextService
             },
         });
         return answer;
+    }
+
+    /// <summary>A table as the metadata graph holds it: how many columns it has, and which of them are protected.</summary>
+    public sealed record TableColumns(string Key, string Name, int Columns, List<string> Protected);
+
+    /// <summary>Protected: anything above "internal" (confidential, restricted), or personal data.</summary>
+    public static async Task<List<TableColumns>> ColumnsOfAsync(ValuePulse.Backend.Repository.Graph.ArangoGraphService graph, IReadOnlyCollection<string> tableKeys)
+    {
+        if (tableKeys.Count == 0) return new();
+        return await graph.QueryAsync<TableColumns>(@"
+            FOR k IN @keys
+                LET t = DOCUMENT(CONCAT('Table/', k))
+                FILTER t != null
+                LET cols = (FOR c IN 1..1 OUTBOUND t HasColumn RETURN c)
+                LET hidden = (
+                    FOR c IN cols
+                        LET cl = c.classification || c.Classification || {}
+                        FILTER c.isPII == true OR c.IsPII == true
+                            OR c.semanticProfile.isPII == true OR c.SemanticProfile.IsPII == true
+                            OR LOWER(cl.sensitivity || cl.Sensitivity || '') NOT IN ['', 'public', 'internal']
+                            OR LOWER(c.sensitivity || c.Sensitivity || '') NOT IN ['', 'public', 'internal']
+                        RETURN c.name || c.Name)
+                RETURN { Key: k, Name: t.name || t.Name, Columns: LENGTH(cols), Protected: hidden }",
+            new Dictionary<string, object> { { "keys", tableKeys.ToList() } });
+    }
+
+    /// <summary>
+    /// What the number popover shows, from what the answer already holds. Access: only tables the SQL read and the reader
+    /// may see are named (owner-only entities' tables are left out), and a condition on a restricted column is not listed.
+    /// <paramref name="columns"/> is the graph's full column list of the tables read: when one of the SQL's tables has
+    /// none there, or the SQL's tables can't be told, the query's text, conditions and formulas are withheld.
+    /// Null (no popover at all) when the answer read an owner-only table: any detail could say something about it.
+    /// </summary>
+    public static AnswerProvenanceDto? BuildProvenance(AnswerContext answer, string? sql, DashboardBusinessKnowledge? k,
+        OrchestrationContext context, HashSet<string> usedKeys, TraceDefinitions? definitions, IReadOnlyCollection<TableColumns>? columns = null)
+    {
+        var ownersOnly = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in k?.Ontology?.Entities ?? new())
+            if (string.Equals(e.Access, "owners", StringComparison.OrdinalIgnoreCase))
+                foreach (var t in e.MappedTableIds ?? new()) ownersOnly.Add(Key(t));
+        if (usedKeys.Any(key => ownersOnly.Contains(Key(key))) || answer.Assets.Any(a => a.Used && a.TableKey != null && ownersOnly.Contains(a.TableKey)))
+            return null;
+        var tables = answer.Assets.Where(a => a.Used && (a.TableKey == null || !ownersOnly.Contains(a.TableKey)))
+            .Select(a => a.Table ?? a.Name).ToList();
+
+        var hiddenTables = answer.Assets.Where(a => a.Used && a.TableKey != null && ownersOnly.Contains(a.TableKey))
+            .SelectMany(a => new[] { a.Table, a.Name }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).ToList();
+        // the SQL may read a table of the session that is not one of this product's assets (a second source)
+        var assetKeys = answer.Assets.Select(a => a.TableKey).Where(key => key != null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in context.ScopedMetadata ?? new())
+            if (t.TableVertex?.Key is { } key && usedKeys.Contains(key) && !assetKeys.Contains(key) && !string.IsNullOrWhiteSpace(t.TableVertex.Name))
+                (ownersOnly.Contains(key) ? hiddenTables : tables).Add(t.TableVertex.Name);
+
+        var metrics = (definitions?.Metrics ?? new()).Select(m => new ProvenanceMetricDto
+        {
+            Name = m.Name ?? "",
+            Kind = m.Kind ?? "composed",
+            Formula = m.Formula,
+            Meaning = m.Meaning,
+            // the state of the saved KPI of that name, as stored; no KPI record, no certification line
+            Certification = m.Kind == "business" && k?.SavedKpis.FirstOrDefault(s => string.Equals(s.Title, m.Name, StringComparison.OrdinalIgnoreCase)) is { } kpi
+                ? (kpi.Certified ? "Certified" : "Not certified")
+                : null,
+        }).ToList();
+
+        // Columns the reader may not see: only of tables this SQL names (an unrelated table's column does not hide this
+        // answer's SQL), and anything above "internal": confidential, restricted, or flagged as personal data.
+        bool Protected(string? s) => !string.IsNullOrWhiteSpace(s)
+            && !string.Equals(s, "public", StringComparison.OrdinalIgnoreCase) && !string.Equals(s, "internal", StringComparison.OrdinalIgnoreCase);
+        bool NamedInSql(string? table) => string.IsNullOrWhiteSpace(sql) || string.IsNullOrWhiteSpace(table)
+            || Regex.IsMatch(sql, @"(?<![A-Za-z0-9_])" + Regex.Escape(table) + @"(?![A-Za-z0-9_])", RegexOptions.IgnoreCase);
+        var hidden = (context.ScopedMetadata ?? new())
+            .Where(t => t.TableVertex?.Key != null && usedKeys.Contains(t.TableVertex.Key) && NamedInSql(t.TableVertex.Name))
+            .SelectMany(t => t.ColumnVertices ?? new())
+            .Where(c => Protected(c.Classification?.Sensitivity) || Protected(c.Sensitivity) || c.SemanticProfile?.IsPII == true)
+            .Select(c => c.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        hidden.AddRange((columns ?? Array.Empty<TableColumns>()).Where(t => NamedInSql(t.Name))
+            .SelectMany(t => t.Protected ?? new()).Where(n => !string.IsNullOrWhiteSpace(n)));
+        var unknownColumns = false;
+        if (columns != null && !string.IsNullOrWhiteSpace(sql))
+        {
+            var known = columns.Where(t => t.Columns > 0).Select(t => Last(t.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var reads = AnswerProvenanceBuilder.TablesRead(sql);
+            unknownColumns = reads == null || reads.Any(n => !known.Contains(n));
+        }
+        // key attributes the ontology marks owner-only are hidden columns too (as the ontology explorer treats them);
+        // fail closed: hidden for every reader of the popover
+        foreach (var e in k?.Ontology?.Entities ?? new())
+        {
+            var mapped = (e.MappedTableIds ?? new()).Select(Key).ToList();
+            if (!mapped.Any(usedKeys.Contains)) continue;
+            var cols = (context.ScopedMetadata ?? new()).Where(t => t.TableVertex?.Key != null && mapped.Contains(t.TableVertex.Key, StringComparer.OrdinalIgnoreCase))
+                .SelectMany(t => t.ColumnVertices ?? new()).ToList();
+            foreach (var a in e.KeyAttributes ?? new())
+                if (string.Equals(a.Access, "owners", StringComparison.OrdinalIgnoreCase))
+                {
+                    var col = a.Column ?? cols.FirstOrDefault(c => string.Equals(c.Name, a.Name, StringComparison.OrdinalIgnoreCase))?.Name;
+                    if (!string.IsNullOrWhiteSpace(col)) hidden.Add(col);
+                }
+        }
+
+        var f = context.AnswerBasis?.Figures;
+        // measure columns: the answer's own figures name them; otherwise the numeric columns of the result itself
+        var measureColumns = (f?.Columns is { Count: > 0 } ? f.Columns : context.ResultMeasureColumns)
+            .Where(c => !hidden.Contains(c, StringComparer.OrdinalIgnoreCase)).ToList();
+        // a KPI answer (the result is one row with one number): that number and "1 row" come from the result itself, ahead of
+        // the key figures, which describe longer results
+        // A table's key: the column flagged as primary key, or (the metadata often carries no flag) the one named "id" or
+        // "<table>_id", the usual name of a table's own identifier. A count of it over one table counts that table's rows.
+        var primaryKeys = (context.ScopedMetadata ?? new())
+            .Where(t => t.TableVertex?.Key != null && usedKeys.Contains(t.TableVertex.Key) && NamedInSql(t.TableVertex.Name))
+            .SelectMany(t => (t.ColumnVertices ?? new()).Where(c => c.IsPrimaryKey
+                || string.Equals(c.Name, "id", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c.Name, (t.TableVertex!.Name ?? "") + "_id", StringComparison.OrdinalIgnoreCase)))
+            .Select(c => c.Name).ToList();
+        var kpi = context.ResultRows == 1 && context.ResultSingleValue != null;
+        var provenance = AnswerProvenanceBuilder.Build(sql, answer.ProductName, tables, metrics,
+            kpi ? 1 : f?.Rows ?? context.AnswerBasis?.Shown ?? context.ResultRows ?? (context.ResultSingleValue != null ? 1 : null),
+            kpi ? context.ResultSingleValue : f?.Total ?? context.AnswerBasis?.SingleValue ?? context.ResultSingleValue, hidden, measureColumns, hiddenTables, primaryKeys, unknownColumns);
+        // every cell of the result's measure columns, so a figure in the summary text can be matched to its column and row;
+        // none when the reader may not see one of the result's measure columns
+        if (!context.ResultMeasureColumns.Any(c => hidden.Contains(c, StringComparer.OrdinalIgnoreCase)))
+            provenance.MeasureCells = context.VisibleCells(hidden);
+        return provenance;
     }
 
     /// <summary>The product the chat is about: the dataset sources carry it ("product", id).</summary>

@@ -242,7 +242,7 @@ namespace ValuePulse.Backend.API.Hubs
         }
 
         private static Conversation Refusal(string message) =>
-            new() { Type = "error", Modalities = new List<Modality> { new Modality { Type = "html", Data = System.Net.WebUtility.HtmlEncode(message) } },
+            new() { Type = "error", AuditResult = "denied", Modalities = new List<Modality> { new Modality { Type = "html", Data = System.Net.WebUtility.HtmlEncode(message) } },
                     Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(message) } } };
 
         private long? ResolveCurrentUserId()

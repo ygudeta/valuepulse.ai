@@ -191,7 +191,8 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
                 "FOR d IN Database FILTER TO_STRING(d.connectionId) == @c FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable " +
                 "RETURN { key: t._key, full: t.fullName, name: t.name, schema: s.name, db: d.name }",
                 new Dictionary<string, object> { { "c", here.ConnectionId } });
-            var want = new[] { Clean(r.Catalog), schema, Clean(r.Name) }.Where(x => x.Length > 0).ToArray();
+            // split on dots like Parts(): a BigLake dataset ("lake.namespace") is two parts of the catalog's full name
+            var want = new[] { Clean(r.Catalog), schema, Clean(r.Name) }.SelectMany(x => x.Split('.')).Select(Clean).Where(x => x.Length > 0).ToArray();
             bool Suffix(string[] parts, string[] w) => parts.Length >= w.Length && parts[^w.Length..].SequenceEqual(w);
 
             List<CatalogTable> matches;

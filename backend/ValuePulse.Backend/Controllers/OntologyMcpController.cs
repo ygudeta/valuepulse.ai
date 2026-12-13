@@ -9,6 +9,7 @@ using ValuePulse.Backend.API.Services.DecisionIq;
 using ValuePulse.Backend.API.Services.OntologyActions;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.API.Services.WorkIq;
+using ValuePulse.Backend.API.Services.WorkTracker;
 using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
@@ -53,7 +54,10 @@ public sealed class OntologyMcpController : ControllerBase
     // declared before Tools: static fields initialise in order
     private static readonly (string, string, string, bool) WorkItemProp = ("work_item", "integer", "CollabIQ message id of the work item to link it to", false);
 
-    private static readonly (string Name, string Description, JsonObject Schema)[] Tools =
+    private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
+        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props)))).ToArray();
+
+    private static (string Name, string Description, JsonObject Schema)[] OntologyTools() => new (string, string, JsonObject)[]
     {
         ("list_products", "Data products (360) you can read, with whether their ontology is certified.", Schema()),
         ("describe_ontology", "A product's ontology: entities with their attributes (owners-only ones marked), relationships with their join columns, and the actions you can request.",
@@ -104,6 +108,8 @@ public sealed class OntologyMcpController : ControllerBase
     {
         var id = msg.TryGetProperty("id", out var idEl) ? JsonNode.Parse(idEl.GetRawText()) : null;
         var method = msg.TryGetProperty("method", out var m) ? m.GetString() : null;
+        // only a tool call is something an agent did; the rest of the protocol leaves no row of its own
+        if (ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current is { } audit) audit.Skip = !IsAction(method);
         if (id == null) return null; // notification (notifications/initialized ...)
         try
         {
@@ -131,9 +137,12 @@ public sealed class OntologyMcpController : ControllerBase
         }
         catch (McpError e)
         {
+            if (IsAction(method)) ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast("failed");
             return new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = e.Code, ["message"] = e.Message } };
         }
     }
+
+    public static bool IsAction(string? method) => method == "tools/call";
 
     private sealed class McpError(int code, string message) : Exception(message) { public int Code { get; } = code; }
 
@@ -153,7 +162,7 @@ public sealed class OntologyMcpController : ControllerBase
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
         // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well)
-        var argsText = args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args) : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
         // what agents write is never copied into the audit log
         if (name != null && ContentTools.Contains(name) && args.ValueKind == JsonValueKind.Object)
             argsText = JsonSerializer.Serialize(args.EnumerateObject().Where(x => x.Name is "kind" or "id" or "title" or "version" or "parent_id" or "work_item")
@@ -276,14 +285,39 @@ public sealed class OntologyMcpController : ControllerBase
                         _ => await content.UpdateAsync(S("kind") ?? "", S("id") ?? "", input, User, ct),
                     });
                 }
+                case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
+                {
+                    // a host without the tracker answers with a tool error (audited as failed), not an unhandled exception
+                    var work = HttpContext.RequestServices.GetService<WorkTrackerService>()
+                               ?? throw new McpError(-32603, "The work tracker is not available.");
+                    var actor = await work.ActorAsync(User, _user.CompanyId, _user.UserId,
+                        Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase), ct);
+                    return Result(await WorkMcpTools.CallAsync(work, actor, name!, args, ct));
+                }
                 default:
                     throw new McpError(-32602, $"Unknown tool: {name}");
             }
         }
         catch (McpError) { throw; }
-        catch (UnauthorizedAccessException e) { return Result(new { error = e.Message }, true); }
-        catch (ActionException e) { return Result(new { error = e.Message }, true); }
-        catch (DecisionIqException e) { return Result(new { error = e.Message }, true); }
-        catch (AgentContentException e) { return Result(new { error = e.Message, status = e.Status, version = e.Version }, true); }
+        catch (UnauthorizedAccessException e) { return Refused(e.Message, "denied"); }
+        catch (ActionException e) { return Refused(e.Message, "failed"); }
+        catch (DecisionIqException e) { return Refused(e.Message, "failed"); }
+        catch (WorkTrackerException e)
+        {
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
+            return Result(new { error = e.Message, status = e.Status }, true);
+        }
+        catch (AgentContentException e)
+        {
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
+            return Result(new { error = e.Message, status = e.Status, version = e.Version }, true);
+        }
+    }
+
+    /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>
+    private static JsonObject Refused(string message, string result)
+    {
+        ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(result);
+        return Result(new { error = message }, true);
     }
 }

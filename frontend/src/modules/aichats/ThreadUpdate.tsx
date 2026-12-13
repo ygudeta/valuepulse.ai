@@ -19,18 +19,23 @@ export const ThreadUpdate: m.ClosureComponent<ThreadUpdate> = ({ attrs }) => {
         dialog = attrs as Required<VPTypeApp.DialogAttributes>,
         payload = {
             name: entity.name,
-            note: entity.note,
+            note: entity.note || "",
         },
-        update = () =>
-            $U.http
+        original = payload.note,
+        update = () => {
+            // the description is sent only when changed, so a rename never rewrites a generated one
+            const body = { name: payload.name, ...(payload.note !== original && { note: payload.note }) };
+            return $U.http
                 .query({
-                    method: "PUT",
-                    body: $U.object.clone(payload),
+                    method: "PATCH",
+                    body,
                     url: $V.api.endpoints.threads.document,
                     params: { id: entity.id },
                     status: submit,
                 })
                 .then(() => {
+                    // the open drawer's header reads this same object
+                    Object.assign(entity, { name: body.name.trim().slice(0, 120) }, "note" in body && { note: payload.note.trim() });
                     $U.toast.open({
                         type: "success",
                         message: entity.name + " : " + $L.l106,
@@ -38,6 +43,7 @@ export const ThreadUpdate: m.ClosureComponent<ThreadUpdate> = ({ attrs }) => {
                     $U.dialog.close(attrs);
                     callback?.();
                 });
+        };
     dialog._screen.size = "tiny";
     return {
         view: () => {

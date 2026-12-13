@@ -24,6 +24,9 @@ type Role = { id: string; name: string; permissions: number };
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
     $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
 const MAX_PICTURE = 256 * 1024;
+/** AI agents and their roles belong to Access management → Agents; the API refuses both here. */
+const isAiAgent = (name: string) => name.trim().toLowerCase().endsWith("(ai agent)");
+const isAgentRole = (name: string) => name.trim().startsWith("Agent · ");
 const readPicture = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
         const r = new FileReader();
@@ -137,7 +140,18 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                     >
                         <label>
                             <span>{$L.l5524}</span>
-                            <input class="vp:input vp:input-sm" required value={form.name} oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)} />
+                            <input
+                                class="vp:input vp:input-sm"
+                                required
+                                value={form.name}
+                                oninput={(e: Event) => (form.name = (e.target as HTMLInputElement).value)}
+                            />
+                            <small data-agents-pointer data-error={isAiAgent(form.name) ? "" : undefined} role={isAiAgent(form.name) ? "alert" : undefined}>
+                                {$L.l12900}{" "}
+                                <a href="/access/agents" onclick={(e: Event) => (e.preventDefault(), m.route.set("/access/agents"))}>
+                                    {$L.l6800}
+                                </a>
+                            </small>
                         </label>
                         <label>
                             <span>{$L.l5525}</span>
@@ -147,7 +161,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                             <span>{$L.l5526}</span>
                             <select class="vp:select vp:select-sm" required value={form.roleId} onchange={(e: Event) => (form.roleId = (e.target as HTMLSelectElement).value)}>
                                 <option value="">—</option>
-                                {roles.map((r) => (
+                                {roles.filter((r) => !isAgentRole(r.name)).map((r) => (
                                     <option value={r.id}>
                                         {r.name} ({r.permissions})
                                     </option>
@@ -158,7 +172,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                             <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => (creating = false)}>
                                 {$L.l080}
                             </button>
-                            <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy || !form.name || !form.roleId}>
+                            <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy || !form.name || !form.roleId || isAiAgent(form.name)}>
                                 {$L.l5527}
                             </button>
                         </footer>

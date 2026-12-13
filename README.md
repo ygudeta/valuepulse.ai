@@ -15,3 +15,4 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Integration test project compiles again](fix-eng-backend-integration-tests-compile/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/13)
 - [Calculated-field check recognises the dataset's real columns](fix-eng-bi-viz-calc-check-real-columns/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/15)
 - [Deleting threads is recorded in the audit for people, not only AI agents](fix-eng-platform-security-audit-thread-deletes-by-people/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/24)
+- [DELETE /explorer removes any saved query in the company without a permission check](fix-eng-platform-security-explorer-delete-permission/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/32)

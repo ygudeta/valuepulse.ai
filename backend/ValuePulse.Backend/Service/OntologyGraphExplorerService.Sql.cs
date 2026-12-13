@@ -25,6 +25,8 @@ namespace ValuePulse.Backend.API.Service
         /// <summary>The first rows of the result (at most 1,000).</summary>
         public List<List<object>> Rows { get; set; } = new();
         public List<string> Tables { get; set; } = new();
+        /// <summary>The question before this one in the chat (follow-ups), if any.</summary>
+        public string Previous { get; set; }
         /// <summary>Candidate queries written / that ran / that returned the chosen result.</summary>
         public int Candidates { get; set; }
         public int Ran { get; set; }
@@ -74,9 +76,11 @@ namespace ValuePulse.Backend.API.Service
             "what grain; make sure joins don't multiply rows (aggregate child rows before joining them to their parent); then write the query.",
         };
 
-        public async Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true, bool showMeasure = false)
+        public async Task<SqlEngineAnswer> AnswerWithSqlAsync(string productId, string question, string previous = null, CancellationToken ct = default, bool summarize = true, bool showMeasure = false, string previousSql = null)
         {
-            var answer = new SqlEngineAnswer { Question = question?.Trim() };
+            var answer = new SqlEngineAnswer { Question = question?.Trim(), Previous = previous };
+            // the previous query only means something next to the previous question
+            if (string.IsNullOrWhiteSpace(previous)) previousSql = null;
             var total = System.Diagnostics.Stopwatch.StartNew();
             var phase = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -111,7 +115,7 @@ namespace ValuePulse.Backend.API.Service
                 await AddValueListsAsync(scoped, connection, dialect);
                 // look at the data before writing: a few real values of every column, and the stored spelling of values the
                 // question mentions (no model calls; database queries, cached where they don't depend on the question)
-                var scope = new EngineScope { Catalog = scoped, Connection = connection, Dialect = dialect };
+                var scope = new EngineScope { Catalog = scoped, Connection = connection, Dialect = dialect, PreviousSql = previousSql };
                 await Task.WhenAll(AddExamplesAsync(scoped, connection, dialect), FindQuestionValuesAsync(scope, answer.Question));
                 answer.Tables = picked.Select(e => e.TableName).ToList();
                 answer.Timings["link"] = phase.ElapsedMilliseconds; phase.Restart();
@@ -166,8 +170,31 @@ namespace ValuePulse.Backend.API.Service
                 }
                 var chosen = best.OrderBy(r => r.Order).First();
                 answer.Agreeing = best.Count();
+                // a short follow-up ("and by month") that lost the previous query's filters is asked once more, with the
+                // filters named. An answer that still lacks the filters is never returned as a success: another candidate that
+                // kept them is used, else the retry, else the question fails with a plain message.
+                if (FollowUpContext.KeepFiltersProblem(answer.Question, previousSql, chosen.Draft.Sql) is { } keepFilters)
+                {
+                    var keeper = ok.Where(r => r.Draft?.Sql != null && FollowUpContext.DroppedPredicates(previousSql, r.Draft.Sql).Count == 0)
+                        .OrderBy(r => r.Order).FirstOrDefault();
+                    if (keeper == null)
+                    {
+                        var redo = await WriteRunRepairAsync(answer.Question, previous, schema, definitions, dialect, CandidateStyles[0], (chosen.Draft.Sql, keepFilters), SqlEngineLlm, scope, ct);
+                        if (redo?.Draft?.Sql != null && redo.Error == null && FollowUpContext.DroppedPredicates(previousSql, redo.Draft.Sql).Count == 0)
+                            keeper = redo;
+                    }
+                    if (keeper == null)
+                        return Fail(FollowUpContext.FiltersNotKept);
+                    chosen = keeper;
+                    answer.Agreeing = 1;
+                    answer.Timings["keep_filters"] = 1;
+                }
                 answer.Sql = chosen.Draft.Sql;
                 answer.Reading = chosen.Draft.Reading;
+                // no earlier turn to carry from (a reconnect): never read "and by month" as all records without saying so
+                if (string.IsNullOrWhiteSpace(previous) && FollowUpContext.IsElliptical(answer.Question)
+                    && !Regex.IsMatch(answer.Reading ?? "", @"earlier question|no previous|not available", RegexOptions.IgnoreCase))
+                    answer.Reading = FollowUpContext.NoEarlierQuestion + answer.Reading;
                 answer.Columns = chosen.Columns;
                 answer.Rows = chosen.Rows;
                 answer.Query = chosen.Query;
@@ -379,7 +406,7 @@ Return ONLY JSON: {{""entities"": [""<id>"", ...]}}";
             var connection = scope.Connection;
             var order = style.StartsWith("LITERAL") ? 1 : style.StartsWith("GRAIN") ? 2 : style.StartsWith("DECOMPOSE") ? 4 : 3;
             var mentions = MentionsText(scope);
-            var d = await WriteCandidateAsync(question, previous, schema, definitions, dialect, style, repair, llm, ct, mentions);
+            var d = await WriteCandidateAsync(question, previous, schema, definitions, dialect, style, repair, llm, ct, mentions, scope.PreviousSql);
             if (d?.Sql == null) return null;
             var run = await RunCandidateAsync(connection, d, dialect, order);
             var (problem, warnings) = CheckCandidate(question, run, scope.Catalog, scope.Dialect);
@@ -387,7 +414,7 @@ Return ONLY JSON: {{""entities"": [""<id>"", ...]}}";
             if (problem == null) return run;
             if (run.Error == null && (run.Rows.Count == 0 || problem.StartsWith("It returned only 0")))
                 problem += await LiteralHintsAsync(scope, run.Draft.Sql); // the real spellings of text values that may not match
-            var fixedDraft = await WriteCandidateAsync(question, previous, schema, definitions, dialect, style, (d.Sql, problem), llm, ct, mentions);
+            var fixedDraft = await WriteCandidateAsync(question, previous, schema, definitions, dialect, style, (d.Sql, problem), llm, ct, mentions, scope.PreviousSql);
             if (fixedDraft?.Sql == null || fixedDraft.Sql == d.Sql) return run;
             var second = await RunCandidateAsync(connection, fixedDraft, dialect, order);
             if (second.Error != null || run.Error == null && run.Rows.Count > 0 && second.Rows.Count == 0) return run;
@@ -511,12 +538,12 @@ RULES
 ";
 
         private async Task<EngineDraft> WriteCandidateAsync(string question, string previous, string schema, string definitions, string dialect,
-            string style, (string Sql, string Problem)? repair, AiModelRequestContext llm, CancellationToken ct, string mentions = null)
+            string style, (string Sql, string Problem)? repair, AiModelRequestContext llm, CancellationToken ct, string mentions = null, string previousSql = null)
         {
             // Cached prefix: identical for every question on the same tables (instructions, definitions, schema, rules), so
             // after the first question it is read from the provider's prompt cache at a fraction of the price.
             var prefix = EnginePrefix(dialect, definitions, schema);
-            var prompt = $@"QUESTION: ""{question}""{(string.IsNullOrWhiteSpace(previous) ? "" : $"\n(Follow-up in a chat. Previous question: \"{previous}\". Carry over its subject, period and filters unless this question replaces them.)")}
+            var prompt = $@"QUESTION: ""{question}""{FollowUpContext.PreviousLine(question, previous, previousSql, "Follow-up in a chat.", " Carry over its subject, period and filters unless this question replaces them.")}
 Today is {DateTime.UtcNow:yyyy-MM-dd}.
 {(string.IsNullOrWhiteSpace(mentions) ? "" : $"\nVALUES THE QUESTION MENTIONS (table.column: stored values)\n{mentions}\n")}
 APPROACH: {style}
@@ -676,7 +703,7 @@ Return ONLY JSON:
 with thousands separators; round money to 2 decimals. If the result is empty, say no matching data was found and, if the
 reading explains why (e.g. the period is outside the data), say so. No preamble.
 
-QUESTION: ""{a.Question}""
+QUESTION: ""{a.Question}""{(string.IsNullOrWhiteSpace(a.Previous) ? "" : $"\n(Follow-up to: \"{a.Previous}\". The reading says which of its filters still apply: name them in your answer, e.g. \"cancelled flights by month\". Never say the question gives no metric.)")}
 READING: {a.Reading}
 RESULT ({a.Rows.Count}{(a.Rows.Count >= EngineRowCap ? "+" : "")} rows):
 {sample}";
@@ -748,6 +775,8 @@ RESULT ({a.Rows.Count}{(a.Rows.Count >= EngineRowCap ? "+" : "")} rows):
             public Catalog Catalog { get; set; }
             public ConnectionDB Connection { get; set; }
             public string Dialect { get; set; }
+            /// <summary>The query that answered the previous turn (follow-ups), so its filters can be kept.</summary>
+            public string PreviousSql { get; set; }
             /// <summary>(entity, column) -> stored values the question mentions. Per question, so never kept on the cached catalog.</summary>
             public System.Collections.Concurrent.ConcurrentDictionary<(CatalogEntity, string), List<string>> Matches { get; } = new();
         }

@@ -10,6 +10,13 @@ public class CollabAttendee
     public string? Name { get; set; }
     /// <summary>needs-action, accepted, declined, tentative</summary>
     public string Status { get; set; } = "needs-action";
+    /// <summary>An AI agent (a service account named "... (AI agent)"): it accepts by itself and joins at the start.
+    /// Kept in the meeting's jsonb guest list, so no migration is needed.</summary>
+    public bool Agent { get; set; }
+    /// <summary>The agent's account, fixed when it is invited: a later rename or a changed address can't swap in another.</summary>
+    public long? AgentUserId { get; set; }
+    /// <summary>When the agent joined the room and posted its status.</summary>
+    public DateTime? JoinedAt { get; set; }
 }
 
 /// <summary>

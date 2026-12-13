@@ -321,7 +321,8 @@ namespace ValuePulse.Backend.API.Hubs
         }
 
         /// <param name="persist">false when the answer is one part of a broadcast (the merged answer is saved instead)</param>
-        private async Task<Conversation> ExecuteSourceAgent(HubSearchRequest request, bool persist = true)
+        /// <param name="restoredQuestion">the chat's previous question, for an analyst whose context is new (page reload)</param>
+        private async Task<Conversation> ExecuteSourceAgent(HubSearchRequest request, bool persist = true, string? restoredQuestion = null)
         {
             if (request.Source == null)
             {
@@ -513,6 +514,9 @@ namespace ValuePulse.Backend.API.Hubs
             }
 
             context.Message = request.Query;
+            // "and by month" after a reload must still follow the question before it
+            if (restoredQuestion != null && !context.ConversationHistory.Any(h => h.Role == "user"))
+                context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = restoredQuestion });
             if (!context.ConversationHistory.Any() || context.ConversationHistory.Last().Content != request.Query)
             {
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Query });
@@ -691,7 +695,12 @@ namespace ValuePulse.Backend.API.Hubs
             if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Product)
             {
                 // the product's own analyst; it saves the turn to the chat's thread itself
-                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId, productCoverageNote)) ?? CreateErrorResponse("The data product did not answer.");
+                var last = session.Turns.LastOrDefault();
+                var restored = followUp && plan.ProductId is long productId
+                    ? ValuePulse.Backend.API.Service.FollowUpContext.RestoredQuestion(last.Question, last.Route, productId, plan.ProductName)
+                    : null;
+                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId, productCoverageNote), restoredQuestion: restored)
+                         ?? CreateErrorResponse("The data product did not answer.");
                 lock (_steps) route.Steps = _steps.ToList();
                 answer.Route = route;
                 // its data doesn't reach the asked day: say so above its figures
@@ -1418,7 +1427,7 @@ namespace ValuePulse.Backend.API.Hubs
                     {
                         var r = c.Route?.Targets?.Count > 0
                             ? PulseSupervisor.HistoryRoute(c.Route.Targets, c.Route.Product?.Id, c.Route.Product?.Name)
-                            : "earlier answer";
+                            : ValuePulse.Backend.API.Service.FollowUpContext.UnroutedTurn;
                         session.Turns.Add((q, r));
                         q = null;
                     }

@@ -1,0 +1,93 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.WorkTracker;
+
+namespace ValuePulse.Backend.API.Controllers;
+
+/// <summary>
+/// A body or query that can't be read gets the same { message } answer as every other refusal. It names the fields, not
+/// the parser's error. Runs before the built-in model state answer.
+/// </summary>
+public sealed class WorkTrackerBadRequestAttribute : ActionFilterAttribute
+{
+    public WorkTrackerBadRequestAttribute() => Order = -3000;
+
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        if (context.ModelState.IsValid) return;
+        // the body parameter's own name ("input") means nothing to the caller
+        var bodies = context.ActionDescriptor.Parameters?.Where(p => p.BindingInfo?.BindingSource == BindingSource.Body).Select(p => p.Name).ToHashSet() ?? new();
+        var fields = context.ModelState.Where(f => f.Value?.Errors.Count > 0).Select(f => f.Key.TrimStart('$', '.'))
+            .Where(f => f.Length > 0 && !bodies.Contains(f)).ToList();
+        var message = "The request couldn't be read." + (fields.Count == 0 ? "" : $" Check: {string.Join(", ", fields)}.");
+        context.Result = new BadRequestObjectResult(new { message });
+    }
+}
+
+/// <summary>Work tracker for people and AI agents (projects, items, comments, links, history). Company-scoped.</summary>
+[ApiController]
+[Authorize]
+[Route("work-tracker")]
+[WorkTrackerBadRequest]
+public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserContext current) : ControllerBase
+{
+    public sealed record CommentPayload(string? Text);
+
+    private Task<WorkActor> Me(CancellationToken ct) => work.ActorAsync(User, current.CompanyId, current.UserId,
+        Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase), ct);
+
+    private async Task<IActionResult> Run(Func<WorkActor, Task<object>> what, CancellationToken ct)
+    {
+        try { return Ok(await what(await Me(ct))); }
+        catch (WorkTrackerException e) { return Refused(e); }
+        catch (Exception e) when (WorkTrackerException.From(e) != null) { return Refused(work.Refuse(e)); }
+    }
+
+    private ObjectResult Refused(WorkTrackerException e) => StatusCode(e.Status, new { message = e.Message });
+
+    [HttpGet("projects")]
+    public Task<IActionResult> Projects(CancellationToken ct) => Run(a => work.ProjectsAsync(a, ct), ct);
+
+    [HttpPost("projects")]
+    public Task<IActionResult> CreateProject([FromBody] ProjectInput input, CancellationToken ct) => Run(a => work.CreateProjectAsync(a, input, ct), ct);
+
+    [HttpPatch("projects/{id:long}")]
+    public Task<IActionResult> UpdateProject(long id, [FromBody] ProjectInput input, CancellationToken ct) => Run(a => work.UpdateProjectAsync(a, id, input, ct), ct);
+
+    [HttpGet("assignees")]
+    public Task<IActionResult> Assignees(CancellationToken ct) => Run(async a => await work.AssigneesAsync(a, ct), ct);
+
+    [HttpGet("items")]
+    public Task<IActionResult> Items([FromQuery] ItemFilter filter, CancellationToken ct) => Run(a => work.ListAsync(a, filter, ct), ct);
+
+    [HttpPost("items")]
+    public Task<IActionResult> Create([FromBody] ItemInput input, CancellationToken ct) => Run(a => work.CreateAsync(a, input, ct), ct);
+
+    [HttpGet("items/{id:long}")]
+    public Task<IActionResult> Get(long id, CancellationToken ct) => Run(a => work.GetAsync(a, id, ct), ct);
+
+    [HttpPatch("items/{id:long}")]
+    public Task<IActionResult> Update(long id, [FromBody] ItemInput input, CancellationToken ct) => Run(a => work.UpdateAsync(a, id, input, ct), ct);
+
+    [HttpDelete("items/{id:long}")]
+    public Task<IActionResult> Delete(long id, CancellationToken ct) => Run(async a => { await work.DeleteAsync(a, id, ct); return new { deleted = true }; }, ct);
+
+    [HttpPost("items/{id:long}/comments")]
+    public Task<IActionResult> Comment(long id, [FromBody] CommentPayload body, CancellationToken ct) => Run(a => work.CommentAsync(a, id, body.Text, ct), ct);
+
+    [HttpPost("items/{id:long}/links")]
+    public Task<IActionResult> AddLink(long id, [FromBody] LinkInput link, CancellationToken ct) => Run(a => work.AddLinkAsync(a, id, link, ct), ct);
+
+    [HttpDelete("items/{id:long}/links/{linkId:long}")]
+    public Task<IActionResult> RemoveLink(long id, long linkId, CancellationToken ct) => Run(a => work.RemoveLinkAsync(a, id, linkId, ct), ct);
+
+    [HttpGet("items/{id:long}/history")]
+    public Task<IActionResult> History(long id, CancellationToken ct) => Run(async a => await work.HistoryAsync(a, id, ct), ct);
+
+    [HttpGet("history")]
+    public Task<IActionResult> WorkspaceHistory([FromQuery] string? actorKind, [FromQuery] long? before, CancellationToken ct) =>
+        Run(async a => await work.WorkspaceHistoryAsync(a, actorKind, ct, before), ct);
+}

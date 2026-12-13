@@ -48,7 +48,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AccessEventDb> AccessEvents { get; set; }
         public DbSet<UserMfaDB> UserMfa { get; set; }
         public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
-        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
+        public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
+        public DbSet<AgentVoiceProfileDB> AgentVoiceProfiles { get; set; }
+        public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -84,6 +86,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
+
+        public DbSet<WorkProjectDb> WorkProjects { get; set; }
+        public DbSet<WorkItemDb> WorkItems { get; set; }
+        public DbSet<WorkItemLinkDb> WorkItemLinks { get; set; }
+        public DbSet<WorkItemCommentDb> WorkItemComments { get; set; }
+        public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
 
 
 
@@ -419,6 +427,48 @@ namespace ValuePulse.Backend.Repository
 
             modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
 
+            modelBuilder.Entity<WorkProjectDb>(entity =>
+            {
+                entity.Property(e => e.Name).HasMaxLength(120);
+                entity.Property(e => e.Key).HasMaxLength(10);
+                entity.Property(e => e.Description).HasMaxLength(2000);
+                entity.Property(e => e.LastNumber).IsConcurrencyToken();
+                entity.HasIndex(e => new { e.CompanyId, e.Key }).IsUnique();
+            });
+            modelBuilder.Entity<WorkItemDb>(entity =>
+            {
+                entity.Property(e => e.Title).HasMaxLength(200);
+                entity.Property(e => e.Description).HasMaxLength(8000);
+                entity.Property(e => e.Type).HasMaxLength(16);
+                entity.Property(e => e.Status).HasMaxLength(16);
+                entity.Property(e => e.Priority).HasMaxLength(16);
+                entity.HasIndex(e => new { e.ProjectId, e.Number }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.Status });
+            });
+            modelBuilder.Entity<WorkItemLinkDb>(entity =>
+            {
+                entity.Property(e => e.Kind).HasMaxLength(24);
+                entity.Property(e => e.Title).HasMaxLength(300);
+                entity.Property(e => e.Url).HasMaxLength(2000);
+                entity.HasIndex(e => e.ItemId);
+            });
+            modelBuilder.Entity<WorkItemCommentDb>(entity =>
+            {
+                entity.Property(e => e.Text).HasMaxLength(4000);
+                entity.HasIndex(e => e.ItemId);
+            });
+            modelBuilder.Entity<WorkItemEventDb>(entity =>
+            {
+                entity.Property(e => e.ActorKind).HasMaxLength(16);
+                entity.Property(e => e.AuthMethod).HasMaxLength(32);
+                entity.Property(e => e.Type).HasMaxLength(32);
+                entity.Property(e => e.Field).HasMaxLength(40);
+                entity.Property(e => e.OldValue).HasMaxLength(500);
+                entity.Property(e => e.NewValue).HasMaxLength(500);
+                entity.HasIndex(e => new { e.CompanyId, e.ItemId });
+                entity.HasIndex(e => new { e.CompanyId, e.ActorKind });
+            });
+
             modelBuilder.Entity<ServicePrincipalDB>(entity =>
             {
                 entity.HasKey(e => e.UserId);
@@ -430,6 +480,12 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => e.Hash).IsUnique();
                 entity.HasIndex(e => e.UserId);
+            });
+            modelBuilder.Entity<AgentVoiceProfileDB>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.Property(e => e.UserId).ValueGeneratedNever();
+                entity.HasIndex(e => e.CompanyId);
             });
             modelBuilder.Entity<UserDB>().Property(e => e.Kind).HasDefaultValue("person");
 

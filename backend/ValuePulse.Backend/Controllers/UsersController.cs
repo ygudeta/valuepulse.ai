@@ -472,7 +472,7 @@ namespace ValuePulse.Backend.API.Controllers
 
 
         [HttpDelete]
-        public async Task<IActionResult> Delete([FromBody] UserDeletePayload payload)
+        public async Task<IActionResult> Delete([FromBody] UserDeletePayload payload, [FromServices] ValuePulse.Backend.API.Services.Voice.VoiceService? voice = null)
         {
             if (payload.Users == null || !payload.Users.Any()) return BadRequest("No user IDs provided.");
 
@@ -485,6 +485,17 @@ namespace ValuePulse.Backend.API.Controllers
             if (aboveDel != null) return Deny(aboveDel);
             var lockoutDel = await _guard.LockoutReasonAsync(_currentUser.CompanyId, userChange: (uid, cur) => userIds.Contains(uid) ? null : cur);
             if (lockoutDel != null) return Deny(lockoutDel);
+
+            // an agent removed here takes its voice profile and reference recording with it; if the recording cannot be
+            // confirmed gone, nobody is removed and the reason is returned
+            if (voice != null)
+            {
+                foreach (var agent in usersToDelete.Where(u => u.Kind == "service"))
+                {
+                    try { await voice.EraseAsync(_currentUser.CompanyId, agent.Id); }
+                    catch (ValuePulse.Backend.API.Services.Voice.VoiceException e) { return StatusCode(503, new { message = e.Message }); }
+                }
+            }
 
             _context.Users.RemoveRange(usersToDelete);
             await _context.SaveChangesAsync();
@@ -510,6 +521,10 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 if (!DirectoryGuard.Has(User, "roles", "roleMemberCreate")) return Deny("You don't have permission to change people's roles.");
                 bulkRole = long.Parse(payload.Role);
+                // agent roles are for AI agents and only for them; agents' roles are changed under Integrations
+                if (usersToUpdate.Any(u => u.Kind == "service" && AgentRoles.IsAiAgent(u.Name))) return BadRequest(new { message = AgentRoles.AgentProblem });
+                if (AgentRoles.IsAgentRole(await _context.Roles.Where(r => r.Id == bulkRole && r.CompanyId == _currentUser.CompanyId).Select(r => r.Name).FirstOrDefaultAsync()))
+                    return BadRequest(new { message = AgentRoles.PersonProblem });
                 var assign = await _guard.CanAssignRoleAsync(User, _currentUser.CompanyId, bulkRole.Value);
                 if (assign != null) return Deny(assign);
             }

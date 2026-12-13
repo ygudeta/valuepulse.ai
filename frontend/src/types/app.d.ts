@@ -232,6 +232,10 @@ declare global {
             onconnect?: (connection: HubConnection) => void;
             listen?: () => void;
             retryTimer?: ReturnType<typeof setTimeout>;
+            /** The automatic retries are used up: the page shows "Not connected" and a Reconnect button. */
+            gaveUp?: boolean;
+            /** Ends "Connecting" after a while. */
+            waitTimer?: ReturnType<typeof setTimeout>;
         };
 
         type ExtendExcept<T, K extends keyof T, V> = T extends Record<K, V> ? never : T;

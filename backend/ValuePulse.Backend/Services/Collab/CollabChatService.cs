@@ -86,6 +86,8 @@ public sealed class CollabChatService
     public const long MaxFileBytes = 100L * 1024 * 1024;
     private static readonly Regex MentionRx = new(@"@\[([^\]]+)\]\((user|product):(\d+)\)", RegexOptions.Compiled);
     private static readonly Regex AllRx = new(@"(^|\s)@(channel|here|everyone)\b", RegexOptions.Compiled);
+    // every "@" that could still start a mention (a whole run of them, so removing one can't leave another behind)
+    private static readonly Regex LiveAtRx = new(@"@+(?=\[|(?:channel|here|everyone)\b)", RegexOptions.Compiled);
     private readonly AppDbContext _db;
     private readonly IHubContext<CollabHub> _hub;
     private readonly WorkIqService _files;
@@ -377,7 +379,17 @@ public sealed class CollabChatService
         await AddAsync(c, 0, body, null, links, ct);
     }
 
-    private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct)
+    /// <summary>A message posted by an AI agent (its own account) into a conversation it was invited to (a meeting's chat).</summary>
+    /// <param name="saved">runs once the message is saved (with anything else pending on the context), before the live update</param>
+    public async Task<object> PostAsAgentAsync(long companyId, Guid channelId, long agentUserId, string body, CancellationToken ct, Func<Task>? saved = null)
+    {
+        var c = await _db.CollabChannels.FirstOrDefaultAsync(x => x.Id == channelId && x.CompanyId == companyId && x.Kind == "meeting", ct)
+            ?? throw new CollabException(404, "Meeting chat not found.");
+        await AddMembersAsync(companyId, channelId, new[] { agentUserId }, ct);
+        return await AddAsync(c, agentUserId, body.Length > 8000 ? body[..8000] : body, null, null, ct, saved);
+    }
+
+    private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct, Func<Task>? saved = null)
     {
         CollabMessageDb? parent = null;
         if (parentId is long pid)
@@ -386,6 +398,8 @@ public sealed class CollabChatService
                 ?? throw new CollabException(404, "The message you replied to is gone.");
             if (parent.ParentId != null) parent = await _db.CollabMessages.FirstAsync(m => m.Id == parent.ParentId, ct); // replies to replies go to the thread
         }
+        // an agent can't bring anyone into a meeting chat: what it writes there (often quoted text) mentions nobody
+        if (await IsAgentInMeetingAsync(c, userId, ct)) body = WithoutMentions(body);
         var (ids, all) = Mentions(body);
         var msg = new CollabMessageDb
         {
@@ -401,6 +415,7 @@ public sealed class CollabChatService
         // people @mentioned in a channel they can see join it, so they get the message
         if (ids.Count > 0 && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids, ct);
         await _db.SaveChangesAsync(ct);
+        if (saved != null) await saved();
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(c.Id, dto, false, parent == null ? null : (await DtosAsync(new List<CollabMessageDb> { parent }, userId, ct))[0], ct);
         _index.Queue(msg.Id);
@@ -409,6 +424,12 @@ public sealed class CollabChatService
 
     private static (List<long> Ids, bool All) Mentions(string body) =>
         (MentionRx.Matches(body).Where(m => m.Groups[2].Value == "user").Select(m => long.Parse(m.Groups[3].Value)).Distinct().ToList(), AllRx.IsMatch(body));
+
+    private async Task<bool> IsAgentInMeetingAsync(CollabChannelDb c, long userId, CancellationToken ct) =>
+        c.Kind == "meeting" && await _db.Users.AnyAsync(u => u.Id == userId && u.Kind == "service" && u.Name != null && u.Name.EndsWith(CollabAgentService.Suffix), ct);
+
+    /// <summary>The text with its mentions as plain words: nobody is added, pinged or notified by it.</summary>
+    public static string WithoutMentions(string body) => LiveAtRx.Replace(PlainText(body), "");
 
     private async Task BroadcastAsync(Guid channelId, object dto, bool changed, object? parent, CancellationToken ct)
     {
@@ -431,6 +452,8 @@ public sealed class CollabChatService
         {
             var b = (body ?? "").Trim();
             if (b.Length == 0) throw new CollabException(400, "Write a message.");
+            var channel = await _db.CollabChannels.FirstAsync(x => x.Id == msg.ChannelId, ct);
+            if (await IsAgentInMeetingAsync(channel, userId, ct)) b = WithoutMentions(b);
             msg.Body = b; msg.EditedAt = DateTime.UtcNow;
             var (ids, all) = Mentions(b);
             msg.MentionIds = ids.Count == 0 ? null : "," + string.Join(",", ids) + ",";

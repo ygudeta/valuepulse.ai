@@ -145,6 +145,18 @@ public sealed class AgentMemoryCodeMapTests : IDisposable
     [InlineData("fd00::1", false)]
     public void Only_public_addresses_count(string ip, bool expected) => Assert.Equal(expected, GitRepo.IsPublic(IPAddress.Parse(ip)));
 
+    [Fact]
+    public async Task A_server_without_git_gives_a_readable_reason()
+    {
+        var repo = Directory.CreateDirectory(Path.Combine(_demo, "factory-test-no-git")).FullName;
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CodeMaps:DemoFolder"] = _demo }).Build();
+        var git = new GitRepo(config, new DevEnv()) { Executable = "factory-test-no-such-git" };
+
+        var ex = await Assert.ThrowsAsync<WorkIqException>(() => git.HeadAsync(repo, "main", null, default));
+
+        Assert.Contains("Git is not installed", ex.Message);
+    }
+
     private void Git(string repo, params string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true };

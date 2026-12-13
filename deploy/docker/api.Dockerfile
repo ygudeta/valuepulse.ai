@@ -18,7 +18,7 @@ COPY --from=migrations-sql /migrations.sql /migrations.sql
 CMD ["sh", "-c", "psql -q -v ON_ERROR_STOP=1 -f /migrations.sql >/dev/null && echo 'database migrations applied'"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0
-RUN apt-get update && apt-get install -y --no-install-recommends curl git libgssapi-krb5-2 fontconfig && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl libgssapi-krb5-2 fontconfig && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out .
 ENV ASPNETCORE_URLS=http://+:8080 \

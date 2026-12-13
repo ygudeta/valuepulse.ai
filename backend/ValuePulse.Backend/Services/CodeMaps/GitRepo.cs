@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -125,9 +126,12 @@ public sealed class GitRepo
         }
     }
 
-    private static async Task<string> RunAsync(Target target, string? token, string? watchDir, CancellationToken ct, params string[] args)
+    /// <summary>The Git program to run.</summary>
+    public string Executable { get; init; } = "git";
+
+    private async Task<string> RunAsync(Target target, string? token, string? watchDir, CancellationToken ct, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 };
+        var psi = new ProcessStartInfo(Executable){ RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 };
         foreach (var c in new[] { "protocol.allow=never", "credential.helper=", "core.hooksPath=/dev/null" }.Concat(target.Config)) { psi.ArgumentList.Add("-c"); psi.ArgumentList.Add(c); }
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
@@ -140,7 +144,10 @@ public sealed class GitRepo
             psi.Environment["GIT_CONFIG_KEY_0"] = "http.extraHeader";
             psi.Environment["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("x-access-token:" + token));
         }
-        using var process = Process.Start(psi) ?? throw new WorkIqException(500, "Git could not be started.");
+        Process? started;
+        try { started = Process.Start(psi); }
+        catch (Win32Exception) { throw new WorkIqException(500, "Git is not installed on the server, so repositories cannot be read. Ask an administrator to add it."); }
+        using var process = started ?? throw new WorkIqException(500, "Git could not be started.");
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Timeout);
         var stdout = process.StandardOutput.ReadToEndAsync(limit.Token);

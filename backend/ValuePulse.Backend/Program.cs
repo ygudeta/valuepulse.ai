@@ -665,6 +665,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IWorkLinkTargets, ValuePulse.Backend.API.Services.WorkTracker.WorkLinkTargets>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>();

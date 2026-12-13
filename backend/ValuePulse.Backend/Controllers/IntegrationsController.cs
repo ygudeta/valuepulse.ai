@@ -55,6 +55,9 @@ public sealed class IntegrationsController : ControllerBase
         return missing.Count == 0 ? null : $"You can't give an integration permissions you don't have yourself ({string.Join(", ", missing.Take(5))}).";
     }
 
+    private async Task<string?> AgentProblemAsync(string name, long roleId) => AgentRoles.IntegrationProblem(name,
+        await _db.Roles.AsNoTracking().Where(r => r.Id == roleId && r.CompanyId == _current.CompanyId).Select(r => r.Name).FirstOrDefaultAsync());
+
     private async Task<object?> RowAsync(long userId)
     {
         var sp = await _db.ServicePrincipals.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId && p.CompanyId == _current.CompanyId);
@@ -112,6 +115,7 @@ public sealed class IntegrationsController : ControllerBase
         if (string.IsNullOrWhiteSpace(p.Name)) return BadRequest(new { message = "Give the integration a name." });
         if (AgentRules.IsAgentName(p.Name)) return IsAgent();
         if (await RoleProblemAsync(p.RoleId) is { } problem) return BadRequest(new { message = problem });
+        if (await AgentProblemAsync(p.Name, p.RoleId) is { } mismatch) return BadRequest(new { message = mismatch });
         var created = await _sp.CreateAsync(_current.CompanyId, p.Name, p.Description, p.RoleId, _current.UserId);
         var secret = await _sp.AddSecretAsync(created.User.Id, _current.CompanyId, "First secret", p.SecretDays ?? 180, _current.UserId);
         return Ok(new { integration = await RowAsync(created.User.Id), secret = secret.Value });
@@ -125,6 +129,10 @@ public sealed class IntegrationsController : ControllerBase
         var sp = await _db.ServicePrincipals.FirstOrDefaultAsync(x => x.UserId == id && x.CompanyId == _current.CompanyId);
         if (user == null || sp == null) return NotFound();
         if (AgentRules.IsAgent(user) || AgentRules.IsAgentName(p.Name)) return IsAgent();
+        var nextName = string.IsNullOrWhiteSpace(p.Name) ? user.Name : p.Name.Trim();
+        var nextRole = p.RoleId ?? user.RoleId;
+        if ((nextRole != user.RoleId || AgentRoles.IsAiAgent(nextName) != AgentRoles.IsAiAgent(user.Name))
+            && await AgentProblemAsync(nextName, nextRole) is { } mismatch) return BadRequest(new { message = mismatch });
         if (p.RoleId is long roleId && roleId != user.RoleId)
         {
             if (await RoleProblemAsync(roleId) is { } problem) return BadRequest(new { message = problem });

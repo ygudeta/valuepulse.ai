@@ -246,8 +246,9 @@ const RolePicker: m.ClosureComponent<{
         .finally(m.redraw);
     return {
         view: ({ attrs }) => {
+            // agent roles are only for AI agents (given under Integrations), never offered to people
             const list = (roles ?? []).filter(
-                (r) => !q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase()),
+                (r) => !r.name.startsWith("Agent · ") && (!q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase())),
             );
             return m(
                 Modal,

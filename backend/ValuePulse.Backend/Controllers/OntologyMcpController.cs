@@ -8,6 +8,7 @@ using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.DecisionIq;
 using ValuePulse.Backend.API.Services.OntologyActions;
 using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.API.Services.WorkTracker;
 using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
@@ -49,7 +50,10 @@ public sealed class OntologyMcpController : ControllerBase
         ["required"] = new JsonArray(props.Where(p => p.Required).Select(p => (JsonNode)JsonValue.Create(p.Name)!).ToArray()),
     };
 
-    private static readonly (string Name, string Description, JsonObject Schema)[] Tools =
+    private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
+        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props)))).ToArray();
+
+    private static (string Name, string Description, JsonObject Schema)[] OntologyTools() => new (string, string, JsonObject)[]
     {
         ("list_products", "Data products (360) you can read, with whether their ontology is certified.", Schema()),
         ("describe_ontology", "A product's ontology: entities with their attributes (owners-only ones marked), relationships with their join columns, and the actions you can request.",
@@ -143,7 +147,7 @@ public sealed class OntologyMcpController : ControllerBase
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
         // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well)
-        var argsText = args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args) : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
         await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
             .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
                 detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);
@@ -246,6 +250,15 @@ public sealed class OntologyMcpController : ControllerBase
                     var run = await _actions.RequestAsync(pid, S("action") ?? "", new ActionRunRequest { Key = S("key") ?? "", Values = values, Reason = S("reason") }, ct);
                     return Result(new { request = run.Key, run.Status, run.ActionName, run.KeyValue, run.Changes, run.Previous });
                 }
+                case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
+                {
+                    // a host without the tracker answers with a tool error (audited as failed), not an unhandled exception
+                    var work = HttpContext.RequestServices.GetService<WorkTrackerService>()
+                               ?? throw new McpError(-32603, "The work tracker is not available.");
+                    var actor = await work.ActorAsync(User, _user.CompanyId, _user.UserId,
+                        Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase), ct);
+                    return Result(await WorkMcpTools.CallAsync(work, actor, name!, args, ct));
+                }
                 default:
                     throw new McpError(-32602, $"Unknown tool: {name}");
             }
@@ -254,6 +267,11 @@ public sealed class OntologyMcpController : ControllerBase
         catch (UnauthorizedAccessException e) { return Refused(e.Message, "denied"); }
         catch (ActionException e) { return Refused(e.Message, "failed"); }
         catch (DecisionIqException e) { return Refused(e.Message, "failed"); }
+        catch (WorkTrackerException e)
+        {
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
+            return Result(new { error = e.Message, status = e.Status }, true);
+        }
     }
 
     /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>

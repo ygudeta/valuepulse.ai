@@ -143,10 +143,10 @@ class Chatterbox:
     def speak(self, r: SpeakRequest):
         ref = None
         if r.reference:
-            p = DATA / "references" / f"{r.reference}.wav"
-            if not p.exists():
+            p = _clip_path(r.reference)
+            if not os.path.exists(p):
                 raise HTTPException(404, "Reference clip not found.")
-            ref = str(p)
+            ref = p
         if self._m is None:
             self._m = self._load()
             self._default_voice = self._m.conds
@@ -262,6 +262,17 @@ def _forward(r: SpeakRequest):
     return Response(resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type"), headers=keep)
 
 
+def _clip_path(key: str) -> str:
+    """The reference clip file for a key, refused unless it resolves inside the references folder."""
+    if not re.fullmatch(r"[a-z0-9-]{1,64}", key):
+        raise HTTPException(400, "Bad key.")
+    base = os.path.realpath(str(DATA / "references"))
+    path = os.path.realpath(os.path.join(base, key + ".wav"))
+    if not path.startswith(base + os.sep):
+        raise HTTPException(400, "Bad key.")
+    return path
+
+
 @app.put("/references/{key}")
 async def put_reference(key: str, request: Request):
     """Store a reference clip (WAV) for zero-shot voices. It stays in this folder and is never sent anywhere."""
@@ -275,9 +286,9 @@ async def put_reference(key: str, request: Request):
 
         r = httpx.put(f"{PEER}/references/{key}", content=body, timeout=30)
         return Response(r.content, status_code=r.status_code, media_type="application/json")
-    d = DATA / "references"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / f"{key}.wav").write_bytes(body)
+    (DATA / "references").mkdir(parents=True, exist_ok=True)
+    with open(_clip_path(key), "wb") as f:
+        f.write(body)
     return {"ok": True}
 
 
@@ -296,8 +307,9 @@ def delete_reference(key: str):
         if r.status_code >= 400:
             raise HTTPException(503, "The engine process could not remove the clip.")
         return {"ok": True}
-    p = DATA / "references" / f"{key}.wav"
-    p.unlink(missing_ok=True)
-    if p.exists():
+    p = _clip_path(key)
+    if os.path.exists(p):
+        os.remove(p)
+    if os.path.exists(p):
         raise HTTPException(500, "The clip could not be removed.")
     return {"ok": True}

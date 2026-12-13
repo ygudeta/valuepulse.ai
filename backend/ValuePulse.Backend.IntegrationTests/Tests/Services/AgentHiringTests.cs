@@ -199,6 +199,65 @@ public class AgentHiringTests
     }
 
     [Fact]
+    public async Task A_statement_has_one_row_per_agent_with_that_months_recorded_cost()
+    {
+        var w = await MakeAsync();
+        await w.Agents().Create(FromCatalog("factory-test Pim", "qa-engineer"));
+        var agent = await AgentRules.Agents(w.Db, Co).SingleAsync();
+        var month = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        foreach (var (user, at, cost) in new[] { (agent.Id, month.AddHours(1), 2m), (agent.Id, month.AddDays(-1), 7m), (Admin, month.AddHours(1), 9m) })
+            w.Db.AiUsageRecords.Add(new AiUsageRecordDb { CompanyId = Co, UserId = user, CreatedAt = at, EstimatedTotalCost = cost });
+        await w.Db.SaveChangesAsync();
+
+        var rows = await new AgentSpend(w.Db, w.Profiles).StatementAsync(Co, month);
+
+        rows.Should().Equal(new AgentSpend.StatementRow(agent.Name, 1, 2m));
+    }
+
+    [Theory]
+    [InlineData("profile")]
+    [InlineData("role")]
+    [InlineData("suffix")]
+    public async Task Import_is_refused_for_each_sign_of_an_agent_on_its_own(string sign)
+    {
+        var w = await MakeAsync();
+        var me = new UserDB { Id = 3, CompanyId = Co, Name = "factory-test Sam", Email = "factory-test-3@x.local", Status = "active", Kind = "person" };
+        if (sign == "suffix") me.Name += " (AI agent)";
+        if (sign == "role")
+        {
+            w.Db.Roles.Add(new RoleDB { Id = 50, CompanyId = Co, Name = "Agent · Quality", Status = "active", Note = "", Scopes = new() });
+            me.RoleId = 50;
+        }
+        w.Db.Users.Add(me);
+        await w.Db.SaveChangesAsync();
+        if (sign == "profile") await w.Profiles.SaveAsync(new AgentProfileDoc { UserId = 3, CompanyId = Co });
+
+        Status(await w.Agents(3).Import(Bundle(dryRun: true))).Should().Be(403);
+        Status(await w.Agents(3).Import(Bundle())).Should().Be(403);
+
+        (await w.Db.ServicePrincipals.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Import_will_not_attach_to_an_account_holding_more_than_the_importer()
+    {
+        var w = await MakeAsync();
+        w.Db.Roles.Add(new RoleDB { Id = 60, CompanyId = Co, Name = "Loader", Status = "active", Note = "", Scopes = new() { ["products"] = new() { "productsList" } } });
+        w.Db.Users.Add(new UserDB { Id = 4, CompanyId = Co, Name = "Guard · Staff Engineer, Identity & Security (AI agent)", Email = "factory-test-4@x.local", Status = "active", Kind = "service", RoleId = 60 });
+        await w.Db.SaveChangesAsync();
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            var refused = await w.Agents().Import(Bundle(dryRun));
+            Status(refused).Should().Be(403);
+            Body(refused).GetProperty("message").GetString().Should().Contain("permissions you don't have");
+        }
+
+        (await w.Profiles.ForCompanyAsync(Co)).Should().BeEmpty();
+        (await w.Db.Users.SingleAsync(u => u.Id == 4)).RoleId.Should().Be(60);
+    }
+
+    [Fact]
     public async Task Import_keeps_the_sources_is_idempotent_and_keeps_admin_edits()
     {
         var w = await MakeAsync();

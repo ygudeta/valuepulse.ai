@@ -1,0 +1,20 @@
+{
+ "ok": false,
+ "failure": "Audit facets lack: request.create, request.withdraw, request.approve, request.reject (have: access.SetTeamPermissions, audit.export, biBoardDetailsRead, biBoardPermissionsList, biBoardUpdate, billing.Assign, billing.Close, billing.CreatePlan, billing.DeletePlan, billing.UpdatePlan, chat.ask, chat.sources, connectionAuditRead, connectionDetailsRead, connectionPermissionsList, connectionUpdate, governance.Put, grant.create, grant.expire, grant.revoke, job.RunJob, mcp.ask, mcp.describe_ontology, mcp.get_rows, mcp.list_products, mcp.list_scenarios, mcp.request_action, mcp.run_scenario, mfa.enroll, mfa.policy, mfa.recovery, mfa.reset, mfa.verify, productAIChat, productAuditRead, productDetailsRead, productInsightsRead, productLineageRead, productOntologyRead, productPermissionUpdate, productPermissionsList, productQuery, productSemanticsRead, productUpdate, productsList, promotion.apply, promotion.export, queriesList, query.run, queryPermissionsList, querySave, repositoryDetailsRead, repositoryDetailsUpdate, repositoryLineageRead, repositoryPermissionsList, repositoryQualityProfileCreate, repositoryQualityRead, repositoryQuery, repositorySemanticsRead, repositoryWriteBack, signin.autojoin, signin.domain.add, signin.domain.remove, signin.tenant.add, signin.tenant.remove, sp.create, sp.delete, sp.secret.create, sp.secret.revoke, sp.token, sp.update, support.enter)",
+ "seconds": 8.1,
+ "steps": [
+  "Open the app",
+  "Read the audit log facets",
+  "Check that every request action is listed",
+  "FAILED: Audit facets lack: request.create, request.withdraw, request.approve, request.reject (have: access.SetTeamPermissions, a"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-home.png",
+  "02-facets.png",
+  "failure.png"
+ ]
+}

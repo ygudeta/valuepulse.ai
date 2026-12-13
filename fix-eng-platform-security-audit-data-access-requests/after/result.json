@@ -1,0 +1,38 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products",
+  "/access/requests",
+  "/access/audit"
+ ],
+ "a11y": [],
+ "seconds": 34,
+ "steps": [
+  "A business user asks for read access to a data product",
+  "They withdraw the request",
+  "They ask again, and ask for a second product",
+  "The product owner approves the first request",
+  "The owner declines the second request with a note",
+  "Audit log: every request step is there, with who did it and when",
+  "Opening a row shows the request number and the reviewer's note",
+  "The product's Audit tab names each step in plain words",
+  "The declined product's Audit tab shows the rejected request"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-requested.png",
+  "02-withdrawn.png",
+  "03-two-pending.png",
+  "04-approved.png",
+  "05-declined.png",
+  "06-audit-log.png",
+  "07-audit-log-detail.png",
+  "08-product-audit-tab.png",
+  "09-declined-product-audit-tab.png",
+  "failure.png"
+ ]
+}

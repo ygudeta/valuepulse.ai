@@ -33,6 +33,9 @@ public static class AuditSentence
         if (action.StartsWith("mcp.", StringComparison.Ordinal) && kind == "mcp") return $"Used the MCP tool {method}";
         if (action == "chat.ask" || action == "search.PerformSearch") return "Asked PulseIQ a question";
         if (action == "sp.token") return "Signed in";
+        if (kind == "command_line")
+            return (action switch { "cli.command" => "Ran a command", "cli.edit" => "Changed a file", "cli.read" => "Read a file", "cli.web" => "Opened the web", _ => "Used a tool" })
+                + " on the command line" + (resourceId is "-" or "" ? "" : $" for {resourceId}");
         if (action.StartsWith("collab.") && m.Contains("post") && kind == "channel") return $"Posted a message in {(named == null ? "a channel" : "#" + named)}";
         if (action.StartsWith("workiq.") && m is "newfile" or "upload") return $"Created the file{quoted}";
 

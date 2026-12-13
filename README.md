@@ -3,6 +3,7 @@
 Screen recordings and screenshots for pull requests made by the AI factory. Open a folder to see its before/after recordings; each links to its pull request.
 
 - [Every number in an answer or dashboard shows where it came from](feat-eng-ai-agents-traceable-numbers/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/23)
+- [Meet with AI agents: status updates by voice in CollabIQ meetings](feat-eng-collab-agents-in-meetings/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/25)
 - [Every action an AI agent takes is audited](feat-eng-platform-security-agent-audit/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/17)
 - [Onboard AI agents with their own identity, team and responsibilities](feat-eng-platform-security-agent-identity-provider/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/21)
 - [Integrations (service accounts and AI agents) can have a profile picture](feat-eng-platform-security-integration-avatars/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/16)

@@ -91,7 +91,8 @@ public sealed class AgentAiGate
     }
 }
 
-/// <summary>The AI runtime with the agent budget in front of chat completions. Embeddings are not metered or gated.</summary>
+/// <summary>The AI runtime with the agent budget in front of every request. Embeddings are refused at the budget too,
+/// though their cost is not recorded, so they don't add to the spend.</summary>
 public sealed class BudgetedAiRuntime : IAiRuntimeServiceFactory
 {
     private readonly IAiRuntimeServiceFactory _inner;
@@ -109,6 +110,9 @@ public sealed class BudgetedAiRuntime : IAiRuntimeServiceFactory
         return await _inner.CompleteChatAsync(request, context, cancellationToken);
     }
 
-    public Task<IList<float>> GenerateEmbeddingAsync(string text, AiModelRequestContext context, CancellationToken cancellationToken = default) =>
-        _inner.GenerateEmbeddingAsync(text, context, cancellationToken);
+    public async Task<IList<float>> GenerateEmbeddingAsync(string text, AiModelRequestContext context, CancellationToken cancellationToken = default)
+    {
+        await _gate.CheckAsync(context.UserId);
+        return await _inner.GenerateEmbeddingAsync(text, context, cancellationToken);
+    }
 }

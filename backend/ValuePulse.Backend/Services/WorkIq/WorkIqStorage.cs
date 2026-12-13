@@ -192,8 +192,12 @@ public sealed class GcsWorkIqBlobStore : IWorkIqBlobStore, IDisposable
         ms.Position = 0;
         return ms;
     }
-    public async Task DeleteAsync(string key, CancellationToken ct) =>
-        await _client.DeleteObjectAsync(_bucket, _prefix + key, cancellationToken: ct);
+    public async Task DeleteAsync(string key, CancellationToken ct)
+    {
+        // already gone is done, as with the other stores (Google alone answers 404)
+        try { await _client.DeleteObjectAsync(_bucket, _prefix + key, cancellationToken: ct); }
+        catch (Google.GoogleApiException e) when (e.HttpStatusCode == System.Net.HttpStatusCode.NotFound) { }
+    }
     public async Task CopyAsync(string fromKey, string toKey, CancellationToken ct) =>
         await _client.CopyObjectAsync(_bucket, _prefix + fromKey, _bucket, _prefix + toKey, cancellationToken: ct);
     public void Dispose() => _client.Dispose();

@@ -272,7 +272,9 @@ public sealed class OntologyMcpController : ControllerBase
                 case "create_document" or "create_deck" or "create_wiki_page" or "update_document":
                 {
                     long? Num(string k) => S(k) is not { Length: > 0 } v ? null : long.TryParse(v, out var n) ? n : throw new McpError(-32602, $"{k} must be a number.");
-                    var content = HttpContext.RequestServices.GetRequiredService<AgentContentService>();
+                    // a host without WorkIQ content answers with a tool error (audited as failed), not an unhandled exception
+                    var content = HttpContext.RequestServices.GetService<AgentContentService>()
+                                  ?? throw new McpError(-32603, "Document writing is not available.");
                     var input = new AgentContentInput
                     {
                         Title = S("title"), Markdown = S("markdown"), WorkItem = Num("work_item"), ParentId = Num("parent_id"), Version = (int?)Num("version"),

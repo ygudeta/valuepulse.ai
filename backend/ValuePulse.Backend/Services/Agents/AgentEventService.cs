@@ -231,6 +231,7 @@ public sealed class AgentEventService
             own.State = "dismissed";
             own.LeaseUntil = null;
             own.UpdatedAt = DateTime.UtcNow;
+            own.DeliveryId = null; // if access comes back (invited again), that is a new request
             Redact(own, AccessLost);
             await _db.SaveChangesAsync(ct);
             await Audit(own.CompanyId, own.AgentId, null, "dismissed", $"event {own.Id}: the agent lost access");
@@ -287,17 +288,23 @@ public sealed class AgentEventService
     private async Task<AgentEventDb> OwnAsync(long agentId, long id, CancellationToken ct) =>
         await _db.AgentEvents.FirstOrDefaultAsync(e => e.Id == id && e.AgentId == agentId, ct) ?? throw new AgentException(404, "Event not found.");
 
+    /// <summary>The settings of an agent that is switched on; a switched-off one may not work on its queue.</summary>
+    private async Task<AgentProfileDb> RequireOnAsync(long agentId, CancellationToken ct) =>
+        await _db.AgentProfiles.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == agentId && a.Enabled, ct)
+        ?? throw new AgentException(403, "This integration is not switched on as an AI agent.");
+
     public async Task<AgentEventDb> ClaimAsync(long agentId, long id, int? leaseSeconds, CancellationToken ct)
     {
         await ExpireAsync(agentId, ct);
         var e = await OwnAsync(agentId, id, ct);
         if (e.State != "pending") throw new AgentException(409, "This event is not waiting to be claimed.");
-        var p = await _db.AgentProfiles.AsNoTracking().FirstAsync(a => a.UserId == agentId, ct);
+        var p = await RequireOnAsync(agentId, ct);
         if (p.Paused) throw new AgentException(409, "This agent is paused by an admin.");
         if (!await StillVisibleAsync(e, ct)) throw new AgentException(409, "What this event was about is no longer available to this agent.");
         if (e.FirstClaimedAt == null && await RoomAsync(p, ct) == 0) throw new AgentException(429, "Rate limit reached; try again later.");
         var now = DateTime.UtcNow;
         e.State = "in_progress";
+        e.Reply = null; // an answer that was cut off before may be given again
         e.ClaimedAt = now;
         e.FirstClaimedAt ??= now;
         e.LeaseUntil = now.AddSeconds(Math.Clamp(leaseSeconds ?? MaxLease, MinLease, MaxLease));
@@ -320,13 +327,15 @@ public sealed class AgentEventService
         e.LeaseUntil = null;
         Touch(e);
         await _db.SaveChangesAsync(ct);
-        await Audit(e.CompanyId, e.AgentId, e.AgentId, state, $"event {e.Id}{(error == null ? "" : ": " + error)}", state != "failed");
+        // the reason stays on the event, where it is removed with the rest of the text; the audit log is kept longer
+        await Audit(e.CompanyId, e.AgentId, e.AgentId, state, $"event {e.Id}", state != "failed");
     }
 
     public async Task DoneAsync(long agentId, long id, CancellationToken ct)
     {
         await ExpireAsync(agentId, ct);
         var e = await OwnAsync(agentId, id, ct);
+        await RequireOnAsync(agentId, ct);
         RequireClaimed(e);
         await FinishAsync(e, "done", null, ct);
     }
@@ -335,8 +344,9 @@ public sealed class AgentEventService
     {
         await ExpireAsync(agentId, ct);
         var e = await OwnAsync(agentId, id, ct);
+        await RequireOnAsync(agentId, ct);
         RequireClaimed(e);
-        await FinishAsync(e, "failed", string.IsNullOrWhiteSpace(reason) ? "No reason given" : reason.Trim(), ct);
+        await FinishAsync(e, "failed",string.IsNullOrWhiteSpace(reason) ? "No reason given" : reason.Trim(), ct);
     }
 
     /// <summary>Answers where the request was made, and nowhere else.</summary>
@@ -344,19 +354,37 @@ public sealed class AgentEventService
     {
         await ExpireAsync(agentId, ct);
         var e = await OwnAsync(agentId, id, ct);
+        await RequireOnAsync(agentId, ct);
         RequireClaimed(e);
         text = (text ?? "").Trim();
         if (text.Length == 0 && e.RefKind != "meeting") throw new AgentException(400, "Write a reply.");
         if (text.Length > 8000) throw new AgentException(400, "Replies are limited to 8,000 characters.");
+        if (e.Reply != null) throw new AgentException(409, "This event is already being answered.");
+
+        // reserve the event before anything is sent, so two calls cannot both deliver and the claim cannot run out
+        // while the answer is on its way
+        e.Reply = e.RefKind == "meeting" ? $"{response}{(text.Length > 0 ? ": " + text : "")}" : text;
+        e.LeaseUntil = DateTime.UtcNow.AddSeconds(MaxLease);
+        Touch(e);
+        try { await _db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw new AgentException(409, "This event is already being answered."); }
+
         _answering = e;
         try { e.ReplyLink = await DeliverReplyAsync(e, text, response, ct); }
         catch (Exception ex) when (ex is AgentException { Status: 403 } or CollabException { Status: 403 or 404 } or WorkIqException)
         {
+            e.Reply = null;
             await FinishAsync(e, "failed", "Reply refused: " + ex.Message, ct);
             throw new AgentException(403, ex.Message);
         }
+        catch
+        {
+            e.Reply = null; // nothing was sent: the agent may try again
+            Touch(e);
+            await _db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
         finally { _answering = null; }
-        e.Reply = e.RefKind == "meeting" ? $"{response}{(text.Length > 0 ? ": " + text : "")}" : text;
         await Audit(e.CompanyId, agentId, agentId, "replied", $"event {e.Id}");
         await FinishAsync(e, "done", null, ct);
         return e;
@@ -465,7 +493,7 @@ public sealed class AgentEventService
             if (!guests.Contains(login) && (box == null || !guests.Contains(box.ToLowerInvariant()))) continue;
             var text = $"{m.Title}\nStarts {m.StartsAt:u}, ends {m.EndsAt:u}\n{m.Agenda}";
             var added = await EnqueueAsync(m.CompanyId, a.UserId, new AgentTrigger("invite", m.OrganizerUserId, m.Title,
-                text, $"/collab/calendar?m={m.Id}", "meeting", m.Id.ToString(), null, (m.SeriesId ?? m.Id).ToString()), ct);
+                text, $"/collab/calendar?event={m.Id}", "meeting", m.Id.ToString(), null, (m.SeriesId ?? m.Id).ToString()), ct);
             if (added != null) continue;
             // already asked: keep that request's copy current
             var meetingId = m.Id.ToString();
@@ -527,9 +555,10 @@ public sealed class AgentEventService
     {
         "pending" => paused ? "Paused by an admin" : "Queued",
         "in_progress" => "Working",
-        "done" => "Done",
+        // a meeting has no thread for the answer, so the note is shown with the receipt
+        "done" => e.RefKind == "meeting" && e.Reply != null && e.Reply != Purged ? "Done, " + e.Reply : "Done",
         "failed" => "Failed: " + e.Error,
-        _ => "Dismissed",
+        _ => e.Summary == AccessLost ? "Not run: the agent no longer has access" : "Dismissed",
     };
 
     /// <summary>Where-is-my-request chips, only for items the person can see.</summary>
@@ -537,7 +566,21 @@ public sealed class AgentEventService
     {
         var result = new Dictionary<string, List<object>>();
         refs = refs.Distinct().Take(200).ToList();
-        var events = await _db.AgentEvents.AsNoTracking().Where(e => e.CompanyId == companyId && e.RefKind == kind && e.RefId != null && refs.Contains(e.RefId)).ToListAsync(ct);
+        // a repeating meeting is asked about once, for the series: every occurrence shows that request
+        var series = new Dictionary<string, List<string>>();
+        if (kind == "meeting")
+        {
+            var ids2 = refs.Select(r => Guid.TryParse(r, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+            foreach (var m in await _db.CollabMeetings.AsNoTracking().Where(m => m.CompanyId == companyId && ids2.Contains(m.Id) && m.SeriesId != null).ToListAsync(ct))
+            {
+                var key = m.SeriesId!.Value.ToString();
+                if (!series.TryGetValue(key, out var list)) series[key] = list = new();
+                list.Add(m.Id.ToString());
+            }
+        }
+        var keys = series.Keys.ToList();
+        var events = await _db.AgentEvents.AsNoTracking().Where(e => e.CompanyId == companyId && e.RefKind == kind && e.RefId != null
+            && (refs.Contains(e.RefId) || (e.DeliveryId != null && keys.Contains(e.DeliveryId)))).ToListAsync(ct);
         var agents = await _db.AgentProfiles.AsNoTracking().Where(a => a.CompanyId == companyId).ToDictionaryAsync(a => a.UserId, ct);
         var ids = agents.Keys.ToList();
         var names = await _db.Users.Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
@@ -555,7 +598,11 @@ public sealed class AgentEventService
                 "meeting" => await InMeetingAsync(companyId, userId, Guid.Parse(e.RefId!), ct),
                 _ => e.RequesterId == userId,
             };
-            if (visible) Add(e.RefId!, e.AgentId, e.State, Receipt(e, agents.GetValueOrDefault(e.AgentId)?.Paused == true));
+            if (!visible) continue;
+            var text = Receipt(e, agents.GetValueOrDefault(e.AgentId)?.Paused == true);
+            var shownOn = e.DeliveryId != null && series.TryGetValue(e.DeliveryId, out var occurrences) ? occurrences : new() { e.RefId! };
+            foreach (var r in shownOn)
+                if (r == e.RefId || await InMeetingAsync(companyId, userId, Guid.Parse(r), ct)) Add(r, e.AgentId, e.State, text);
         }
         if (kind != "chat") return result;
         // the sender is told when a mentioned agent is not in the channel

@@ -74,7 +74,7 @@ export const AgentReceipts: m.ClosureComponent<{ kind: Kind; refId: string }> = 
             return (
                 <div data-agent-receipts class="vp:flex vp:flex-wrap vp:gap-1" role="status">
                     {list.map((r) => (
-                        <span data-state={r.state} class="vp:badge vp:badge-outline vp:badge-sm vp:h-auto vp:whitespace-normal">
+                        <span data-state={r.state} title={`${r.agent}: ${r.text}`}class="vp:badge vp:badge-outline vp:badge-sm vp:h-auto vp:whitespace-normal">
                             {r.agent}: {r.text}
                         </span>
                     ))}

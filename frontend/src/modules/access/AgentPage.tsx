@@ -15,6 +15,7 @@ type AgentEvent = {
     payload?: string | null;
     step: number;
     reply?: string | null;
+    replyLink?: string | null;
     error?: string | null;
     createdAt: string;
 };
@@ -23,6 +24,7 @@ type Agent = {
     id: string;
     name: string;
     clientId: string;
+    canManage: boolean;
     isAgent: boolean;
     paused: boolean;
     ratePerHour: number;
@@ -38,7 +40,7 @@ type Agent = {
 };
 type Detail = {
     e: AgentEvent;
-    chain: Array<{ id: number; step: number; from: string; to: string; summary: string; state: State; error?: string | null }>;
+    chain: Array<{ id: number; step: number; from: string; to: string; summary?: string | null; state: State; error?: string | null }>;
     trail: Array<{ action: string; by: string; at: string; detail?: string }>;
 };
 type Secret = { id: string; label: string; hint: string; expiresAt: string; lastUsedAt?: string; state: string };
@@ -60,7 +62,7 @@ const TRIGGERS: Array<[Trigger, string, string]> = [
 ];
 
 export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
-    const base = `/access/agents/${attrs.id}`;
+    const base = `/access/agent-triggers/${attrs.id}`;
     let agent: Agent | null = null,
         denied = "",
         error = "",
@@ -84,6 +86,9 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                 rate: String(agent.ratePerHour),
             };
             denied = "";
+            // the open request is read again only when it moved, so its buttons match its state
+            const row = detail && agent.events.find((x) => x.e.id == detail!.e.id);
+            if (row && row.e.state != detail!.e.state) detail = await api<Detail>(`${base}/events/${row.e.id}`);
         } catch (e: any) {
             if (!agent) denied = errorOf(e);
         }
@@ -114,6 +119,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         });
     const keys = async () => {
         tab = "keys";
+        secretsError = "";
         try {
             const r = await api<{ integrations: Array<{ id: string; secrets: Array<Secret> }> }>("/access/integrations");
             secrets = r.integrations.find((i) => i.id == attrs.id)?.secrets ?? [];
@@ -130,25 +136,41 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         </button>
     );
 
+    // a real address, so the keyboard reaches it and it opens in a new tab like any link
+    const link = (to: string, label: string) => (
+        <a class="vp:link vp:mr-4" href={to} onclick={(e: Event) => (e.preventDefault(), m.route.set(to))}>
+            {label}
+        </a>
+    );
+
     const eventDetail = () =>
         detail && (
-            <section data-agent-event class="vp:my-3 vp:rounded-box vp:border vp:border-base-300 vp:p-4" aria-label={`Event ${detail.e.id}`}>
+            <section
+                data-agent-event
+                key={detail.e.id}
+                tabindex="-1"
+                oncreate={({ dom }: m.VnodeDOM) => (dom as HTMLElement).focus()}
+                class="vp:my-3 vp:rounded-box vp:border vp:border-base-300 vp:p-4"
+                aria-label={`Event ${detail.e.id}`}
+            >
                 <h4 class="vp:font-semibold">
                     #{detail.e.id} · {detail.e.source} from {detail.e.requester.name} · {STATE[detail.e.state]}
                 </h4>
                 <p class="vp:break-words">{detail.e.summary}</p>
-                {detail.e.link && <a class="vp:link" onclick={() => m.route.set(detail!.e.link!)}>Open where it was asked</a>}
+                {detail.e.link && link(detail.e.link, "Open where it was asked")}
                 {detail.e.error && <p data-error>{detail.e.error}</p>}
                 <h5 class="vp:mt-3 vp:font-semibold">Payload (untrusted content)</h5>
                 <pre class="vp:max-h-48 vp:overflow-auto vp:whitespace-pre-wrap vp:break-words">{detail.e.payload ?? "Not kept."}</pre>
                 <h5 class="vp:mt-3 vp:font-semibold">Reply</h5>
                 <p class="vp:whitespace-pre-wrap vp:break-words">{detail.e.reply ?? "No reply."}</p>
+                {detail.e.replyLink && link(detail.e.replyLink, "Open the reply")}
                 <h5 class="vp:mt-3 vp:font-semibold">Chain</h5>
                 <ol data-agent-chain>
                     {detail.chain.map((c) => (
                         <li>
                             Step {c.step}: {c.from} → {c.to} · {STATE[c.state]}
                             {c.error ? ` (${c.error})` : ""}
+                            {c.summary && <small class="vp:block vp:break-words">{c.summary}</small>}
                         </li>
                     ))}
                 </ol>
@@ -160,7 +182,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                         </li>
                     ))}
                 </ul>
-                {(detail.e.state == "failed" || detail.e.state == "pending") && (
+                {agent!.canManage && (detail.e.state == "failed" || detail.e.state == "pending") && (
                     <div class="vp:mt-3 vp:flex vp:gap-2">
                         {detail.e.state == "failed" && detail.e.error != "Loop stopped" && button("Retry", () => change(detail!.e.id, "retry"), "vp:btn-primary")}
                         {button("Dismiss", () => change(detail!.e.id, "dismiss"))}
@@ -244,7 +266,8 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
             </label>
         );
         return (
-            <div data-tab-body>
+            <fieldset data-tab-body disabled={!a.canManage}>
+                {!a.canManage && <p data-hint>Only people who manage roles can change these.</p>}
                 <ul data-agent-triggers class="vp:flex vp:flex-col vp:gap-4">
                     {TRIGGERS.map(([key, label, help]) => (
                         <li data-trigger={key}>
@@ -325,7 +348,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                         Save limit
                     </button>
                 </form>
-            </div>
+            </fieldset>
         );
     };
 
@@ -381,7 +404,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
             return (
                 <div data-section data-agent-page>
                     <nav data-crumbs>
-                        <a onclick={() => m.route.set("/access/integrations")}>Integrations</a> / <b>{a.name}</b>
+                        {link("/access/integrations", "Integrations")} / <b>{a.name}</b>
                     </nav>
                     <header class="vp:flex vp:flex-wrap vp:items-center vp:gap-3">
                         <h2 class="vp:mr-auto">{a.name}</h2>
@@ -392,12 +415,13 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                 data-agent-switch
                                 class="vp:toggle vp:toggle-primary"
                                 checked={a.isAgent}
-                                disabled={busy}
+                                disabled={busy || !a.canManage}
                                 onchange={() => save({ enabled: !a.isAgent })}
                             />
                             <span>AI agent</span>
                         </label>
                         {a.isAgent &&
+                            a.canManage &&
                             (a.paused
                                 ? button("Resume…", () => (resume = new Set()), "vp:btn-primary")
                                 : button("Pause agent", () => act(() => api(`${base}/pause`, "POST", {}))))}
@@ -422,6 +446,8 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                                         Client id <code>{a.clientId}</code>
                                     </p>
                                     {secretsError && <p data-error>{secretsError}</p>}
+                                    {!secretsError && !secrets && <p>Loading…</p>}
+                                    {secrets && !secrets.length && <p>No secrets yet.</p>}
                                     <ul data-secrets>
                                         {(secrets ?? []).map((s) => (
                                             <li data-state={s.state}>

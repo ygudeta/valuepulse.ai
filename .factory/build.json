@@ -1,56 +1,50 @@
 {
   "ticket": "W10",
-  "status": "not ready: database migration missing and therefore no recordings (owner decides, see .factory/ruling-W10-migration.md)",
-  "verify": "tools/verify.sh GREEN: api build, agent tests 160, integration tests 281 (38 in AgentTriggerTests), typecheck, vitest 498. Uses an in-memory database, so it does not show the branch works on a real one.",
-  "recordings": "None. No before and no after recording: the tables do not exist, so no trigger or agent screen has ever run. .factory/evidence belongs to F14 and is not W10 proof.",
-  "round_3": {
+  "status": "NOT READY. Do not merge or run. Main is not merged in, the database migration is missing, and so there are no recordings. All three need the owner (see .factory/ruling-W10-migration.md).",
+  "verify": "tools/verify.sh GREEN on this branch WITHOUT main merged: api build, agent tests 160, integration tests 292 (49 in AgentTriggerTests), typecheck, vitest 498. In-memory database, so it does not show the branch works on a real one.",
+  "recordings": "None, before or after. No trigger or agent screen has ever run. .factory/evidence belongs to another ticket and is not W10 proof.",
+  "this_round": {
+    "blocked": [
+      "Merge of main: git merge and git fetch are not on the builder's allowed commands. The local origin/main (d70586f1) was read only",
+      "Migration: builders may not add one (handbook rule 3)",
+      "Recordings and A1-A17: wait for the migration"
+    ],
     "fixed": [
-      "30-day removal: redacted rows are no longer picked again, oldest first; redaction no longer moves UpdatedAt, so a purged event cannot cause a false 'Loop stopped'",
-      "Calendar meeting details show the agent receipt (type-checked only, never opened)",
-      "Tests: assigned-comment hook with its access check, due schedule, receipts tenant and visibility checks on real events, pause, agent page access rules, person token refused on the agent queue, resume, retry and dismiss"
+      "Page API moved to /access/agent-triggers/{id}: main serves GET /access/agents/{id}, so a merge would have made that route ambiguous",
+      "A switched-off agent cannot claim, reply, finish or fail",
+      "Only people with roleUpdate change an agent (as on main); its owner can only look",
+      "Chain view shows another agent's text only to someone who may open that agent; opening an event is audited",
+      "An event is reserved before a reply is sent, so it cannot be delivered twice",
+      "Fail reason no longer copied into the audit log",
+      "Links: assigned comment /workiq/file/, invite ?event=; the queue detail links to the reply and shows chain messages",
+      "Invite again after lost access wakes again; the receipt says why it did not run; repeating meetings show the receipt on each occurrence; a meeting answer note shows on the receipt",
+      "Keyboard-reachable links, focus moves to the opened event, open detail follows state changes, Keys tab loading and empty states, every pending event listed for resume"
     ],
-    "not_fixed": [
-      "Missing migration: builders may not add one (handbook rule 3)",
-      "No recordings and A1-A17 unproven: both wait for the migration"
-    ]
+    "frontend": "Type-checked and vitest only; never opened in a browser"
   },
-  "round_4": {
-    "fixed": [
-      "A waiting event is handed out (poll or claim) only if the agent can still see the chat, file or meeting; otherwise it is dismissed, its copied text removed and the dismissal audited",
-      "Tests: that access check for chat, comment and meeting on both paths; reply refused when the requester loses access to the chat or file (both refusal tests were seen to fail with the checks removed)"
-    ],
-    "not_fixed": [
-      "Missing migration: builders may not add one (handbook rule 3)",
-      "No recordings and A1-A17 unproven: both wait for the migration"
-    ],
-    "ruling": "Lost access dismisses the request rather than holding it · a held one would keep a copy of text the agent may not read · cost if wrong: if access is given back, the person has to ask again"
-  },
-  "round_5": {
-    "fixed": [],
-    "not_fixed": [
-      "All seven blocking findings: the migration is still missing (no file under backend/ValuePulse.Backend/Migrations names the new tables) and no owner approval was found in the latest team chat",
-      "No before or after recording, so A1-A17 and the screens stay unproven"
-    ],
-    "checks": "No code changed. Build, tests and verify were not rerun by hand; the verify line above is from round 4."
-  },
+  "to_do_when_main_is_merged": [
+    "Follow main's agent rules: agents are onboarded in Access management, Agents (/access/agents, AgentRules), and the Integrations form refuses '(AI agent)' names. Decide whether 'AI agent' and the agent page hang off that screen, use AgentRules to say who is an agent, and apply its rule that nobody may change an agent holding permissions they lack",
+    "Update .factory/journey.mjs for that: it starts from an Integrations row",
+    "Main keeps agent title and voice in a graph collection also called AgentProfiles; the SQL table here has the same name. No compile clash seen, but consider naming it AgentTriggerSettings before the migration is made",
+    "Generate the migration after the merge, so the model snapshot includes main's two new migrations"
+  ],
   "acceptance": {
     "covered_by_test": ["A18"],
-    "could_not_flip": "builders may not edit acceptance.json; no item is flipped",
-    "not_proven": "A1-A17 (need the migration and recordings). The UI has been type-checked only, never opened."
+    "could_not_flip": "builders may not edit acceptance.json",
+    "not_proven": "A1-A17"
   },
-  "not_covered_by_tests": "The mail send path (Sent copy order, automated mail), comment and meeting delete hooks, the frontend receipts.",
-  "known_gaps_not_in_this_round": [
-    "A switched-off agent can still claim and reply",
-    "An owner can resume a pause an admin set",
-    "The chain view shows other agents' message text",
-    "Two concurrent /reply calls can post twice",
-    "A meeting reply note is not sent to the organizer",
-    "Agent free text (fail reason) goes into the audit log",
-    "Deleting a mail does not remove the event's copy (the 30-day removal still applies)",
-    "Deleting an integration leaves its events and webhook secret",
-    "Comment-assignment link is /work/file/ but the route is /workiq/file/",
-    "Invite link uses ?m= but the calendar reads ?event=",
-    "Later occurrences of a repeating meeting show no receipt"
+  "not_covered_by_tests": "Mail send path, comment and meeting delete hooks, frontend.",
+  "known_gaps": [
+    "A meeting answer note is shown on the receipt but not sent to the organizer",
+    "Simultaneous claims can slightly exceed the rate limit",
+    "A webhook with a body identical to an earlier one makes no event (replay protection, see ruling)",
+    "Deleting an integration leaves its events and encrypted webhook secret (text still goes after 30 days)",
+    "Deleting a mail does not remove the event's copy",
+    "New UI text is not translated"
+  ],
+  "rulings": [
+    "Owner of an agent reads but does not change it · main requires role administration to change agents · cost if wrong: owners ask an admin",
+    "Opening an event is audited as agent.viewed · it can hold private text · cost if wrong: extra audit rows"
   ],
   "design": ".factory/diagrams/architecture.png",
   "owner_approval": "Needed: migration, access policy, unauthenticated signed endpoint, webhook secrets, deletion of old text."

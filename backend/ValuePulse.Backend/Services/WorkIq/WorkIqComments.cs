@@ -167,7 +167,7 @@ public sealed class WorkIqComments
         // a comment assigned to an AI agent that can open the file wakes it
         if (_agentEvents != null && input.AssigneeId is long assigned && valid.Any(v => v.Id == assigned) && noAccess.All(v => v.Id != assigned))
             await _agentEvents.OnAssignedAsync(companyId, assigned, new Agents.AgentTrigger("assignment", userId, Agents.AgentEventService.Plain(text), text,
-                $"/work/file/{fileId}?comment={target.Id}", "comment", target.Id.ToString(), fileId.ToString(), SourceId: row.Id.ToString()));
+                $"/workiq/file/{fileId}?comment={target.Id}", "comment", target.Id.ToString(), fileId.ToString(), SourceId: row.Id.ToString()));
         var all = await ListAsync(companyId, userId, fileId, ct);
         return new CreateResult { Thread = all.First(t => t.Id == target.Id), NoAccess = noAccess, Emailed = emailed };
     }

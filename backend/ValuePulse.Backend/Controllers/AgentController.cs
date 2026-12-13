@@ -99,10 +99,11 @@ public sealed class AgentReceiptsController : ControllerBase
 }
 
 /// <summary>
-/// The agent's page: triggers, queue, pause. For people who manage integrations (roleUpdate) and the agent's owner.
+/// The agent's page: triggers, queue, pause. People who manage roles (roleUpdate) change it, as for every agent; the
+/// agent's owner may look.
 /// </summary>
 [ApiController]
-[Route("access/agents/{id:long}")]
+[Route("access/agent-triggers/{id:long}")]
 [AgentExceptionFilter]
 public sealed class AgentAdminController : ControllerBase
 {
@@ -136,6 +137,13 @@ public sealed class AgentAdminController : ControllerBase
         return sp ?? throw new AgentException(404, "Integration not found.");
     }
 
+    /// <summary>Changing an agent takes role administration: owning it is not enough to undo an admin's pause.</summary>
+    private async Task RequireManageAsync(long id, CancellationToken ct)
+    {
+        await RequireAsync(id, ct);
+        if (!CanManage) throw new AgentException(403, "Only people who manage roles can change agents.");
+    }
+
     private async Task<AgentProfileDb> ProfileAsync(long id, CancellationToken ct) =>
         await _db.AgentProfiles.FirstOrDefaultAsync(a => a.UserId == id && a.CompanyId == _current.CompanyId && a.Enabled, ct)
         ?? throw new AgentException(409, "Switch this integration to AI agent first.");
@@ -150,12 +158,15 @@ public sealed class AgentAdminController : ControllerBase
         var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == id, ct);
         var p = await _db.AgentProfiles.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == id, ct);
         var events = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id).OrderByDescending(e => e.Id).Take(200).ToListAsync(ct);
+        // every waiting request is listed, however old: resume asks about each of them
+        var oldest = events.Count == 0 ? 0 : events[^1].Id;
+        events.AddRange(await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id && e.State == "pending" && e.Id < oldest).OrderByDescending(e => e.Id).ToListAsync(ct));
         var counts = await _db.AgentEvents.Where(e => e.AgentId == id).GroupBy(e => e.State).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.N, ct);
         var limited = p != null && !p.Paused && await _events.RoomAsync(p, ct) == 0;
         var mailbox = await _db.CollabMailboxes.Where(b => b.UserId == id).Select(b => b.Address).FirstOrDefaultAsync(ct);
         return Ok(new
         {
-            id = id.ToString(), name = user.Name, clientId = sp.ClientId, status = user.Status,
+            id = id.ToString(), name = user.Name, clientId = sp.ClientId, status = user.Status, canManage = CanManage,
             isAgent = p?.Enabled == true, paused = p?.Paused == true, ratePerHour = p?.RatePerHour ?? 30, mailbox,
             triggers = new { mention = p?.MentionOn == true, email = p?.EmailOn == true, invite = p?.InviteOn == true, assignment = p?.AssignOn == true, schedule = p?.ScheduleOn == true, webhook = p?.WebhookOn == true },
             cron = p?.Cron, timeZone = p?.TimeZone, nextRunAt = AgentDto.Utc(p?.ScheduleOn == true ? p.NextRunAt : null),
@@ -177,6 +188,11 @@ public sealed class AgentAdminController : ControllerBase
         var e = await _db.AgentEvents.AsNoTracking().FirstOrDefaultAsync(x => x.Id == eventId && x.AgentId == id, ct) ?? throw new AgentException(404, "Event not found.");
         var chain = await _db.AgentEvents.AsNoTracking().Where(x => x.CompanyId == _current.CompanyId && x.ChainId == e.ChainId).OrderBy(x => x.Id).ToListAsync(ct);
         var agentIds = chain.Select(x => x.AgentId).Distinct().ToList();
+        // the chain may cross into other agents' queues: their text is only for someone who may open those agents
+        var mine = CanManage
+            ? agentIds.ToHashSet()
+            : (await _db.ServicePrincipals.AsNoTracking().Where(p => p.CompanyId == _current.CompanyId && p.OwnerUserId == _current.UserId && agentIds.Contains(p.UserId))
+                .Select(p => p.UserId).ToListAsync(ct)).ToHashSet();
         var names = await _db.Users.Where(u => agentIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         var rid = id.ToString();
         var prefix = $"event {eventId}";
@@ -185,10 +201,15 @@ public sealed class AgentAdminController : ControllerBase
             .OrderBy(a => a.AtUtc).Select(a => new { a.Action, a.UserId, a.AtUtc, a.Detail }).ToListAsync(ct);
         var who = trail.Where(t => t.UserId != null).Select(t => t.UserId!.Value).Distinct().ToList();
         var people = await _db.Users.Where(u => who.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        await Audit(id, "viewed", $"event {eventId}"); // what was asked can be private: who read it is on record
         return Ok(new
         {
             e = AgentDto.Of(e),
-            chain = chain.Select(x => new { id = x.Id, step = x.Step, from = x.RequesterName, to = names.GetValueOrDefault(x.AgentId), summary = x.Summary, state = x.State, error = x.Error }),
+            chain = chain.Select(x => new
+            {
+                id = x.Id, step = x.Step, from = x.RequesterName, to = names.GetValueOrDefault(x.AgentId), state = x.State,
+                summary = mine.Contains(x.AgentId) ? x.Summary : null, error = mine.Contains(x.AgentId) ? x.Error : null,
+            }),
             trail = trail.Select(t => new { action = t.Action, by = t.UserId == null ? "system" : people.GetValueOrDefault(t.UserId.Value), at = AgentDto.Utc(t.AtUtc), detail = t.Detail }),
         });
     }
@@ -197,7 +218,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Put(long id, [FromBody] SettingsPayload s, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         var p = await _db.AgentProfiles.FirstOrDefaultAsync(a => a.UserId == id, ct);
         if (p == null)
         {
@@ -225,7 +246,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPost("webhook-secret")]
     public async Task<IActionResult> Secret(long id, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         var p = await ProfileAsync(id, ct);
         var secret = "whs_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         p.WebhookKey ??= Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
@@ -238,7 +259,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPost("mailbox")]
     public async Task<IActionResult> Mailbox(long id, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         await ProfileAsync(id, ct);
         await _services.GetRequiredService<CollabMailService>().MailboxAsync(_current.CompanyId, id, true, null, ct);
         await Audit(id, "trigger_changed", "mailbox created");
@@ -248,7 +269,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPost("run")]
     public async Task<IActionResult> Run(long id, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         var e = await _events.RunScheduleAsync(await ProfileAsync(id, ct), _current.UserId, ct);
         return e == null ? Conflict(new { message = "Turn the schedule trigger on first." }) : Ok(new { id = e.Id });
     }
@@ -256,7 +277,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPost("pause")]
     public async Task<IActionResult> Pause(long id, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         (await ProfileAsync(id, ct)).Paused = true;
         await _db.SaveChangesAsync(ct);
         await Audit(id, "paused", "paused");
@@ -267,7 +288,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPost("resume")]
     public async Task<IActionResult> Resume(long id, [FromBody] ResumePayload r, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         (await ProfileAsync(id, ct)).Paused = false;
         var dropped = new List<AgentEventDb>();
         if (r.Dismiss != null)
@@ -282,7 +303,7 @@ public sealed class AgentAdminController : ControllerBase
     [HttpPost("events/{eventId:long}/{what:regex(^(retry|dismiss)$)}")]
     public async Task<IActionResult> Change(long id, long eventId, string what, CancellationToken ct)
     {
-        await RequireAsync(id, ct);
+        await RequireManageAsync(id, ct);
         var e = await _db.AgentEvents.FirstOrDefaultAsync(x => x.Id == eventId && x.AgentId == id, ct) ?? throw new AgentException(404, "Event not found.");
         if (what == "retry" && (e.State != "failed" || e.Error == "Loop stopped")) throw new AgentException(409, "Only failed events can be retried, and never a stopped loop.");
         if (what == "dismiss" && e.State is not ("failed" or "pending")) throw new AgentException(409, "Only waiting or failed events can be dismissed.");

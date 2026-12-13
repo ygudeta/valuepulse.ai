@@ -45,8 +45,10 @@ public class AgentTriggerTests
             string? via, Guid? grantId = null, string? detail = null, bool collapse = true, CancellationToken ct = default, long? rows = null)
         {
             Actions.Add(action);
+            Details.Add(detail);
             return Task.CompletedTask;
         }
+        public List<string?> Details { get; } = new();
     }
 
     private sealed class World
@@ -607,6 +609,168 @@ public class AgentTriggerTests
         // mail is matched on the requester alone, so only the company filter keeps it inside the company
         (await w.Events.ReceiptsAsync(Company, Person, "mail", new() { "<m1>" }, default)).Should().ContainKey("<m1>");
         (await w.Events.ReceiptsAsync(99, Person, "mail", new() { "<m1>" }, default)).Should().BeEmpty();
+    }
+
+    // ---- switched off, owners and other agents
+
+    [Fact]
+    public async Task A_switched_off_agent_cannot_claim_answer_or_close_its_events()
+    {
+        var w = await MakeAsync();
+        var claimed = (await Ask(w, Agent))!;
+        var waiting = (await Ask(w, Agent))!;
+        await w.Events.ClaimAsync(Agent, claimed.Id, null, default);
+        (await w.Db.AgentProfiles.FirstAsync(a => a.UserId == Agent)).Enabled = false;
+        await w.Db.SaveChangesAsync();
+
+        await RefusedAsync(() => w.Events.ClaimAsync(Agent, waiting.Id, null, default), 403);
+        await RefusedAsync(() => w.Events.ReplyAsync(Agent, claimed.Id, "factory-test", null, default), 403);
+        await RefusedAsync(() => w.Events.DoneAsync(Agent, claimed.Id, default), 403);
+        await RefusedAsync(() => w.Events.FailAsync(Agent, claimed.Id, "no", default), 403);
+        (claimed.State, waiting.State).Should().Be(("in_progress", "pending"));
+    }
+
+    [Fact]
+    public async Task The_owner_may_look_but_not_undo_an_admins_pause_or_change_anything()
+    {
+        var w = await WithOwnerAsync();
+        var e = (await Ask(w, Agent))!;
+        await Page(w, Person, Company, Manages).Pause(Agent, default);
+        var owner = Page(w, Colleague);
+        var on = new AgentAdminController.SettingsPayload(true, null, null, null, null, null, null, 1000, null, null);
+
+        (await owner.Get(Agent, default)).Should().BeOfType<OkObjectResult>();
+        await RefusedAsync(() => owner.Put(Agent, on, default), 403);
+        await RefusedAsync(() => owner.Resume(Agent, new(null), default), 403);
+        await RefusedAsync(() => owner.Pause(Agent, default), 403);
+        await RefusedAsync(() => owner.Mailbox(Agent, default), 403);
+        await RefusedAsync(() => owner.Secret(Agent, default), 403);
+        await RefusedAsync(() => owner.Run(Agent, default), 403);
+        await RefusedAsync(() => owner.Change(Agent, e.Id, "dismiss", default), 403);
+
+        var p = await w.Db.AgentProfiles.FirstAsync(a => a.UserId == Agent);
+        (p.Paused, p.RatePerHour, e.State).Should().Be((true, 100, "pending"));
+    }
+
+    [Fact]
+    public async Task The_chain_shows_another_agents_text_only_to_someone_who_may_open_that_agent()
+    {
+        var w = await WithOwnerAsync();
+        var mine = (await Ask(w, Agent))!;
+        await w.Events.ClaimAsync(Agent, mine.Id, null, default);
+        await w.Events.EnqueueAsync(Company, OtherAgent, new AgentTrigger("mention", Agent, "factory-test other agents words"));
+
+        async Task<string> Chain(AgentAdminController page) =>
+            System.Text.Json.JsonSerializer.Serialize(((OkObjectResult)await page.Event(Agent, mine.Id, default)).Value);
+
+        (await Chain(Page(w, Colleague))).Should().Contain("factory-test ask").And.NotContain("other agents words");
+        (await Chain(Page(w, Person, Company, Manages))).Should().Contain("other agents words");
+        w.Audit.Actions.Should().Contain("agent.viewed");
+    }
+
+    // ---- answering
+
+    [Fact]
+    public async Task An_event_being_answered_cannot_be_answered_twice_and_a_fail_reason_stays_off_the_audit_log()
+    {
+        var w = await MakeAsync();
+        var e = (await Ask(w, Agent))!;
+        await w.Events.ClaimAsync(Agent, e.Id, null, default);
+        e.Reply = "on its way";
+        await w.Db.SaveChangesAsync();
+        await RefusedAsync(() => w.Events.ReplyAsync(Agent, e.Id, "factory-test again", null, default), 409);
+
+        await w.Events.FailAsync(Agent, e.Id, "factory-test quoted private words", default);
+        e.Error.Should().Contain("private words");
+        w.Audit.Details.Should().NotContain(d => d != null && d.Contains("private words"));
+    }
+
+    [Fact]
+    public async Task A_meeting_answer_that_was_not_sent_can_be_given_again_and_its_note_shows_on_the_receipt()
+    {
+        var w = await MakeAsync();
+        var e = await InvitedAsync(w);
+        await w.Events.ClaimAsync(Agent, e.Id, null, default);
+        await RefusedAsync(() => w.Events.ReplyAsync(Agent, e.Id, "", "perhaps", default), 400);
+        (e.State, e.Reply).Should().Be(("in_progress", (string?)null));
+
+        (e.State, e.Reply) = ("done", "accepted: factory-test see you");
+        AgentEventService.Receipt(e, false).Should().Be("Done, accepted: factory-test see you");
+    }
+
+    // ---- receipts and invites
+
+    [Theory]
+    [InlineData("comment")]
+    [InlineData("meeting")]
+    public async Task Comment_and_meeting_receipts_are_hidden_from_people_who_cannot_see_the_item(string kind)
+    {
+        var w = await MakeAsync();
+        var e = kind == "comment" ? (await AssignedAsync(w)).Event : await InvitedAsync(w);
+        var outsider = kind == "comment" ? Integration : Colleague;
+
+        (await w.Events.ReceiptsAsync(Company, Person, kind, new() { e.RefId! }, default)).Should().ContainKey(e.RefId!);
+        (await w.Events.ReceiptsAsync(Company, outsider, kind, new() { e.RefId! }, default)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Every_occurrence_of_a_repeating_meeting_shows_the_receipt()
+    {
+        var w = await MakeAsync();
+        var series = Guid.NewGuid();
+        var meetings = Enumerable.Range(0, 2).Select(i => new CollabMeetingDb
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, OrganizerUserId = Person, SeriesId = series, Title = "factory-test weekly",
+            StartsAt = DateTime.UtcNow.AddDays(7 * i), EndsAt = DateTime.UtcNow.AddDays(7 * i).AddHours(1),
+            Attendees = new() { new() { Email = $"u{Agent}@factory-test.local" } },
+        }).ToList();
+        w.Db.CollabMeetings.AddRange(meetings);
+        await w.Db.SaveChangesAsync();
+        foreach (var m in meetings) await w.Events.OnMeetingAsync(m);
+        w.Db.AgentEvents.Should().ContainSingle();
+
+        var later = meetings[1].Id.ToString();
+        (await w.Events.ReceiptsAsync(Company, Person, "meeting", new() { later }, default)).Should().ContainKey(later);
+    }
+
+    [Fact]
+    public async Task Inviting_the_agent_again_after_it_lost_access_wakes_it_again()
+    {
+        var w = await MakeAsync();
+        var first = await InvitedAsync(w);
+        var meeting = w.Db.CollabMeetings.Single();
+        var guests = meeting.Attendees;
+        meeting.Attendees = new();
+        await w.Db.SaveChangesAsync();
+        (await w.Events.ReadyAsync(Agent, default)).Should().BeEmpty();
+        AgentEventService.Receipt(first, false).Should().Be("Not run: the agent no longer has access");
+
+        meeting.Attendees = guests;
+        await w.Db.SaveChangesAsync();
+        await w.Events.OnMeetingAsync(meeting);
+        (await w.Events.ReadyAsync(Agent, default)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Mentioning_an_agent_that_is_not_in_the_channel_tells_the_sender()
+    {
+        var w = await MakeAsync();
+        var channel = await ChannelAsync(w, "channel", Person);
+        await Say(w, channel, Person, $"{At(Agent)} factory-test");
+        var message = w.Db.CollabMessages.Single().Id.ToString();
+
+        w.Db.AgentEvents.Should().BeEmpty();
+        var receipts = await w.Events.ReceiptsAsync(Company, Person, "chat", new() { message }, default);
+        System.Text.Json.JsonSerializer.Serialize(receipts[message]).Should().Contain("not_member");
+    }
+
+    [Fact]
+    public async Task A_repeated_delivery_id_makes_no_second_event()
+    {
+        var w = await MakeAsync();
+        (await Ask(w, Agent, null, "webhook", "d1")).Should().NotBeNull();
+        (await Ask(w, Agent, null, "webhook", "d1")).Should().BeNull();
+        (await Ask(w, Agent, null, "webhook", "d2")).Should().NotBeNull();
     }
 
     // ---- webhook signature

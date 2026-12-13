@@ -1,0 +1,42 @@
+{
+ "ok": false,
+ "failure": "no new action.request event on the audit log",
+ "appScreens": [
+  "/access/audit",
+  "/products"
+ ],
+ "a11y": [],
+ "seconds": 24,
+ "steps": [
+  "Note what the audit log holds before the request",
+  "Open the product's ontology",
+  "Open the Aircraft rows",
+  "Request 'Ground aircraft' on one row (factory-test)",
+  "Decline the pending request",
+  "Open Access management \u2192 Audit log",
+  "Both the request and the decline are now on the audit log",
+  "FAILED: no new action.request event on the audit log"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-actions-panel.png",
+  "01-actions.png",
+  "01-audit-before.png",
+  "02-actions-panel.png",
+  "02-request.png",
+  "02-rows.png",
+  "03-request-form.png",
+  "03-rows.png",
+  "04-declined.png",
+  "04-pending.png",
+  "04-request-form.png",
+  "05-audit-search.png",
+  "05-declined.png",
+  "05-pending.png",
+  "06-audit-search.png",
+  "failure.png"
+ ]
+}

@@ -51,7 +51,16 @@ public sealed class OntologyMcpController : ControllerBase
     };
 
     private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
-        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props)))).ToArray();
+        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props))))
+        .Concat(VaultTools()).ToArray();
+
+    // no tool returns a value, so a value never enters a model conversation through ValuePulse
+    private static (string Name, string Description, JsonObject Schema)[] VaultTools() => new (string, string, JsonObject)[]
+    {
+        ("list_secrets", "Vault secrets you have been granted: name, description, what for and until when. Values are never returned here; your code fetches them at run time with POST /vault/fetch and its API token.", Schema()),
+        ("request_secret_access", "Ask a vault secret's owner for access. It waits for their approval.",
+            Schema(("name", "string", "The secret's name", true), ("purpose", "string", "What it is for", true), ("hours", "integer", "For how many hours", true))),
+    };
 
     private static (string Name, string Description, JsonObject Schema)[] OntologyTools() => new (string, string, JsonObject)[]
     {
@@ -249,6 +258,18 @@ public sealed class OntologyMcpController : ControllerBase
                             values[kv.Name] = kv.Value.ValueKind == JsonValueKind.String ? kv.Value.GetString() : kv.Value.GetRawText();
                     var run = await _actions.RequestAsync(pid, S("action") ?? "", new ActionRunRequest { Key = S("key") ?? "", Values = values, Reason = S("reason") }, ct);
                     return Result(new { request = run.Key, run.Status, run.ActionName, run.KeyValue, run.Changes, run.Previous });
+                }
+                case "list_secrets" or "request_secret_access":
+                {
+                    var vault = HttpContext.RequestServices.GetService<ValuePulse.Backend.API.Services.Vault.VaultService>()
+                                ?? throw new McpError(-32603, "The vault is not available.");
+                    var support = ValuePulse.Backend.API.Services.Vault.VaultService.IsSupport(User);
+                    if (name == "list_secrets") return Result(await vault.MineAsync(_user.CompanyId, _user.UserId, support, ct));
+                    var problem = await vault.RequestAsync(_user.CompanyId, _user.UserId, support, S("name"), S("purpose"),
+                        int.TryParse(S("hours"), out var hours) ? hours : 0, ct);
+                    return problem != null
+                        ? Result(new { reason = problem.Reason, message = problem.Message }, isError: true)
+                        : Result(new { message = "If there is a secret of that name, its owner will see your request." });
                 }
                 case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
                 {

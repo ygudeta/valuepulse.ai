@@ -9,6 +9,7 @@ import type { PermissionArea } from "@modules/access/AddPermissions";
 import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@modules/access/DataAccess";
 import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
+import { SecretsSection } from "@modules/access/SecretsSection";
 import { AgentVoicesSection, VoicePreviewSection } from "@modules/access/VoiceSection";
 import { AgentsSection } from "@modules/access/AgentsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
@@ -2577,6 +2578,8 @@ export const AccessManagementPage: m.Component = {
             // without directory access, Agents is the read-only list of agent voices
             ["agents", directory ? $L.l6800 : "Agent voices", directory ? "vp:i-[hugeicons--robot-01]" : "vp:i-[hugeicons--ai-voice]", true],
             ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]", directory],
+            // everyone: it lists only what the caller owns or has been granted (all of them for role administrators)
+            ["secrets", "Secrets", "vp:i-[hugeicons--square-lock-password]", true],
             ["voicepreview", "Voice preview", "vp:i-[hugeicons--ai-voice]", true],
             ["support", $L.l5664, "vp:i-[hugeicons--customer-support]", company],
             ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]", can($A.permissions.roleUpdate, $A.scopes.roles) || company],
@@ -2641,6 +2644,8 @@ export const AccessManagementPage: m.Component = {
                               ? m(VoicePreviewSection, { key: "voicepreview" })
                             : section == "agents"
                               ? m(directory ? AgentsSection : AgentVoicesSection, { key: "agents" })
+                              : section == "secrets"
+                              ? m(SecretsSection, { key: `secrets-${id ?? ""}`, id })
                               : section == "integrations"
                               ? m(IntegrationsSection, { key: "integrations" })
                               : section == "security"

@@ -672,7 +672,8 @@ namespace ValuePulse.Backend.API.Controllers
             _context.Explorers.RemoveRange(allowed);
             await _context.SaveChangesAsync();
 
-            if (_accessLog != null)
+            // An agent's action already leaves one named row per query (above); an event here would replace those rows.
+            if (_accessLog != null && AgentActionScope.Current == null)
             {
                 foreach (var id in deleted)
                     await _accessLog.WriteAsync(_currentUser.CompanyId, "explorer", id.ToString(), _currentUser.UserId,

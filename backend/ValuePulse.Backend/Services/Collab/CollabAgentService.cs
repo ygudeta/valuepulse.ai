@@ -177,7 +177,9 @@ public sealed class CollabAgentService
             var now = DateTime.UtcNow;
             var channel = (Guid?)null;
             var joined = new List<long>();
-            if (m.Status != "cancelled" && now >= m.StartsAt - JoinEarly && now <= m.EndsAt)
+            // a ceremony's event is run by the ceremony itself: no meeting status post for it
+            // told by the room's name, so meetings don't depend on the ceremony tables
+            if (!m.Room.StartsWith(CeremonyService.RoomPrefix, StringComparison.Ordinal) &&m.Status != "cancelled" && now >= m.StartsAt - JoinEarly && now <= m.EndsAt)
             {
                 foreach (var a in m.Attendees.Where(a => a.Agent && a.Status == "accepted" && a.JoinedAt == null).ToList())
                 {

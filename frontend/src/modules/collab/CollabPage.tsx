@@ -7,6 +7,7 @@ import { collabApi, collabLive, clock, dayKey, duration, hue, initials, shortDat
 import { CollabMail, ComposeDock } from "./CollabMail";
 import { CollabMeet } from "./CollabMeet";
 import { CollabCalendar } from "./CollabCalendar";
+import { CollabCeremonies } from "./CollabCeremonies";
 import { CollabChat } from "./CollabChat";
 import { CollabMeetings, joinMeeting, meetNow, newMeeting } from "./CollabMeetings";
 import { CollabRecordings, RecordingBar, newRecording } from "./CollabRecordings";
@@ -14,6 +15,14 @@ import { CollabRecordings, RecordingBar, newRecording } from "./CollabRecordings
 type App = { key: string; name: string; icon: string; color: string; about: string; view: m.ComponentTypes };
 
 const APPS: Array<App> = [
+    {
+        key: "ceremonies",
+        name: "Ceremonies",
+        icon: "vp:i-[solar--users-group-rounded-bold-duotone]",
+        color: "#7c3aed",
+        about: "Stand-ups, design sessions and retros with your agents",
+        view: CollabCeremonies,
+    },
     {
         key: "mail",
         name: $L.l3220,

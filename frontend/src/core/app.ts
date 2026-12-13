@@ -87,6 +87,7 @@ m.route(document.body, routes.home, {
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
+    [routes.collabitem]: resolve(CollabPage, "CollabIQ"),
     [routes.work]: resolve(WorkPage, "Work"),
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),

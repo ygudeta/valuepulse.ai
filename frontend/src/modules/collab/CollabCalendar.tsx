@@ -121,6 +121,12 @@ type Editing = {
 };
 
 export const CollabCalendar: m.ClosureComponent = () => {
+    // calendar events that are ceremonies (by their meeting), so they can open the ceremony's own page
+    const ceremonies: Record<string, number> = {};
+    $U.http
+        .query<Array<{ id: number; meetingId: string }>>({ method: "GET", url: $V.api.endpoints.root + "/collab/ceremonies", background: true } as any)
+        .then((rows) => (rows.forEach((r) => (ceremonies[r.meetingId] = r.id)), m.redraw()))
+        .catch(() => {});
     const s = {
         view: ((): View => {
             try {
@@ -1074,6 +1080,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                                     <i class="vp:i-[solar--videocamera-add-linear]" /> {$L.l3217}
                                 </button>
                             </li>
+                            <li>
+                                <button type="button" onclick={() => m.route.set("/collab/ceremonies", { new: 1 })}>
+                                    <i class="vp:i-[solar--users-group-rounded-linear]" /> Ceremony
+                                </button>
+                            </li>
                         </ul>
                     )}
                 </div>
@@ -1450,6 +1461,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                     {e.isOrganizer && !cancelled && !past && (
                         <button type="button" title={$L.l3293} onclick={() => cancel(e)}>
                             <i class="vp:i-[solar--trash-bin-minimalistic-linear]" />
+                        </button>
+                    )}
+                    {e.meetingId && ceremonies[e.meetingId] && (
+                        <button type="button" data-ceremony title="Open ceremony" onclick={() => m.route.set(`/collab/ceremonies/${ceremonies[e.meetingId!]}`)}>
+                            <i class="vp:i-[solar--users-group-rounded-linear]" /> Open ceremony
                         </button>
                     )}
                     {e.meetingId && (

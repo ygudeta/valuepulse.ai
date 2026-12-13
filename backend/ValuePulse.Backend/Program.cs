@@ -133,6 +133,8 @@ namespace ValuePulse.Backend
             ValuePulse.Backend.Shared.AzureBlobStorage.ConnectionString = builder.Configuration["Storage:Azure:ConnectionString"];
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.Mfa.MfaService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentProfileStore, ValuePulse.Backend.API.Services.Auth.ArangoAgentProfileStore>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentAccess, ValuePulse.Backend.API.Services.Auth.EffectiveAgentAccess>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Promotion.PromotionService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
             // The application name scopes everything Data Protection encrypts (authenticator secrets, connector tokens,
@@ -299,6 +301,9 @@ namespace ValuePulse.Backend
                     var uid = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                     if (uid == null) return Window("anon:" + ip, Limit("AnonymousPerMinute", 300));
                     var service = ctx.User.FindFirst("principal_type")?.Value == "service";
+                    // speech is generated on the CPU and shared by everyone, so each caller gets far fewer of these
+                    if (ValuePulse.Backend.API.Services.Voice.VoiceService.IsSpeechRequest(ctx.Request.Method, ctx.Request.Path.Value))
+                        return Window("voice:" + uid, Limit("VoicePerMinute", 30));
                     return service ? Window("sp:" + uid, Limit("IntegrationPerMinute", 600)) : Window("user:" + uid, Limit("PersonPerMinute", 3000));
                 });
             });
@@ -306,9 +311,13 @@ namespace ValuePulse.Backend
             builder.Services.AddSignalR(o =>
             {
                 o.EnableDetailedErrors = builder.Environment.IsDevelopment();
+                // a busy server or a long-polling browser can miss the 30 s default and get dropped mid-answer
+                ValuePulse.Backend.API.Services.HubTimeouts.Apply(o);
                 // hub work keeps knowing who asked even when the transport isn't a WebSocket
                 Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new ValuePulse.Backend.API.Services.Auth.HubUserFilter());
             });
+            // AI agents' hub calls and request results are audited (after HubUserFilter, which says who is calling)
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.AddAgentAudit(builder.Services);
             //builder.Services.AddSignalR()
             //    .AddJsonProtocol(options =>
             //    {
@@ -537,6 +546,13 @@ namespace ValuePulse.Backend
                 client.Timeout = TimeSpan.FromMinutes(30);
             });
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.DecisionIq.DecisionIqService>();
+            // Natural voices for agents: local text-to-speech sidecar (backend/voice_api); the address defaults in code
+            builder.Services.AddHttpClient<ValuePulse.Backend.API.Services.Voice.VoiceClient>(client =>
+            {
+                client.BaseAddress = new Uri((builder.Configuration["Voice:BaseUrl"] ?? "http://localhost:8765").TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromMinutes(6); // the first line after a start loads the model
+            });
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Voice.VoiceService>();
             // Composable engines (Trino / Dremio / DuckDB) reading Iceberg REST catalogs with vended credentials
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Engines.CatalogTokenBroker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>();
@@ -661,6 +677,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabAgentService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabAgentWorker>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IWorkLinkTargets, ValuePulse.Backend.API.Services.WorkTracker.WorkLinkTargets>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>();
@@ -784,10 +804,7 @@ namespace ValuePulse.Backend
                 var http = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext;
                 long? userId = long.TryParse(request.UserId, out var u) ? u
                     : long.TryParse(http?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var hu) ? hu : null;
-                var text = (sql ?? request.Input ?? "").Trim();
-                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..12];
-                var what = string.Join(" · ", new[] { request.TableName != null ? $"table {request.TableName}" : null, request.ProductId != null ? $"product {request.ProductId}" : null }.Where(x => x != null));
-                var detail = $"sql#{hash}{(what.Length > 0 ? " · " + what : "")} · {(text.Length > 300 ? text[..300] + "…" : text)}";
+                var detail = ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.QueryDetail(sql ?? request.Input ?? "", request.TableName, request.ProductId);
                 await log.WriteAsync(request.AuditCompanyId!.Value, "Connection", request.AuditConnectionId?.ToString() ?? "-", userId, "query.run", ok, ok ? "ok" : "failed",
                     detail: detail, collapse: false, rows: rows);
             };
@@ -934,7 +951,8 @@ namespace ValuePulse.Backend
                 await next();
             });
             app.UseAuthentication();
-            app.UseAuthorization();
+            // every write an AI agent makes is in the audit log; before authorization, so refusals are too
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.UseAuthorizationWithAgentAudit(app);
             app.UseRateLimiter();
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.SupportSessionGuard>(); // ends provider support visits on time or revoke
             app.UseMiddleware<ValuePulse.Backend.API.Services.Auth.Mfa.MfaGateMiddleware>();
@@ -989,9 +1007,10 @@ namespace ValuePulse.Backend
 
             // liveness for load balancers and the deploy scripts (no data, no auth)
             app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-            app.MapHub<AgentHub>("/hub/AgentHub");
+            app.MapHub<AgentHub>("/hub/AgentHub", ValuePulse.Backend.API.Services.HubTimeouts.Apply);
             app.MapHub<DashboardHub>("/hub/DashboardHub");
-            app.MapHub<SearchHub>("/hubs/search");
+            // the home page's PulseIQ chat runs on the search hub, so it gets the same long-poll timing as the agent hub
+            app.MapHub<SearchHub>("/hubs/search", ValuePulse.Backend.API.Services.HubTimeouts.Apply);
             app.MapHub<ValuePulse.Backend.API.Services.Collab.CollabHub>("/hubs/collab");
 
 

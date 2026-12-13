@@ -9,6 +9,8 @@ import type { PermissionArea } from "@modules/access/AddPermissions";
 import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@modules/access/DataAccess";
 import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
+import { AgentVoicesSection, VoicePreviewSection } from "@modules/access/VoiceSection";
+import { AgentsSection } from "@modules/access/AgentsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
 import { AccessDefaultSetting } from "@modules/access/AccessDefaultSetting";
@@ -245,8 +247,9 @@ const RolePicker: m.ClosureComponent<{
         .finally(m.redraw);
     return {
         view: ({ attrs }) => {
+            // agent roles are only for AI agents (given under Integrations), never offered to people
             const list = (roles ?? []).filter(
-                (r) => !q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase()),
+                (r) => !r.name.startsWith("Agent · ") && (!q || `${r.name} ${r.description ?? ""}`.toLowerCase().includes(q.toLowerCase())),
             );
             return m(
                 Modal,
@@ -2571,7 +2574,10 @@ export const AccessManagementPage: m.Component = {
                 can($A.permissions.governancePage, $A.scopes.governance),
             ],
             ["security", $L.l5460, "vp:i-[hugeicons--shield-key]", directory],
+            // without directory access, Agents is the read-only list of agent voices
+            ["agents", directory ? $L.l6800 : "Agent voices", directory ? "vp:i-[hugeicons--robot-01]" : "vp:i-[hugeicons--ai-voice]", true],
             ["integrations", $L.l5521, "vp:i-[hugeicons--plug-socket]", directory],
+            ["voicepreview", "Voice preview", "vp:i-[hugeicons--ai-voice]", true],
             ["support", $L.l5664, "vp:i-[hugeicons--customer-support]", company],
             ["audit", $L.l4400, "vp:i-[hugeicons--file-validation]", can($A.permissions.roleUpdate, $A.scopes.roles) || company],
         ];
@@ -2631,7 +2637,11 @@ export const AccessManagementPage: m.Component = {
                           ? m(AuditLogSection, { key: "audit" })
                           : section == "support"
                             ? m(SupportAccessSection, { key: "support" })
-                            : section == "integrations"
+                            : section == "voicepreview"
+                              ? m(VoicePreviewSection, { key: "voicepreview" })
+                            : section == "agents"
+                              ? m(directory ? AgentsSection : AgentVoicesSection, { key: "agents" })
+                              : section == "integrations"
                               ? m(IntegrationsSection, { key: "integrations" })
                               : section == "security"
                                 ? m(MfaSection, { key: "security" })

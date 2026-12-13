@@ -140,7 +140,7 @@ public class TokenReplacementHelperTests
 
         var result = TokenReplacementHelper.HydrateTokens(template, filters);
 
-        result.Should().Contain("1 OR TRUE");
+        result.Should().Contain("(1 = 0 OR TRUE)");
         result.Should().NotContain("{{THREAT_ACTIVE}}");
     }
 

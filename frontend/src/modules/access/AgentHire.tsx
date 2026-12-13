@@ -280,7 +280,7 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
             [$L.l6862, name(attrs.managers, form.manager, $L.l6863)],
             [$L.l6864, name(attrs.departments, form.department, $L.l6883)],
             [$L.l6824, `Agent · ${form.team}`],
-            [$L.l9049, form.model || $L.l6868],
+            [$L.l9049, form.model.trim() || $L.l9074],
             [$L.l6865, form.budget.trim() ? usd(Number(form.budget)) : $L.l6868],
             [$L.l9050, worst],
             [$L.l9053, form.triggers.join("; ")],

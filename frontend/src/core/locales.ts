@@ -6033,4 +6033,5 @@ export const $L = {
     l9071: "Works on the platform",
     l9072: "Follows",
     l9073: "Sources it follows",
+    l9074: "default model",
 };

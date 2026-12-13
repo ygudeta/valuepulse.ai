@@ -1,0 +1,104 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/work",
+  "/access/roles/30",
+  "/access/integrations"
+ ],
+ "a11y": [
+  {
+   "name": "board",
+   "selector": "[data-work]",
+   "violations": [],
+   "passes": 15
+  },
+  {
+   "name": "item-panel",
+   "selector": "[data-panel]",
+   "violations": [],
+   "passes": 20
+  },
+  {
+   "name": "list",
+   "selector": "[data-work]",
+   "violations": [],
+   "passes": 15
+  },
+  {
+   "name": "dark-board",
+   "selector": "[data-work]",
+   "violations": [],
+   "passes": 15
+  },
+  {
+   "name": "dark-item",
+   "selector": "[data-panel]",
+   "violations": [],
+   "passes": 21
+  }
+ ],
+ "seconds": 29.1,
+ "steps": [
+  "Open Work from the navigation",
+  "Give Atlas's agent role Work Read in Access management",
+  "Create the project AI factory",
+  "Add Work Write to Atlas's agent role",
+  "New integrations: only AI agents are offered agent roles",
+  "Add a work item assigned to Atlas (AI agent)",
+  "Drag it to In progress",
+  "Keyboard: the card's Status menu moves it to In review",
+  "Done, and it stays there after a reload",
+  "Open the item; a non-https link is refused in plain words",
+  "An address too long to store is refused in plain words, not a server error",
+  "Add pull request, commit and evidence video links",
+  "Link a CollabIQ thread and a WorkIQ document",
+  "Add a comment",
+  "See the history",
+  "Atlas works through its own credential (REST and MCP), then it shows here",
+  "List view, filtered by status and assignee",
+  "Agent actions only",
+  "Small screen",
+  "Dark theme: board, item, history, list",
+  "Delete the test items: they leave the board, history stays"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-work.png",
+  "02-role-add-read.png",
+  "02-role-read.png",
+  "03-project.png",
+  "04-role-add-write.png",
+  "04-role-write.png",
+  "05-integration-agent.png",
+  "05-integration-not-agent.png",
+  "06-backlog.png",
+  "06-new-item.png",
+  "07-in-progress.png",
+  "08-focus-visible.png",
+  "08-in-review.png",
+  "09-done-after-reload.png",
+  "10-refused-link.png",
+  "11-refused-long-link.png",
+  "12-links.png",
+  "13-internal-links.png",
+  "14-comment.png",
+  "15-history-end.png",
+  "15-history.png",
+  "16-atlas-comment.png",
+  "16-atlas-history.png",
+  "16-atlas-items.png",
+  "17-list.png",
+  "18-agent-actions.png",
+  "19-small-board.png",
+  "19-small-item.png",
+  "20-dark-board.png",
+  "20-dark-history.png",
+  "20-dark-item.png",
+  "20-dark-list.png",
+  "21-cleaned-up.png"
+ ]
+}

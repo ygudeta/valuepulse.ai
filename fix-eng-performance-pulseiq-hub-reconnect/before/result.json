@@ -1,0 +1,22 @@
+{
+ "ok": false,
+ "failure": "A5 'Not connected' within 90 s: placeholder was \"Connecting...\" after 90s",
+ "seconds": 104,
+ "steps": [
+  "Open the home page (PulseIQ chat) and wait for the connection",
+  "A3: the transport in use is logged on connect",
+  "A4: drop the connection for 5 s: the chat reconnects by itself within 30 s",
+  "Ask a question, then lose the connection before the answer arrives",
+  "A5: unreachable for longer than the last retry: within 90 s it reads 'Not connected' with a Reconnect button",
+  "FAILED: A5 'Not connected' within 90 s: placeholder was \"Connecting...\" after 90s"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-connected.png",
+  "03-reconnected-by-itself.png",
+  "failure.png"
+ ]
+}

@@ -27,7 +27,8 @@ public sealed class SandboxesController : ControllerBase
 
     public sealed record HostPayload(string? Name, string? Provider, decimal RatePerHour);
     public sealed record TemplatePayload(Guid? Id, string? Name, Guid HostId, string? Image, decimal Cpu, int MemoryMb, int DiskMb, string? Network,
-        int IdleMinutes, int TimeLimitMinutes, string? Repository, string? Branch, string? SetupCommands, List<SandboxAppProcess>? Apps, string? SavePaths);
+        int IdleMinutes, int TimeLimitMinutes, string? Repository, string? Branch, string? SetupCommands, List<SandboxAppProcess>? Apps, string? SavePaths,
+        string? AllowedHosts = null);
     public sealed record QuotaPayload(long Subject, int? MaxAtOnce, decimal? MaxCpu, int? MaxMemoryMb, decimal? HoursPerMonth, decimal? SpendPerMonth);
     public sealed record TaskPayload(string? Key, string? Title, string? WorkItemId);
     public sealed record RequestPayload(string? Template, TaskPayload? Task);
@@ -79,7 +80,7 @@ public sealed class SandboxesController : ControllerBase
     private static object TemplateView(SandboxTemplateDb t) => new
     {
         t.Id, t.Name, t.HostId, t.Image, t.Cpu, t.MemoryMb, t.DiskMb, t.Network, t.IdleMinutes, t.TimeLimitMinutes, t.Repository, t.Branch,
-        t.SetupCommands, apps = JsonSerializer.Deserialize<List<SandboxAppProcess>>(t.Apps), t.SavePaths,
+        t.SetupCommands, t.AllowedHosts, apps = JsonSerializer.Deserialize<List<SandboxAppProcess>>(t.Apps), t.SavePaths,
     };
 
     [HttpPost("sandbox-templates")]
@@ -90,6 +91,7 @@ public sealed class SandboxesController : ControllerBase
             DiskMb = p.DiskMb, Network = p.Network ?? "allowlist", IdleMinutes = p.IdleMinutes, TimeLimitMinutes = p.TimeLimitMinutes,
             Repository = p.Repository?.Trim() ?? "", Branch = p.Branch?.Trim() is { Length: > 0 } b ? b : "main", SetupCommands = p.SetupCommands ?? "",
             Apps = JsonSerializer.Serialize(p.Apps ?? new()), SavePaths = p.SavePaths ?? "",
+            AllowedHosts = p.AllowedHosts?.Trim() ?? "",
         }, ct))), ct);
 
     [HttpGet("sandbox-quotas")]
@@ -190,8 +192,18 @@ public sealed class SandboxesController : ControllerBase
     [HttpGet("sandboxes/{id:guid}/files/{fileId:guid}")]
     public Task<IActionResult> Download(Guid id, Guid fileId, CancellationToken ct) => Run(async me =>
     {
-        await _sandboxes.VisibleAsync(me, id, ct);
-        var file = await _db.SandboxFiles.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fileId && f.SandboxId == id, ct);
-        return file == null ? NotFound() : File(file.Content, "application/octet-stream", Path.GetFileName(file.Path));
+        var file = await _sandboxes.KeptFileAsync(me, id, fileId, ct);
+        return File(file.Content, file.Kind == "recording" ? "video/webm" : "application/octet-stream", Path.GetFileName(file.Path));
+    }, ct);
+
+    [HttpPost("sandboxes/{id:guid}/recording")]
+    public Task<IActionResult> StartRecording(Guid id, CancellationToken ct) =>
+        Run(async me => Ok(new { state = await _sandboxes.StartRecordingAsync(me, id, ct) }), ct);
+
+    [HttpDelete("sandboxes/{id:guid}/recording")]
+    public Task<IActionResult> StopRecording(Guid id, CancellationToken ct) => Run(async me =>
+    {
+        await _sandboxes.StopRecordingAsync(me, id, ct);
+        return NoContent();
     }, ct);
 }

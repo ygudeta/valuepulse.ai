@@ -24,6 +24,7 @@ type Sandbox = {
     stopsAt?: string;
     cpuPercent?: number;
     memoryUsed?: string;
+    recordingState?: string;
 };
 type Detail = {
     sandbox: Sandbox;
@@ -82,6 +83,22 @@ const values = (e: Event) => {
 };
 const optional = (s: string) => (s === "" ? null : Number(s));
 
+/** What was typed into each form. A redraw writes `value` back into the field, so it has to be what the person typed. */
+const drafts = () => {
+    let all: Record<string, Record<string, string>> = {};
+    return {
+        value: (form: string, name: string, saved: string | number) => all[form]?.[name] ?? saved,
+        keep: (form: string) => (e: Event) => {
+            const input = e.target as HTMLInputElement;
+            if (input.name) (all[form] ??= {})[input.name] = input.value;
+        },
+        clear: (form?: string) => {
+            if (form === undefined) all = {};
+            else delete all[form];
+        },
+    };
+};
+
 const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => {
     let tab = "Running",
         rows: Array<Sandbox> = [],
@@ -93,6 +110,7 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
         stopping = "",
         editing: Template | null = null,
         timer: any;
+    const typed = drafts();
 
     const run = async (fn: () => Promise<unknown>) => {
         error = "";
@@ -121,6 +139,7 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
         rows = [];
         stopping = "";
         editing = null;
+        typed.clear();
         load();
     };
 
@@ -240,19 +259,21 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
         <form
             data-sandbox-form
             aria-label="Add host"
+            oninput={typed.keep("host")}
             onsubmit={(e: Event) => {
                 const v = values(e),
                     form = e.target as HTMLFormElement;
                 run(async () => {
                     await api("/sandbox-hosts", "POST", { name: v.name, provider: "local-docker", ratePerHour: Number(v.rate) });
+                    typed.clear("host");
                     form.reset();
                     await load();
                 });
             }}
         >
             <h3>Add a Local Docker host</h3>
-            {field("Name", "name", { required: true, maxlength: 80 })}
-            {field("Rate per hour", "rate", { type: "number", min: 0, step: "0.01", value: "0" })}
+            {field("Name", "name", { required: true, maxlength: 80, value: typed.value("host", "name", "") })}
+            {field("Rate per hour", "rate", { type: "number", min: 0, step: "0.01", value: typed.value("host", "rate", "0") })}
             <button type="submit">Save host</button>
         </form>,
     ];
@@ -262,7 +283,9 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
     const templateTab = () => {
         const t = editing;
         const err = (name: string) => (fieldError.field == name ? fieldError.message! : "");
-        const value = (name: string, fallback: string | number = "") => ({ value: t?.[name] ?? fallback });
+        const form = t?.id ?? "new";
+        const value = (name: string, fallback: string | number = "") => ({ value: typed.value(form, name, t?.[name] ?? fallback) });
+        const chosen = (name: string, fallback: string) => String(typed.value(form, name, t?.[name] ?? fallback));
         return [
             table(
                 "Templates",
@@ -275,7 +298,7 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                         <td>{x.memoryMb} MB</td>
                         <td>{x.network}</td>
                         <td>
-                            <button type="button" onclick={() => (editing = x)}>
+                            <button type="button" onclick={() => (typed.clear(), (editing = x))}>
                                 Edit
                             </button>
                         </td>
@@ -288,9 +311,10 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                 key={t?.id ?? "new"}
                 data-sandbox-form
                 aria-label="Template"
+                oninput={typed.keep(form)}
                 onsubmit={(e: Event) => {
                     const v = values(e),
-                        form = e.target as HTMLFormElement;
+                        element = e.target as HTMLFormElement;
                     const apps = v.apps
                         .split("\n")
                         .filter((line) => line.trim())
@@ -309,7 +333,8 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                             timeLimitMinutes: Number(v.timeLimitMinutes),
                             apps,
                         });
-                        form.reset();
+                        typed.clear(form);
+                        element.reset();
                         editing = null;
                         await load();
                     });
@@ -321,7 +346,7 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                     <span>Host</span>
                     <select name="hostId" required>
                         {hosts.map((h) => (
-                            <option value={h.id} selected={t?.hostId == h.id}>
+                            <option value={h.id} selected={chosen("hostId", hosts[0]?.id ?? "") == h.id}>
                                 {h.name}
                             </option>
                         ))}
@@ -336,21 +361,22 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                     <select name="network">
                         {[
                             ["none", "None"],
-                            ["allowlist", "Allow list (no host can enforce it yet)"],
-                            ["open", "Open (no host can enforce it yet)"],
+                            ["allowlist", "Allow list"],
+                            ["open", "Open"],
                         ].map(([key, label]) => (
-                            <option value={key} selected={(t?.network ?? "none") == key}>
+                            <option value={key} selected={chosen("network", "allowlist") == key}>
                                 {label}
                             </option>
                         ))}
                     </select>
                 </label>
+                {field("Allowed hosts, one per line (used by Allow list)", "allowedHosts", { rows: 3, ...value("allowedHosts") }, err("allowedHosts"))}
                 {field("Idle timeout (minutes)", "idleMinutes", { type: "number", ...value("idleMinutes", 15) }, err("idleMinutes"))}
                 {field("Time limit (minutes)", "timeLimitMinutes", { type: "number", ...value("timeLimitMinutes", 120) }, err("timeLimitMinutes"))}
                 {field("Repository (https)", "repository", { required: true, ...value("repository") }, err("repository"))}
                 {field("Default branch", "branch", value("branch", "main"), err("branch"))}
                 {field("Setup commands, one per line", "setupCommands", { rows: 3, ...value("setupCommands") })}
-                {field("App processes, one per line: name | port | health path | command", "apps", { rows: 3, value: appLines(t) }, err("apps"))}
+                {field("App processes, one per line: name | port | health path | command", "apps", { rows: 3, value: typed.value(form, "apps", appLines(t)) }, err("apps"))}
                 {field("Paths to save on release, one per line", "savePaths", { rows: 2, ...value("savePaths") }, err("savePaths"))}
                 <p data-sandbox-note>Databases for sandboxes are not available yet: a sandbox starts without any.</p>
                 <button type="submit">Save template</button>
@@ -371,17 +397,19 @@ const List: m.ClosureComponent<{ access: Access }> = ({ attrs: { access } }) => 
                 key={q.subject}
                 data-sandbox-form
                 aria-label={`Limits: ${q.name}`}
+                oninput={typed.keep(`quota ${q.subject}`)}
                 onsubmit={(e: Event) => {
                     const v = values(e);
                     run(async () => {
                         await api("/sandbox-quotas", "POST", { subject: q.subject, ...Object.fromEntries(limits.map(([key]) => [key, optional(v[key])])) });
+                        typed.clear(`quota ${q.subject}`);
                         await load();
                     });
                 }}
             >
                 <h3>{q.name}</h3>
                 {limits.map(([key, label, used]) =>
-                    field(q.use ? `${label} (in use: ${q.use[used]})` : label, key, { type: "number", min: 0, step: "any", value: q.limit?.[key] ?? "", placeholder: "No limit" }),
+                    field(q.use ? `${label} (in use: ${q.use[used]})` : label, key, { type: "number", min: 0, step: "any", value: typed.value(`quota ${q.subject}`, key, q.limit?.[key] ?? ""), placeholder: "No limit" }),
                 )}
                 <button type="submit">Save limits</button>
             </form>
@@ -422,11 +450,23 @@ const One: m.ClosureComponent<{ id: string }> = ({ attrs: { id } }) => {
         }
         m.redraw();
     };
-    const download = async (fileId: string, path: string) => {
+    const videos: Record<string, string> = {};
+    const fetchFile = async (fileId: string) => {
         const res = await fetch(`${$V.api.endpoints.root}/sandboxes/${id}/files/${fileId}`, { credentials: "include" });
-        if (!res.ok) return $U.toast.open({ type: "error", message: "The download didn't work." });
+        if (res.ok) return URL.createObjectURL(await res.blob());
+        $U.toast.open({ type: "error", message: "The download didn't work." });
+        return null;
+    };
+    const play = async (fileId: string) => {
+        const url = await fetchFile(fileId);
+        if (url) videos[fileId] = url;
+        m.redraw();
+    };
+    const download = async (fileId: string, path: string) => {
+        const url = await fetchFile(fileId);
+        if (!url) return;
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(await res.blob());
+        a.href = url;
         a.download = path.split("/").pop() || "file";
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -435,7 +475,10 @@ const One: m.ClosureComponent<{ id: string }> = ({ attrs: { id } }) => {
     const timer = setInterval(() => data && ["Starting", "Ready", "Stopping"].includes(data.sandbox.state) && load(), 5000);
 
     return {
-        onremove: () => clearInterval(timer),
+        onremove: () => {
+            clearInterval(timer);
+            Object.values(videos).forEach((url) => URL.revokeObjectURL(url));
+        },
         view: () => {
             const s = data?.sandbox;
             const facts: Array<[string, m.Children]> = s
@@ -450,6 +493,7 @@ const One: m.ClosureComponent<{ id: string }> = ({ attrs: { id } }) => {
                       ["Started", when(s.createdAt)],
                       ["Ended", when(s.endedAt)],
                       ["Stops in", left(s.stopsAt)],
+                      ["Recording", s.recordingState === "Waiting" ? "Waiting for the host's recorder" : s.recordingState || "—"],
                   ]
                 : [];
             return (
@@ -483,13 +527,21 @@ const One: m.ClosureComponent<{ id: string }> = ({ attrs: { id } }) => {
                             ["Kind", "Path", "Size", "Actions"],
                             data!.files.map((f) => (
                                 <tr key={f.id}>
-                                    <td>{f.kind == "patch" ? "Unsaved work" : f.kind == "saved" ? "Saved" : "Uploaded"}</td>
+                                    <td>{f.kind == "patch" ? "Unsaved work" : f.kind == "saved" ? "Saved" : f.kind == "recording" ? "Recording" : "Uploaded"}</td>
                                     <td>{f.path}</td>
                                     <td>{f.size} bytes</td>
                                     <td>
                                         <button type="button" onclick={() => download(f.id, f.path)}>
                                             Download
                                         </button>
+                                        {f.kind == "recording" &&
+                                            (videos[f.id] ? (
+                                                <video controls src={videos[f.id]} aria-label={f.path} style="display:block;max-width:100%" />
+                                            ) : (
+                                                <button type="button" onclick={() => play(f.id)}>
+                                                    Play
+                                                </button>
+                                            ))}
                                     </td>
                                 </tr>
                             )),

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace ValuePulse.Backend.API.Services.Sandboxes;
 
-public sealed record SandboxSpec(Guid SandboxId, string Image, decimal Cpu, int MemoryMb, string Network);
+public sealed record SandboxSpec(Guid SandboxId, string Image, decimal Cpu, int MemoryMb, string Network, string AllowedHosts = "");
 public sealed record SandboxExec(int ExitCode, byte[] Output, bool Truncated)
 {
     public string Text => Encoding.UTF8.GetString(Output);
@@ -31,6 +31,19 @@ public interface ISandboxProvider
     Task DestroyAsync(string id, CancellationToken ct);
     /// <summary>Containers of this installation: sandbox id → container id.</summary>
     Task<IReadOnlyDictionary<Guid, string>> ListAsync(CancellationToken ct);
+
+    /// <summary>Why this image may not run here; null when it may.</summary>
+    string? ImageProblem(string image) => null;
+
+    /// <summary>Memory the host has free right now; null when the provider manages capacity itself.</summary>
+    Task<long?> FreeMemoryMbAsync(CancellationToken ct) => Task.FromResult<long?>(null);
+
+    /// <summary>Disk the sandbox has used, in KB; null when it could not be measured.</summary>
+    async Task<long?> DiskKbAsync(string id, CancellationToken ct)
+    {
+        var result = await ExecAsync(id, "du -skx /tmp 2>/dev/null | cut -f1", TimeSpan.FromMinutes(1), 64, null, ct);
+        return long.TryParse(result.Text.Trim(), out var kb) ? kb : null;
+    }
 }
 
 public static class SandboxProviderCatalog
@@ -110,12 +123,16 @@ public sealed class LocalDockerProvider : ISandboxProvider
     private const string SandboxLabel = "valuepulse.sandbox";
     private const string InstanceLabel = "valuepulse.instance";
     private const string User = "1000:1000";
+    private const string NamePrefix = "vp-sandbox-";
+    private const string ProxyAlias = "vp-proxy";
     private static readonly TimeSpan Quick = TimeSpan.FromSeconds(60);
 
     private readonly ISandboxProcessRunner _runner;
     private readonly bool _enabled;
     private readonly string _docker;
     private readonly string _instance;
+    private readonly string _baseImage;
+    private readonly string[] _allowedImages;
 
     public LocalDockerProvider(ISandboxProcessRunner runner, IConfiguration config)
     {
@@ -125,10 +142,20 @@ public sealed class LocalDockerProvider : ISandboxProvider
         // copies of this server with their own databases must not remove each other's containers
         var key = config["Sandboxes:InstanceId"] ?? config.GetConnectionString("DefaultConnection") ?? Environment.MachineName;
         _instance = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
+        // built from deploy/sandbox: it runs the egress proxy and reads the host's free memory
+        _baseImage = config["Sandboxes:LocalDocker:BaseImage"] is { Length: > 0 } image ? image : "valuepulse/sandbox:1";
+        // only the operator decides what may run on the server's engine
+        _allowedImages = (config["Sandboxes:LocalDocker:AllowedImages"] is { Length: > 0 } list ? list : "valuepulse/sandbox:*")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     public string Key => SandboxProviderCatalog.LocalDocker;
-    public IReadOnlyCollection<string> EnforcedNetworks { get; } = new[] { "none" };
+    public IReadOnlyCollection<string> EnforcedNetworks { get; } = new[] { "none", "allowlist", "open" };
+
+    public string? ImageProblem(string image) =>
+        _allowedImages.Any(a => a.EndsWith('*') ? image.StartsWith(a[..^1], StringComparison.Ordinal) : image == a)
+            ? null
+            : $"This server only runs these images: {string.Join(", ", _allowedImages)}. An operator can add more (Sandboxes:LocalDocker:AllowedImages).";
 
     private async Task<ProcessResult> DockerAsync(IReadOnlyList<string> args, CancellationToken ct, TimeSpan? timeout = null, Stream? input = null, int cap = 1_048_576)
     {
@@ -152,29 +179,103 @@ public sealed class LocalDockerProvider : ISandboxProvider
         return new SandboxCapacity(cpu, bytes / (1024 * 1024));
     }
 
-    public IReadOnlyList<string> CreateArguments(SandboxSpec spec) => new[]
+    public async Task<long?> FreeMemoryMbAsync(CancellationToken ct)
+    {
+        // /proc/meminfo inside a container is that of the engine's host
+        var result = await DockerAsync(new[] { "run", "--rm", "--network", "none", "--user", User, "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges", "--entrypoint", "cat", _baseImage, "/proc/meminfo" }, ct);
+        var line = Encoding.UTF8.GetString(result.Output).Split('\n').FirstOrDefault(l => l.StartsWith("MemAvailable:", StringComparison.Ordinal));
+        var parts = line?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (result.ExitCode != 0 || parts is not { Length: >= 2 } || !long.TryParse(parts[1], out var kb))
+            throw new SandboxException(409, $"The host's free memory could not be read. Check that the image {_baseImage} is on the host.");
+        return kb / 1024;
+    }
+
+    public async Task<long?> DiskKbAsync(string id, CancellationToken ct)
+    {
+        // everything the container has written, wherever it wrote it
+        var result = await DockerAsync(new[] { "container", "inspect", "--size", "--format", "{{.SizeRw}}", id }, ct);
+        return result.ExitCode == 0 && long.TryParse(Encoding.UTF8.GetString(result.Output).Trim(), out var bytes) ? bytes / 1024 : null;
+    }
+
+    public IReadOnlyList<string> CreateArguments(SandboxSpec spec)
+    {
+        var args = new List<string>
+        {
+            "run", "-d",
+            "--name", $"{NamePrefix}{spec.SandboxId:N}",
+            "--label", $"{SandboxLabel}={spec.SandboxId}",
+            "--label", $"{InstanceLabel}={_instance}",
+            "--network", spec.Network == "none" ? "none" : $"vp-net-{spec.SandboxId:N}",
+            "--user", User,
+            "--cap-drop", "ALL",
+            "--security-opt", "no-new-privileges",
+            "--pids-limit", "512",
+            "--cpus", spec.Cpu.ToString(CultureInfo.InvariantCulture),
+            "--memory", $"{spec.MemoryMb}m",
+            "--memory-swap", $"{spec.MemoryMb}m",
+            "--shm-size", "256m",
+            "--env", "HOME=/tmp",
+            "--env", "DISPLAY=:99",
+        };
+        if (spec.Network != "none")
+        {
+            var proxy = $"{Uri.UriSchemeHttp}{Uri.SchemeDelimiter}{ProxyAlias}:3128";
+            foreach (var name in new[] { "HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy" }) args.AddRange(new[] { "--env", $"{name}={proxy}" });
+            foreach (var name in new[] { "NO_PROXY", "no_proxy" }) args.AddRange(new[] { "--env", $"{name}=localhost,127.0.0.1" });
+        }
+        args.AddRange(new[] { "--entrypoint", "sleep", spec.Image, "infinity" });
+        return args;
+    }
+
+    /// <summary>The only way out of a sandbox with a network: a proxy that refuses private addresses and, on an allow list, other hosts.</summary>
+    public IReadOnlyList<string> ProxyArguments(SandboxSpec spec) => new[]
     {
         "run", "-d",
-        "--name", $"vp-sandbox-{spec.SandboxId:N}",
-        "--label", $"{SandboxLabel}={spec.SandboxId}",
+        "--name", $"vp-proxy-{spec.SandboxId:N}",
         "--label", $"{InstanceLabel}={_instance}",
-        "--network", "none",
+        "--network", "bridge",
         "--user", User,
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
-        "--pids-limit", "512",
-        "--cpus", spec.Cpu.ToString(CultureInfo.InvariantCulture),
-        "--memory", $"{spec.MemoryMb}m",
-        "--memory-swap", $"{spec.MemoryMb}m",
-        "--env", "HOME=/tmp",
-        "--entrypoint", "sleep",
-        spec.Image, "infinity",
+        "--pids-limit", "64",
+        "--cpus", "0.5",
+        "--memory", "128m",
+        "--env", $"VP_MODE={spec.Network}",
+        "--env", $"VP_ALLOWED={spec.AllowedHosts}",
+        "--entrypoint", "node",
+        _baseImage, "/opt/vp/egress-proxy.js",
     };
 
-    public Task<string> CreateAsync(SandboxSpec spec, CancellationToken ct)
+    private async Task CreateNetworkAsync(SandboxSpec spec, CancellationToken ct)
     {
-        if (!EnforcedNetworks.Contains(spec.Network)) throw new SandboxException(409, "Local Docker can only enforce the network policy None.");
-        return CheckedAsync(CreateArguments(spec), ct, TimeSpan.FromMinutes(10)); // may pull the image
+        // older engines silently ignore the isolated gateway and would leave the host reachable
+        var version = await CheckedAsync(new[] { "version", "--format", "{{.Server.Version}}" }, ct);
+        if (!int.TryParse(version.Split('.')[0], out var major) || major < 28)
+            throw new SandboxException(409, "Allow list and Open need Docker Engine 28 or newer. Use the network policy None on this host.");
+        var network = $"vp-net-{spec.SandboxId:N}";
+        await CheckedAsync(new[] { "network", "create", "--internal", "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated",
+            "--label", $"{InstanceLabel}={_instance}", network }, ct);
+        await CheckedAsync(ProxyArguments(spec), ct, TimeSpan.FromMinutes(5));
+        await CheckedAsync(new[] { "network", "connect", "--alias", ProxyAlias, network, $"vp-proxy-{spec.SandboxId:N}" }, ct);
+    }
+
+    public async Task<string> CreateAsync(SandboxSpec spec, CancellationToken ct)
+    {
+        if (!EnforcedNetworks.Contains(spec.Network)) throw new SandboxException(409, "Local Docker can't enforce this network policy.");
+        if (ImageProblem(spec.Image) is { } problem) throw new SandboxException(409, problem);
+        var name = $"{NamePrefix}{spec.SandboxId:N}";
+        try
+        {
+            if (spec.Network != "none") await CreateNetworkAsync(spec, ct);
+            await CheckedAsync(CreateArguments(spec), ct, TimeSpan.FromMinutes(10)); // may pull the image
+        }
+        catch
+        {
+            try { await DestroyAsync(name, CancellationToken.None); } catch (SandboxException) { /* the sweep retries containers */ }
+            throw;
+        }
+        return name; // the proxy and network are found from it
     }
 
     public async Task<SandboxExec> ExecAsync(string id, string script, TimeSpan timeout, int cap, Stream? input, CancellationToken ct)
@@ -217,11 +318,15 @@ public sealed class LocalDockerProvider : ISandboxProvider
         var result = await DockerAsync(new[] { "rm", "-f", "-v", id }, ct);
         if (result.ExitCode != 0 && !result.Error.Contains("No such container", StringComparison.OrdinalIgnoreCase))
             throw new SandboxException(409, "The container could not be removed.");
+        if (!id.StartsWith(NamePrefix, StringComparison.Ordinal)) return;
+        var suffix = id[NamePrefix.Length..];
+        await DockerAsync(new[] { "rm", "-f", "-v", $"vp-proxy-{suffix}" }, ct); // neither exists with the policy None
+        await DockerAsync(new[] { "network", "rm", $"vp-net-{suffix}" }, ct);
     }
 
     public async Task<IReadOnlyDictionary<Guid, string>> ListAsync(CancellationToken ct)
     {
-        var text = await CheckedAsync(new[] { "ps", "-a", "--no-trunc", "--filter", $"label={InstanceLabel}={_instance}", "--format", "{{.Label \"" + SandboxLabel + "\"}};{{.ID}}" }, ct);
+        var text = await CheckedAsync(new[] { "ps", "-a", "--no-trunc", "--filter", $"label={InstanceLabel}={_instance}", "--format", "{{.Label \"" + SandboxLabel + "\"}};{{.Names}}" }, ct);
         var found = new Dictionary<Guid, string>();
         foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {

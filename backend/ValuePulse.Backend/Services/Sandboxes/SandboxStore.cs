@@ -92,6 +92,9 @@ public sealed class SandboxDb
     public int TimeLimitMinutes { get; set; }
     public decimal RatePerHour { get; set; }
     public string SavePaths { get; set; } = "";
+    /// <summary>Null, "Recording", or "Waiting" for the host's recorder to be free.</summary>
+    public string? RecordingState { get; set; }
+    public DateTime? RecordingAskedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? EndedAt { get; set; }
     public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
@@ -117,7 +120,7 @@ public sealed class SandboxFileDb
     [Key] public Guid Id { get; set; } = Guid.NewGuid();
     public Guid SandboxId { get; set; }
     public long CompanyId { get; set; }
-    /// <summary>"upload", "saved" or "patch".</summary>
+    /// <summary>"upload", "saved", "patch" or "recording".</summary>
     public string Kind { get; set; } = "";
     public string Path { get; set; } = "";
     public byte[] Content { get; set; } = Array.Empty<byte>();

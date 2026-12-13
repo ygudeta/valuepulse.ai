@@ -66,12 +66,16 @@ public sealed partial class SandboxService
     private readonly SandboxCoordinator _shared;
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<SandboxService> _log;
+    private readonly IAgentProfileStore? _profiles;
 
     public SandboxService(SandboxDbContext db, AppDbContext app, IEnumerable<ISandboxProvider> providers, ISandboxCheckout checkout,
-        AccessEventLog audit, SandboxCoordinator shared, IServiceScopeFactory scopes, ILogger<SandboxService> log)
+        AccessEventLog audit, SandboxCoordinator shared, IServiceScopeFactory scopes, ILogger<SandboxService> log, IAgentProfileStore? profiles = null)
     {
-        (_db, _app, _providers, _checkout, _audit, _shared, _scopes, _log) = (db, app, providers, checkout, audit, shared, scopes, log);
+        (_db, _app, _providers, _checkout, _audit, _shared, _scopes, _log, _profiles) = (db, app, providers, checkout, audit, shared, scopes, log, profiles);
     }
+
+    [GeneratedRegex(@"^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")] private static partial Regex HostNameRule();
+    private static string[] HostNames(string text) => text.Split(new[] { ',', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries);
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")] private static partial Regex TaskKeyRule();
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._/:-]{0,200}(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[a-f0-9]{64})$")] private static partial Regex ImageRule();
@@ -101,8 +105,12 @@ public sealed partial class SandboxService
         if (!me.CanManage) throw new SandboxException(403, "You need the Manage sandboxes permission.");
     }
 
-    private Task AuditAsync(long company, string resource, long user, string action, bool allowed, string detail) =>
-        _audit.WriteAsync(company, "sandbox", resource, user, action, allowed, "sandbox", detail: SandboxMask.Apply(detail), collapse: false);
+    private async Task AuditAsync(long company, string resource, long user, string action, bool allowed, string detail)
+    {
+        // not WriteAsync: for agents it drops the detail, and here the task, exit code and reason are the record
+        try { await _audit.WriteRequiredAsync(company, "sandbox", resource, user, action, allowed, SandboxMask.Apply(detail)); }
+        catch (Exception e) { _log.LogWarning(e, "Could not record {Action} of sandbox {Id}", action, resource); }
+    }
 
     // ── hosts, templates, quotas ────────────────────────────────────────────
 
@@ -156,6 +164,8 @@ public sealed partial class SandboxService
         if (t.MemoryMb is < 128 or > 262_144) return ("memoryMb", "Memory must be between 128 MB and 256 GB.");
         if (t.DiskMb is < 128 or > 1_048_576) return ("diskMb", "Disk must be between 128 MB and 1 TB.");
         if (t.Network is not ("none" or "allowlist" or "open")) return ("network", "Pick None, Allow list or Open.");
+        if (HostNames(t.AllowedHosts) is var names && (names.Length > 100 || names.Any(n => n.Length > 253 || !HostNameRule().IsMatch(n))))
+            return ("allowedHosts", "List host names such as registry.example.org or *.example.org, without addresses or ports.");
         if (t.IdleMinutes is < 1 or > 1440) return ("idleMinutes", "Idle timeout must be between 1 minute and 24 hours.");
         if (t.TimeLimitMinutes is < 1 or > 10_080) return ("timeLimitMinutes", "Time limit must be between 1 minute and 7 days.");
         if (!Uri.TryCreate(t.Repository, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.UserInfo.Length > 0
@@ -175,7 +185,9 @@ public sealed partial class SandboxService
     {
         NeedManage(me);
         if (TemplateProblem(input) is { } problem) throw new SandboxException(400, problem.Message) { Data = { ["field"] = problem.Field } };
-        if (!await _db.SandboxHosts.AnyAsync(h => h.Id == input.HostId && h.CompanyId == me.CompanyId, ct)) throw new SandboxException(400, "Pick a host.");
+        var host = await _db.SandboxHosts.AsNoTracking().FirstOrDefaultAsync(h => h.Id == input.HostId && h.CompanyId == me.CompanyId, ct)
+            ?? throw new SandboxException(400, "Pick a host.");
+        if (Provider(host.Provider).ImageProblem(input.Image) is { } notAllowed) throw new SandboxException(400, notAllowed) { Data = { ["field"] = "image" } };
         var existing = await _db.SandboxTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == input.Id, ct);
         if (existing != null && existing.CompanyId != me.CompanyId) throw new SandboxException(404, "Not found.");
         input.CompanyId = me.CompanyId;
@@ -254,8 +266,26 @@ public sealed partial class SandboxService
     {
         var name = await _app.Users.AsNoTracking().Where(u => u.Id == user).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "";
         var (shortName, title) = AgentRules.Split(name);
-        var slug = Regex.Replace($"{shortName} {title}".ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        var external = await ExternalIdAsync(user);
+        var slug = Regex.Replace((external ?? $"{shortName} {title}").ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
         return slug.Length == 0 ? $"user-{user}" : slug;
+    }
+
+    /// <summary>The id an agent is known by outside, when its profile has one.</summary>
+    private async Task<string?> ExternalIdAsync(long user)
+    {
+        if (_profiles == null) return null;
+        var company = await _app.Users.AsNoTracking().Where(u => u.Id == user).Select(u => u.CompanyId).FirstOrDefaultAsync();
+        try
+        {
+            var profiles = await _profiles.ForCompanyAsync(Convert.ToInt64(company));
+            return profiles.TryGetValue(user, out var profile) && !string.IsNullOrWhiteSpace(profile.ExternalId) ? profile.ExternalId : null;
+        }
+        catch (Exception e)
+        {
+            _log.LogWarning(e, "Could not read the profile of agent {User}", user);
+            return null; // the name still gives a usable branch
+        }
     }
 
     public async Task<SandboxDb> RequestAsync(SandboxCaller me, string? template, string? taskKey, string? taskTitle, CancellationToken ct)
@@ -272,10 +302,9 @@ public sealed partial class SandboxService
         var t = templates.FirstOrDefault(x => x.Id.ToString() == template) ?? templates.FirstOrDefault(x => x.Name == template)
             ?? throw new SandboxException(404, "No such template.");
 
-        SandboxDb sandbox;
-        string? refusal;
-        await _shared.Reserve.WaitAsync(ct);
-        try
+        SandboxDb sandbox = null!;
+        string? refusal = null;
+        var existing = await LockedAsync(async () =>
         {
             var open = await _db.Sandboxes.FirstOrDefaultAsync(s => s.CompanyId == me.CompanyId && s.AgentId == me.UserId && s.TaskKey == taskKey
                 && (s.State == SandboxStates.Starting || s.State == SandboxStates.Ready), ct);
@@ -285,7 +314,7 @@ public sealed partial class SandboxService
                 ?? throw new SandboxException(409, "The template's host no longer exists.");
             var provider = Provider(host.Provider);
             if (!provider.EnforcedNetworks.Contains(t.Network))
-                throw new SandboxException(409, $"{host.Name} can't enforce this template's network policy yet. Only None is supported.");
+                throw new SandboxException(409, $"{host.Name} can't enforce this template's network policy.");
 
             var user = await _app.Users.AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct);
             sandbox = new SandboxDb
@@ -300,11 +329,15 @@ public sealed partial class SandboxService
             var reserved = await _db.Sandboxes.Where(s => s.HostId == host.Id && SandboxStates.Live.Contains(s.State)).SumAsync(s => s.MemoryMb, ct);
             if (refusal == null && host.MemoryMbCapacity > 0 && reserved + t.MemoryMb > host.MemoryMbCapacity)
                 refusal = $"The host lacks free memory: {host.MemoryMbCapacity - reserved} MB free, {t.MemoryMb} MB needed. Ask someone with Manage sandboxes.";
+            // what is really free on the host, not only what sandboxes have reserved
+            if (refusal == null && await provider.FreeMemoryMbAsync(ct) is { } free && free < t.MemoryMb)
+                refusal = $"The host lacks free memory: {free} MB free, {t.MemoryMb} MB needed. Ask someone with Manage sandboxes.";
             if (refusal != null) (sandbox.State, sandbox.Reason, sandbox.EndedAt) = (SandboxStates.Refused, refusal, DateTime.UtcNow);
             _db.Sandboxes.Add(sandbox);
             await _db.SaveChangesAsync(ct);
-        }
-        finally { _shared.Reserve.Release(); }
+            return (SandboxDb?)null;
+        }, ct);
+        if (existing != null) return existing;
 
         await AuditAsync(me.CompanyId, sandbox.Id.ToString(), me.UserId, "sandbox.request", refusal == null, $"task {taskKey}, template {t.Name}{(refusal == null ? "" : ": " + refusal)}");
         if (refusal != null) throw new SandboxException(429, refusal);
@@ -347,7 +380,8 @@ public sealed partial class SandboxService
         {
             provider = await ProviderOfAsync(sandbox.HostId, ct);
             await StepAsync("Creating container");
-            sandbox.ContainerId = await provider.CreateAsync(new SandboxSpec(id, template.Image, template.Cpu, template.MemoryMb, template.Network), ct);
+            sandbox.ContainerId = await provider.CreateAsync(new SandboxSpec(id, template.Image, template.Cpu, template.MemoryMb, template.Network,
+                string.Join(',', HostNames(template.AllowedHosts))), ct);
             await StepAsync("Checking out");
             await _checkout.CloneAsync(template.Repository, template.Branch, folder, ct);
             await provider.CopyInAsync(sandbox.ContainerId, folder, Workspace, ct);
@@ -364,6 +398,8 @@ public sealed partial class SandboxService
                 await RunAsync($"for i in $(seq 1 60); do curl -fsS -o /dev/null {Quote($"http://127.0.0.1:{app.Port}{app.HealthPath}")} && exit 0; sleep 2; done; tail -n 5 /tmp/app-{app.Name}.log; exit 1",
                     TimeSpan.FromMinutes(4), $"The app process '{app.Name}' did not pass its health check");
             }
+            await StepAsync("Checking browser and recorder");
+            await StartScreenAsync(provider, sandbox.ContainerId, ct);
             ct.ThrowIfCancellationRequested();
             (sandbox.State, sandbox.Step, sandbox.LastActivityAt) = (SandboxStates.Ready, null, DateTime.UtcNow);
             await _db.SaveChangesAsync(ct);
@@ -439,10 +475,11 @@ public sealed partial class SandboxService
                 }
                 await provider.DestroyAsync(sandbox.ContainerId, ct); // on failure it stays Stopping and is retried
             }
-            (sandbox.State, sandbox.Step, sandbox.EndedAt) = (SandboxStates.Removed, null, DateTime.UtcNow);
+            (sandbox.State, sandbox.Step, sandbox.EndedAt, sandbox.RecordingState) = (SandboxStates.Removed, null, DateTime.UtcNow, null);
             await _db.SaveChangesAsync(ct);
             await AuditAsync(sandbox.CompanyId, id.ToString(), by, sandbox.StopReason == Released ? "sandbox.release" : "sandbox.stop", true,
                 $"agent {sandbox.AgentName}, task {sandbox.TaskKey}: {sandbox.StopReason}");
+            await NextRecordingAsync(sandbox.HostId, ct);
         }
         finally { gate.Release(); }
     }
@@ -462,6 +499,8 @@ public sealed partial class SandboxService
         {
             SandboxId = sandbox.Id, CompanyId = sandbox.CompanyId, Kind = kind, Path = path, Content = content, Size = content.Length,
         });
+
+        if (sandbox.RecordingState == Recording) await FinishRecordingAsync(provider, sandbox, ct);
 
         // everything since the checkout: unsaved changes, new files and commits that went nowhere
         var patch = await Collect($"cd {Workspace} && git add -A && git diff --cached --binary {sandbox.BaseCommit}");
@@ -635,7 +674,7 @@ public sealed partial class SandboxService
         return new
         {
             s.Id, s.AgentId, s.AgentName, s.TaskKey, s.TaskTitle, s.TemplateName, s.HostName, s.Branch, s.State, s.Step, s.Reason, s.StopReason,
-            s.Cpu, s.MemoryMb, s.DiskMb, s.CreatedAt, s.EndedAt,
+            s.Cpu, s.MemoryMb, s.DiskMb, s.CreatedAt, s.EndedAt, s.RecordingState,
             StopsAt = !live ? (DateTime?)null : idle < timeLimit && !_shared.IsBusy(s.Id) ? idle : timeLimit,
             CpuPercent = usage?.CpuPercent, MemoryUsed = usage?.Memory,
         };
@@ -674,8 +713,7 @@ public sealed partial class SandboxService
                 else if (!_shared.IsBusy(s.Id) && now >= s.LastActivityAt.AddMinutes(s.IdleMinutes)) reason = $"Idle for {s.IdleMinutes} min";
                 else
                 {
-                    var disk = await provider.ExecAsync(s.ContainerId!, "du -skx /tmp 2>/dev/null | cut -f1", TimeSpan.FromMinutes(1), 64, null, ct);
-                    if (long.TryParse(disk.Text.Trim(), out var kb) && kb > s.DiskMb * 1024L) reason = "Over the disk limit";
+                    if (await provider.DiskKbAsync(s.ContainerId!, ct) is { } kb && kb > s.DiskMb * 1024L) reason = "Over the disk limit";
                 }
                 if (reason == null) continue;
                 try
@@ -683,7 +721,8 @@ public sealed partial class SandboxService
                     if (reason == "Container no longer exists")
                     {
                         var row = await _db.Sandboxes.FirstAsync(x => x.Id == s.Id, ct);
-                        (row.State, row.StopReason, row.EndedAt) = (SandboxStates.Removed, reason, now);
+                        await provider.DestroyAsync(s.ContainerId!, ct); // its proxy and network may still be there
+                        (row.State, row.StopReason, row.EndedAt, row.RecordingState) = (SandboxStates.Removed, reason, now, null);
                         await _db.SaveChangesAsync(ct);
                         await AuditAsync(s.CompanyId, s.Id.ToString(), s.AgentId, "sandbox.stop", true, $"task {s.TaskKey}: {reason}");
                     }
@@ -699,6 +738,7 @@ public sealed partial class SandboxService
                 try { await provider.DestroyAsync(container, ct); }
                 catch (SandboxException e) { _log.LogWarning("Orphan sandbox {Id}: {Message}", sandbox, e.Message); }
             }
+            foreach (var host in hosts) await NextRecordingAsync(host, ct);
         }
     }
 }

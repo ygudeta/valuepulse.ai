@@ -176,7 +176,7 @@ public sealed partial class AccessManagementController : ControllerBase
                     key = p.Key, label = p.Label,
                     description = Special.GetValueOrDefault($"{sc.Key}:{p.Key}") ?? Describe(sc.Key, p.Key, p.Label),
                     sources = ea.Permissions.GetValueOrDefault($"{sc.Key}:{p.Key}") ?? new List<PermissionSource>(),
-                    canGrant = Can(sc.Key, p.Key),
+                    canGrant = DirectoryGuard.MayGrant(User, sc.Key, p.Key),
                 }),
             }),
             total = ea.Permissions.Count,

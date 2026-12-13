@@ -198,7 +198,13 @@ public sealed class CollabChatService
         var c = await VisibleAsync(companyId, userId, channelId, ct);
         if (c.Kind == "dm") throw new CollabException(400, "You can't leave a direct message.");
         var me = await _db.CollabChannelMembers.FirstOrDefaultAsync(m => m.ChannelId == channelId && m.UserId == userId, ct);
-        if (me != null) { _db.CollabChannelMembers.Remove(me); await _db.SaveChangesAsync(ct); }
+        if (me != null)
+        {
+            _db.CollabChannelMembers.Remove(me);
+            // access that came with the channel goes in the same save
+            if (c.Kind == "channel" && c.Private) await CeremonyAccess.RevokeAsync(_db, companyId, channelId, userId, ct);
+            await _db.SaveChangesAsync(ct);
+        }
         return new { ok = true };
     }
 

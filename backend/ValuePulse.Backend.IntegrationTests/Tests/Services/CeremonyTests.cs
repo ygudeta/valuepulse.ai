@@ -214,6 +214,88 @@ public class CeremonyTests
         (await rig.Db.WikiPages.AsNoTracking().SingleAsync(p => p.Id == notes)).SpaceId.Should().Be(space.Id);
     }
 
+    private static async Task<long> RestrictedSpec(Rig rig, long spaceOwner, params long[] viewers)
+    {
+        rig.Db.WikiSpaces.Add(new WikiSpaceDb { Id = 100, CompanyId = Company, Name = "factory-test closed", Visibility = "restricted", OwnerUserId = spaceOwner });
+        foreach (var v in viewers) rig.Db.WikiSpaceMembers.Add(new WikiSpaceMemberDb { SpaceId = 100, UserId = v, Role = "viewer" });
+        rig.Db.WikiPages.Add(new WikiPageDb { Id = 500, SpaceId = 100, Title = "factory-test PRD", ContentHtml = "<p>Closed text</p>", ContentText = "Closed text", OwnerUserId = spaceOwner, CreatedBy = spaceOwner });
+        await rig.Db.SaveChangesAsync();
+        return JsonSerializer.SerializeToElement(await rig.Svc.ScheduleAsync(Company, Owner,
+            new CeremonyInput("design", "factory-test design", rig.Private, DateTime.UtcNow.AddHours(1), false, new() { Atlas }, new() { Ana }, 500, null), default))
+            .GetProperty("id").GetInt64();
+    }
+
+    [Fact]
+    public async Task A_space_someone_else_named_like_the_notes_space_is_never_used()
+    {
+        var rig = new Rig();
+        rig.Db.WikiSpaces.Add(new WikiSpaceDb { Id = 100, CompanyId = Company, Name = "Ceremony notes · #factory-test-team", Visibility = "restricted", OwnerUserId = Bea });
+        await rig.Db.SaveChangesAsync();
+        var first = await rig.Schedule(rig.Private);
+        var second = await rig.Schedule(rig.Private);
+        foreach (var id in new[] { first, second })
+        {
+            await rig.Svc.StartAsync(Company, Owner, id, default);
+            await rig.Svc.EndAsync(Company, Owner, id, default);
+        }
+
+        var space = (await rig.Row(first)).NotesSpaceId!.Value;
+        space.Should().NotBe(100);
+        (await rig.Row(second)).NotesSpaceId.Should().Be(space, "the space a ceremony made is used again");
+        (await rig.Db.WikiSpaces.AsNoTracking().SingleAsync(s => s.Id == space)).OwnerUserId.Should().Be(0, "an owner would keep access after leaving");
+        (await rig.Db.WikiPages.AsNoTracking().AnyAsync(p => p.SpaceId == 100)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Leaving_a_private_channel_removes_the_notes_access_and_drawing_shares()
+    {
+        var rig = new Rig();
+        var id = await rig.Schedule(rig.Private);
+        await rig.Svc.StartAsync(Company, Owner, id, default);
+        await rig.Svc.EndAsync(Company, Owner, id, default);
+        var file = Guid.NewGuid();
+        var row = await rig.Db.CollabCeremonies.FirstAsync(c => c.Id == id);
+        row.State.Drawings.Add(new CeremonyDrawing { Title = "User flow", FileId = file });
+        rig.Db.Entry(row).Property(x => x.State).IsModified = true;
+        rig.Db.WorkIqShares.Add(new WorkIqShareDb { Id = Guid.NewGuid(), CompanyId = Company, FileId = file, UserId = Ana, Role = "viewer", CreatedBy = Atlas });
+        await rig.Db.SaveChangesAsync();
+
+        await CeremonyAccess.RevokeAsync(rig.Db, Company, rig.Private, Ana, default);
+        await rig.Db.SaveChangesAsync();
+
+        (await rig.Db.WikiSpaceMembers.AsNoTracking().Select(m => m.UserId).ToListAsync()).Should().Equal(Owner);
+        (await rig.Db.WorkIqShares.AsNoTracking().AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_design_session_stops_when_someone_in_the_channel_cannot_read_the_spec()
+    {
+        var rig = new Rig();
+        var id = await RestrictedSpec(rig, Owner, Ana);
+        // joins the channel after the session was scheduled
+        rig.Db.CollabChannelMembers.Add(new CollabChannelMemberDb { ChannelId = rig.Private, UserId = Bea });
+        await rig.Db.SaveChangesAsync();
+        await rig.Svc.StartAsync(Company, Owner, id, default);
+
+        var state = (await rig.Row(id)).State;
+        state.Messages.Should().ContainSingle().Which.Text.Should().Contain("stopped discussing");
+        state.Drawings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_organiser_who_can_only_read_the_spec_can_still_end_the_session()
+    {
+        var rig = new Rig();
+        var id = await RestrictedSpec(rig, Ana, Owner);
+        await rig.Svc.StartAsync(Company, Owner, id, default);
+        await rig.Svc.EndAsync(Company, Owner, id, default);
+
+        var row = await rig.Row(id);
+        row.Status.Should().Be("ended");
+        row.State.Messages.Last().Text.Should().Contain("spec page was not updated");
+        (await rig.Db.WikiPages.AsNoTracking().SingleAsync(p => p.Id == 500)).ContentHtml.Should().Be("<p>Closed text</p>");
+    }
+
     [Fact]
     public async Task A_due_ceremony_starts_by_itself_once()
     {

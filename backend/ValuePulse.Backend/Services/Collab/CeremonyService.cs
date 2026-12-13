@@ -26,6 +26,8 @@ public sealed class CeremonyService
     public const string RestrictedTitle = "Restricted item";
     public const string RoomPrefix = "ceremony-";
     private const string TrackerPlaceholder = "Ceremony action item (restricted)";
+    private const string PrdClosed = "Not everyone in this channel can open the spec page, so the agents stopped discussing it.";
+    private const string PrdHidden = "Hidden: you can't open the spec page.";
     private static readonly ConcurrentDictionary<long, SemaphoreSlim> Locks = new();
     private static readonly string[] Types = { "standup", "design", "retro" };
 
@@ -67,6 +69,17 @@ public sealed class CeremonyService
             people = people.Where(u => members.Contains(u.Id));
         }
         return await people.Select(u => u.Id).ToListAsync(ct);
+    }
+
+    /// <summary>Whether everyone in the channel may read the page, as of now.</summary>
+    private async Task<bool> AllCanReadAsync(long companyId, Guid channelId, long? prd, CancellationToken ct)
+    {
+        if (prd is not long page) return false;
+        if (await _db.WikiPages.AnyAsync(p => p.Id == page && p.TrashedAt == null && p.Space!.CompanyId == companyId && p.Space.ArchivedAt == null && p.Space.Visibility == "company", ct)) return true;
+        var wiki = _services.GetRequiredService<WikiService>();
+        foreach (var reader in await AudienceAsync(companyId, channelId, ct))
+            if (!(await wiki.VisiblePagesAsync(companyId, reader, new[] { page }, ct)).Contains(page)) return false;
+        return true;
     }
 
     private async Task<CeremonyDb> RequireAsync(long companyId, long userId, long id, CancellationToken ct)
@@ -187,11 +200,8 @@ public sealed class CeremonyService
             var wiki = _services.GetRequiredService<WikiService>();
             await wiki.GetPageAsync(companyId, userId, false, page, ct);
             // the agents discuss the page in front of the channel, so everyone there must be allowed to read it
-            var open = await _db.WikiPages.AnyAsync(p => p.Id == page && p.Space!.Visibility == "company", ct);
-            if (!open)
-                foreach (var reader in await AudienceAsync(companyId, channel.Id, ct))
-                    if (!(await wiki.VisiblePagesAsync(companyId, reader, new[] { page }, ct)).Contains(page))
-                        throw new CollabException(400, $"Not everyone in #{channel.Name} can read that page. Pick another page or channel.");
+            if (!await AllCanReadAsync(companyId, channel.Id, page, ct))
+                throw new CollabException(400, $"Not everyone in #{channel.Name} can read that page. Pick another page or channel.");
         }
         var agentIds = input.AgentIds ?? new();
         var agents = await AgentRules.Agents(_db, companyId).AsNoTracking().Where(u => u.Status == "active" && agentIds.Contains(u.Id)).OrderBy(u => u.Name).ToListAsync(ct);
@@ -308,8 +318,11 @@ public sealed class CeremonyService
         var next = c.StartsAt.AddDays(1);
         while (next.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || next <= DateTime.UtcNow) next = next.AddDays(1);
         var m = await _db.CollabMeetings.AsNoTracking().FirstAsync(x => x.Id == c.MeetingId, ct);
+        // the next one carries only people who are still in the channel
+        var audience = await AudienceAsync(c.CompanyId, c.ChannelId, ct);
+        var emails = (await _db.Users.AsNoTracking().Where(u => audience.Contains(u.Id)).Select(u => u.Email).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         await CreateAsync(c.CompanyId, c.OrganizerUserId, c.Type, c.Title, c.ChannelId, next, true, c.PrdPageId, c.Release,
-            m.Attendees, c.State.Agents.Select(a => new CeremonyAgent { Id = a.Id, Name = a.Name, Accepted = a.Accepted }).ToList(), ct);
+            m.Attendees.Where(a => a.Agent || emails.Contains(a.Email)).ToList(),c.State.Agents.Select(a => new CeremonyAgent { Id = a.Id, Name = a.Name, Accepted = a.Accepted }).ToList(), ct);
     }
 
     private static bool IsBlocked(WorkItemDb i) => i.Status != "Done" && i.Labels.Contains("blocked", StringComparer.OrdinalIgnoreCase);
@@ -396,6 +409,12 @@ public sealed class CeremonyService
             foreach (var agent in agents.Where(a => !done.Contains(a.Id)))
             {
                 var name = CollabAgentService.ShortName(agent.Name);
+                // checked again on every turn: the page or the channel may have changed since scheduling
+                if (!await AllCanReadAsync(c.CompanyId, c.ChannelId, c.PrdPageId, ct))
+                {
+                    await MutateAsync(c.Id, x => Add(x, 0, "ValuePulse", false, PrdClosed), ct);
+                    return;
+                }
                 // read as the agent: a page it cannot open is not part of its prompt
                 var prd = await PrdAsync(c, agent.Id, ct);
                 var now = await _db.CollabCeremonies.AsNoTracking().FirstAsync(x => x.Id == c.Id, ct);
@@ -431,7 +450,7 @@ public sealed class CeremonyService
                 }, ct);
                 await AuditAsync(c, agent.Id, "ceremony.agent.turn", startedBy, ct, reply != null);
             }
-        await DrawAsync(c, agents, flow, parts, startedBy, ct);
+        if (await AllCanReadAsync(c.CompanyId, c.ChannelId, c.PrdPageId, ct)) await DrawAsync(c, agents, flow, parts, startedBy, ct);
     }
 
     private async Task<string?> PrdAsync(CeremonyDb c, long userId, CancellationToken ct)
@@ -458,7 +477,8 @@ public sealed class CeremonyService
             new() { Title = "User flow", Outline = flow.Take(8).Select(s => CollabAi.Clip(s, 90)).ToList() },
             new() { Title = "Architecture", Outline = parts.Take(8).Select(s => CollabAi.Clip(s, 90)).ToList() },
         };
-        var readers = await PeopleInRoomAsync(c, ct);
+        // the guest list can name people who have since left the channel
+        var readers = (await PeopleInRoomAsync(c, ct)).Intersect(await AudienceAsync(c.CompanyId, c.ChannelId, ct)).ToList();
         foreach (var d in drawings)
         {
             if (d.Outline.Count == 0) d.Outline.Add("The spec page does not describe this yet.");
@@ -752,6 +772,9 @@ public sealed class CeremonyService
         var titles = await _db.CollabCeremonies.AsNoTracking().Where(x => x.CompanyId == companyId && sources.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Title, ct);
         var meeting = await _db.CollabMeetings.AsNoTracking().FirstAsync(x => x.Id == c.MeetingId, ct);
         var chair = c.OrganizerUserId == userId && user.Kind != "service";
+        // what agents said and drew came from the PRD: someone who cannot open the page does not see it
+        var hidden = c.Type == "design" && c.PrdPageId is long spec
+                     && !(await _services.GetRequiredService<WikiService>().VisiblePagesAsync(companyId, userId, new[] { spec }, ct)).Contains(spec);
         return new
         {
             id = c.Id, type = c.Type, title = c.Title, status = c.Status, startsAt = Utc(c.StartsAt), weekdays = c.Weekdays, release = c.Release,
@@ -763,12 +786,12 @@ public sealed class CeremonyService
                 .Concat(await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && meeting.Attendees.Select(a => a.Email).Contains(u.Email)).Select(u => new { id = u.Id, name = u.Name }).ToListAsync(ct)),
             messages = c.State.Messages.Select(m => new
             {
-                id = m.Id, author = m.Author, agent = m.Agent, text = m.Text, at = m.At,
+                id = m.Id, author = m.Author, agent = m.Agent, text = hidden && m.Agent ? PrdHidden : m.Text, at = m.At,
                 sections = m.Sections.Select(s => new { heading = s.Heading, items = s.ItemIds.Where(views.ContainsKey).Select(i => views[i]) }),
             }),
             items = own.Where(views.ContainsKey).Select(i => views[i]),
-            proposals = c.State.Proposals.Select(p => new { id = p.Id, kind = p.Kind, text = p.Text, status = p.Status, by = p.By, agent = c.State.Agents.FirstOrDefault(a => a.Id == p.AgentId)?.Name }),
-            drawings = c.State.Drawings.Select(d => new { title = d.Title, fileId = d.FileId, outline = d.Outline }),
+            proposals = c.State.Proposals.Where(p => !hidden || p.AgentId == null).Select(p => new { id = p.Id, kind = p.Kind, text = p.Text, status = p.Status, by = p.By, agent = c.State.Agents.FirstOrDefault(a => a.Id == p.AgentId)?.Name }),
+            drawings = c.State.Drawings.Where(_ => !hidden).Select(d => new { title = d.Title, fileId = d.FileId, outline = d.Outline }),
             turn = c.State.Turn, turns = c.State.Turns,
             memory = lessons.Where(l => readable.Contains(l.CeremonyId)).Select(l => new
             {
@@ -784,31 +807,44 @@ public sealed class CeremonyService
     private static string List(IEnumerable<string> rows) =>
         rows.Any() ? "<ul>" + string.Concat(rows.Select(r => $"<li>{Esc(r)}</li>")) + "</ul>" : "<p>Nothing to report</p>";
 
+    /// <summary>
+    /// The space for a ceremony's notes. Only a space that a ceremony created is reused (by the id kept on it), so
+    /// nobody can put their own space in its place by naming it. No person owns it: an owner keeps access for good.
+    /// </summary>
     private async Task<long> NotesSpaceAsync(CeremonyDb c, List<long> audience, CancellationToken ct)
     {
         var channel = await _db.CollabChannels.AsNoTracking().FirstAsync(x => x.Id == c.ChannelId, ct);
         var restricted = channel.Private;
-        var name = restricted ? $"Ceremony notes · #{channel.Name}" : "Ceremony notes";
         var visibility = restricted ? "restricted" : "company";
-        var space = await _db.WikiSpaces.FirstOrDefaultAsync(s => s.CompanyId == c.CompanyId && s.Name == name && s.Visibility == visibility && s.ArchivedAt == null, ct);
+        var sharing = _db.CollabChannels.Where(x => x.CompanyId == c.CompanyId && (restricted ? x.Id == c.ChannelId : !x.Private));
+        var known = _db.CollabCeremonies.Where(x => x.CompanyId == c.CompanyId && x.NotesSpaceId != null && sharing.Any(ch => ch.Id == x.ChannelId))
+            .Select(x => x.NotesSpaceId!.Value);
+        var space = await _db.WikiSpaces.Where(s => known.Contains(s.Id) && s.CompanyId == c.CompanyId && s.Visibility == visibility && s.OwnerUserId == 0 && s.ArchivedAt == null)
+            .OrderBy(s => s.Id).FirstOrDefaultAsync(ct);
         if (space == null)
         {
-            space = new WikiSpaceDb { CompanyId = c.CompanyId, Name = name, Description = "Notes from CollabIQ ceremonies.", Visibility = visibility, OwnerUserId = c.OrganizerUserId };
+            var name = restricted ? $"Ceremony notes · #{channel.Name}" : "Ceremony notes";
+            space = new WikiSpaceDb { CompanyId = c.CompanyId, Name = name, Description = "Notes from CollabIQ ceremonies.", Visibility = visibility, OwnerUserId = 0 };
             _db.WikiSpaces.Add(space);
             await _db.SaveChangesAsync(ct);
         }
-        // members follow the channel: whoever left it loses the notes too
-        var members = await _db.WikiSpaceMembers.Where(m => m.SpaceId == space.Id && m.GroupRoleId == null).ToListAsync(ct);
-        if (restricted) _db.WikiSpaceMembers.RemoveRange(members.Where(m => !audience.Contains(m.UserId)));
+        // a private channel's space holds its members and nobody else; only the person ending the ceremony writes
+        var rows = await _db.WikiSpaceMembers.Where(m => m.SpaceId == space.Id).ToListAsync(ct);
+        if (restricted)
+        {
+            _db.WikiSpaceMembers.RemoveRange(rows.Where(m => m.GroupRoleId != null || !audience.Contains(m.UserId)));
+            foreach (var row in rows) row.Role = "viewer";
+        }
         foreach (var person in restricted ? audience : new List<long> { c.OrganizerUserId })
         {
-            var row = members.FirstOrDefault(m => m.UserId == person);
-            var role = person == c.OrganizerUserId ? "editor" : "viewer";
-            if (row == null) _db.WikiSpaceMembers.Add(new WikiSpaceMemberDb { SpaceId = space.Id, UserId = person, Role = role });
-            else if (person == c.OrganizerUserId && row.Role == "viewer") row.Role = role;
+            var row = rows.FirstOrDefault(m => m.UserId == person && m.GroupRoleId == null);
+            if (row == null) _db.WikiSpaceMembers.Add(row = new WikiSpaceMemberDb { SpaceId = space.Id, UserId = person, Role = "viewer" });
+            if (person == c.OrganizerUserId) row.Role = "editor";
         }
         await _db.SaveChangesAsync(ct);
-        return space.Id;
+        var id = space.Id;
+        await MutateAsync(c.Id, x => x.NotesSpaceId = id, ct);
+        return id;
     }
 
     public async Task<object> EndAsync(long companyId, long userId, long id, CancellationToken ct)
@@ -825,6 +861,8 @@ public sealed class CeremonyService
         var decisions = c.State.Proposals.Where(p => p.Kind == "decision" && p.Status == "accepted").Select(p => p.Text).ToList();
         var questions = c.State.Proposals.Where(p => p.Kind == "question").Select(p => p.Text)
             .Concat(c.State.Proposals.Where(p => p.Kind == "decision" && p.Status == "proposed").Select(p => "Not decided: " + p.Text)).ToList();
+        // notes of a design session carry what came from the PRD only while the whole channel may read it
+        var prdOpen = c.Type != "design" || await AllCanReadAsync(companyId, c.ChannelId, c.PrdPageId, ct);
         var drawings = string.Concat(c.State.Drawings.Select(d => d.FileId is Guid f ? $"<li><a href=\"/workiq/file/{f}\">{Esc(d.Title)}</a></li>" : $"<li>{Esc(d.Title)} (not saved as a file)</li>"));
 
         var html = new StringBuilder();
@@ -834,17 +872,29 @@ public sealed class CeremonyService
             foreach (var s in m.Sections) html.Append($"<h3>{Esc(s.Heading)}</h3>{List(s.ItemIds.Select(Line))}");
         }
         html.Append($"<h2>Action items</h2>{List(own.Select(Line))}");
-        if (c.Type == "design") html.Append($"<h2>Accepted decisions</h2>{List(decisions)}<h2>Open questions</h2>{List(questions)}");
+        if (c.Type == "design")
+            html.Append(prdOpen ? $"<h2>Accepted decisions</h2>{List(decisions)}<h2>Open questions</h2>{List(questions)}"
+                : "<p>Decisions and questions are left out: not everyone in the channel can open the spec page.</p>");
         if (c.Type == "retro") html.Append($"<h2>Accepted lessons</h2>{List(c.State.Proposals.Where(p => p.Kind == "lesson" && p.Status == "accepted").Select(p => p.Text))}");
 
         var date = DateTime.UtcNow.ToString("yyyy-MM-dd");
         if (c.Type == "design" && c.PrdPageId is long prd)
         {
             // appended with the organiser's own access; what was there stays as it was
-            var page = await wiki.GetPageAsync(companyId, userId, false, prd, ct);
             var section = $"<h2>Design session, {date}</h2><h3>Accepted decisions</h3>{List(decisions)}<h3>Open questions</h3>{List(questions)}" +
                           (drawings.Length > 0 ? $"<h3>Drawings</h3><ul>{drawings}</ul>" : "");
-            await wiki.SavePageAsync(companyId, userId, false, prd, null, page.ContentHtml + section, null, null, null, null, false, ct);
+            try
+            {
+                var page = await wiki.GetPageAsync(companyId, userId, false, prd, ct);
+                await wiki.SavePageAsync(companyId, userId, false, prd, null, page.ContentHtml + section, null, null, null, null, false, ct);
+            }
+            // an organiser who cannot edit the page must still be able to end; the thread and notes say what happened
+            catch (ValuePulse.Backend.API.Services.WorkIq.WorkIqException ex) when (ex.Status is 403 or 404)
+            {
+                const string skipped = "The spec page was not updated: the organiser cannot edit it.";
+                html.Append($"<p>{skipped}</p>");
+                await MutateAsync(id, x => Add(x, 0, "ValuePulse", false, skipped), ct);
+            }
         }
         var space = await NotesSpaceAsync(c, audience, ct);
         var notes = await wiki.CreatePageAsync(companyId, userId, false, space, null, $"{c.Title} · {date}", "reference", html.ToString(), ct);
@@ -858,6 +908,20 @@ public sealed class CeremonyService
     {
         var c = await RequireAsync(companyId, userId, id, ct);
         return c.NotesPageId is long page ? new { pageId = page } : throw new CollabException(404, "There are no notes yet.");
+    }
+}
+
+/// <summary>What a person can reach through a private channel's ceremonies goes when they leave the channel.</summary>
+public static class CeremonyAccess
+{
+    /// <summary>Removes the leaver's notes membership and drawing shares. The caller saves, with the leave itself.</summary>
+    public static async Task RevokeAsync(AppDbContext db, long companyId, Guid channelId, long userId, CancellationToken ct)
+    {
+        var rows = await db.CollabCeremonies.AsNoTracking().Where(c => c.CompanyId == companyId && c.ChannelId == channelId).ToListAsync(ct);
+        var spaces = rows.Where(c => c.NotesSpaceId != null).Select(c => c.NotesSpaceId!.Value).Distinct().ToList();
+        db.WikiSpaceMembers.RemoveRange(await db.WikiSpaceMembers.Where(m => spaces.Contains(m.SpaceId) && m.UserId == userId && m.GroupRoleId == null).ToListAsync(ct));
+        var files = rows.SelectMany(c => c.State.Drawings).Where(d => d.FileId != null).Select(d => d.FileId!.Value).ToList();
+        db.WorkIqShares.RemoveRange(await db.WorkIqShares.Where(s => files.Contains(s.FileId) && s.UserId == userId && s.TeamKey == null).ToListAsync(ct));
     }
 }
 

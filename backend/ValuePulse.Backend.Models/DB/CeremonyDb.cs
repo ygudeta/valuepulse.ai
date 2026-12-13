@@ -22,6 +22,8 @@ public class CeremonyDb
     public long? PrdPageId { get; set; }
     [MaxLength(100)] public string? Release { get; set; }
     public long? NotesPageId { get; set; }
+    /// <summary>The wiki space a ceremony created for notes. Spaces are reused by this id only, never by name.</summary>
+    public long? NotesSpaceId { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
     [Column(TypeName = "jsonb")] public CeremonyState State { get; set; } = new();

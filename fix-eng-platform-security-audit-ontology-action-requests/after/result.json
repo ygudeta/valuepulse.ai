@@ -6,7 +6,7 @@
   "/products"
  ],
  "a11y": [],
- "seconds": 64.4,
+ "seconds": 70.3,
  "steps": [
   "Audit log: the second user's two requests are listed as pending",
   "The owner approves one request and declines the other",

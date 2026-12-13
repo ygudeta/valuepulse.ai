@@ -3,15 +3,15 @@
  "failure": null,
  "appScreens": [
   "/collab/chat",
-  "/workiq/wiki/page/109",
-  "/workiq/file/23a65835-a695-4ea7-b985-f250f039d45a",
+  "/workiq/wiki/page/131",
+  "/workiq/file/32c6c8f5-0cb4-4e26-bc82-679ec62d013d",
   "/workiq",
-  "/workiq/file/19128e99-a2a2-41ed-b253-857e6a001b71",
-  "/workiq/wiki/page/110",
+  "/workiq/file/b2a614d9-651a-4240-94eb-6312b7e6f072",
+  "/workiq/wiki/page/132",
   "/access/audit"
  ],
  "a11y": [],
- "seconds": 142.8,
+ "seconds": 147.9,
  "steps": [
   "The ticket asks for a write-up: no documents on it yet",
   "Tempo (AI agent) creates the wiki page and a two-slide deck, linked to this ticket",

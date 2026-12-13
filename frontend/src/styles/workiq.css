@@ -327,6 +327,50 @@
         @apply vp:min-w-0 vp:grow vp:border-0;
     }
 }
+/* videos and audio the document links to: a column beside the page, with the document's own players */
+[data-workiq-editor] [data-doc-media] {
+    @apply vp:order-last vp:flex vp:w-80 vp:shrink-0 vp:flex-col vp:gap-3 vp:overflow-y-auto vp:border-l vp:border-base-300 vp:bg-base-200 vp:p-3;
+    @media (max-width: 900px) {
+        @apply vp:w-56;
+    }
+    & figure {
+        @apply vp:m-0 vp:flex vp:flex-col vp:gap-1 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-2;
+    }
+    & video {
+        @apply vp:w-full vp:rounded vp:bg-black;
+    }
+    & audio {
+        @apply vp:w-full;
+    }
+    & figcaption {
+        @apply vp:text-xs vp:break-words;
+    }
+    & figcaption a {
+        @apply vp:block vp:text-primary vp:underline vp:underline-offset-2 vp:focus-visible:outline-2 vp:focus-visible:outline-primary;
+    }
+    & [data-no-access] {
+        @apply vp:items-center vp:py-6 vp:text-center vp:text-sm;
+        & p {
+            @apply vp:text-xs vp:text-base-content/70;
+        }
+    }
+}
+/* on a phone the players go under the page, so the page keeps the full width */
+@media (max-width: 640px) {
+    [data-workiq-editor] [data-editor-body]:has(> [data-doc-media]) {
+        @apply vp:flex-col vp:overflow-y-auto;
+        /* an open side panel shares the column: it scrolls, and the page keeps a usable height */
+        & > :not([data-frame-wrap], [data-tabs-open]) {
+            @apply vp:max-h-[40vh] vp:shrink-0 vp:overflow-y-auto;
+        }
+        & > [data-frame-wrap] {
+            flex: 1 0 60vh;
+        }
+    }
+    [data-workiq-editor] [data-editor-body] > [data-doc-media] {
+        @apply vp:w-full vp:border-t vp:border-l-0;
+    }
+}
 /* the panel itself is the shared PulseIQ panel (elements/AssistantPanel, assistant.css); these are its WorkIQ contents */
 [data-workiq-assistant] {
     & [data-sources] {
@@ -500,6 +544,10 @@
     & > iframe {
         @apply vp:grow vp:border-0;
     }
+}
+/* above the editor's status bar, within reach without covering the page's text */
+[data-frame-wrap] [data-gif-toggle] {
+    @apply vp:absolute vp:right-4 vp:bottom-10 vp:z-10 vp:flex vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-base-300 vp:bg-base-100 vp:px-3 vp:py-1.5 vp:text-sm vp:shadow-md vp:hover:bg-base-200;
 }
 [data-workiq-versions] {
     @apply vp:flex vp:flex-col vp:w-80 vp:shrink-0 vp:border-l vp:border-base-300 vp:bg-base-100 vp:min-h-0;
@@ -2266,5 +2314,66 @@
     & li,
     & [data-tab-row] {
         @apply vp:min-w-0;
+    }
+}
+
+/* media: a video's first frame as its thumbnail, and the viewer for pictures, video and audio */
+[data-workiq-poster] {
+    @apply vp:h-5 vp:w-8 vp:shrink-0 vp:rounded vp:bg-base-300 vp:object-cover;
+}
+[data-workiq-grid] article > [data-workiq-poster] {
+    @apply vp:h-full vp:w-full vp:rounded-none;
+}
+[data-media-viewer] {
+    @apply vp:mx-auto vp:flex vp:w-full vp:max-w-5xl vp:flex-col vp:gap-3 vp:p-4;
+    &:focus-visible {
+        @apply vp:outline-2 vp:outline-primary;
+    }
+    & > img,
+    & > [data-media-el] {
+        @apply vp:max-h-[70vh] vp:w-full vp:rounded-lg vp:bg-base-200 vp:object-contain;
+    }
+    & > audio[data-media-el] {
+        @apply vp:h-0 vp:min-h-0 vp:opacity-0;
+    }
+    &[data-kind="audio"] > footer {
+        @apply vp:py-6;
+    }
+    & > footer {
+        @apply vp:flex vp:items-center vp:justify-between vp:gap-3 vp:text-sm;
+    }
+    &[data-unsupported],
+    &[data-load-error] {
+        @apply vp:items-center vp:py-16 vp:text-center;
+    }
+    & [data-media-controls] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:rounded-lg vp:bg-base-200 vp:px-3 vp:py-2;
+        & button,
+        & a {
+            @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded vp:px-2 vp:py-1 vp:text-sm vp:hover:bg-base-300 vp:focus-visible:outline-2 vp:focus-visible:outline-primary;
+        }
+        & [data-media-seek] {
+            /* on a phone the seek bar takes a row of its own instead of collapsing */
+            @apply vp:min-w-40 vp:grow vp:basis-40;
+        }
+        & [data-media-sound] {
+            @apply vp:inline-flex vp:items-center vp:gap-1;
+        }
+        & [data-media-volume] {
+            @apply vp:w-20;
+        }
+        & [data-media-time] {
+            @apply vp:text-xs vp:tabular-nums;
+        }
+    }
+    & [data-media-help] {
+        @apply vp:text-xs vp:opacity-80;
+    }
+    /* full screen keeps the theme's background (the browser's backdrop is black) and lets the video fill it */
+    &:fullscreen {
+        @apply vp:max-w-none vp:justify-center vp:bg-base-100;
+        & > video[data-media-el] {
+            @apply vp:max-h-none vp:min-h-0 vp:grow;
+        }
     }
 }

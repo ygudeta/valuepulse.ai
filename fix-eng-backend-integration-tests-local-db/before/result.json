@@ -1,0 +1,21 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 4.2,
+ "steps": [
+  "Open the app",
+  "Hangfire dashboard still requires authentication"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-app.png",
+  "02-hangfire-auth.png"
+ ]
+}

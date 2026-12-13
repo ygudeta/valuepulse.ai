@@ -1,0 +1,21 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 27.9,
+ "steps": [
+  "Open the app: it loads",
+  "Visit the background-jobs dashboard (/hangfire) without signing in: refused (HTTP 401)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-app.png",
+  "02-hangfire-auth.png"
+ ]
+}

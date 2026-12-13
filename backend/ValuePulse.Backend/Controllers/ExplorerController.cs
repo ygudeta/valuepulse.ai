@@ -660,6 +660,13 @@ namespace ValuePulse.Backend.API.Controllers
             var deleted = allowed.Select(e => e.Id).ToList();
             var failed = idsToDelete.Except(deleted).ToList();
 
+            // the ids are in the body: name each query on an agent's audit trail, before it is gone (missing or refused = failed)
+            foreach (var id in idsToDelete.Distinct())
+            {
+                var found = entities.FirstOrDefault(e => e.Id == id);
+                AgentActionScope.Current?.Target(id.ToString(), found?.Name, deleted.Contains(id) ? null : "failed");
+            }
+
             if (allowed.Count == 0) return Forbid();
 
             _context.Explorers.RemoveRange(allowed);

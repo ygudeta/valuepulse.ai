@@ -52,6 +52,8 @@ namespace Valuepulse.Backend.Agents.Pipeline
         [JsonIgnore] public List<AnswerFigures> FigureCandidates { get; set; } = new();
         /// <summary>Totals / ranges of the numeric columns over ALL result rows (for the summary of a long result).</summary>
         [JsonIgnore] public string? ResultStats { get; set; }
+        /// <summary>The number of a one-row, one-column numeric result (a KPI such as COUNT(*)); null otherwise. Read from the result itself, never from a model.</summary>
+        [JsonIgnore] public double? SingleValue { get; set; }
         /// <summary>True when the row limit cut the result.</summary>
         [JsonPropertyName("truncated")] public bool Truncated { get; set; }
 

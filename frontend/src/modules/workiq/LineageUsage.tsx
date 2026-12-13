@@ -85,7 +85,7 @@ export const LineageUsage: m.ClosureComponent<{ kind: "product" | "table"; id: s
 };
 
 /** Opens the lineage view of a source: a warehouse table (Explorer's "Save to WorkIQ"), or a data product. */
-export const openSourceLineage = async (s: WorkIq.SourceItem) => {
+export const openSourceLineage = async (s: WorkIq.SourceItem): Promise<void> => {
     if (s.kind != "table") return openProductLineage(s.id);
     const [{ RepositoryLineage }, r] = await Promise.all([
         import("@modules/repositories/RepositoryLineage"),
@@ -94,13 +94,32 @@ export const openSourceLineage = async (s: WorkIq.SourceItem) => {
     $U.dialog.open(RepositoryLineage, { source: { from: "repository", entity: r?.data ?? r } } as any);
 };
 
-/** Opens the lineage view of a data product (a 360 lets you choose its asset there). */
-export const openProductLineage = async (productId: string) => {
+/** The asset of a 360 that holds one of these tables (bare or schema-qualified names), in the tables' order. */
+export const assetForTables = (product: any, tables?: Array<string>) => {
+    const bare = (name?: string) => (name ?? "").split(".").pop()!.toLowerCase();
+    if (product?.kit != "360") return undefined;
+    for (const table of tables ?? []) {
+        const asset = (product.assets ?? []).find(
+            (a: any) => a?.repository?.id != null && [a.repository.name, a.repository.path, a.name].some((n) => bare(n) == bare(table)),
+        );
+        if (asset) return asset;
+    }
+    return undefined;
+};
+
+/**
+ * Opens the lineage view of a data product. A 360 lets you choose its asset there; given the tables a number was read
+ * from, it opens straight on the first of them that one of its assets holds.
+ */
+export const openProductLineage = async (productId: string, tables?: Array<string>) => {
     const [{ RepositoryLineage }, r] = await Promise.all([
         import("@modules/repositories/RepositoryLineage"),
         $U.http.query<any>({ method: "GET", url: "/products/:id", params: { id: productId } }),
     ]);
-    $U.dialog.open(RepositoryLineage, { source: { from: "product", entity: r?.data ?? r } } as any);
+    const product = r?.data ?? r,
+        asset = assetForTables(product, tables);
+    if (asset) return openSourceLineage({ kind: "table", id: asset.repository.id } as WorkIq.SourceItem);
+    $U.dialog.open(RepositoryLineage, { source: { from: "product", entity: product } } as any);
 };
 
 interface LineageSourcePicker extends VPTypeApp.DialogAttributes {

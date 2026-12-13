@@ -48,7 +48,8 @@ namespace ValuePulse.Backend.API.Services.Auth
                     foreach (var kv in role.Scopes)
                     {
                         foreach (var v in kv.Value)
-                            claims.Add(new Claim("scope", $"{kv.Key}:{v}"));
+                            if (!AgentRules.IsAgent(user) || !AgentRules.IsForbidden(kv.Key, v)) // least privilege for agents
+                                claims.Add(new Claim("scope", $"{kv.Key}:{v}"));
                     }
                 }
             }

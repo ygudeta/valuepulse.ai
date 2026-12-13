@@ -201,6 +201,22 @@ namespace ValuePulse.Backend.Repository.Graph
             await _client.Collection.PostCollectionAsync(new PostCollectionBody { Name = collectionName });
         }
 
+        /// <summary>
+        /// A unique persistent index over these fields; documents missing one of them are left out. Idempotent.
+        /// Throws when the server can't make it, so callers that rely on it don't write without it.
+        /// </summary>
+        public async Task EnsureUniqueSparseIndexAsync(string collectionName, params string[] fields)
+        {
+            using var http = new HttpClient { BaseAddress = new Uri($"{_conn.Url}/_db/{_conn.Db}/"), Timeout = TimeSpan.FromSeconds(60) };
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{_conn.User}:{_conn.Password}")));
+            // buffered JSON with a length: Arango doesn't accept chunked request bodies
+            var body = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { type = "persistent", fields, unique = true, sparse = true }),
+                System.Text.Encoding.UTF8, "application/json");
+            var response = await http.PostAsync($"_api/index?collection={Uri.EscapeDataString(collectionName)}", body);
+            response.EnsureSuccessStatusCode(); // 200: already there, 201: created
+        }
+
         public async Task CreateGraphAsync(string graphName)
         {
             // Ensure ontology collections exist before graph creation
@@ -2406,6 +2422,16 @@ FOR db IN Database
             {
                 Query = "REMOVE { _key: @key } IN @@c OPTIONS { ignoreErrors: true }",
                 BindVars = new Dictionary<string, object> { { "@c", collectionName }, { "key", key } },
+            });
+        }
+
+        /// <summary>Deletes several documents in one query, which Arango runs as one transaction: all or none.</summary>
+        public async Task DeleteDocumentsAsync(string collectionName, IReadOnlyCollection<string> keys)
+        {
+            await _client.Cursor.PostCursorAsync<object>(new PostCursorBody
+            {
+                Query = "FOR k IN @keys REMOVE { _key: k } IN @@c",
+                BindVars = new Dictionary<string, object> { { "@c", collectionName }, { "keys", keys } },
             });
         }
 

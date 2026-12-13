@@ -5,8 +5,9 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $V } from "@core/values";
 import { $A } from "./associatives";
+import { hubTransport } from "./hubTransport";
 import { LanguageIdEnum, TokenClassConsts, postfixTokenClass } from "monaco-sql-languages";
-import { HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
+import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import {
     computePosition,
     flip,
@@ -2334,12 +2335,53 @@ export const $U = {
             hub.waiting = hub.connected = false;
             clearTimeout(hub.retryTimer);
             hub.retryTimer = undefined;
+            clearTimeout(hub.waitTimer);
+            hub.waitTimer = undefined;
             const { connection } = hub;
             hub.connection = undefined;
             connection?.stop().catch(() => {});
         },
-        connect: (hub: VPTypeApp.HubInstance) => {
-            const listen = (args: Omit<Parameters<typeof $U.socket.listen>[0], "hub">) =>
+        /** the person asked to connect again (the automatic retries gave up): "Connecting" again, and start over */
+        reconnect: (hub: VPTypeApp.HubInstance) => {
+            clearTimeout(hub.retryTimer);
+            hub.retryTimer = undefined;
+            hub.error = null;
+            // a connection that never started, or is still retrying on its own, is replaced by a fresh one
+            // (its events are ignored from now on: the handlers check that they still belong to hub.connection)
+            const old = hub.connection;
+            if (old && old.state !== HubConnectionState.Connected) {
+                hub.connection = undefined;
+                old.stop().catch(() => {});
+            }
+            return $U.socket.connect(hub, true);
+        },
+        connect: (hub: VPTypeApp.HubInstance, manual = false) => {
+            if (manual) hub.gaveUp = false;
+            // "Connecting" never lasts longer than this: after it the input says "Not connected" and Reconnect works.
+            // A dead connection is noticed after the client's own 30 s server timeout, so 30 + 45 stays inside 90 s.
+            const MAX_WAIT = 45000;
+            const wait = () => {
+                    if (hub.gaveUp) return;
+                    hub.waiting = true;
+                    if (hub.waitTimer) return;
+                    hub.waitTimer = setTimeout(() => {
+                        hub.waitTimer = undefined;
+                        if (hub.closed || hub.connected) return;
+                        hub.gaveUp = true;
+                        hub.waiting = false;
+                        m.redraw();
+                    }, MAX_WAIT);
+                },
+                ready = (connection: HubConnection) => {
+                    clearTimeout(hub.waitTimer);
+                    hub.waitTimer = undefined;
+                    hub.gaveUp = false;
+                    const transport = hubTransport(connection);
+                    if (transport == "LongPolling")
+                        console.warn("hub_transport", hub.url, transport, "(fell back to long polling: it can miss the server's timeout under load)");
+                    else console.info("hub_transport", hub.url, transport);
+                },
+                listen = (args: Omit<Parameters<typeof $U.socket.listen>[0], "hub">) =>
                     $U.socket.listen({ hub, ...args }),
                 bind = () => hub.listen?.(),
                 retry = (fn: () => void, delay = $V.sizes.chat.retry) => {
@@ -2349,7 +2391,7 @@ export const $U = {
                 start = (delay = $V.sizes.chat.retry) => {
                     const connection = hub.connection;
                     if (!connection || hub.closed || connection.state !== HubConnectionState.Disconnected) return;
-                    hub.waiting = true;
+                    wait();
                     hub.connected = false;
                     connection
                         .start()
@@ -2359,6 +2401,7 @@ export const $U = {
                             hub.connected = true;
                             hub.waiting = false;
                             hub.error = null;
+                            ready(connection);
                             hub.onconnect?.(connection);
                             bind();
                             m.redraw();
@@ -2370,7 +2413,7 @@ export const $U = {
                             console.error("hub_start_error", hub.url, error);
                             hub.error = error;
                             hub.connected = false;
-                            hub.waiting = true;
+                            wait();
                             m.redraw();
                             retry(() => start(Math.min(delay * 2, $V.sizes.chat.max)), delay);
                         });
@@ -2383,37 +2426,43 @@ export const $U = {
                     return { listen };
                 case HubConnectionState.Connecting:
                 case HubConnectionState.Reconnecting:
-                    hub.waiting = true;
+                    wait();
                     return { listen };
             }
 
             const connection = (hub.connection = new HubConnectionBuilder()
                 .withUrl($V.api.endpoints.root + hub.url)
                 .configureLogging(LogLevel.Information)
-                .withAutomaticReconnect()
+                // about 67 s of retries, then onclose: "Not connected" and a Reconnect button, never "Connecting" for ever
+                .withAutomaticReconnect([0, 2000, 5000, 10000, 20000, 30000])
                 .build());
 
             connection.onreconnected(() => {
-                if (hub.closed) return;
+                if (hub.closed || hub.connection !== connection) return;
                 hub.connected = true;
                 hub.waiting = false;
                 hub.error = null;
+                ready(connection);
                 bind();
                 m.redraw();
             });
             connection.onreconnecting((error) => {
-                if (hub.closed) return;
+                if (hub.closed || hub.connection !== connection) return;
                 if (error) console.warn("hub_reconnecting", hub.url);
-                hub.waiting = true;
+                wait();
                 hub.connected = false;
                 m.redraw();
             });
             connection.onclose((error) => {
-                if (hub.closed) return;
+                if (hub.closed || hub.connection !== connection) return;
                 console.error("hub_disconnected", hub.url);
                 hub.error = error;
                 hub.connected = false;
-                hub.waiting = true;
+                // the automatic retries are used up: say so, and keep trying quietly in the background
+                clearTimeout(hub.waitTimer);
+                hub.waitTimer = undefined;
+                hub.gaveUp = true;
+                hub.waiting = false;
                 hub.connection = undefined;
                 m.redraw();
                 retry(() => $U.socket.connect(hub));

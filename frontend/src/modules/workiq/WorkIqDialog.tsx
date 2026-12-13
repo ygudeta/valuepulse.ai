@@ -6,6 +6,8 @@ type Ask = {
     title: string;
     /** A sentence under the title. */
     message?: string;
+    /** The text field may be left empty. */
+    optional?: boolean;
     /** With a value (even ""), the dialog has a text field, pre-filled and selected (Drive's "Untitled folder"). */
     value?: string;
     placeholder?: string;
@@ -34,7 +36,8 @@ const AskDialog: m.ClosureComponent<Attrs> = ({ attrs }) => {
         attrs.done(v);
         $U.dialog.close(attrs);
     };
-    const ok = () => (hasField ? value.trim() && finish(value.trim()) : finish(""));
+    const ok = () =>
+        hasField ? (value.trim() || attrs.opts.optional) && finish(value.trim()) : finish("");
     return {
         // Esc or a click outside removes the dialog: that's Cancel
         onremove: () => answered || ((answered = true), attrs.done(null)),
@@ -42,6 +45,9 @@ const AskDialog: m.ClosureComponent<Attrs> = ({ attrs }) => {
             const o = attrs.opts;
             const field = {
                 value,
+                // the field is named by the dialog's title, and described by its sentence
+                "aria-label": o.title,
+                "aria-describedby": o.message ? "workiq-ask-message" : undefined,
                 placeholder: o.placeholder ?? "",
                 oninput: (e: Event) => (value = (e.target as HTMLInputElement).value),
                 onkeydown: (e: KeyboardEvent) => {
@@ -57,7 +63,7 @@ const AskDialog: m.ClosureComponent<Attrs> = ({ attrs }) => {
             return (
                 <article data-workiq-ask>
                     <h3>{o.title}</h3>
-                    {o.message && <p>{o.message}</p>}
+                    {o.message && <p id="workiq-ask-message">{o.message}</p>}
                     {hasField && (o.multiline ? <textarea rows={4} {...field} /> : <input type="text" {...field} />)}
                     <div data-ask-actions>
                         {o.alt && (
@@ -72,7 +78,7 @@ const AskDialog: m.ClosureComponent<Attrs> = ({ attrs }) => {
                             type="button"
                             data-primary
                             data-danger={o.danger}
-                            disabled={hasField && !value.trim()}
+                            disabled={hasField && !attrs.opts.optional && !value.trim()}
                             oncreate={({ dom }) => hasField || (dom as HTMLElement).focus()}
                             onclick={ok}
                         >

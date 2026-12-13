@@ -18,6 +18,7 @@ An **agent** is an account of kind service whose name ends with `(AI agent)`, ho
 
 ## Where we are today
 - Admins manage people, teams, departments, roles, integrations and the audit log under `/access`.
+- The audit log already filters by actor (including one agent) and shows each row's result: success, denied or failed. Sandbox events use the same columns and results.
 - There is no sandbox feature. User records carry no manager, title, seniority, expertise or responsible person.
 - The company's agent organisation works from files: one git worktree and branch, one app copy on its own ports and its own databases per ticket, one recording at a time, with a memory guard. That is the reference behaviour for a local sandbox.
 
@@ -61,7 +62,7 @@ Name, host, image (a pinned tag or digest; `latest` is refused), CPU, memory, di
 - One live sandbox per agent and task: asking again returns the same one.
 - Commands: `POST /api/sandboxes/{id}/commands` returns exit code and output (capped at 1 MB, marked when cut). Files and recordings: list, upload, download; recording start and stop.
 - Release: `DELETE /api/sandboxes/{id}`.
-- **Before any removal** (release, idle, time limit, admin stop, over disk) the server saves the template's paths, recordings and a patch of uncommitted and unpushed changes. If saving fails, the container is stopped but kept, and marked "Needs attention". An admin can then discard it.
+- **Before any removal** (release, idle, time limit, admin stop, over disk) the server saves the template's paths, recordings and a patch of uncommitted and unpushed changes. If saving fails, the container is stopped but kept, and marked "Needs attention". An admin can then discard it; this asks for confirmation, because unsaved work is lost, and is audited.
 - Idle means no command running and no API call for the template's timeout. The agent sees `stopsAt` and `stopReason` on the sandbox, and the Running list shows the time left.
 - After a server restart, sandboxes are reconciled with the host: orphans are removed and recorded.
 
@@ -79,7 +80,8 @@ Every sandbox gets its own databases, with their own names and logins, on a shar
 - **Create empty**: a template can list large history tables and collections (for example query history). They exist in the copy with their structure and no rows.
 - The server makes the copy before the app starts. The sandbox never receives the source's address or login, and nothing done in a sandbox changes the source.
 - The copy is checked against the source: every table, collection and named graph must be present. The sandbox page shows the source and these counts. If one is missing, the copy fails or the sandbox database server lacks disk, the sandbox is Failed at "Copying databases" with the reason, and no database is left behind.
-- **A copy holds whatever the source holds**, and every agent that can use the template can read it. The source form says so and asks the admin to confirm that it holds no customer data. A production installation refuses its own application database as a source. The application's encryption keys are never given to a sandbox, so secrets stored encrypted in the source stay unreadable.
+- **A copy holds whatever the source holds**, and every agent that can use the template can read it. The source form says so and asks the admin to confirm that it holds no customer data. A production installation refuses its own application database as a source. The application's encryption keys are never given to a sandbox, so secrets stored encrypted in the source stay unreadable. App features that need those secrets do not work in a sandbox, and the sandbox page says so.
+- With network policy **Open**, an agent can send a copy's contents anywhere. The template form warns when Open is combined with a copied database.
 
 ### Repository sign-in
 A private repository is checked out with a **read-only** credential limited to that repository.

@@ -207,6 +207,7 @@ namespace ValuePulse.Backend.API.Service
             {
                 plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct, definitions ??= await DefinitionsAsync(productId), request.Previous);
                 if (plan == null) { feedback = new() { "Your previous answer was not valid JSON in the required shape." }; continue; }
+                plan.Question = result.Question;
                 if (plan.Fits == false || plan.Steps == null || plan.Steps.Count == 0) break; // the planner says a path can't answer it
                 var errors = new List<string>();
                 compiled = Compile(plan, catalog, dialect, errors);
@@ -618,6 +619,10 @@ namespace ValuePulse.Backend.API.Service
             /// row of an entity, a list of chosen columns, two condition groups compared): the SQL answer handles it.</summary>
             public bool? Fits { get; set; }
             public string Misfit { get; set; }
+            /// <summary>The question asked, for naming a linking column the planner left out. Never saved with the plan:
+            /// the column chosen from it is written into the step's Via.</summary>
+            [System.Text.Json.Serialization.JsonIgnore]
+            public string Question { get; set; }
         }
 
         /// <summary>Rank the rows of step `Step` by a count / total over the rows of a later step `By` (1-based).</summary>
@@ -668,6 +673,31 @@ namespace ValuePulse.Backend.API.Service
             var hits = pairs.Where(p => Role(RoleCol(p)) is { Length: > 0 } r && text.Contains(r)).ToList();
             if (hits.Count == 1) return (hits, null);
             return (pairs, string.Join(", ", pairs.Select(RoleCol)));
+        }
+
+        /// <summary>
+        /// The role-playing column the words name, when via and the verb don't (a draft ontology's generic HAS_COLOUR edge):
+        /// "blue eyes" or "blue-eyed" -> eye_colour_id. A column is named when the words that set it apart from the other
+        /// candidates are all in <paramref name="text"/>. A word that also appears in another column of the two tables proves
+        /// nothing ("departure delay" is not the departure airport). Null unless exactly one column is named.
+        /// </summary>
+        public static string RoleColumnFromText(IReadOnlyList<string> candidates, IEnumerable<string> otherColumns, string text)
+        {
+            static HashSet<string> Words(string s) => System.Text.RegularExpressions.Regex
+                .Split(System.Text.RegularExpressions.Regex.Replace(s ?? "", @"(?<=\p{Ll})(?=\p{Lu})", " "), @"[^\p{L}\p{Nd}]+")
+                .Where(w => w.Length > 0).Select(w => w.ToLowerInvariant()).ToHashSet();
+            var tokens = candidates.Select(Words).ToList();
+            if (tokens.Count < 2) return null;
+            var shared = tokens.Skip(1).Aggregate(new HashSet<string>(tokens[0]), (all, t) => { all.IntersectWith(t); return all; });
+            var elsewhere = otherColumns.Where(c => !candidates.Contains(c, StringComparer.OrdinalIgnoreCase)).SelectMany(Words).ToHashSet();
+            var said = Words(text);
+            bool Said(string t) => said.Any(w => w == t || w == t + "s" || w == t + "es" || w == t + "d" || w == t + "ed" || w == t + t[^1] + "ed");
+            var named = candidates.Where((_, i) =>
+            {
+                var own = tokens[i].Where(t => !shared.Contains(t) && t.Length > 2 && t is not ("from" or "the" or "for" or "and")).ToList();
+                return own.Count > 0 && own.All(t => !elsewhere.Contains(t) && Said(t));
+            }).ToList();
+            return named.Count == 1 ? named[0] : null;
         }
 
         /// <summary>A list of column names written as strings, or as objects naming the column ({"column": "x"}, {"name": "x"}).</summary>
@@ -817,7 +847,8 @@ RULES
   ""shared"": true on that step and say so in reading.
 - When two entities are linked in several ways (a relationship with ""linkedBy"" columns: superhero skin_colour_id / hair_colour_id /
   eye_colour_id = colour.id; flight DEPARTS_FROM / ARRIVES_AT airport), set ""via"" to the verb or the linking column the question
-  means (""blue eyes"" -> ""eye_colour_id"", ""blue hair"" -> ""hair_colour_id""). Only when the
+  means (""blue eyes"" -> ""eye_colour_id"", ""blue hair"" -> ""hair_colour_id""). When the verb is the same for all of
+  them (HAS_COLOUR), use the column. Keep the step for the things being counted; never drop it. Only when the
   question means any of them (""flights at Denver"", departing or arriving), set ""any"": true on that step.
 - If a link between the start and the target goes through an intermediate entity, include that step.
 - Keep the path precise: when a condition from the question also applies to a later step (e.g. the airport also
@@ -845,7 +876,7 @@ RULES
 Return ONLY JSON:
 {{""reading"": ""one plain-English sentence of how you read the question, including any proxy"",
   ""notInData"": [""...""],
-  ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"", ""purpose"": ""short why"",
+  ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"" | ""<linking column>"", ""purpose"": ""short why"",
               ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false, ""any"": false}}],
   ""ranking"": null, ""fits"": true, ""misfit"": null}}
 {(feedback.Count > 0 ? "\nYOUR PREVIOUS PLAN WAS REJECTED. Fix exactly these problems:\n- " + string.Join("\n- ", feedback) : "")}
@@ -1097,8 +1128,21 @@ CATALOG
                         (narrowed, narrowError) = NarrowRolePairs(pairs, link.Verb, ps.Any);
                     if (narrowError != null)
                     {
+                        // neither names a column: the question itself may ("blue eyes")
+                        var sameLeft = pairs.All(p => string.Equals(p.LeftCol, pairs[0].LeftCol, StringComparison.OrdinalIgnoreCase));
+                        var candidates = pairs.Select(p => sameLeft ? p.RightCol : p.LeftCol).ToList();
+                        var others = ce.Columns.Concat(prev.Columns).Select(c => c.Name).ToList();
+                        var column = RoleColumnFromText(candidates, others, plan.Question);
+                        if (column != null)
+                        {
+                            ps.Via = column; // the saved plan compiles the same way without the question
+                            (narrowed, narrowError) = NarrowRolePairs(pairs, column, ps.Any);
+                        }
+                    }
+                    if (narrowError != null)
+                    {
                         errors.Add($"Step {i + 1}: {prev.Entity.Name} links to {ce.Entity.Name} through several columns ({narrowError}); " +
-                                   "set via to the one meant, or set \"any\": true on the step if matching through any of them is meant.");
+                                   "keep this step and set its via to the column meant, or set \"any\": true on it if matching through any of them is meant.");
                         prev = ce;
                         continue;
                     }

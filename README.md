@@ -7,6 +7,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Answer quality insights: what people ask and where answers fall short](feat-eng-bi-viz-answer-quality-insights/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/53)
 - [Meet with AI agents: status updates by voice in CollabIQ meetings](feat-eng-collab-agents-in-meetings/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/25)
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
+- [Agent memory and a live code map in WorkIQ](feat-eng-docs-editor-agent-memory-codemap/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/55)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)
 - [Work tracker for people and agents](feat-eng-docs-editor-work-tracker/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/27)
 - [Work moves into WorkIQ and becomes a board people enjoy using: compact cards, drag, search, detail panel](feat-eng-docs-editor-work-tracker-in-workiq/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/54)

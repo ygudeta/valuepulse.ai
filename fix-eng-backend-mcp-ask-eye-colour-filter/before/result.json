@@ -1,0 +1,23 @@
+{
+ "ok": false,
+ "failure": "Blue eyes: count 234 not found; Blue eyes: SQL still contains skin_colour_id; Blue eyes: SQL still contains hair_colour_id; Blue hair: SQL still contains skin_colour_id; Blue hair: SQL still contains eye_colour_id; Green skin: SQL still contains hair_colour_id; Green skin: SQL still contains eye_colour_id",
+ "seconds": 34.1,
+ "steps": [
+  "Blue eyes",
+  "Blue hair",
+  "Green skin",
+  "Superheroes by publisher",
+  "FAILED: Blue eyes: count 234 not found; Blue eyes: SQL still contains skin_colour_id; Blue eyes: SQL still contains hair_colour_"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-blue-eyes.png",
+  "02-blue-hair.png",
+  "03-green-skin.png",
+  "04-superheroes-by-publisher.png",
+  "failure.png"
+ ]
+}

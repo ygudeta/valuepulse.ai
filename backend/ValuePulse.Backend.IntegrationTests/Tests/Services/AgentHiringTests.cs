@@ -358,6 +358,37 @@ public class AgentHiringTests
     }
 
     [Fact]
+    public async Task Import_does_not_give_a_row_that_names_someone_else_to_the_whole_department()
+    {
+        var w = await MakeAsync();
+        AgentsController.ImportPayload With(string named) => Bundle() with
+        {
+            Org = $"""
+            | Dept | Bot | Responsible for | Can | Cannot |
+            |---|---|---|---|---|
+            | Engineering | {named} | independent review | read the diff | anything else |
+            """,
+        };
+        async Task<AgentProfileDoc> Guard() => (await w.Profiles.ForCompanyAsync(Co)).Values.Single(p => p.ExternalId == "eng-guard");
+
+        // a row with an empty Bot cell is about the department; it also leaves the agent as an earlier import did
+        Body(await w.Agents().Import(With(""))).GetProperty("unmatchedRows").GetArrayLength().Should().Be(0);
+        (await Guard()).Skills!.Limits.Cannot.Should().Equal("anything else");
+
+        // the same row naming an actor that is not one of the bots: reported, and the re-import corrects the agent
+        var again = Body(await w.Agents().Import(With("**second model**")));
+
+        again.GetProperty("unmatchedRows").EnumerateArray().Select(r => r.GetString())
+            .Should().ContainSingle(r => r!.Contains("second model"));
+        var guard = await Guard();
+        guard.Skills!.Limits.ResponsibleFor.Should().BeEmpty();
+        guard.Skills.Limits.Can.Should().BeEmpty();
+        guard.Skills.Limits.Cannot.Should().BeEmpty();
+        guard.Source.Should().NotContainKey("ORG.md");
+        Body(await w.Agents().Import(With("**second model**"))).GetProperty("changes").GetInt32().Should().Be(0);
+    }
+
+    [Fact]
     public async Task Import_without_a_needed_permission_or_over_the_limit_writes_nothing()
     {
         var w = await MakeAsync();

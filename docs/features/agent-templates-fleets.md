@@ -474,7 +474,8 @@ An existing role of that name is used as it is and is never widened by hiring or
   - `ORG.md`: department chart, the specialist expertise table, **both "Owns" tables** (`Bot`, `Owns`: "Design department"
     and "Safety, compliance and operations additions"), the who's-who table (`Works on the platform`, `Follows`),
     responsibilities table (`Dept`, `Responsible for`, `Can`, `Cannot`), and self-starting roles (`Work`,
-    `Starts work from`).
+    `Starts work from`). A responsibilities row applies to the whole department only when it names no bot; a row whose
+    `Bot` column names someone who is not imported is listed as unmatched and given to no one.
   - `routing.json`: ticket area → `pm`, `builder`, `designer`, `qa[]`.
 - **Owns**: the text is stored in full as the agent's `owns` field and shown as "Owns" on its Profile. It is kept beside
   `Responsible for`, never merged into it or replaced by it.

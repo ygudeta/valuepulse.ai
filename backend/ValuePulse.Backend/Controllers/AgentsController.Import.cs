@@ -254,9 +254,10 @@ public sealed partial class AgentsController
         if (team.Length is 0 or > 40) team = "Operations";
         string Joined(string header) => string.Join("\n", rows.Select(r => r.Cell(header)).Where(v => !string.IsNullOrWhiteSpace(v)));
         var department = rows.Select(r => r.Cell("dep")).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? team;
-        // a row about a whole department (Dept, Responsible for, Can, Cannot) applies to each of its bots
-        var shared = all.Where(r => r.Bots.Count == 0
-            && string.Equals(r.Cell("dep")?.Split('(')[0].Trim(), department.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        // a row about a whole department (Dept, Responsible for, Can, Cannot) applies to each of its bots; one that
+        // names an actor in its Bot column is about that actor only, and is reported as unmatched when no bot has the name
+        var shared = all.Where(r => r.Bots.Count == 0 && string.IsNullOrEmpty(r.Cell("bot")?.Trim(' ', '-', '—', '–'))
+            &&string.Equals(r.Cell("dep")?.Split('(')[0].Trim(), department.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         matched.UnionWith(shared);
         rows.AddRange(shared);
         var expertise = AgentOrgFiles.Items(Joined("expert"));

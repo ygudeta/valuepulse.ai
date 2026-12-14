@@ -24,15 +24,20 @@ public class AiAudioController : ControllerBase
     private readonly ICurrentUserContext _user;
     private readonly ILogger<AiAudioController> _log;
 
-    public AiAudioController(IConfiguration config, AppDbContext db, ICurrentUserContext user, ILogger<AiAudioController> log)
+    private readonly ValuePulse.Backend.API.Services.Auth.AgentAiGate? _gate;
+
+    public AiAudioController(IConfiguration config, AppDbContext db, ICurrentUserContext user, ILogger<AiAudioController> log,
+        ValuePulse.Backend.API.Services.Auth.AgentAiGate? gate = null)
     {
-        _config = config; _db = db; _user = user; _log = log;
+        _config = config; _db = db; _user = user; _log = log; _gate = gate;
     }
 
     [HttpPost("transcribe")]
     [RequestSizeLimit(MaxBytes)]
     public async Task<IActionResult> Transcribe([FromForm] IFormFile? audio, [FromForm] string? language, CancellationToken ct)
     {
+        // a paid AI call: an agent at its daily budget is refused before anything is read or sent
+        if (_gate != null) await _gate.CheckAsync(_user.UserId);
         if (audio == null || audio.Length == 0) return BadRequest(new { message = "No audio was recorded." });
         if (audio.Length > MaxBytes) return BadRequest(new { message = "The recording is too long (25 MB at most)." });
         var key = _config["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? _config["OpenAi:Key"];

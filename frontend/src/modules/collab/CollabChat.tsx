@@ -2029,7 +2029,7 @@ export const CollabChat: m.ClosureComponent = () => {
                                 s.search = (e.target as HTMLInputElement).value;
                                 if (!s.search) s.results = null;
                             }}
-                            onkeydown={(e: KeyboardEvent) => e.key == "Enter" && runSearch()}
+                            onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && runSearch())}
                         />
                     </label>
                     <nav data-chat-nav>

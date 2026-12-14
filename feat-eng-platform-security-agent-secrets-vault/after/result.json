@@ -1,0 +1,88 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/secrets",
+  "/access/secrets/a379887f-09b8-45dc-bf2e-cdfbb41fd3e9",
+  "/access/secrets/a6956676-0638-4970-9f79-b41bcdfc9237",
+  "/access/secrets/eb2769db-9bbd-40b1-9851-3d345a874074"
+ ],
+ "a11y": [
+  {
+   "name": "secrets list",
+   "selector": "[data-vault]",
+   "violations": [],
+   "passes": 5
+  },
+  {
+   "name": "access log",
+   "selector": "[data-vault]",
+   "violations": [],
+   "passes": 18
+  }
+ ],
+ "seconds": 1058.4,
+ "steps": [
+  "Open Access management \u2192 Secrets",
+  "Store a secret: the value is typed once; only people can be picked as owner",
+  "A duplicate name is refused with a message",
+  "A second person with no grant: no secrets listed and no New secret button",
+  "Opening a secret page directly is refused too",
+  "Grant the AI agent access: a purpose and an end are both required",
+  "The agent reads it with its own token; the read is in the access log",
+  "Rotate: the grant shows the agent last read the older version",
+  "The agent's next read gets the new value: the grant shows current",
+  "Revoke the grant: the agent's next read is refused",
+  "The agent asks for access again; the owner approves it on the secret page",
+  "Over MCP the agent lists its secrets (no values) and asks for access",
+  "Revoke the secret: every read is refused, and the log shows both refusals",
+  "A grant that had not started, and one that has ended, were refused with their reason",
+  "The list flags grants ending soon, never used, and a deactivated agent",
+  "The second person, now granted: only their own grant, and no value",
+  "An owner who is not an administrator sees only their own secret",
+  "They grant access and revoke it again",
+  "They rotate it and read its access log",
+  "Clean up: the test secret is revoked"
+ ],
+ "pageErrors": [
+  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
+  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
+  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
+  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document."
+ ],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-integrations.png",
+  "01-list.png",
+  "02-detail.png",
+  "02-listed.png",
+  "02-new-secret.png",
+  "03-duplicate.png",
+  "03-picture-on-row.png",
+  "04-channel.png",
+  "04-no-grant.png",
+  "05-page-refused.png",
+  "05-picture-in-collabiq.png",
+  "06-grant-needs-end.png",
+  "06-grant-needs-purpose.png",
+  "06-granted.png",
+  "06-removed.png",
+  "07-log.png",
+  "08-rotated-older.png",
+  "09-current.png",
+  "11-approved.png",
+  "11-request.png",
+  "12-mcp-request.png",
+  "13-revoked-log.png",
+  "14-refusals.png",
+  "15-flags.png",
+  "16-mine.png",
+  "17-own-list.png",
+  "18-own-grant.png",
+  "19-own-log.png",
+  "20-cleanup.png",
+  "failure.png"
+ ]
+}

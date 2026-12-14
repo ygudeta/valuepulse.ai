@@ -735,7 +735,7 @@ public sealed class DataAccessRequests
             var from = await MailboxOfAsync(fromUserId, ct);
             var to = await MailboxOfAsync(toUserId, ct);
             if (from == null || to == null) return;
-            await _mail.SendAsync(_current.CompanyId, fromUserId, new CollabSendInput { To = new() { to }, Subject = subject, Html = html }, ct);
+            await _mail.SendAsync(_current.CompanyId, fromUserId, new CollabSendInput { Automated = true,To = new() { to }, Subject = subject, Html = html }, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

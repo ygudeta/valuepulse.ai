@@ -101,7 +101,9 @@ public sealed class CollabChatService
     public async Task<List<object>> PeopleAsync(long companyId, CancellationToken ct)
     {
         // the provider's support account is not a colleague: never offered in pickers or mentions
-        var users = await _db.Users.Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Kind != "support").OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
+        // AI agents are colleagues too; other integrations are not offered
+        var agents = await _db.AgentProfiles.Where(a => a.CompanyId == companyId && a.Enabled).Select(a => a.UserId).ToListAsync(ct);
+        var users = await _db.Users.Where(u => u.CompanyId == companyId && u.Kind != "support" && (u.Kind != "service" || (agents.Contains(u.Id) && u.Status == "active"))).OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
         var boxes = await _db.CollabMailboxes.Where(b => b.CompanyId == companyId).ToDictionaryAsync(b => b.UserId, b => b.Address, ct);
         return users.Select(u => (object)new { id = u.Id, name = u.Name ?? u.Email, email = u.Email, mailbox = boxes.GetValueOrDefault(u.Id), online = CollabHub.IsOnline(u.Id) }).ToList();
     }
@@ -413,9 +415,13 @@ public sealed class CollabChatService
         var me = await _db.CollabChannelMembers.FirstOrDefaultAsync(m => m.ChannelId == c.Id && m.UserId == userId, ct);
         if (me != null && parent == null) me.LastReadAt = msg.CreatedAt;
         // people @mentioned in a channel they can see join it, so they get the message
-        if (ids.Count > 0 && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids, ct);
+        // agents are the exception: a mention never adds one, so it is only woken where someone put it
+        // and what an agent writes never changes who can read: its text may come from someone's injected instructions
+        var agentIds = ids.Count == 0 ? new List<long>() : await _db.AgentProfiles.Where(a => a.CompanyId == c.CompanyId).Select(a => a.UserId).ToListAsync(ct);
+        if (ids.Count > 0 && !agentIds.Contains(userId) && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids.Except(agentIds), ct);
         await _db.SaveChangesAsync(ct);
         if (saved != null) await saved();
+        if (userId != 0 && _services?.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnChatAsync(c, msg);
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(c.Id, dto, false, parent == null ? null : (await DtosAsync(new List<CollabMessageDb> { parent }, userId, ct))[0], ct);
         _index.Queue(msg.Id);
@@ -460,6 +466,11 @@ public sealed class CollabChatService
             msg.MentionsAll = all;
         }
         await _db.SaveChangesAsync(ct);
+        if (_services?.GetService<Agents.AgentEventService>() is { } agentEvents)
+        {
+            if (delete) await agentEvents.OnSourceRemovedAsync(companyId, "chat", msg.Id.ToString());
+            else await agentEvents.OnSourceEditedAsync(companyId, "chat", msg.Id.ToString(), msg.Body);
+        }
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(msg.ChannelId, dto, true, null, ct);
         if (delete) _index.QueueRemove(msg.Id); else _index.Queue(msg.Id);

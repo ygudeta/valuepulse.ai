@@ -584,7 +584,7 @@ public sealed class BoardDeliveryService
                 }
                 var addr = await BoxAsync(companyId, id, ct);
                 if (addr == null) { skipped.Add(name); continue; }
-                await _mail.SendAsync(companyId, fromId, new CollabSendInput { To = new() { addr }, Subject = subject, Html = html, Attachments = attachments }, ct);
+                await _mail.SendAsync(companyId, fromId, new CollabSendInput { Automated = true,To = new() { addr }, Subject = subject, Html = html, Attachments = attachments }, ct);
                 sent.Add(name);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not DeliveryException)

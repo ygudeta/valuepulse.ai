@@ -102,6 +102,7 @@ namespace ValuePulse.Backend
 
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
+            ValuePulse.Backend.API.Services.Sandboxes.SandboxSetup.AddSandboxes(builder.Services, connectionString);
 
             builder.Services.Configure<BackofficeOptions>(builder.Configuration.GetSection(BackofficeOptions.SectionName));
             builder.Services.AddScoped<IAuthorizationHandler, BackofficeAdminHandler>();

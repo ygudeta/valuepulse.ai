@@ -1,0 +1,77 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/work",
+  "/access/agents",
+  "/agents/66",
+  "/workiq/file/228a6cb7-383f-48af-befc-d2954e63fd8a",
+  "/bi",
+  "/bi/agent-work",
+  "/agents/15"
+ ],
+ "a11y": [
+  {
+   "name": "profile",
+   "selector": "[data-agent-profile]",
+   "violations": [],
+   "passes": 15
+  },
+  {
+   "name": "dashboard",
+   "selector": "[data-agent-work]",
+   "violations": [],
+   "passes": 18
+  }
+ ],
+ "seconds": 49.3,
+ "steps": [
+  "Access management, Agents: choose View work on Synapse to open the profile",
+  "Completed items: who asked, did and reviewed each one, when, and how long it took",
+  "In progress lists only the items in progress or in review, none that are done",
+  "Documents, recordings and pull requests: merged with date and recorder, or merge not recorded",
+  "Recent activity: newest first, at most 20 entries",
+  "The document Synapse created opens in WorkIQ",
+  "PulseBI: open the pinned Agent work dashboard: five tiles, weekly chart and tables",
+  "Table view of the weekly chart, with both teams",
+  "Filter Team to Agent \u00b7 Engineering: the other team's item leaves tiles, chart and tables",
+  "After a reload the URL keeps the filter. One of two passed review first time; cost recorded for 1 of 2",
+  "Choose the Items completed number: exactly those items are listed",
+  "Choose a listed item: it opens in Work",
+  "People only: no per-person table or filter, and with no recorded cost it reads Not recorded",
+  "A person's id in the address does not filter the dashboard: it is dropped and the totals stay whole",
+  "A person's id has no agent profile: Agent not found",
+  "Signed in as Bea: the document shared only with the owner is neither listed nor counted on Synapse's profile"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-access-agents.png",
+  "01-integrations.png",
+  "01-profile.png",
+  "02-completed.png",
+  "02-detail.png",
+  "03-in-progress.png",
+  "03-picture-on-row.png",
+  "04-channel.png",
+  "04-outputs.png",
+  "05-activity.png",
+  "05-picture-in-collabiq.png",
+  "06-document.png",
+  "06-removed.png",
+  "07-dashboard.png",
+  "08-table-view.png",
+  "09-filtered.png",
+  "10-after-reload.png",
+  "11-items.png",
+  "12-item-in-work.png",
+  "13-people-no-cost.png",
+  "14-not-found.png",
+  "14-person-id-ignored.png",
+  "15-not-found.png",
+  "16-bea-documents.png",
+  "failure.png"
+ ]
+}

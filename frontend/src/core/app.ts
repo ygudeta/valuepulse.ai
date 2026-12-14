@@ -31,6 +31,7 @@ import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
 import { WorkIqPage } from "@modules/workiq/WorkIqPage";
 import { WorkPage } from "@modules/work/WorkPage";
+import { WorkProfile } from "@modules/work/WorkProfile";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
@@ -91,6 +92,9 @@ m.route(document.body, routes.home, {
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
     [routes.work]: resolve(WorkPage, "Work"),
+    [routes.workprofile]: resolve(WorkProfile, "Work profile"),
+    // Work moved into WorkIQ: an old address keeps its project and item
+    [routes.workold]: { onmatch: (args: Record<string, string>) => void m.route.set(routes.work, args, { replace: true }) },
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),

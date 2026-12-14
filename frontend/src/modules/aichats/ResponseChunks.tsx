@@ -23,6 +23,7 @@ import {
 import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn, plainText } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
+import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
 const fixTextResponse = (text?: string) =>
@@ -887,6 +888,8 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                     const doc = parseDoc((chunk as any).data);
                     return doc ? <li data-chunk-document>{m(WorkFileCard, { doc })}</li> : null;
                 }
+                // a question about work: the cards are read now, as whoever is looking
+                if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data })}</li>;
                 switch (chunk.type) {
                     case "investigation":
                         return m(ChunkInvestigation, { chunk, action });

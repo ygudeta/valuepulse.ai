@@ -24,6 +24,7 @@ type Agent = {
     role: { id: string; name?: string; areas: string[] };
     responsible?: { id: string; name: string; active: boolean } | null;
     needsResponsible: boolean;
+    supervisor?: { id: string; name: string; active: boolean } | null;
     responsibilities: string;
     voice?: string | null;
     image?: string | null;
@@ -57,6 +58,7 @@ type Form = {
     managerId: string;
     departmentId: string;
     budget: string;
+    supervisorUserId: string;
 };
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
@@ -112,6 +114,7 @@ const blank = (): Form => ({
     managerId: "",
     departmentId: "",
     budget: "",
+    supervisorUserId: "",
 });
 const usd = (n?: number | null) => `$${(n ?? 0).toFixed(2)}`;
 const statusText = (a: Agent) =>
@@ -254,6 +257,7 @@ export const AgentsSection: m.ClosureComponent = () => {
         title: form.title.trim(),
         roleId: Number(form.roleId),
         responsibleUserId: form.responsibleUserId ? Number(form.responsibleUserId) : null,
+        supervisorUserId: Number(form.supervisorUserId), // 0 means none
         responsibilities: form.responsibilities,
         voice: form.voice,
         // 0, "" and -1 mean "none" to the API
@@ -291,6 +295,8 @@ export const AgentsSection: m.ClosureComponent = () => {
             title: a.title,
             roleId: roles.some((r) => r.id == a.role.id) ? a.role.id : "",
             responsibleUserId: a.responsible?.active ? a.responsible.id : "",
+            // kept even when that person has left, so saving something else never removes them unnoticed
+            supervisorUserId: a.supervisor?.id ?? "",
             responsibilities: a.responsibilities,
             voice: a.voice ?? "",
             picture: null,
@@ -301,7 +307,11 @@ export const AgentsSection: m.ClosureComponent = () => {
         if (!form.roleId) form.roleId = a.role.id;
     };
 
-    const fields = () => [
+    /** The people to choose from, plus the current supervisor when that account is no longer active. */
+    const supervisors = (current?: Agent["supervisor"]): Option[] =>
+        current && !people.some((p) => p.id == current.id) ? [{ id: current.id, name: `${current.name} (${$L.l9078})` }, ...people] : people;
+
+    const fields = (current?: Agent["supervisor"]) => [
         <label>
             <span>{$L.l5524}</span>
             <input
@@ -375,6 +385,22 @@ export const AgentsSection: m.ClosureComponent = () => {
             {Number(form.budget) > 0 ? <small data-worst-case>{$L.l6884.replace("%amount%", usd(Number(form.budget) * 31))}</small> : null}
         </label>,
         <label>
+            <span>{$L.l9075}</span>
+            <select
+                class="vp:select vp:select-sm"
+                name="supervisor"
+                aria-describedby="agent-supervisor-hint"
+                value={form.supervisorUserId}
+                onchange={(e: Event) => (form.supervisorUserId = value(e))}
+            >
+                <option value="">{$L.l9076}</option>
+                {supervisors(current).map((p) => (
+                    <option value={p.id}>{p.name}</option>
+                ))}
+            </select>
+            <small id="agent-supervisor-hint">{$L.l9077}</small>
+        </label>,
+        <label>
             <span>{$L.l6807}</span>
             <textarea
                 class="vp:textarea vp:textarea-sm"
@@ -439,7 +465,12 @@ export const AgentsSection: m.ClosureComponent = () => {
         ) : (
             accessView(a)
         );
-    const tabs = () => (
+    const viewWork = () =>
+        $U.auth.can("read", "work") && open ? (
+            <p data-view-work>{m(m.route.Link, { href: `/agents/${open}`, class: "vp:btn vp:btn-xs" }, "View work")}</p>
+        ) : null;
+    const tabs = () => [viewWork(), tabList()];
+    const tabList = () => (
         <div role="tablist" data-integration-tabs>
             <button type="button" role="tab" data-tab="access" aria-selected={tab == "access" ? "true" : "false"} onclick={() => (tab = "access")}>
                 Access
@@ -463,7 +494,7 @@ export const AgentsSection: m.ClosureComponent = () => {
             </a>
             {editing ? (
                 <form data-integration-form novalidate onsubmit={save(a)}>
-                    {fields()}
+                    {fields(a.supervisor)}
                     <footer>
                         <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((editing = false), (formError = ""))}>
                             {$L.l080}
@@ -487,6 +518,8 @@ export const AgentsSection: m.ClosureComponent = () => {
                     <dd data-agent-budget>
                         {budgetText(a)} {budgetChip(a)}
                     </dd>
+                    <dt>{$L.l9075}</dt>
+                    <dd data-agent-supervisor>{a.supervisor ? `${a.supervisor.name}${a.supervisor.active ? "" : ` (${$L.l9078})`}` : $L.l9076}</dd>
                     <dt>{$L.l6807}</dt>
                     <dd>{a.responsibilities || $L.l6823}</dd>
                     <dt>{$L.l6824}</dt>

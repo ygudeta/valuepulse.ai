@@ -44,7 +44,7 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
         isNew = false,
         picture: File | null = null,
         avatar = "",
-        form = { name: "", title: "", team: "", skills: emptySkills(), charter: "", model: "", triggers: [] as string[], responsible: "", manager: "", department: "", budget: "" };
+        form = { name: "", title: "", team: "", skills: emptySkills(), charter: "", model: "", triggers: [] as string[], responsible: "", supervisor: "", manager: "", department: "", budget: "" };
 
     const load = async () => {
         try {
@@ -95,6 +95,7 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
                 team: form.team,
                 catalogKey: role!.key,
                 responsibleUserId: Number(form.responsible),
+                supervisorUserId: Number(form.supervisor || 0), // 0 means none
                 managerId: Number(form.manager || 0),
                 departmentId: form.department,
                 dailyBudgetUsd: form.budget.trim() ? Number(form.budget) : -1,
@@ -256,6 +257,8 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
         if (step == 2)
             return [
                 select($L.l6806, "responsible", form.responsible, [none, ...attrs.people], (v) => (form.responsible = v)),
+                select($L.l9075, "supervisor", form.supervisor, [{ id: "", name: $L.l9076 }, ...attrs.people], (v) => (form.supervisor = v)),
+                <small>{$L.l9077}</small>,
                 select($L.l6862, "manager", form.manager, [{ id: "", name: $L.l6863 }, ...attrs.managers], (v) => (form.manager = v)),
                 select($L.l6864, "department", form.department, [{ id: "", name: $L.l6883 }, ...attrs.departments], (v) => (form.department = v)),
                 select($L.l6805, "team", form.team, teams.map((t) => ({ id: t.team, name: t.team })), (v) => (form.team = v)),
@@ -277,6 +280,7 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
             [$L.l5524, form.name],
             [$L.l6804, form.title],
             [$L.l6806, name(attrs.people, form.responsible, "")],
+            [$L.l9075, name(attrs.people, form.supervisor, $L.l9076)],
             [$L.l6862, name(attrs.managers, form.manager, $L.l6863)],
             [$L.l6864, name(attrs.departments, form.department, $L.l6883)],
             [$L.l6824, `Agent · ${form.team}`],

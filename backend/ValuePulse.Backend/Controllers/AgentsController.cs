@@ -55,11 +55,11 @@ public sealed partial class AgentsController : ControllerBase
         decimal? DailyBudgetUsd = null,
         // hired from the role catalog: with RoleId 0 the team's "Agent · <team>" role is used (created on first use)
         string? CatalogKey = null, string? Team = null, AgentSkillProfile? Skills = null, string? Charter = null, string? Model = null,
-        List<string>? Triggers = null);
+        List<string>? Triggers = null, long? SupervisorUserId = null);
     public sealed record UpdatePayload(string? Name = null, string? Title = null, long? RoleId = null, long? ResponsibleUserId = null,
         string? Responsibilities = null, string? Voice = null, string? ExternalId = null, string? Status = null,
         // ManagerId 0 (back to the responsible person), DepartmentId "" and DailyBudgetUsd -1 clear the value
-        long? ManagerId = null, string? DepartmentId = null, decimal? DailyBudgetUsd = null);
+        long? ManagerId = null, string? DepartmentId = null, decimal? DailyBudgetUsd = null, long? SupervisorUserId = null);
     public sealed record AvatarPayload(string? Image);
     public sealed record SecretPayload(string? Label, int? Days);
 
@@ -72,7 +72,7 @@ public sealed partial class AgentsController : ControllerBase
         DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null,
         string? ManagerId = null, string? ManagerName = null, string? DepartmentId = null, string? Department = null, decimal? DailyBudgetUsd = null,
         decimal SpentTodayUsd = 0, decimal SpentMonthUsd = 0, string BudgetState = "none", string? PausedReason = null,
-        IReadOnlyDictionary<string, string>? Source = null, AgentAbout? About = null);
+        IReadOnlyDictionary<string, string>? Source = null, AgentAbout? About = null, PersonRef? Supervisor = null);
     public sealed record AgentAbout(string? Charter, string? PlatformWork, IReadOnlyList<string> TrendTopics, IReadOnlyList<string> TrendSources,
         IReadOnlyList<string> Triggers);
     public sealed record OrgNode(string Id, string Name, string Kind, string Title, string? Department, string? ManagerId, string? Status);
@@ -116,8 +116,21 @@ public sealed partial class AgentsController : ControllerBase
     private async Task<string?> ResponsibleProblemAsync(long? userId)
     {
         if (userId is not long id) return "Choose the person responsible for this agent.";
-        var ok = await _db.Users.AnyAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active");
-        return ok ? null : "The responsible person must be an active person in your company.";
+        return await IsActivePersonAsync(id) ? null : "The responsible person must be an active person in your company.";
+    }
+
+    private Task<bool> IsActivePersonAsync(long id) =>
+        _db.Users.AnyAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active");
+
+    /// <summary>The supervisor is optional (0 or nothing means none): they see the agent's approval requests.</summary>
+    private async Task<string?> SupervisorProblemAsync(long? userId) =>
+        userId is not > 0 || await IsActivePersonAsync(userId.Value) ? null : "The supervisor must be an active person in your company.";
+
+    private async Task<PersonRef?> PersonAsync(long? userId)
+    {
+        if (userId is not long id) return null;
+        var person = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind != "service" && u.Kind != "support");
+        return person == null ? null : new PersonRef(person.Id.ToString(), person.Name, string.Equals(person.Status, "active", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? FieldProblem(string? name, string? title, string? responsibilities, string? voice, string? externalId)
@@ -136,9 +149,7 @@ public sealed partial class AgentsController : ControllerBase
         var sp = await _db.ServicePrincipals.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == user.Id && p.CompanyId == co);
         var profile = (await _profiles.ForCompanyAsync(co)).GetValueOrDefault(user.Id);
         var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId && r.CompanyId == co);
-        var owner = sp?.OwnerUserId is long o
-            ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == o && u.CompanyId == co && u.Kind != "service" && u.Kind != "support") : null;
-        var responsible = owner == null ? null : new PersonRef(owner.Id.ToString(), owner.Name, string.Equals(owner.Status, "active", StringComparison.OrdinalIgnoreCase));
+        var responsible = await PersonAsync(sp?.OwnerUserId);
         var now = DateTime.UtcNow;
         var secrets = (await _db.ServicePrincipalSecrets.AsNoTracking().Where(s => s.UserId == user.Id && s.CompanyId == co).OrderByDescending(s => s.CreatedAt).ToListAsync())
             .Select(s => new SecretRow(s.Id, s.Label, "…" + s.Hint, s.CreatedAt, s.ExpiresAt, s.LastUsedAt,
@@ -164,7 +175,8 @@ public sealed partial class AgentsController : ControllerBase
             managerId?.ToString(), manager, profile?.DepartmentId, department,profile?.DailyBudgetUsd, used.Today, used.Month,
             AgentSpend.State(profile?.DailyBudgetUsd, used.Today), orphaned ? "responsible_inactive" : null,
             activity && profile?.Source.Count > 0 ? profile.Source : null,
-            activity && profile != null ? new AgentAbout(profile.Charter, profile.PlatformWork, profile.TrendTopics, profile.TrendSources, profile.Triggers) : null);
+            activity && profile != null ? new AgentAbout(profile.Charter, profile.PlatformWork, profile.TrendTopics, profile.TrendSources, profile.Triggers) : null,
+            await PersonAsync(sp?.SupervisorUserId));
     }
 
     /// <summary>The agent's history, newest first, as event codes the screen puts into words. Never a secret or token.</summary>
@@ -253,6 +265,7 @@ public sealed partial class AgentsController : ControllerBase
         }
         else if (await RoleProblemAsync(roleId) is { } roleProblem) return Bad(roleProblem);
         if (await ResponsibleProblemAsync(p.ResponsibleUserId) is { } personProblem) return Bad(personProblem);
+        if (await SupervisorProblemAsync(p.SupervisorUserId) is { } supervisorProblem) return Bad(supervisorProblem);
         if (SkillsProblem(p.Skills) is { } skillsProblem) return Bad(skillsProblem);
         if (p.Charter is { Length: > 20_000 } || p.Model is { Length: > 100 } || p.Triggers is { Count: > 30 }) return Bad("The charter, model or triggers are too long.");
         if (await PlaceProblemAsync(null, p.ManagerId, p.DepartmentId, p.DailyBudgetUsd) is { } placeProblem) return Bad(placeProblem);
@@ -267,6 +280,7 @@ public sealed partial class AgentsController : ControllerBase
             if (byTeam) roleId = (await TeamRoleAsync(team!, create: true)).RoleId;
             var created = await _sp.CreateAsync(_current.CompanyId, fullName, null, roleId, _current.UserId);
             created.Principal.OwnerUserId = p.ResponsibleUserId;
+            created.Principal.SupervisorUserId = p.SupervisorUserId is > 0 ? p.SupervisorUserId : null;
             await _db.SaveChangesAsync();
             var holder = await SaveProfileAsync(new AgentProfileDoc
             {
@@ -371,6 +385,8 @@ public sealed partial class AgentsController : ControllerBase
         if (status != null && status is not ("active" or "inactive")) return Bad("Status must be active or inactive.");
         if (p.RoleId is long roleId && roleId != user.RoleId && await RoleProblemAsync(roleId) is { } roleProblem) return Bad(roleProblem);
         if (p.ResponsibleUserId is long person && person != sp.OwnerUserId && await ResponsibleProblemAsync(person) is { } personProblem) return Bad(personProblem);
+        // an unchanged supervisor is not re-checked, so one who has since left does not block other edits
+        if (p.SupervisorUserId != sp.SupervisorUserId && await SupervisorProblemAsync(p.SupervisorUserId) is { } supervisorProblem) return Bad(supervisorProblem);
 
         var profile = (await _profiles.ForCompanyAsync(_current.CompanyId)).GetValueOrDefault(id);
         // only what changes is checked: a form sends the stored manager and department back even after they are gone
@@ -418,6 +434,13 @@ public sealed partial class AgentsController : ControllerBase
             sp.OwnerUserId = newOwner;
             newResponsible = await _db.Users.Where(u => u.Id == newOwner).Select(u => u.Name).FirstAsync();
         }
+        string? supervisorChange = null;
+        if (p.SupervisorUserId is long given && (given > 0 ? given : (long?)null) != sp.SupervisorUserId)
+        {
+            sp.SupervisorUserId = given > 0 ? given : null;
+            supervisorChange = $"supervisor {sp.SupervisorUserId?.ToString() ?? "none"}";
+            changed = true;
+        }
         var statusChange = status != null && !string.Equals(status, user.Status, StringComparison.OrdinalIgnoreCase) ? status : null;
         if (statusChange != null) user.Status = statusChange;
         try { await _db.SaveChangesAsync(); }
@@ -429,7 +452,7 @@ public sealed partial class AgentsController : ControllerBase
         }
         // tokens already issued are checked against this on their next request
         ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
-        if (changed) await AuditAsync(id, "agent.update");
+        if (changed) await AuditAsync(id, "agent.update", supervisorChange);
         if (newResponsible != null) await AuditAsync(id, "agent.responsible", newResponsible);
         if (managerChanged) await AuditAsync(id, "agent.manager");
         if (budgetChanged) await AuditAsync(id, "agent.budget", Money(p.DailyBudgetUsd));

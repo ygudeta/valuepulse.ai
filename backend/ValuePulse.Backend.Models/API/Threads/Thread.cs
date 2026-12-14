@@ -84,6 +84,21 @@ namespace ValuePulse.Backend.Models.API.Threads
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string ThreadId { get; set; }
 
+        /// <summary>the data product the answer was about (set when the answer is saved; the owners' Insights view reads it)</summary>
+        [JsonPropertyName("productId")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? ProductId { get; set; }
+
+        /// <summary>ok | no_data | low_confidence, recorded with the answer; null for answers saved before this was kept</summary>
+        [JsonPropertyName("quality")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Quality { get; set; }
+
+        /// <summary>why: empty_result | low_confidence</summary>
+        [JsonPropertyName("qualityReason")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string QualityReason { get; set; }
+
         /// <summary>"denied" when the server's answer is a refusal, so the audit log can say so; never sent to the client</summary>
         [JsonIgnore]
         public string AuditResult { get; set; }

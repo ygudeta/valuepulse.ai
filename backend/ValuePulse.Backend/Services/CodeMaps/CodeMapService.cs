@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.Memory;
 using ValuePulse.Backend.API.Services.ResourceGrants;
 using ValuePulse.Backend.API.Services.Wiki;
@@ -137,6 +138,21 @@ public sealed class CodeMapService
         await _db.SaveChangesAsync(ct);
         var who = string.Join(", ", rows.Select(r => $"{(r.UserId is { } u ? "user " + u : r.TeamKey)}={r.Role}"));
         await _audit.WriteAsync(companyId, "codemap", id.ToString(), userId, "codemap.share", true, null, detail: who, collapse: false, ct: ct);
+    }
+
+    /// <summary>Who an editor can add: active people and AI agents (not other integrations, not the support account).</summary>
+    public async Task<List<object>> CandidatesAsync(long companyId, long userId, long id, string? q, CancellationToken ct)
+    {
+        var (map, _) = await MapAsync(companyId, userId, id, CodeMapAccess.Editor, ct);
+        var text = (q ?? "").Trim().ToLower();
+        if (text.Length == 0) return new();
+        var suffix = AgentRules.Suffix.ToLower();
+        var found = await _db.Users.AsNoTracking()
+            .Where(u => u.CompanyId == companyId && u.Status == "active" && u.Id != map.CreatedBy && u.Kind != "support"
+                        && (u.Kind != "service" ? u.Name.ToLower().Contains(text) || u.Email.ToLower().Contains(text)
+                            : u.Name.ToLower().EndsWith(suffix) && u.Name.ToLower().Contains(text)))
+            .OrderBy(u => u.Name).Take(20).Select(u => new { u.Id, u.Name }).ToListAsync(ct);
+        return found.Select(u => (object)new { id = u.Id, name = u.Name }).ToList();
     }
 
     public async Task DeleteAsync(long companyId, long userId, long id, CancellationToken ct)

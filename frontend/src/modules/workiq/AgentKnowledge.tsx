@@ -285,7 +285,7 @@ export const CodeMapsPage: m.ClosureComponent = () => {
     let maps: Map_[] | null = null;
     let detail: Detail | null = null;
     let teams: Array<{ key: string; name: string }> = [];
-    let people: Array<{ id: number; name: string; email: string }> = [];
+    let people: Array<{ id: number; name: string }> = [];
     let form: { url: string; branch: string; token: string; name: string } | null = null;
     let role = "viewer";
     let error = "";
@@ -420,12 +420,12 @@ export const CodeMapsPage: m.ClosureComponent = () => {
                         data-access-person
                         oninput={async (e: any) => {
                             const text = e.target.value.trim();
-                            people = text ? await api<typeof people>("GET", "/workiq/people", null, { q: text }) : [];
+                            people = text ? await api<typeof people>("GET", `/workiq/codemaps/${d.map.id}/candidates`, null, { q: text }) : [];
                             m.redraw();
                         }}
                     />
                     {people.map((p) => (
-                        <button class={`${BTN} vp:mr-2 vp:mb-2`} type="button" data-add-person={p.id} onclick={() => share([...d.access, { userId: p.id, role }])}>
+                        <button class={`${BTN} vp:mr-2 vp:mb-2`} type="button" data-add-person={p.id} onclick={() => share([...d.access.filter((a) => a.userId != p.id), { userId: p.id, role }])}>
                             Add {p.name}
                         </button>
                     ))}

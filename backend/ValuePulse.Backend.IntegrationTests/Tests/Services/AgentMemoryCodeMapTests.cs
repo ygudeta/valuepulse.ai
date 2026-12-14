@@ -157,6 +157,114 @@ public sealed class AgentMemoryCodeMapTests : IDisposable
         Assert.Contains("Git is not installed", ex.Message);
     }
 
+    [Fact]
+    public async Task An_editor_is_offered_people_and_AI_agents_but_no_other_accounts()
+    {
+        _db.Users.Add(new UserDB { Id = 5106, CompanyId = Company, Name = "Atlas sync job", Email = "u5106@factory-test.local", Kind = "service", Status = "active", RoleId = Role });
+        _db.Users.Add(new UserDB { Id = 5107, CompanyId = Company, Name = "Atlas Support", Email = "u5107@factory-test.local", Kind = "support", Status = "active", RoleId = Role });
+        _db.Users.Add(new UserDB { Id = 5108, CompanyId = Company + 1, Name = "Atlas Elsewhere (AI agent)", Email = "u5108@factory-test.local", Kind = "service", Status = "active", RoleId = Role });
+        await _db.SaveChangesAsync();
+        var id = J(await _maps.ConnectAsync(Company, Owner, new("factory-test shop", Directory.CreateDirectory(Path.Combine(_demo, "factory-test-share")).FullName, "main", null), default)).GetProperty("id").GetInt64();
+
+        var offered = J(await _maps.CandidatesAsync(Company, Owner, id, "atlas", default));
+
+        Assert.Equal(Atlas, Assert.Single(offered.EnumerateArray()).GetProperty("id").GetInt64());
+        Assert.Equal(Viewer, Assert.Single(J(await _maps.CandidatesAsync(Company, Owner, id, "bea", default)).EnumerateArray()).GetProperty("id").GetInt64());
+        Assert.Equal(404, await Status(() => _maps.CandidatesAsync(Company, Viewer, id, "atlas", default)));
+        await _maps.SetAccessAsync(Company, Owner, id, new() { new(Viewer, null, "viewer") }, default);
+        Assert.Equal(403, await Status(() => _maps.CandidatesAsync(Company, Viewer, id, "atlas", default)));
+    }
+
+    /// <summary>Stands in for a Git server over HTTPS: answers the two requests with the local Git program, and keeps what was asked.</summary>
+    private sealed class FakeGitServer(string repo, HttpStatusCode? refuse = null) : HttpMessageHandler
+    {
+        public readonly List<(string Url, string? Auth)> Asked = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Add((request.RequestUri!.AbsoluteUri, request.Headers.Authorization?.ToString()));
+            if (refuse is { } status) return new HttpResponseMessage(status) { Headers = { Location = new Uri("https://10.0.0.1/elsewhere") } };
+            var psi = new ProcessStartInfo("git") { RedirectStandardInput = true, RedirectStandardOutput = true };
+            psi.ArgumentList.Add("upload-pack");
+            psi.ArgumentList.Add("--stateless-rpc");
+            if (request.Method == HttpMethod.Get) psi.ArgumentList.Add("--advertise-refs");
+            psi.ArgumentList.Add(repo);
+            using var process = Process.Start(psi)!;
+            var output = new MemoryStream();
+            var copy = process.StandardOutput.BaseStream.CopyToAsync(output, ct);
+            if (request.Content != null) await process.StandardInput.BaseStream.WriteAsync(await request.Content.ReadAsByteArrayAsync(ct), ct);
+            process.StandardInput.Close();
+            await copy;
+            await process.WaitForExitAsync(ct);
+            var body = output.ToArray();
+            // a real server starts the ref list with the service name
+            if (request.Method == HttpMethod.Get) body = System.Text.Encoding.ASCII.GetBytes("001e# service=git-upload-pack\n0000").Concat(body).ToArray();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+        }
+    }
+
+    private string Output(string repo, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var text = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return text;
+    }
+
+    private GitRepo Remote(FakeGitServer server) =>
+        new(new ConfigurationBuilder().Build(), new DevEnv()) { Executable = "factory-test-no-such-git", Handler = () => server };
+
+    [Fact]
+    public async Task An_https_repository_is_read_without_a_Git_program_on_the_server()
+    {
+        var repo = Directory.CreateDirectory(Path.Combine(_demo, "factory-test-remote")).FullName;
+        Git(repo, "init", "-q", "-b", "main");
+        // one large file changed many times, so the pack holds deltas, and more commits than are downloaded
+        var lines = Enumerable.Range(0, 400).Select(i => $"public class Thing{i} {{ /* {Guid.NewGuid():N} */ }}").ToList();
+        for (var i = 0; i < 55; i++)
+        {
+            lines[i] = $"public class Changed{i} {{ }}";
+            Commit(repo, $"change {i}", ("billing/deep/Things.cs", string.Join("\n", lines)), ($"notes/n{i % 3}.md", $"note {i}\n"));
+        }
+        var server = new FakeGitServer(repo);
+        const string url = "https://8.8.8.8/factory-test/shop.git";
+
+        var head = await Remote(server).HeadAsync(url, "main", "factory-test-token", default);
+        var got = await Remote(server).ReadAsync(url, "main", "factory-test-token", p => p.EndsWith(".cs"), default);
+
+        Assert.Equal(Output(repo, "rev-parse", "HEAD").Trim(), head);
+        Assert.Equal(head, got.Commit);
+        var listed = Output(repo, "ls-tree", "-r", "-l", "HEAD").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries)).Select(f => $"{f[4]} {f[2]} {f[3]}");
+        Assert.Equal(listed, got.Files.Select(f => $"{f.Path} {f.Sha} {f.Size}"));
+        Assert.Equal(string.Join("\n", lines), got.Files.Single(f => f.Path == "billing/deep/Things.cs").Text);
+        Assert.Null(got.Files.First(f => f.Path.EndsWith(".md")).Text);
+        Assert.Equal(50, got.History.Count);
+        Assert.Equal("change 54", got.History[0].Subject);
+        Assert.Equal(new[] { "billing/deep/Things.cs", "notes/n0.md" }, got.History[0].Files);
+        Assert.Empty(got.History[^1].Files); // the oldest one downloaded: what it changed is not known
+        Assert.All(server.Asked, a => Assert.StartsWith(url + "/", a.Url));
+        Assert.All(server.Asked, a => Assert.Equal("Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("x-access-token:factory-test-token")), a.Auth));
+        var missing = await Assert.ThrowsAsync<WorkIqException>(() => Remote(server).HeadAsync(url, "other", null, default));
+        Assert.Contains("no branch named other", missing.Message);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "refused the sign-in")]
+    [InlineData(HttpStatusCode.Found, "could not be reached")]
+    [InlineData(HttpStatusCode.OK, "could not be reached")]
+    public async Task A_server_that_refuses_redirects_or_sends_rubbish_gives_a_readable_reason(HttpStatusCode status, string reason)
+    {
+        var server = new FakeGitServer(_demo, status);
+
+        var ex = await Assert.ThrowsAsync<WorkIqException>(() => Remote(server).HeadAsync("https://8.8.8.8/shop.git", "main", null, default));
+
+        Assert.Contains(reason, ex.Message);
+        Assert.Single(server.Asked); // a redirect is not followed
+    }
+
     private void Git(string repo, params string[] args)
     {
         var psi = new ProcessStartInfo("git") { WorkingDirectory = repo, RedirectStandardOutput = true, RedirectStandardError = true };

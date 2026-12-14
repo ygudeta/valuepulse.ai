@@ -48,6 +48,13 @@ public class CodeMapController : ControllerBase
     [HttpPost("{id:long}/refresh")]
     public Task<ActionResult> Refresh(long id) => Run(() => _svc.RefreshAsync(_user.CompanyId, _user.UserId, id, CancellationToken.None));
 
+    [HttpGet("{id:long}/candidates")]
+    public Task<ActionResult> Candidates(long id, [FromQuery] string? q, CancellationToken ct) => Run(async () =>
+    {
+        await PeopleOnlyAsync();
+        return await _svc.CandidatesAsync(_user.CompanyId, _user.UserId, id, q, ct);
+    });
+
     [HttpPut("{id:long}/access")]
     public Task<ActionResult> Access(long id, [FromBody] CodeMapAccessPayload p, CancellationToken ct) => Run(async () =>
     {

@@ -126,6 +126,11 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TimeBoundAccessPolicy>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessRiskService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.DataAccessRequests>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalPeople, ValuePulse.Backend.API.Services.Approvals.ApprovalPeople>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalNotifier, ValuePulse.Backend.API.Services.Approvals.ApprovalNotifier>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalEvidence, ValuePulse.Backend.API.Services.Approvals.ApprovalEvidence>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.ApprovalService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Approvals.ApprovalExpiryWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
@@ -876,8 +881,9 @@ namespace ValuePulse.Backend
                     role.Scopes = new Dictionary<string, List<string>>(sc) { ["pulseiq"] = new() { "pulseiqAccess", "pulseiqWeb", "pulseiqConnectors" } };
                     pulse++;
                 }
-                if (changed + pulse > 0) startupDb.SaveChanges();
-                Console.WriteLine($"Governance: CollabIQ permissions added to {changed} role(s) that had WorkIQ access; PulseIQ to {pulse} with product AI chat.");
+                var approvals = ValuePulse.Backend.API.Services.Approvals.ApprovalPermissionBackfill.Apply(startupDb.Roles.ToList());
+                if (changed + pulse + approvals > 0) startupDb.SaveChanges();
+                Console.WriteLine($"Governance: CollabIQ permissions added to {changed} role(s) that had WorkIQ access; PulseIQ to {pulse} with product AI chat; 'Approve agent requests' to {approvals} company admin role(s).");
             }
             catch (Exception ex)
             {

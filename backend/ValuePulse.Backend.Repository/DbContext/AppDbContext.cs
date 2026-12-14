@@ -49,6 +49,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<UserMfaDB> UserMfa { get; set; }
         public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
         public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
+        public DbSet<ApprovalRequestDb> ApprovalRequests { get; set; }
+        public DbSet<ApprovalEventDb> ApprovalEvents { get; set; }
         public DbSet<AgentVoiceProfileDB> AgentVoiceProfiles { get; set; }
         public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
         public DbSet<AgentProfileDb> AgentProfiles { get; set; }
@@ -502,6 +504,13 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.AgentId, e.Source, e.DeliveryId }).IsUnique();
                 entity.HasIndex(e => new { e.AgentId, e.BodyHash }).IsUnique();
             });
+
+            modelBuilder.Entity<ApprovalRequestDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.Status, e.ExpiresAt });
+                entity.HasIndex(e => new { e.CompanyId, e.RequesterUserId, e.RequestKey }).IsUnique();
+            });
+            modelBuilder.Entity<ApprovalEventDb>(entity => entity.HasIndex(e => new { e.RequestId, e.Id }));
 
             modelBuilder.Entity<AccessEventDb>(entity =>
             {

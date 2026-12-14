@@ -125,6 +125,9 @@ public static class GovernancePermissionDictionary
             Perm("collabAccess", "CollabIQ Access"),
             Perm("collabCompanion", "CollabIQ Companion"));
 
+        yield return Scope("approvals", "Approvals",
+            Perm("request", "Ask for approval"),
+            Perm("decide", "Approve agent requests"));
         yield return Scope("work", "Work tracker",
             Perm("read", "Work Read"),
             Perm("write", "Work Write"),

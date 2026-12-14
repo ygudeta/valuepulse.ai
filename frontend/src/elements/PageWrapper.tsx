@@ -16,6 +16,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
 import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
 import { helpHref, helpPageFor } from "@modules/help/helpDocs";
+import { approvalsWaiting } from "@modules/approvals/ApprovalsPage";
 
 /** The Efficiency page is still an empty placeholder: keep it out of the settings menu until it has content */
 const EFFICIENCY_READY = false;
@@ -347,6 +348,19 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                             </button>
                             {/** User Options */}
                             <div>
+                                {/** Approvals: what is waiting for this person */}
+                                {m(
+                                    m.route.Link,
+                                    {
+                                        href: $V.routes.list.approvals,
+                                        class: "vp:btn vp:btn-ghost vp:btn-sm",
+                                        "data-approvals-link": true,
+                                        "aria-label": `Approvals, ${approvalsWaiting()} waiting`,
+                                    },
+                                    "Approvals",
+                                    approvalsWaiting() > 0 &&
+                                        m("span", { class: "vp:badge vp:badge-sm vp:badge-primary", "data-approvals-count": true }, approvalsWaiting()),
+                                )}
                                 {/** Theme */}
                                 {m(FloatingPopper, {
                                     options: { placement: "bottom-end", trigger: "hover" },

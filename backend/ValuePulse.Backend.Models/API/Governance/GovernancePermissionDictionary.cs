@@ -280,6 +280,10 @@ public static class GovernancePermissionDictionary
 
         yield return Scope("governance", "Governance",
             Perm("governancePage", "Governance Page"));
+
+        yield return Scope("sandboxes", "Sandboxes",
+            Perm("sandboxUse", "Use sandboxes"),
+            Perm("sandboxManage", "Manage sandboxes"));
     }
 
     private static GovernancePermissionScopeDto Scope(string key, string label, params GovernancePermissionItemDto[] permissions) =>

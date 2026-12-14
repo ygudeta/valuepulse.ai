@@ -102,6 +102,7 @@ namespace ValuePulse.Backend
 
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
+            ValuePulse.Backend.API.Services.Sandboxes.SandboxSetup.AddSandboxes(builder.Services, connectionString);
 
             builder.Services.Configure<BackofficeOptions>(builder.Configuration.GetSection(BackofficeOptions.SectionName));
             builder.Services.AddScoped<IAuthorizationHandler, BackofficeAdminHandler>();
@@ -679,6 +680,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Agents.AgentEventService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Agents.AgentScheduleWorker>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AgentContentService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabAgentService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabAgentWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IWorkLinkTargets, ValuePulse.Backend.API.Services.WorkTracker.WorkLinkTargets>();
@@ -795,6 +797,9 @@ namespace ValuePulse.Backend
             });
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
+
+            // first in the pipeline: an unhandled exception never reaches the developer exception page
+            ValuePulse.Backend.API.Services.SafeErrorResponses.UseSafeErrorResponses(app);
 
             // every SQL run on a customer connection goes to the audit log (who, channel, connection, rows, success, SQL)
             ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.Services = app.Services;

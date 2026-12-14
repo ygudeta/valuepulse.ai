@@ -1168,14 +1168,24 @@ export const CollabChat: m.ClosureComponent = () => {
                     </span>
                 </a>
             );
-        const href = l.kind == "recording" ? `/collab/recordings?r=${l.id}` : `/workiq/file/${l.id}`;
+        const href =
+            l.kind == "recording"
+                ? `/collab/recordings?r=${l.id}`
+                : l.kind == "wiki_page"
+                  ? `/workiq/wiki/page/${l.id}`
+                  : `/workiq/file/${l.id}`;
         return (
             <a data-chat-link href={href} onclick={(e: Event) => (e.preventDefault(), m.route.set(href))}>
                 <i
+                    role="img"
+                    aria-label={l.kind == "recording" ? "Recording" : l.kind == "wiki_page" ? "Wiki page" : "File"}
+                    title={l.kind == "recording" ? "Recording" : l.kind == "wiki_page" ? "Wiki page" : "File"}
                     class={
                         l.kind == "recording"
                             ? "vp:i-[solar--videocamera-record-bold-duotone]"
-                            : "vp:i-[solar--document-text-bold-duotone]"
+                            : l.kind == "wiki_page"
+                              ? "vp:i-[solar--notebook-bold-duotone]"
+                              : "vp:i-[solar--document-text-bold-duotone]"
                     }
                 />
                 {l.title}
@@ -2022,7 +2032,7 @@ export const CollabChat: m.ClosureComponent = () => {
                                 s.search = (e.target as HTMLInputElement).value;
                                 if (!s.search) s.results = null;
                             }}
-                            onkeydown={(e: KeyboardEvent) => e.key == "Enter" && runSearch()}
+                            onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && runSearch())}
                         />
                     </label>
                     <nav data-chat-nav>

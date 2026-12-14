@@ -325,7 +325,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
             <div
                 data-pop-backdrop
                 data-center
-                onclick={(ev: MouseEvent) => ev.target == ev.currentTarget && (s.cancelAsk = null)}
+                onclick={(ev: MouseEvent) => void (ev.target == ev.currentTarget && (s.cancelAsk = null))}
             >
                 <section data-cancel-ask role="dialog" aria-modal="true">
                     <h3>{a.e.seriesId ? $L.l3597 : `${$L.l3293}?`}</h3>
@@ -610,7 +610,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
                                             style={`top:${top}px;height:${h}px;left:calc(${(col / cols) * 100 * share}% + 2px);width:calc(${(100 / cols) * share}% - 4px);--c:${CALS.find((x) => x[0] == calOf(e))![2]}`}
                                             onmousedown={(ev: MouseEvent) => beginDrag(ev, e, "move", di)}
                                             onclick={() => !e.isOrganizer && ((s.open = e), (s.edit = null))}
-                                            onkeydown={(ev: KeyboardEvent) => ev.key == "Enter" && (s.open = e)}
+                                            onkeydown={(ev: KeyboardEvent) => void (ev.key == "Enter" && (s.open = e))}
                                             title={`${e.title}\n${clock(st)}–${clock(en)}`}
                                         >
                                             <b>{e.title}</b>
@@ -1292,7 +1292,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
         const left = Math.min(Math.max(16, e.x + 16), innerWidth - 500);
         const top = Math.min(Math.max(80, e.y - 120), innerHeight - 560);
         return (
-            <div data-pop-backdrop onclick={(ev: MouseEvent) => ev.target == ev.currentTarget && (s.edit = null)}>
+            <div data-pop-backdrop onclick={(ev: MouseEvent) => void (ev.target == ev.currentTarget && (s.edit = null))}>
                 <section
                     data-quick
                     style={`left:${left}px;top:${top}px`}
@@ -1315,7 +1315,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
                         value={e.title}
                         oncreate={({ dom }) => (dom as HTMLInputElement).focus()}
                         oninput={(ev: Event) => (e.title = (ev.target as HTMLInputElement).value)}
-                        onkeydown={(ev: KeyboardEvent) => ev.key == "Enter" && save()}
+                        onkeydown={(ev: KeyboardEvent) => void (ev.key == "Enter" && save())}
                     />
                     <div data-quick-row data-top data-when>
                         <i class="vp:i-[solar--clock-circle-linear]" />

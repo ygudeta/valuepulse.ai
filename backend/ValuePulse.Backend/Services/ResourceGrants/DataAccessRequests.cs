@@ -117,13 +117,22 @@ public sealed class DataAccessRequests
     private readonly ILogger<DataAccessRequests> _log;
     private readonly AccessPolicyOptions _policy;
     private readonly AccessTeamService? _teams;
+    private readonly AccessEventLog _events;
 
     public DataAccessRequests(AppDbContext db, ICurrentUserContext current, IResourceAccessEvaluator access, IResourceGrantService grants,
-        CollabMailService mail, IConfiguration cfg, ILogger<DataAccessRequests> log, IOptions<AccessPolicyOptions> policy, IServiceProvider services)
+        CollabMailService mail, IConfiguration cfg, ILogger<DataAccessRequests> log, IOptions<AccessPolicyOptions> policy, IServiceProvider services,
+        AccessEventLog events)
     {
         _db = db; _current = current; _access = access; _grants = grants; _mail = mail; _cfg = cfg; _log = log; _policy = policy.Value;
         _teams = services.GetService(typeof(AccessTeamService)) as AccessTeamService;
+        _events = events;
     }
+
+    /// <summary>Records a request lifecycle step for the Audit tab: who did it (the current user), on which product, when.
+    /// Never collapsed (every request counts); a failed write is logged by <see cref="AccessEventLog"/>, never thrown.</summary>
+    private Task AuditAsync(WorkflowDB w, string action, string detail, Guid? grantId, CancellationToken ct) =>
+        _events.WriteAsync(_current.CompanyId, ResourceGrantKinds.Product, w.ProductId.ToString(CultureInfo.InvariantCulture), _current.UserId,
+            action, true, "change", grantId, detail, collapse: false, ct);
 
     private int MaxDays => Math.Max(1, _policy.DataProducts.MaxReadDays);
     private int DefaultDays => Math.Clamp(_policy.DataProducts.DefaultReadDays, 1, MaxDays);
@@ -187,6 +196,7 @@ public sealed class DataAccessRequests
         };
         _db.Workflows.Add(w);
         await _db.SaveChangesAsync(ct);
+        await AuditAsync(w, "request.create", $"request #{w.Id}: {want} days · {why}", null, ct);
         await NotifyOwnerAsync(w, product, ct);
         return (await MapAsync(user, new List<WorkflowDB> { w }, ct)).First();
     }
@@ -293,6 +303,8 @@ public sealed class DataAccessRequests
             Owner = new UserLight { Id = approver.Id.ToString(CultureInfo.InvariantCulture), Name = approver.Name },
         };
         await _db.SaveChangesAsync(ct);
+        await AuditAsync(w, "request.approve",
+            $"request #{w.Id}: access until {row.Expiry?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC", gid, ct);
         await NotifyRequesterAsync(w, product, approver.Name, true, note, row.Expiry, ct);
         return (await MapAsync(user, new List<WorkflowDB> { w }, ct)).First();
     }
@@ -311,6 +323,7 @@ public sealed class DataAccessRequests
             Owner = new UserLight { Id = approver.Id.ToString(CultureInfo.InvariantCulture), Name = approver.Name },
         };
         await _db.SaveChangesAsync(ct);
+        await AuditAsync(w, "request.reject", $"request #{w.Id}: {note.Trim()}", null, ct);
         await NotifyRequesterAsync(w, product, approver.Name, false, note, null, ct);
         return (await MapAsync(user, new List<WorkflowDB> { w }, ct)).First();
     }
@@ -323,6 +336,7 @@ public sealed class DataAccessRequests
         if (w.Status != "pending") throw new DataAccessException(409, $"This request is already {w.Status}.");
         w.Status = "withdrawn";
         await _db.SaveChangesAsync(ct);
+        await AuditAsync(w, "request.withdraw", $"request #{w.Id}", null, ct);
         return (await MapAsync(user, new List<WorkflowDB> { w }, ct)).First();
     }
 

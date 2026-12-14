@@ -51,6 +51,8 @@ export const agentVoice = (root: () => string) => {
 
     return {
         say(agentId: number, text: string) {
+            text = spokenText(text);
+            if (!text) return;
             queue.push({ agentId, text });
             if (!busy) void next(round);
         },
@@ -71,6 +73,15 @@ export const agentVoice = (root: () => string) => {
  * message since the meeting opened, even if posted before you did) and anything said since you opened the page.
  * After that, everything new.
  */
+/** what is read aloud: no emoji (a voice reads them by name, "robot face") and no markdown marks; the chat keeps both */
+export const spokenText = (text: string) =>
+    text
+        .replace(/[\p{Extended_Pictographic}\u200D\uFE0E\uFE0F\u20E3]|\p{Emoji_Modifier}/gu, " ")
+        .replace(/\*\*|__|`+|^#+\s*/gm, "")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\s+([.,!?;:])/g, "$1")
+        .trim();
+
 export const linesToSpeak = <T extends { userId: number; createdAt: string | Date }>(
     fresh: T[],
     firstRead: boolean,

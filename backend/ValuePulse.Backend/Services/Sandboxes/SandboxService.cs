@@ -199,7 +199,9 @@ public sealed partial class SandboxService
         List<SandboxAppProcess>? apps;
         try { apps = JsonSerializer.Deserialize<List<SandboxAppProcess>>(t.Apps); }
         catch (JsonException) { apps = null; }
-        if (apps == null || apps.Count > 10 || apps.Any(a => !AppNameRule().IsMatch(a.Name) || a.Command.Trim().Length == 0 || a.Port is < 1 or > 65535 || !a.HealthPath.StartsWith('/')))
+        // the JSON can carry a null entry or a null value, which the types don't say
+        if (apps == null || apps.Count > 10 || apps.Any(a => a?.Name == null || a.Command == null || a.HealthPath == null
+            || !AppNameRule().IsMatch(a.Name) || a.Command.Trim().Length == 0 || a.Port is < 1 or > 65535 || !a.HealthPath.StartsWith('/')))
             return ("apps", "Each app process needs a name, a start command, a port and a health path starting with '/'.");
         return null;
     }

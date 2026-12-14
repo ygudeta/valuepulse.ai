@@ -64,12 +64,19 @@ public class SandboxTests
     private sealed class World
     {
         public readonly FakeHost Host = new();
-        public readonly ServiceProvider Services;
+        public ServiceProvider Services;
         public Guid TemplateId;
+        private readonly string database = Guid.NewGuid().ToString();
 
-        public World()
+        /// <summary>A new server process over the same records and the same container host.</summary>
+        public void Restart()
         {
-            var database = Guid.NewGuid().ToString();
+            Services.Dispose();
+            Services = Build();
+        }
+
+        private ServiceProvider Build()
+        {
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddMemoryCache();
@@ -81,7 +88,12 @@ public class SandboxTests
             services.AddSingleton<ISandboxProvider>(Host);
             services.AddSingleton<ISandboxCheckout, NoCheckout>();
             services.AddScoped<SandboxService>();
-            Services = services.BuildServiceProvider();
+            return services.BuildServiceProvider();
+        }
+
+        public World()
+        {
+            Services = Build();
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             foreach (var (id, kind, name) in new[] { (Owner, "user", "Olivia Owner"), (Bea, "user", "Bea Business"), (Nova, "service", "factory-test Nova · Builder (AI agent)"), (Ada, "service", "factory-test Ada (AI agent)") })
@@ -349,6 +361,32 @@ public class SandboxTests
         (await world.RowAsync(idle)).StopReason.Should().Be("Idle for 2 min");
         (await world.RowAsync(gone)).StopReason.Should().Be("Container no longer exists");
         world.Host.Containers.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_live_sandbox_is_still_listed_and_usable_after_a_server_restart()
+    {
+        var world = await new World().ReadyAsync();
+        var id = (await world.RequestAsync(NovaCaller)).Id;
+
+        world.Restart();
+        await world.Do(s => s.SweepAsync(default));
+
+        (await world.Do(s => s.ListAsync(Admin, false, default))).Should().ContainSingle(x => x.Id == id && x.State == SandboxStates.Ready);
+        (await world.Do(s => s.CommandAsync(NovaCaller, id, "ls", default))).ExitCode.Should().Be(0);
+        world.Host.Containers.Should().HaveCount(1);
+    }
+
+    [Theory]
+    [InlineData("[null]")]
+    [InlineData("[{\"Name\":null,\"Command\":\"run\",\"Port\":80,\"HealthPath\":\"/\"}]")]
+    [InlineData("[{\"Name\":\"web\",\"Command\":null,\"Port\":80,\"HealthPath\":\"/\"}]")]
+    [InlineData("[{\"Name\":\"web\",\"Command\":\"run\",\"Port\":80,\"HealthPath\":null}]")]
+    public void A_missing_app_process_value_is_refused_by_field(string apps)
+    {
+        var template = World.Template(Guid.NewGuid());
+        template.Apps = apps;
+        SandboxService.TemplateProblem(template)!.Value.Field.Should().Be("apps");
     }
 
     private sealed class Recorder : ISandboxProcessRunner

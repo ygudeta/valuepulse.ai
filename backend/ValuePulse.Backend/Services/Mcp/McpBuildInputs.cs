@@ -86,7 +86,7 @@ public static class McpBuildInputs
     }
 
     /// <summary>Read-only, single statement: what a dashboard widget may run.</summary>
-    public static void CheckSql(string sql, IEnumerable<string>? blockedNames = null)
+    public static void CheckSql(string sql, IEnumerable<string>? blockedNames = null, McpWidgetSql.Scope? scope = null)
     {
         var s = sql.Trim().TrimEnd(';').Trim();
         if (s.Length == 0) throw new McpInputException("A widget has no query.");
@@ -97,6 +97,7 @@ public static class McpBuildInputs
             throw new McpInputException("A widget's SQL must only read data.");
         var hit = FirstBlocked(s, blockedNames);
         if (hit != null) throw new McpInputException($"A widget uses '{hit}', which only the product's owners may see.");
+        McpWidgetSql.Check(s, scope);
     }
 
     /// <summary>The first owners-only name that appears as a whole word in the text (null when none).</summary>
@@ -141,7 +142,7 @@ public static class McpBuildInputs
     public static List<DatasetBinding>? SuggestedBindings(DecisionIqWorkspaceDto workspace, string template) =>
         workspace.Templates.FirstOrDefault(t => t.Spec.ValueKind == JsonValueKind.Object && t.Spec.TryGetProperty("id", out var id) && id.GetString() == template)?.Suggested;
 
-    public static List<AnswerWidgetDto> Widgets(JsonElement args, IEnumerable<string>? blockedNames)
+    public static List<AnswerWidgetDto> Widgets(JsonElement args, IEnumerable<string>? blockedNames, McpWidgetSql.Scope? scope = null)
     {
         if (!args.TryGetProperty("widgets", out var arr) || arr.ValueKind != JsonValueKind.Array) throw new McpInputException("widgets must be a list.");
         var items = arr.EnumerateArray().ToList();
@@ -152,7 +153,7 @@ public static class McpBuildInputs
         {
             var sql = Str(w, "sql") ?? Str(w, "query");
             if (string.IsNullOrWhiteSpace(sql)) throw new McpInputException("Every widget needs a SQL query (sql). Nothing was created.");
-            CheckSql(sql, blockedNames);
+            CheckSql(sql, blockedNames, scope);
             var chart = (Str(w, "chart_type") ?? Str(w, "chartType") ?? "table").ToLowerInvariant();
             if (chart is not ("table" or "bar" or "line" or "pie" or "kpi" or "area" or "map" or "scatter"))
                 throw new McpInputException("chart_type must be table, bar, line, pie, area, scatter, kpi or map.");
@@ -260,6 +261,33 @@ public static class McpBuildInputs
             if (a.Rows.Count > 0) doc.Slides.Add(new WorkSlide { Layout = "table", Title = "Detail", Table = new WorkTable { Columns = a.Columns, Rows = a.Rows.Take(12).ToList() } });
         }
         return doc;
+    }
+
+    /// <summary>
+    /// What the per-call audit row keeps of a build tool's arguments: ids, names and listed options only. Never the
+    /// question, a widget's SQL, the answer's text or rows, a description or parameters.
+    /// </summary>
+    public static string AuditArguments(JsonElement args)
+    {
+        if (args.ValueKind != JsonValueKind.Object) return "";
+        var parts = new List<string>();
+        void Add(string key, string? value) { if (!string.IsNullOrWhiteSpace(value)) parts.Add($"{key}={(value.Length > 120 ? value[..120] : value)}"); }
+        static string? Id(JsonElement from, string key) => from.TryGetProperty(key, out var v)
+            && long.TryParse(v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText(), out var id) ? id.ToString() : null;
+        string? OneOf(string key, string[] allowed) => Str(args, key)?.Trim().ToLowerInvariant() is { } s && allowed.Contains(s) ? s : null;
+        Add("product_id", Id(args, "product_id"));
+        Add("name", Str(args, "name"));
+        Add("title", Str(args, "title"));
+        Add("template", Str(args, "template"));
+        Add("format", OneOf("format", DocumentFormats));
+        Add("share", OneOf("share", DashboardShareLevels));
+        if (args.TryGetProperty("widgets", out var w) && w.ValueKind == JsonValueKind.Array) Add("widgets", w.GetArrayLength().ToString());
+        if (args.TryGetProperty("share_with", out var sw) && sw.ValueKind == JsonValueKind.Object)
+        {
+            Add("share_person", Id(sw, "person_id"));
+            Add("share_team", Str(sw, "team"));
+        }
+        return string.Join("; ", parts);
     }
 
     /// <summary>Plain text of what an id/name audit entry may carry: never answer text, rows or tokens.</summary>

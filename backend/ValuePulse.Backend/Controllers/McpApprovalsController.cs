@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ValuePulse.Backend.API.Services.Mcp;
+using ValuePulse.Backend.API.Services.ResourceGrants;
 
 namespace ValuePulse.Backend.API.Controllers;
 
@@ -47,7 +48,14 @@ public sealed class McpApprovalsController : ControllerBase
     private async Task<IActionResult> Decide(string id, bool approve, DecisionInput? body, CancellationToken ct)
     {
         var viaIntegration = !IsAppSession(Request, User);
-        try { return Ok(Shape(await _approvals.DecideAsync(id, approve, viaIntegration, body?.Note, ct))); }
+        try
+        {
+            // sharing a file takes the same role permission here as in WorkIQ itself
+            if (approve && !viaIntegration && !JwtScopeClaims.HasScope(User, "workiq", "workiqFileShare")
+                && (await _approvals.GetAsync(id)).Kind == "document_share")
+                return StatusCode(403, new { message = "Your role doesn't allow sharing files with people, so nothing was shared. You can reject this request, or ask an admin to update your role." });
+            return Ok(Shape(await _approvals.DecideAsync(id, approve, viaIntegration, body?.Note, ct)));
+        }
         catch (McpApprovalException e) { return StatusCode(e.Status, new { message = e.Message }); }
     }
 }

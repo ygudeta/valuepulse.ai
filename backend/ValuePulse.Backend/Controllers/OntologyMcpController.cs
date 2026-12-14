@@ -238,6 +238,22 @@ public sealed class OntologyMcpController : ControllerBase
         _ => null,
     };
 
+    /// <summary>The tables a widget may read: those the product's ontology maps, without owners-only entities' tables for others.</summary>
+    private async Task<McpWidgetSql.Scope> WidgetScopeAsync(long productId)
+    {
+        var entities = (await _arango.GetOntologyByProductIdAsync(productId.ToString()))?.Content?.Entities ?? new();
+        static IEnumerable<string> Keys(IEnumerable<ValuePulse.Backend.Models.Graph.Semantic.BusinessEntity> of) =>
+            of.SelectMany(e => e.MappedTableIds ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Split('/').Last());
+        var keys = Keys(entities).Except(IsManager ? Enumerable.Empty<string>() : Keys(entities.Where(e => e.Access == "owners")));
+        var tables = new List<string>();
+        foreach (var key in keys.Distinct())
+        {
+            var t = await _arango.GetVertexByKeyAsync<ValuePulse.Backend.Models.Graph.TableVertex>("Table", key);
+            if ((t?.FullName ?? t?.Name) is { Length: > 0 } name) tables.Add(name);
+        }
+        return new McpWidgetSql.Scope(tables, IsManager);
+    }
+
     private async Task<JsonObject> CreateDashboardAsync(JsonElement args, CancellationToken ct)
     {
         var pid = ProductIdOf(args, true);
@@ -250,7 +266,7 @@ public sealed class OntologyMcpController : ControllerBase
         if (hasWidgets == !string.IsNullOrEmpty(question)) throw new McpInputException("Give either a question or a widgets list (not both, not neither).");
 
         List<ValuePulse.Backend.API.Hubs.Mapper.AnswerWidgetDto> widgets;
-        if (hasWidgets) widgets = McpBuildInputs.Widgets(args, await OwnersOnlyNamesAsync(pid));
+        if (hasWidgets) widgets = McpBuildInputs.Widgets(args, await OwnersOnlyNamesAsync(pid), await WidgetScopeAsync(pid));
         else
         {
             // the same engine as 'ask': its queries already follow the product's masking
@@ -308,6 +324,7 @@ public sealed class OntologyMcpController : ControllerBase
         var shareWith = McpBuildInputs.ShareWith(args);
         var pid = ProductIdOf(args, false);
         RequireScope("workiq", "workiqFileCreate", "creating WorkIQ files");
+        if (shareWith != null) RequireScope("workiq", "workiqFileShare", "sharing files with people");
         var doc = McpBuildInputs.Document(title, format, answer);
         if (pid > 0)
         {
@@ -332,8 +349,11 @@ public sealed class OntologyMcpController : ControllerBase
     {
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
-        // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well)
-        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args) : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well);
+        // the tools that write content keep ids and names only
+        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args)
+            : McpBuildInputs.Known.ContainsKey(name ?? "") ? McpBuildInputs.AuditArguments(args)
+            : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
         await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
             .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
                 detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);

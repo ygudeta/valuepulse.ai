@@ -34,7 +34,11 @@ export const avatar = (who?: Who | null) =>
             <span data-face role="img" aria-label={who.name}>
                 {initials(who.name)}
             </span>
-            {who.kind === "agent" && <b data-ai>AI</b>}
+            {who.kind === "agent" && (
+                <b data-ai data-agent-badge title="AI agent">
+                    AI<span data-sr> agent</span>
+                </b>
+            )}
         </span>
     ) : (
         <span data-avatar-chip title="Unassigned">

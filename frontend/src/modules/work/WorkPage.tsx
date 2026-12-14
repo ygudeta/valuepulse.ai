@@ -89,15 +89,18 @@ export const WorkPage: m.ClosureComponent = () => {
     // Controls stay enabled while saving (disabling the focused one drops keyboard focus), so requests run one at a time.
     let pending = 0,
         queue: Promise<unknown> = Promise.resolve(),
-        focusKey = "";
-    const focusCard = (key: string) => document.querySelector<HTMLElement>(`[data-card="${key}"], [data-row="${key}"] [data-link]`)?.focus();
+        focusKey = "",
+        focusMenu = false;
+    const focusCard = (key: string) =>
+        (focusMenu && document.querySelector<HTMLElement>(`[data-card="${key}"] [data-status-menu]`)) ||
+        document.querySelector<HTMLElement>(`[data-card="${key}"], [data-row="${key}"] [data-link]`);
     /** A redraw can remove the focused element (a card moves column, a link is removed): put focus back nearby. */
     const keepFocus = () => {
         const active = document.activeElement;
         if (active && active !== document.body && active.isConnected) return;
         const open = document.querySelector<HTMLElement>("[data-work] [data-panel]");
         if (open) open.focus();
-        else if (focusKey) focusCard(focusKey);
+        else if (focusKey) focusCard(focusKey)?.focus();
     };
     const run = (fn: () => Promise<void>): Promise<boolean> => {
         if (!pending++) error = "";
@@ -232,7 +235,7 @@ export const WorkPage: m.ClosureComponent = () => {
             detail = null;
             go({ item: "" });
         }
-        requestAnimationFrame(() => key && focusCard(key));
+        requestAnimationFrame(() => key && focusCard(key)?.focus());
         m.redraw();
     };
     const reload = async (id: string) => {
@@ -253,6 +256,7 @@ export const WorkPage: m.ClosureComponent = () => {
         if (item.status === next && (rank === undefined || rank === item.rank)) return Promise.resolve(true);
         status = `${item.key} moved to ${label(next)}`;
         focusKey = item.key;
+        focusMenu = (document.activeElement as HTMLElement | null)?.hasAttribute("data-status-menu") ?? false;
         const change: Record<string, unknown> = {};
         if (item.status !== next) change.status = next;
         if (rank !== undefined) change.rank = rank;
@@ -404,7 +408,7 @@ export const WorkPage: m.ClosureComponent = () => {
             oncreate={(v: m.VnodeDOM) => v.dom.setAttribute("draggable", String(canWrite))}
             onupdate={(v: m.VnodeDOM) => v.dom.setAttribute("draggable", String(canWrite))}
             onclick={(e: MouseEvent) => {
-                if ((e.target as HTMLElement).closest("[data-card-tools]")) return;
+                if ((e.target as HTMLElement).closest("[data-card-tools], [data-card-status]")) return;
                 if (canWrite && (e.metaKey || e.ctrlKey || e.shiftKey)) toggle(i.id);
                 else openItem(i);
             }}
@@ -448,6 +452,9 @@ export const WorkPage: m.ClosureComponent = () => {
                 </span>
             )}
             {cardBody(i)}
+            <span data-card-status>
+                {select(i.status, options(STATUSES), (v) => move(i, v), { "aria-label": `Status of ${i.key}`, "data-status-menu": true, disabled: !canWrite })}
+            </span>
         </li>
     );
 
@@ -1023,7 +1030,7 @@ export const WorkPage: m.ClosureComponent = () => {
                     }}
                 />
                 {canAdmin && button("New project", () => ((opener = ""), (error = ""), (projectForm = { name: "", key: "" }), (dialog = "project")))}
-                {canWrite && button("Add item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
+                {canWrite && button("New work item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
                 {button("Ask PulseIQ", () => (asking = !asking), { "aria-pressed": asking ? "true" : "false", "data-ask-work": true })}
             </header>
         );

@@ -11,6 +11,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Agent memory and a live code map in WorkIQ](feat-eng-docs-editor-agent-memory-codemap/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/55)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)
 - [Work tracker for people and agents](feat-eng-docs-editor-work-tracker/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/27)
+- [Work becomes full work management: my work, inbox, list/timeline/calendar views, subtasks, dependencies, custom fields, rules, templates, forms, portfolios, goals, workload, reporting](feat-eng-docs-editor-work-tracker-full-work-management/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/58)
 - [Work moves into WorkIQ and becomes a board people enjoy using: compact cards, drag, search, detail panel](feat-eng-docs-editor-work-tracker-in-workiq/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/54)
 - [Drawings in WorkIQ: flow and architecture diagrams people and agents can edit](feat-eng-docs-editor-workiq-drawings-v2/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/56)
 - [WorkIQ shows and plays images, video, GIFs and audio](feat-eng-docs-editor-workiq-media/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/26)

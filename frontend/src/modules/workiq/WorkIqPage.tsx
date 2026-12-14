@@ -1205,6 +1205,12 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             <span class="vp:grow">{$L.l2322}</span>
                             <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
                         </a>
+                        {/** Work: the work tracker of people and agents (projects, items, who is doing what) */}
+                        <a data-rail-wiki data-rail-work onclick={() => m.route.set($V.routes.list.work)}>
+                            <i class="vp:i-[solar--checklist-minimalistic-linear]" />
+                            <span class="vp:grow">{$L.l2920}</span>
+                            <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
+                        </a>
                         {/** Labels (Gmail style) */}
                         <div data-rail-labels>
                             <header>

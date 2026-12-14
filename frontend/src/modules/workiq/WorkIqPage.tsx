@@ -1218,6 +1218,19 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             <span class="vp:grow">{$L.l2920}</span>
                             <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
                         </a>
+                        {/** What agents remember, and maps of connected repositories */}
+                        {(
+                            [
+                                ["memory", $V.routes.list.workiqmemory, "vp:i-[solar--notes-linear]", "Agent memory"],
+                                ["codemaps", $V.routes.list.workiqcodemaps, "vp:i-[solar--code-square-linear]", "Code maps"],
+                            ] as const
+                        ).map(([key, to, icon, label]) => (
+                            <a data-rail-knowledge={key} onclick={() => m.route.set(to)}>
+                                <i class={icon} />
+                                <span class="vp:grow">{label}</span>
+                                <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
+                            </a>
+                        ))}
                         {/** Labels (Gmail style) */}
                         <div data-rail-labels>
                             <header>

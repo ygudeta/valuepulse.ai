@@ -112,6 +112,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<AgentMemoryDb> AgentMemories { get; set; }
+        public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
+        public DbSet<CodeMapDb> CodeMaps { get; set; }
+        public DbSet<CodeMapAccessDb> CodeMapAccess { get; set; }
+        public DbSet<CodeMapPageDb> CodeMapPages { get; set; }
+        public DbSet<CodeMapRefreshDb> CodeMapRefreshes { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
@@ -262,6 +268,12 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.TokenHash);
             });
             modelBuilder.Entity<WikiSpaceDb>(entity => { entity.HasKey(e => e.Id); entity.HasIndex(e => e.CompanyId); });
+            modelBuilder.Entity<AgentMemoryDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }));
+            modelBuilder.Entity<AgentMemoryReadDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }));
+            modelBuilder.Entity<CodeMapDb>(entity => { entity.HasIndex(e => e.CompanyId); entity.HasIndex(e => e.WikiSpaceId); });
+            modelBuilder.Entity<CodeMapAccessDb>(entity => entity.HasIndex(e => e.CodeMapId));
+            modelBuilder.Entity<CodeMapPageDb>(entity => { entity.HasIndex(e => e.CodeMapId); entity.HasIndex(e => e.WikiPageId); });
+            modelBuilder.Entity<CodeMapRefreshDb>(entity => entity.HasIndex(e => e.CodeMapId));
             modelBuilder.Entity<WikiSpaceMemberDb>(entity =>
             {
                 entity.HasKey(e => e.Id);

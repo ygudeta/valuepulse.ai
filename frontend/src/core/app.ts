@@ -40,6 +40,7 @@ import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
+import { AgentMemoryPage, CodeDrawingPage, CodeMapsPage } from "@modules/workiq/AgentKnowledge";
 import { MfaPage } from "@modules/auth/MfaPage";
 import { HelpPage } from "@modules/help/HelpPage";
 
@@ -111,6 +112,11 @@ m.route(document.body, routes.home, {
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),
     [routes.wikipage]: resolve(WikiPage, $L.l2322),
+    [routes.workiqmemory]: resolve(AgentMemoryPage, "Agent memory"),
+    [routes.workiqmemorynote]: resolve(AgentMemoryPage, "Agent memory"),
+    [routes.workiqcodemaps]: resolve(CodeMapsPage, "Code maps"),
+    [routes.workiqcodemap]: resolve(CodeMapsPage, "Code maps"),
+    [routes.workiqdrawing]: resolve(CodeDrawingPage, "Drawing"),
     /** Help & docs (everyone signed in) */
     [routes.help]: resolve(HelpPage, $L.l6550),
     [routes.helppage]: resolve(HelpPage, $L.l6550),

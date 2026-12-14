@@ -32,6 +32,7 @@ import { WorkIqPage } from "@modules/workiq/WorkIqPage";
 import { WorkPage } from "@modules/work/WorkPage";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
+import { workIqFileRoute } from "@modules/workiq/workiqRoute";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
 import { MfaPage } from "@modules/auth/MfaPage";
@@ -89,7 +90,7 @@ m.route(document.body, routes.home, {
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
     [routes.work]: resolve(WorkPage, "Work"),
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
-    [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
+    [routes.workiqfile]: workIqFileRoute(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),
     [routes.wikipage]: resolve(WikiPage, $L.l2322),
     /** Help & docs (everyone signed in) */

@@ -7,6 +7,8 @@ import { PageWrapper } from "@elements/PageWrapper";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqRequests } from "@modules/workiq/WorkIqRequests";
+import { WorkIqNewDrawing } from "@modules/workiq/WorkIqDrawing";
+import { drawingApi } from "@modules/workiq/workiqDrawings";
 import { WorkIqAsk, WorkIqBuildPage, workiqAsk } from "@modules/workiq/WorkIqAsk";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
@@ -401,6 +403,30 @@ export const WorkIqPage: m.ClosureComponent = () => {
             make && kind($L.l1953, "spreadsheet", $L.l2065, "S"),
             make && kind($L.l1954, "presentation", $L.l2066, "P"),
             make && { label: $L.l1955, icon: WorkIq.kindIcon.pdf, run: () => create("pdf") },
+            make && {
+                label: $L.workiqDrawing,
+                icon: WorkIq.kindIcon.drawing,
+                items: [
+                    {
+                        label: $L.workiqDrawingBlank,
+                        run: async () => {
+                            const d = await drawingApi.create({ name: "", parentId: currentFolder() }).catch((e) => {
+                                $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l104 });
+                                return null;
+                            });
+                            if (d) m.route.set($V.routes.list.workiqfile, { id: d.id });
+                        },
+                    },
+                    {
+                        label: $L.workiqDrawingFromMermaid,
+                        run: () =>
+                            $U.dialog.open(WorkIqNewDrawing, {
+                                parentId: currentFolder(),
+                                created: (d: { id: string }) => m.route.set($V.routes.list.workiqfile, { id: d.id }),
+                            } as any),
+                    },
+                ],
+            },
         ].filter(Boolean) as Array<WorkIqMenuItem>;
     };
     /** A file's menu (Google Drive layout), limited to what the person's role allows. */
@@ -939,6 +965,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
             spreadsheet: $L.l1953,
             presentation: $L.l1954,
             pdf: $L.l1955,
+            drawing: $L.workiqDrawing,
             other: "—",
         })[k];
     const detailsPanel = () => {

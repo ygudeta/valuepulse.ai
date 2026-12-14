@@ -332,6 +332,7 @@ public partial class WorkIqService
             ".xlsx" or ".xls" or ".csv" or ".tsv" or ".ods" => "spreadsheet",
             ".pptx" or ".ppt" or ".potx" or ".ppsx" or ".odp" => "presentation",
             ".pdf" => "pdf",
+            WorkIqDrawingFile.Extension => WorkIqDrawingFile.Kind,
             _ => "other",
         };
     }
@@ -343,6 +344,7 @@ public partial class WorkIqService
         ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ".pdf" => "application/pdf",
         ".csv" => "text/csv",
+        WorkIqDrawingFile.Extension => "application/vnd.excalidraw+json",
         ".txt" or ".md" => "text/plain",
         ".png" => "image/png",
         ".jpg" or ".jpeg" => "image/jpeg",
@@ -718,6 +720,7 @@ public partial class WorkIqService
         await WriteAsync(f, content, ct, userId, maxBytes: maxBytes);
         await TouchAsync(f.Id, userId, true, true, ct);
         await _db.SaveChangesAsync(ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.create", ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId);
     }
@@ -836,7 +839,7 @@ public partial class WorkIqService
     /// Saves new content as a new version (earlier versions stay in the store). Commenters can save too, because the
     /// editors keep comments inside the file, but only comments: the file's content must stay the same.
     /// </summary>
-    public async Task<WorkIqFileDto> SaveContentAsync(long companyId, long userId, Guid id, Stream content, CancellationToken ct)
+    public async Task<WorkIqFileDto> SaveContentAsync(long companyId, long userId, Guid id, Stream content, CancellationToken ct, int? from = null)
     {
         var (f, rank) = await AccessAsync(companyId, userId, id, Commenter, ct);
         if (f.Kind == "folder") throw new WorkIqException(400, "Not a file.");
@@ -844,6 +847,7 @@ public partial class WorkIqService
         {
             var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct);
             content = await CommentsOnlyAsync(f, content, ct, name ?? "");
+            from ??= f.Version;   // compared against this version, so it may only replace this one
         }
         // comments typed in the editors' own comment boxes: @mentions there email people too (after the save)
         byte[]? before = null, after = null;
@@ -860,10 +864,14 @@ public partial class WorkIqService
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { before = null; }
         }
-        await WriteAsync(f, content, ct, userId); f.UpdatedBy = userId;
-        if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
-        await TouchAsync(f.Id, userId, false, true, ct);
-        await _db.SaveChangesAsync(ct);
+        await SaveVersionAsync(f, content, from, async body =>
+        {
+            await WriteAsync(f, body, ct, userId); f.UpdatedBy = userId;
+            if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
+            await TouchAsync(f.Id, userId, false, true, ct);
+            await _db.SaveChangesAsync(ct);
+        }, ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.edit", ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save
     }
@@ -937,6 +945,8 @@ public partial class WorkIqService
         }
         if (name != null || trashed != null || moveSet) { f.UpdatedDate = DateTime.UtcNow; f.UpdatedBy = userId; }
         await _db.SaveChangesAsync(ct);
+        if (name != null) await AuditIfDrawingAsync(f, userId, "drawing.rename", ct);
+        if (trashed != null) await AuditIfDrawingAsync(f, userId, trashed.Value ? "drawing.trash" : "drawing.restore", ct);
         // search follows the name and trash state (a trashed folder's files drop out through the trash check at search time)
         if (f.Kind != "folder" && (name != null || trashed != null)) _indexer.Queue(f.Id);
         return await GetAsync(companyId, userId, f.Id, ct);
@@ -986,6 +996,7 @@ public partial class WorkIqService
         await _db.WorkIqShares.Where(x => ids.Contains(x.FileId)).ExecuteDeleteAsync(ct);
         await _db.WorkIqFiles.Where(x => ids.Contains(x.Id)).ExecuteDeleteAsync(ct);
         foreach (var tracked in _db.ChangeTracker.Entries<WorkIqFileDb>().Where(e => ids.Contains(e.Entity.Id)).ToList()) tracked.State = EntityState.Detached;
+        foreach (var f in all) await AuditIfDrawingAsync(f, userId, "drawing.delete", ct);
     }
 
     // ---------------- home, counts, labels ----------------
@@ -1155,9 +1166,13 @@ public partial class WorkIqService
     {
         var (s, _) = await VersionStreamAsync(companyId, userId, id, version, Editor, ct);
         var (f, rank) = await AccessAsync(companyId, userId, id, Editor, ct);
-        await using (s) await WriteAsync(f, s, ct, userId, $"restored v{version}");
-        f.UpdatedBy = userId;
-        await _db.SaveChangesAsync(ct);
+        await using (s) await SaveVersionAsync(f, s, null, async body =>
+        {
+            await WriteAsync(f, body, ct, userId, $"restored v{version}");
+            f.UpdatedBy = userId;
+            await _db.SaveChangesAsync(ct);
+        }, ct);
+        await AuditIfDrawingAsync(f, userId, "drawing.edit", ct);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank);
     }
@@ -1281,6 +1296,8 @@ public partial class WorkIqService
             share.Role = role;
         }
         await _db.SaveChangesAsync(ct);
+        if (f.Kind == WorkIqDrawingFile.Kind)
+            await AuditDrawingAsync(companyId, userId, f.Id, f.Name, "drawing.share", f.Version, ct, sharedWith: $"team {teamKey}", role: role);
         return await AccessListAsync(companyId, userId, id, ct);
     }
 
@@ -1308,6 +1325,8 @@ public partial class WorkIqService
             share.Role = role;
         }
         await _db.SaveChangesAsync(ct);
+        if (f.Kind == WorkIqDrawingFile.Kind)
+            await AuditDrawingAsync(companyId, userId, f.Id, f.Name, "drawing.share", f.Version, ct, sharedWith: person.Name, role: role);
         return await AccessListAsync(companyId, userId, id, ct);
     }
 
@@ -1318,6 +1337,7 @@ public partial class WorkIqService
     {
         var (f, _) = await AccessAsync(companyId, userId, id, Owner, ct);
         if (f.Kind == "folder") throw new WorkIqException(400, "Folders can't have public links yet.");
+        if (f.Kind == WorkIqDrawingFile.Kind && !string.IsNullOrWhiteSpace(role)) throw new WorkIqException(400, "Drawings can't have public links yet.");
         if (string.IsNullOrWhiteSpace(role)) { f.PublicToken = null; f.PublicRole = null; f.PublicSince = null; }
         else
         {
@@ -1395,9 +1415,13 @@ public partial class WorkIqService
         await CopyLimitedAsync(content, limited, ct, 50L * 1024 * 1024);
         limited.Position = 0;
         content = limited;
-        if (f.PublicRole == "commenter") content = await CommentsOnlyAsync(f, content, ct);
-        await WriteAsync(f, content, ct); f.UpdatedBy = null;
-        await _db.SaveChangesAsync(ct);
+        int? from = null;
+        if (f.PublicRole == "commenter") { content = await CommentsOnlyAsync(f, content, ct); from = f.Version; }
+        await SaveVersionAsync(f, content, from, async body =>
+        {
+            await WriteAsync(f, body, ct); f.UpdatedBy = null;
+            await _db.SaveChangesAsync(ct);
+        }, ct);
         _indexer.Queue(f.Id);
         var dto = ToDto(f, -1, Rank(f.PublicRole)); dto.Owner = ""; dto.ParentId = null; dto.OwnerId = 0; dto.LastOpenedAt = null; return dto;
     }

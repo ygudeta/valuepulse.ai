@@ -4,6 +4,7 @@ import basicSsl from "@vitejs/plugin-basic-ssl";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfig from "./tsconfig.json";
 import { guidePlugin } from "./guide.plugin";
+import { excalidrawAssets } from "./excalidraw-assets.plugin";
 
 function tailwindcssWithViteCssHmr() {
     return tailwindcss().map((plugin) => {
@@ -16,7 +17,7 @@ function tailwindcssWithViteCssHmr() {
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), "");
     return {
-        plugins: [basicSsl(), ...tailwindcssWithViteCssHmr(), guidePlugin()],
+        plugins: [basicSsl(), ...tailwindcssWithViteCssHmr(), guidePlugin(), excalidrawAssets()],
         server: {
             port: Number(env.VITE_SERVER_PORT),
             host: env.VITE_SERVER_HOST,
@@ -60,10 +61,21 @@ export default defineConfig(({ mode }) => {
             ),
         },
         optimizeDeps: {
-            include: ["monaco-editor/esm/vs/editor/editor.api", "monaco-sql-languages", "mithril"],
+            include: [
+                "monaco-editor/esm/vs/editor/editor.api",
+                "monaco-sql-languages",
+                "mithril",
+                // the drawing editor is imported on demand: pre-bundled so dev doesn't reload the page when it first loads
+                "react",
+                "react-dom/client",
+                "@excalidraw/excalidraw",
+                "@excalidraw/mermaid-to-excalidraw",
+            ],
         },
         build: {
             rolldownOptions: {
+                // the second page renders Mermaid text under its own Content-Security-Policy (mermaidSandbox.ts)
+                input: { index: resolve(__dirname, "index.html"), mermaid: resolve(__dirname, "mermaid-frame.html") },
                 output: {
                     codeSplitting: {
                         groups: [

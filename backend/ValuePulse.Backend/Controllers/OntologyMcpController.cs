@@ -23,7 +23,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// </summary>
 [ApiController]
 [Authorize]
-public sealed class OntologyMcpController : ControllerBase
+public sealed partial class OntologyMcpController : ControllerBase
 {
     private const string Protocol = "2025-06-18";
     private readonly IResourceAccessEvaluator _access;
@@ -87,7 +87,7 @@ public sealed class OntologyMcpController : ControllerBase
 
     /// <summary>Plain GET: a description, so a person who opens the URL sees what it is.</summary>
     [HttpGet("/mcp")]
-    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Select(t => t.Name) });
+    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Concat(DrawingTools).Select(t => t.Name) });
 
     private async Task<JsonNode?> HandleAsync(JsonElement msg, CancellationToken ct)
     {
@@ -110,7 +110,7 @@ public sealed class OntologyMcpController : ControllerBase
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject
                 {
-                    ["tools"] = new JsonArray(Tools.Select(t => (JsonNode)new JsonObject
+                    ["tools"] = new JsonArray(Tools.Concat(DrawingTools).Select(t => (JsonNode)new JsonObject
                     {
                         ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Schema.DeepClone(),
                     }).ToArray()),
@@ -147,7 +147,9 @@ public sealed class OntologyMcpController : ControllerBase
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
         // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well)
-        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args) : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args)
+            : DrawingTools.Any(t => t.Name == name) ? DrawingAuditArguments(args)
+            : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
         await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
             .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
                 detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);
@@ -158,6 +160,7 @@ public sealed class OntologyMcpController : ControllerBase
             if (!await _access.HasProductPermissionAsync(pid, perm, User, ct))
                 throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
         }
+        if (DrawingTools.Any(t => t.Name == name)) return await CallDrawingAsync(name!, args, ct);
         try
         {
             switch (name)

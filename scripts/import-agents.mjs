@@ -3,7 +3,7 @@
 //   VP_TOKEN=<your own sign-in token> node scripts/import-agents.mjs <folder> <api url> [--apply]
 // Without --apply it is a dry run that writes nothing. It reads only bots/<bot>/{profile.json,charter.md,avatar.png},
 // ORG.md and routing.json: never identity or secret folders. The token is never stored or printed.
-import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [folder, api, flag] = process.argv.slice(2);
@@ -18,8 +18,25 @@ if (url.protocol != "https:" && !["localhost", "127.0.0.1"].includes(url.hostnam
     process.exit(2);
 }
 
-// plain files only: a link could point at something this script must not send
-const read = (path, encoding = "utf8") => (existsSync(path) && lstatSync(path).isFile() ? readFileSync(path, encoding) : null);
+// plain files only: a link could point at something this script must not send. The file is opened first and read
+// through that handle only, so it can't be swapped for a link between the check and the read
+const read = (path, encoding = "utf8") => {
+    let fd;
+    try {
+        fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    } catch (e) {
+        if (e.code === "ENOENT" || e.code === "ENOTDIR") return null;
+        throw e;
+    }
+    try {
+        const opened = fstatSync(fd);
+        const named = lstatSync(path);
+        const plain = named.isFile() && named.ino === opened.ino && named.dev === opened.dev;
+        return plain ? readFileSync(fd, encoding) : null;
+    } finally {
+        closeSync(fd);
+    }
+};
 
 const bots = readdirSync(join(folder, "bots"), { withFileTypes: true })
     .filter((d) => d.isDirectory())

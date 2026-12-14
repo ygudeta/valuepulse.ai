@@ -49,8 +49,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<UserMfaDB> UserMfa { get; set; }
         public DbSet<ServicePrincipalDB> ServicePrincipals { get; set; }
         public DbSet<ServicePrincipalSecretDB> ServicePrincipalSecrets { get; set; }
+        public DbSet<ApprovalRequestDb> ApprovalRequests { get; set; }
+        public DbSet<ApprovalEventDb> ApprovalEvents { get; set; }
         public DbSet<AgentVoiceProfileDB> AgentVoiceProfiles { get; set; }
         public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
+        public DbSet<AgentProfileDb> AgentProfiles { get; set; }
+        public DbSet<AgentEventDb> AgentEvents { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -98,6 +102,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemLinkDb> WorkItemLinks { get; set; }
         public DbSet<WorkItemCommentDb> WorkItemComments { get; set; }
         public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
+        public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
+        public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
 
 
 
@@ -469,6 +475,17 @@ namespace ValuePulse.Backend.Repository
                 entity.Property(e => e.Text).HasMaxLength(4000);
                 entity.HasIndex(e => e.ItemId);
             });
+            modelBuilder.Entity<WorkItemBlockDb>(entity =>
+            {
+                entity.Property(e => e.Reason).HasMaxLength(200);
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => e.CompanyId);
+            });
+            modelBuilder.Entity<WorkItemEpicDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.EpicId });
+            });
             modelBuilder.Entity<WorkItemEventDb>(entity =>
             {
                 entity.Property(e => e.ActorKind).HasMaxLength(16);
@@ -500,6 +517,25 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.CompanyId);
             });
             modelBuilder.Entity<UserDB>().Property(e => e.Kind).HasDefaultValue("person");
+            modelBuilder.Entity<AgentProfileDb>(entity =>
+            {
+                entity.HasKey(e => e.UserId);
+                entity.HasIndex(e => e.WebhookKey).IsUnique();
+            });
+            modelBuilder.Entity<AgentEventDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.AgentId, e.State });
+                entity.HasIndex(e => new { e.CompanyId, e.RefKind, e.RefId });
+                entity.HasIndex(e => new { e.AgentId, e.Source, e.DeliveryId }).IsUnique();
+                entity.HasIndex(e => new { e.AgentId, e.BodyHash }).IsUnique();
+            });
+
+            modelBuilder.Entity<ApprovalRequestDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.Status, e.ExpiresAt });
+                entity.HasIndex(e => new { e.CompanyId, e.RequesterUserId, e.RequestKey }).IsUnique();
+            });
+            modelBuilder.Entity<ApprovalEventDb>(entity => entity.HasIndex(e => new { e.RequestId, e.Id }));
 
             modelBuilder.Entity<AccessEventDb>(entity =>
             {

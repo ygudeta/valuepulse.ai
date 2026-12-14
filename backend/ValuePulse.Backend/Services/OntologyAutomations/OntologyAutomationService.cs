@@ -383,7 +383,7 @@ public sealed class OntologyAutomationService
                 var from = await BoxAsync(a.CreatedById, ct);
                 var addr = await BoxAsync(id, ct);
                 if (from == null || addr == null) continue;
-                await _mail.SendAsync(a.CompanyId, a.CreatedById, new CollabSendInput { To = new() { addr }, Subject = subject, Html = html }, ct);
+                await _mail.SendAsync(a.CompanyId, a.CreatedById, new CollabSendInput { Automated = true,To = new() { addr }, Subject = subject, Html = html }, ct);
                 sent.Add(await NameAsync(id, ct) ?? addr);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

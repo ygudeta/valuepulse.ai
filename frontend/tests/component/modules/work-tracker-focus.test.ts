@@ -133,17 +133,19 @@ describe("Work page keeps keyboard focus and typed text while saving", () => {
         m.mount(page, null);
     });
 
-    test("a card moved from its status menu keeps focus on the same item's menu", async () => {
+    test("a card moved from its Move to menu keeps focus on the same card while saving", async () => {
         const { page, finish } = await open();
-        const menu = () => page.querySelector<HTMLSelectElement>('[data-card="AIF-1"] [data-status-menu]')!;
-        menu().focus();
-        choose(menu(), "Done");
+        const more = page.querySelector<HTMLButtonElement>('[aria-label="Move AIF-1"]')!;
+        more.focus();
+        more.click();
         await settle();
-        expect(menu().disabled).toBe(false);
+        [...page.querySelectorAll<HTMLButtonElement>("[data-move-menu] button")].find((b) => b.textContent?.trim() === "Done")!.click();
+        await settle();
         finish();
         await settle();
-        expect(page.querySelector('[data-column="Done"] [data-card="AIF-1"]')).not.toBeNull();
-        expect(document.activeElement).toBe(menu());
+        const card = page.querySelector('[data-column="Done"] [data-card="AIF-1"]');
+        expect(card).not.toBeNull();
+        expect(document.activeElement).toBe(card);
         m.mount(page, null);
     });
 

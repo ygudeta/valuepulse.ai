@@ -3,6 +3,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import type { Collab } from "./collab";
 import { RepeatField } from "./CollabRepeat";
+import { AgentReceipts } from "@elements/AgentReceipts";
 import { collabApi, clock, copyText, dayKey, pad, zone } from "./collab";
 
 const dayLabel = (d: Date) => {
@@ -306,6 +307,7 @@ export const CollabMeetings: m.ClosureComponent = () => {
                         )}
                     </p>
                     {mt.agenda && <p data-collab-agenda>{mt.agenda}</p>}
+                    {m(AgentReceipts, { kind: "meeting", refId: mt.id })}
                     {mt.isOrganizer && !cancelled && inviteStatus(mt.inviteLog) && (
                         <small data-collab-log title={mt.inviteLog ?? ""}>
                             {inviteStatus(mt.inviteLog)}

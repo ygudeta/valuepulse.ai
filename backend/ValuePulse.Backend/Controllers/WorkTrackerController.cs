@@ -66,8 +66,26 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
     [HttpPost("items")]
     public Task<IActionResult> Create([FromBody] ItemInput input, CancellationToken ct) => Run(a => work.CreateAsync(a, input, ct), ct);
 
-    [HttpGet("items/{id:long}")]
-    public Task<IActionResult> Get(long id, CancellationToken ct) => Run(a => work.GetAsync(a, id, ct), ct);
+    /// <summary>By id, or by key (AIF-12) so a shared address opens the item.</summary>
+    [HttpGet("items/{idOrKey}")]
+    public Task<IActionResult> Get(string idOrKey, CancellationToken ct) => Run(async a => await work.GetAsync(a, await work.ResolveItemAsync(a, idOrKey, ct), ct), ct);
+
+    [HttpPut("items/{id:long}/blocked")]
+    public Task<IActionResult> Block(long id, [FromBody] BlockInput input, CancellationToken ct) => Run(a => work.BlockAsync(a, id, input, ct), ct);
+
+    [HttpDelete("items/{id:long}/blocked")]
+    public Task<IActionResult> Unblock(long id, CancellationToken ct) => Run(a => work.UnblockAsync(a, id, ct), ct);
+
+    [HttpGet("profiles/{userId:long}")]
+    public Task<IActionResult> Profile(long userId, [FromQuery] string? timeZone, CancellationToken ct) => Run(a => work.ProfileAsync(a, userId, timeZone, ct), ct);
+
+    [HttpGet("search")]
+    public Task<IActionResult> Search([FromQuery] string? q, CancellationToken ct) => Run(async a => await work.SearchAsync(a, q, ct), ct);
+
+    /// <summary>A plain question about work. { answer: null } when the text isn't one.</summary>
+    [HttpGet("ask")]
+    public Task<IActionResult> Ask([FromQuery] string? q, [FromQuery] string? timeZone, CancellationToken ct) =>
+        Run(async a => new { answer = await work.AskAsync(a, q, timeZone, ct) }, ct);
 
     [HttpPatch("items/{id:long}")]
     public Task<IActionResult> Update(long id, [FromBody] ItemInput input, CancellationToken ct) => Run(a => work.UpdateAsync(a, id, input, ct), ct);

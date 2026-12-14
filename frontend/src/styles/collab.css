@@ -953,8 +953,12 @@
             & small {
                 @apply vp:text-[11px] vp:text-base-content/60;
             }
+            /* a long name truncates; the icon and the count badge keep their size */
+            & i {
+                @apply vp:shrink-0;
+            }
             & b {
-                @apply vp:h-5 vp:min-w-5 vp:rounded-full vp:bg-base-300 vp:px-1.5 vp:text-center vp:text-[11px] vp:leading-5;
+                @apply vp:h-5 vp:min-w-5 vp:shrink-0 vp:rounded-full vp:bg-base-300 vp:px-1.5 vp:text-center vp:text-[11px] vp:leading-5;
                 &[data-mention] {
                     @apply vp:bg-error vp:text-error-content;
                 }

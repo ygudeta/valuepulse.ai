@@ -335,25 +335,6 @@
         object-fit: cover;
         border-radius: 0.5rem;
     }
-    /* the status menu: the keyboard and screen-reader way to move a card. Cards stay compact: it is shown only
-       while it has focus, and readers, who cannot move cards, don't get it at all */
-    [data-card-status]:not(:focus-within) {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-    }
-    [data-card-status]:has(select:disabled) {
-        display: none;
-    }
-    [data-card-status] select {
-        width: auto;
-        min-height: 1.5rem;
-        height: 1.5rem;
-        padding-block: 0;
-        font-size: 0.6875rem;
-    }
     [data-card-tools] {
         position: absolute;
         top: 0.5rem;

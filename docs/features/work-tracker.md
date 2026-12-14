@@ -28,7 +28,7 @@ Market research: `.factory/intel-W3-market.md` (local). Critical user journeys w
 
 **Audit.** Every create, update, comment, link and denied attempt writes a `WorkItemEvent` and an `AccessEventLog` entry (actor, kind, credential, target). No secrets or tokens in either.
 
-**UI** (new "Work" page in the main navigation, `/work`): project picker, Board / List toggle, "New work item", filter bar (status, assignee, type, label, "Agent actions only"). Board columns Backlog / In progress / In review / Done; cards drag between columns with a keyboard alternative (a Status menu on every card and in the item page). Agents show an "AI agent" badge on cards, list rows, the assignee picker, comments and history lines. The item page has fields, an "Evidence and links" strip, comments and a History tab.
+**UI** (new "Work" page in the main navigation, `/work`): project picker, Board / List toggle, "New work item", filter bar (status, assignee, type, label, "Agent actions only"). Board columns Backlog / In progress / In review / Done; cards drag between columns with keyboard alternatives (the card's "Move to…" menu, Space then arrow keys, and the Status field in the item panel). Agents show an "AI agent" badge on cards, list rows, the assignee picker, comments and history lines. The item page has fields, an "Evidence and links" strip, comments and a History tab.
 
 ## How this beats the market
 1. **Agents are never a person's login.** Every agent acts only through its own service account and `/oauth/token` credentials, so each create, update and comment is attributed to "Atlas (AI agent)".
@@ -41,7 +41,7 @@ Market research: `.factory/intel-W3-market.md` (local). Critical user journeys w
 1. Sign in as the owner. Open **Work** in the navigation.
 2. Choose "New project"; name it `AI factory`, key `AIF`; save.
 3. Choose "New work item"; title, type Task, priority High, assignee **Atlas (AI agent)** (shows the badge), a label, a due date, a description; save. It appears in Backlog.
-4. Drag the card to In progress (or use the card's Status menu); then to In review.
+4. Drag the card to In progress (or use the card's "Move to…" menu); then to In review.
 5. Open the item. Under "Evidence and links" choose "Add link", kind Pull request, paste an https URL; the link appears.
 6. Add a comment; it appears with the author name.
 7. Open the History tab: created, assignee, status changes, the link and the comment, each with actor, "person" or "AI agent", and time.

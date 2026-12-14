@@ -377,6 +377,19 @@ public static partial class WorkFiles
                 Text(s, L + CW - 1, 6.92, 1, 0.34, Para(Runs(s, number.ToString(), 12, Muted), "r"));
                 return Light;
             }
+            case "plain": // every line as written (agent decks): the type shrinks so all of it stays on the slide
+            {
+                var top = Head();
+                var lines = Bul(sl.Bullets);
+                if (lines.Count > 0)
+                {
+                    var size = 20;
+                    while (size > 9 && Tall(lines.ToArray(), size, CW, 0) + lines.Count * 0.1 > Bottom - top) size--;
+                    Text(s, L, top, CW, Bottom - top, string.Concat(lines.Select(b => Para(Runs(s, b, size, Ink), after: 6))));
+                }
+                Footer();
+                return Light;
+            }
             default: // bullets
             {
                 var top = Head();

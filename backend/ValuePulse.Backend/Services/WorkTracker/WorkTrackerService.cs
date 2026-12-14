@@ -30,10 +30,12 @@ public sealed record WorkActor(long CompanyId, long UserId, string Name, string 
 
 public sealed record ProjectInput(string? Name, string? Key, string? Description, bool? Archived);
 public sealed record LinkInput(string? Kind, string? Title, string? Url, string? TargetId);
+/// <summary>Sets the merge date of a pull request link, named by its id or address. Date "" clears it.</summary>
+public sealed record MergeInput(string? LinkId = null, string? Url = null, string? Date = null);
 /// <summary>For an update, only the fields that are present change. AssigneeId 0 unassigns; DueDate "" clears it.</summary>
 public sealed record ItemInput(long? ProjectId = null, string? Title = null, string? Description = null, string? Type = null,
     string? Status = null, string? Priority = null, long? AssigneeId = null, List<string>? Labels = null, string? DueDate = null,
-    double? Rank = null, List<LinkInput>? AddLinks = null);
+    double? Rank = null, List<LinkInput>? AddLinks = null, decimal? CostUsd = null, bool? ClearCost = null, List<MergeInput>? Merged = null);
 public sealed record ItemFilter(long? Project = null, string? Status = null, long? Assignee = null, string? Label = null,
     string? Type = null, string? ActorKind = null, int Page = 1, int PageSize = 100);
 
@@ -139,6 +141,9 @@ public sealed class WorkTrackerService
     {
         if (!a.CanRead) await DenyAsync(a, "read", "You don't have access to the work tracker.", null, null, ct);
     }
+
+    /// <summary>For the read views built on the tracker: refused callers are recorded like everywhere else.</summary>
+    public Task RequireReadAsync(WorkActor a, CancellationToken ct = default) => NeedReadAsync(a, ct);
 
     private async Task NeedWriteAsync(WorkActor a, string action, long? itemId, long? projectId, CancellationToken ct)
     {
@@ -283,6 +288,7 @@ public sealed class WorkTrackerService
         var links = await _db.WorkItemLinks.AsNoTracking().Where(l => l.CompanyId == companyId && ids.Contains(l.ItemId)).Select(l => new { l.ItemId, l.Kind }).ToListAsync(ct);
         var comments = await _db.WorkItemComments.AsNoTracking().Where(c => c.CompanyId == companyId && ids.Contains(c.ItemId)).Select(c => c.ItemId).ToListAsync(ct);
         var people = await PeopleAsync(companyId, items.SelectMany(i => new[] { i.AssigneeId ?? 0, i.CreatedBy }), ct);
+        var costs = await WorkRecorded.CostsAsync(_db, companyId, ids, ct);
         return items.Select(i => (object)new
         {
             id = i.Id.ToString(), key = $"{keys.GetValueOrDefault(i.ProjectId)}-{i.Number}", projectId = i.ProjectId.ToString(),
@@ -291,7 +297,7 @@ public sealed class WorkTrackerService
             dueDate = i.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), rank = i.Rank,
             linkCount = links.Count(l => l.ItemId == i.Id), evidenceCount = links.Count(l => l.ItemId == i.Id && l.Kind == "Evidence"),
             commentCount = comments.Count(c => c == i.Id),
-            createdAt = Utc(i.CreatedAt), updatedAt = Utc(i.UpdatedAt),
+            costUsd = costs.TryGetValue(i.Id, out var cost) ? cost : (decimal?)null,createdAt = Utc(i.CreatedAt), updatedAt = Utc(i.UpdatedAt),
         }).ToList();
     }
 
@@ -325,6 +331,7 @@ public sealed class WorkTrackerService
         var links = await _db.WorkItemLinks.AsNoTracking().Where(l => l.ItemId == id && l.CompanyId == a.CompanyId).OrderBy(l => l.Id).ToListAsync(ct);
         var comments = await _db.WorkItemComments.AsNoTracking().Where(c => c.ItemId == id && c.CompanyId == a.CompanyId).OrderBy(c => c.Id).ToListAsync(ct);
         var people = await PeopleAsync(a.CompanyId, comments.Select(c => c.AuthorId).Concat(links.Select(l => l.CreatedBy)), ct);
+        var merges = await WorkRecorded.MergesAsync(_db, a.CompanyId, new() { id }, ct);
         var shownLinks = new List<object>();
         foreach (var l in links)
         {
@@ -333,7 +340,7 @@ public sealed class WorkTrackerService
             shownLinks.Add(new
             {
                 id = l.Id.ToString(), kind = l.Kind, title = name ?? "Not shared with you", url = l.Url,
-                targetId = name == null ? null : l.TargetId?.ToString(), addedBy = Who(people, l.CreatedBy), createdAt = Utc(l.CreatedAt),
+                targetId = name == null ? null : l.TargetId?.ToString(), mergedDate = merges.TryGetValue(l.Id, out var merged) ? merged.Date : null, addedBy = Who(people, l.CreatedBy), createdAt = Utc(l.CreatedAt),
             });
         }
         return new
@@ -365,6 +372,7 @@ public sealed class WorkTrackerService
         var assignee = input.AssigneeId is > 0 ? await AssigneeAsync(a, input.AssigneeId.Value, ct) : null;
         item.AssigneeId = assignee?.Id;
         var links = await LinksAsync(a, input.AddLinks, ct);
+        var newCost = Cost(input.CostUsd);
 
         // the item and its first history events are written together, or not at all
         await AtomicAsync(async () =>
@@ -383,8 +391,10 @@ public sealed class WorkTrackerService
                     await _db.Entry(project).ReloadAsync(ct);
                 }
             }
-            Event(a, "created", item.Id, project.Id, newValue: item.Title);
-            if (assignee != null) Event(a, "assignee", item.Id, project.Id, newValue: assignee.Name);
+            var created = Event(a, "created", item.Id, project.Id, newValue: item.Title);
+            // the same time marks it as the assignment the item was created with, not a later change
+            if (assignee != null) Event(a, "assignee", item.Id, project.Id, newValue: assignee.Name).AtUtc = created.AtUtc;
+            if (newCost != null) Event(a, "field", item.Id, project.Id, WorkRecorded.CostField, newValue: Money(newCost));
             AddLinks(a, item, links);
             await _db.SaveChangesAsync(ct);
             return item;
@@ -417,9 +427,12 @@ public sealed class WorkTrackerService
         var due = input.DueDate == null ? item.DueDate : Date(input.DueDate);
         var assignee = input.AssigneeId is > 0 && input.AssigneeId != item.AssigneeId ? await AssigneeAsync(a, input.AssigneeId.Value, ct) : null;
         var links = await LinksAsync(a, input.AddLinks, ct);
+        var costBefore = (await WorkRecorded.CostsAsync(_db, a.CompanyId, new() { item.Id }, ct)).TryGetValue(item.Id, out var recorded) ? recorded : (decimal?)null;
+        var cost = input.ClearCost == true ? null : Cost(input.CostUsd) ?? costBefore;
+        var merges = await MergesAsync(item, input.Merged, ct);
 
         // an update that changes nothing is still recorded, but does not count as the item's last change
-        if (links.Count == 0 && (title, description, type, status, priority, due) == (item.Title, item.Description, item.Type, item.Status, item.Priority, item.DueDate)
+        if (links.Count == 0 && merges.Count == 0 && cost == costBefore && (title, description, type, status, priority, due) == (item.Title, item.Description, item.Type, item.Status, item.Priority, item.DueDate)
             && labels.SequenceEqual(item.Labels) && (input.AssigneeId == null || (input.AssigneeId > 0 ? input.AssigneeId : null) == item.AssigneeId)
             && (input.Rank == null || input.Rank == item.Rank))
         {
@@ -432,7 +445,6 @@ public sealed class WorkTrackerService
         Changed("field", "title", item.Title, title);
         if (description != item.Description) Changed("field", "description", "", "changed");
         Changed("field", "type", item.Type, type);
-        Changed("status", "status", item.Status, status);
         Changed("field", "priority", item.Priority, priority);
         Changed("field", "labels", string.Join(", ", item.Labels), string.Join(", ", labels));
         Changed("field", "due date", item.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), due?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -445,6 +457,14 @@ public sealed class WorkTrackerService
                 Changed("assignee", "assignee", item.AssigneeId is long old && people.TryGetValue(old, out var o) ? o.Name : null, assignee?.Name);
                 item.AssigneeId = next;
             }
+        }
+        // after the assignee: a later assignee event always means a change made after this move
+        Changed("status", "status", item.Status, status);
+        Changed("field", WorkRecorded.CostField, Money(costBefore), Money(cost));
+        foreach (var (link, before, date) in merges)
+        {
+            Event(a, WorkRecorded.MergedType, item.Id, item.ProjectId, link.ToString(CultureInfo.InvariantCulture), before, date);
+            changed.Add("merged date");
         }
         (item.Title, item.Description, item.Type, item.Status, item.Priority, item.Labels, item.DueDate) = (title, description, type, status, priority, labels, due);
         if (input.Rank is double rank)
@@ -596,6 +616,40 @@ public sealed class WorkTrackerService
         }
     }
 
+    private async Task<List<(long Link, string? Before, string? Date)>> MergesAsync(WorkItemDb item, List<MergeInput>? inputs, CancellationToken ct)
+    {
+        var changes = new List<(long, string?, string?)>();
+        if (inputs == null) return changes;
+        if (inputs.Count > 20) throw new WorkTrackerException(400, "Change at most 20 links at a time.");
+        var rows = await _db.WorkItemLinks.Where(l => l.ItemId == item.Id && l.CompanyId == item.CompanyId && l.Kind == "PullRequest").ToListAsync(ct);
+        var current = await WorkRecorded.MergesAsync(_db, item.CompanyId, new() { item.Id }, ct);
+        foreach (var m in inputs)
+        {
+            var row = rows.FirstOrDefault(l => l.Id.ToString(CultureInfo.InvariantCulture) == m?.LinkId || (m?.Url != null && l.Url == m.Url))
+                      ?? throw new WorkTrackerException(404, "That pull request link isn't on this item.");
+            // a missing date is a mistake, not a request to clear the recorded one
+            if (m!.Date != "" && string.IsNullOrWhiteSpace(m.Date))
+                throw new WorkTrackerException(400, "Give the merged date as YYYY-MM-DD, or \"\" to clear it.");
+            var date = Day(Merged(m.Date));
+            var before = current.TryGetValue(row.Id, out var was) ? was.Date : null;
+            if (before != date) changes.Add((row.Id, before, date));
+        }
+        return changes;
+    }
+
+    private static DateTime? Merged(string? value)
+    {
+        var date = Date(value, "merged date");
+        return date > DateTime.UtcNow.Date.AddDays(1) ? throw new WorkTrackerException(400, "The merged date can't be in the future.") : date;
+    }
+
+    private static decimal? Cost(decimal? value) =>
+        value is < 0 or > 1_000_000_000 ? throw new WorkTrackerException(400, "Give the cost in US dollars, zero or more.")
+        : value is decimal v ? Math.Round(v, 2) : null;
+
+    private static string? Money(decimal? value) => value?.ToString("0.00", CultureInfo.InvariantCulture);
+    private static string? Day(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     private static string Required(string? value, string message, int max)
     {
         var s = value?.Trim();
@@ -628,8 +682,8 @@ public sealed class WorkTrackerService
     private static string Storable(string s) =>
         s.Contains('\0') ? throw new WorkTrackerException(400, "Remove the unreadable (null) character from the text.") : s;
 
-    private static DateTime? Date(string? value) =>
+    private static DateTime? Date(string? value, string what = "due date") =>
         string.IsNullOrWhiteSpace(value) ? null
         : DateTime.TryParseExact(value.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d
-        : throw new WorkTrackerException(400, "Give the due date as YYYY-MM-DD.");
+        : throw new WorkTrackerException(400, $"Give the {what} as YYYY-MM-DD.");
 }

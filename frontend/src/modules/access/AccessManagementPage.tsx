@@ -10,6 +10,7 @@ import { AccessRequestsSection, DataAccessSection, DepartmentsSection } from "@m
 import { MfaSection } from "@modules/access/MfaSection";
 import { IntegrationsSection } from "@modules/access/IntegrationsSection";
 import { SecretsSection } from "@modules/access/SecretsSection";
+import { AgentPage } from "@modules/access/AgentPage";
 import { AgentVoicesSection, VoicePreviewSection } from "@modules/access/VoiceSection";
 import { AgentsSection } from "@modules/access/AgentsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
@@ -2592,6 +2593,8 @@ export const AccessManagementPage: m.Component = {
             allowed =
                 section == "departments" ||
                 nav.some((x) => x[0] == section) ||
+                // an agent's owner may open its page without directory permissions; the server decides
+                (section == "integrations" && !!id) ||
                 (section == "users" && !!id && id == String($V.user.me?.id ?? ""));
         return m(
             PageWrapper,
@@ -2642,6 +2645,8 @@ export const AccessManagementPage: m.Component = {
                             ? m(SupportAccessSection, { key: "support" })
                             : section == "voicepreview"
                               ? m(VoicePreviewSection, { key: "voicepreview" })
+                            : (section == "agents" || section == "integrations") && id
+                              ? m(AgentPage, { id, key: `a${id}` })
                             : section == "agents"
                               ? m(directory ? AgentsSection : AgentVoicesSection, { key: "agents" })
                               : section == "secrets"

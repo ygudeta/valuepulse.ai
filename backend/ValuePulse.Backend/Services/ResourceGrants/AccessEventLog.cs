@@ -147,6 +147,17 @@ public class AccessEventLog
         if (AgentActionScope.Current is { } scope && scope.UserId == userId) scope.Skip = true;
     }
 
+    /// <summary>
+    /// A row that must be on record before something happens (a command in a sandbox): written at once, never held,
+    /// collapsed or dropped. Unlike <see cref="WriteAsync"/> it throws, so the caller does not go ahead without it.
+    /// </summary>
+    public async Task WriteRequiredAsync(long companyId, string kind, string resourceId, long userId, string action, bool allowed, string detail, CancellationToken ct = default)
+    {
+        var row = Row(companyId, userId, await ResolveActorAsync(_http.HttpContext, userId));
+        (row.ResourceKind, row.ResourceId, row.Action, row.Allowed, row.Via, row.Detail) = (kind, resourceId, action, allowed, "sandbox", detail);
+        await InsertAsync(row, ct);
+    }
+
     /// <summary>Writes what an agent's action left behind. Failures are logged, never passed on.</summary>
     public async Task CompleteAsync(AgentActionScope scope, string? failure)
     {

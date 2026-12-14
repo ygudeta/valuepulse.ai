@@ -24,6 +24,16 @@ No voice cloning of real people, and no non-commercial voice or model, is offere
 | kokoro | bf_isabella | British | female | Apache-2.0 |
 | kokoro | bm_george | British | male | Apache-2.0 |
 | kokoro | bm_lewis | British | male | Apache-2.0 |
+| kokoro | af_nicole | American | female | Apache-2.0 |
+| kokoro | af_sarah | American | female | Apache-2.0 |
+| kokoro | af_aoede | American | female | Apache-2.0 |
+| kokoro | af_kore | American | female | Apache-2.0 |
+| kokoro | af_nova | American | female | Apache-2.0 |
+| kokoro | af_alloy | American | female | Apache-2.0 |
+| kokoro | af_sky | American | female | Apache-2.0 |
+| kokoro | am_fenrir | American | male | Apache-2.0 |
+| kokoro | am_puck | American | male | Apache-2.0 |
+| kokoro | bm_fable | British | male | Apache-2.0 |
 | chatterbox | default | American | neutral | MIT |
 | chatterbox | reference | as the reference clip | as the clip | MIT (the clip needs the organisation's written right to use it) |
 | qwen | designed-american | American (from the description) | female | Apache-2.0 |
@@ -34,7 +44,7 @@ No voice cloning of real people, and no non-commercial voice or model, is offere
 
 Accents: Kokoro offers American and British English only. Australian and Indian English exist only as Qwen3-TTS designed
 voices, where the accent comes from the description and its quality is not promised. Other Kokoro voices installed with the
-model (other languages) are not offered.
+model (other languages, and English voices graded below C on the model's voice list) are not offered.
 
 ## Emotion tags
 

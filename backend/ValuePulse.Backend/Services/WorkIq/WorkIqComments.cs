@@ -17,7 +17,11 @@ public sealed class WorkIqComments
     private readonly WorkIqService _svc;
     private readonly WorkIqNotify _notify;
 
-    public WorkIqComments(AppDbContext db, WorkIqService svc, WorkIqNotify notify) { _db = db; _svc = svc; _notify = notify; }
+    // looked up when needed: the agent service answers comments through this class
+    private readonly IServiceProvider? _services;
+    private Agents.AgentEventService? _agentEvents => _services?.GetService<Agents.AgentEventService>();
+
+    public WorkIqComments(AppDbContext db, WorkIqService svc, WorkIqNotify notify, IServiceProvider? services = null) { _db = db; _svc = svc; _notify = notify; _services = services; }
 
     public sealed class PersonDto { public long Id { get; set; } public string Name { get; set; } = ""; public string Email { get; set; } = ""; }
     public sealed class CommentDto
@@ -162,6 +166,10 @@ public sealed class WorkIqComments
             catch (WorkIqException) { noAccess.Add(p); }
         }
         var emailed = await NotifyAsync(companyId, userId, fileId, target.Id, row, thread, valid.Where(v => !noAccess.Contains(v)).Select(v => v.Id).ToList(), target.AssigneeId, ct);
+        // a comment assigned to an AI agent that can open the file wakes it
+        if (_agentEvents != null && input.AssigneeId is long assigned && valid.Any(v => v.Id == assigned) && noAccess.All(v => v.Id != assigned))
+            await _agentEvents.OnAssignedAsync(companyId, assigned, new Agents.AgentTrigger("assignment", userId, Agents.AgentEventService.Plain(text), text,
+                $"/workiq/file/{fileId}?comment={target.Id}", "comment", target.Id.ToString(), fileId.ToString(), SourceId: row.Id.ToString()));
         var all = await ListAsync(companyId, userId, fileId, ct);
         return new CreateResult { Thread = all.First(t => t.Id == target.Id), NoAccess = noAccess, Emailed = emailed };
     }
@@ -201,6 +209,7 @@ public sealed class WorkIqComments
         c.Text = text.Length > 8000 ? text[..8000] : text;
         c.EditedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        if (_agentEvents != null) await _agentEvents.OnSourceEditedAsync(companyId, "comment", c.Id.ToString(), c.Text);
     }
 
     public async Task DeleteAsync(long companyId, long userId, Guid fileId, Guid commentId, CancellationToken ct)
@@ -215,6 +224,7 @@ public sealed class WorkIqComments
         if (c.ParentId == null)   // a thread goes with its replies
             await _db.WorkIqComments.Where(x => x.ParentId == c.Id && x.DeletedAt == null).ExecuteUpdateAsync(u => u.SetProperty(x => x.DeletedAt, now), ct);
         await _db.SaveChangesAsync(ct);
+        if (_agentEvents != null) await _agentEvents.OnSourceRemovedAsync(companyId, "comment", c.Id.ToString());
     }
 
     public async Task ResolveAsync(long companyId, long userId, Guid fileId, Guid threadId, bool resolved, CancellationToken ct)

@@ -8,6 +8,7 @@ using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.DecisionIq;
 using ValuePulse.Backend.API.Services.OntologyActions;
 using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.API.Services.WorkIq;
 using ValuePulse.Backend.API.Services.WorkTracker;
 using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Repository;
@@ -50,6 +51,9 @@ public sealed partial class OntologyMcpController : ControllerBase
         ["required"] = new JsonArray(props.Where(p => p.Required).Select(p => (JsonNode)JsonValue.Create(p.Name)!).ToArray()),
     };
 
+    // declared before Tools: static fields initialise in order
+    private static readonly (string, string, string, bool) WorkItemProp = ("work_item", "integer", "CollabIQ message id of the work item to link it to", false);
+
     private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
         .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props)))).ToArray();
 
@@ -69,7 +73,18 @@ public sealed partial class OntologyMcpController : ControllerBase
         ("request_action", "Request a governed change to one row (e.g. ground an aircraft). It waits for the product owner's approval unless the action needs none.",
             Schema(("product_id", "integer", "Product id", true), ("action", "string", "Action id from describe_ontology", true), ("key", "string", "Value of the row's key column", true),
                 ("values", "object", "New values by column name", true), ("reason", "string", "Why (shown to the approver)", false))),
+        ("create_document", "AI agents only: write a WorkIQ document from markdown, in your team's folder.",
+            Schema(("title", "string", "Document title", true), ("markdown", "string", "Content in markdown", true), WorkItemProp)),
+        ("create_deck", "AI agents only: write a slide deck from markdown, in your team's folder. A line containing only --- starts a new slide; the first heading of a part is its title.",
+            Schema(("title", "string", "Deck title", true), ("markdown", "string", "Slides in markdown", true), WorkItemProp)),
+        ("create_wiki_page", "AI agents only: write a wiki page from markdown, in your team's wiki space.",
+            Schema(("title", "string", "Page title", true), ("markdown", "string", "Content in markdown", true), ("parent_id", "integer", "Parent page in the team space", false), WorkItemProp)),
+        ("update_document", "AI agents only: replace the content of a document, deck or wiki page you can edit. Send the version you changed; an older one is refused.",
+            Schema(("kind", "string", "document, deck or wiki_page", true), ("id", "string", "Id from the create tool", true), ("version", "integer", "Current version", true),
+                ("markdown", "string", "The new content in markdown", true), ("title", "string", "New title", false), WorkItemProp)),
     };
+
+    private static readonly HashSet<string> ContentTools = new() { "create_document", "create_deck", "create_wiki_page", "update_document" };
 
     [HttpPost("/mcp")]
     public async Task<IActionResult> Post([FromBody] JsonElement body, CancellationToken ct)
@@ -150,6 +165,10 @@ public sealed partial class OntologyMcpController : ControllerBase
         var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args)
             : DrawingTools.Any(t => t.Name == name) ? DrawingAuditArguments(args)
             : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        // what agents write is never copied into the audit log
+        if (name != null && ContentTools.Contains(name) && args.ValueKind == JsonValueKind.Object)
+            argsText = JsonSerializer.Serialize(args.EnumerateObject().Where(x => x.Name is "kind" or "id" or "title" or "version" or "parent_id" or "work_item")
+                .ToDictionary(x => x.Name, x => x.Value));
         await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
             .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
                 detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);
@@ -225,7 +244,7 @@ public sealed partial class OntologyMcpController : ControllerBase
                     {
                         answer = r.Headline, r.Highlights, r.Reading, notInData = r.NotInData, warnings = r.Warnings, error = r.Error,
                         ranking = r.Ranking == null ? null : new { r.Ranking.EntityName, r.Ranking.Label, top = r.Ranking.Rows.Select(x => new { x.Name, x.Value }) },
-                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.Filters, s.Count, s.Sql }),
+                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.MatchedOn, s.Filters, s.Count, s.Sql }),
                         source = r.Source,
                     });
                 }
@@ -253,6 +272,24 @@ public sealed partial class OntologyMcpController : ControllerBase
                     var run = await _actions.RequestAsync(pid, S("action") ?? "", new ActionRunRequest { Key = S("key") ?? "", Values = values, Reason = S("reason") }, ct);
                     return Result(new { request = run.Key, run.Status, run.ActionName, run.KeyValue, run.Changes, run.Previous });
                 }
+                case "create_document" or "create_deck" or "create_wiki_page" or "update_document":
+                {
+                    long? Num(string k) => S(k) is not { Length: > 0 } v ? null : long.TryParse(v, out var n) ? n : throw new McpError(-32602, $"{k} must be a number.");
+                    // a host without WorkIQ content answers with a tool error (audited as failed), not an unhandled exception
+                    var content = HttpContext.RequestServices.GetService<AgentContentService>()
+                                  ?? throw new McpError(-32603, "Document writing is not available.");
+                    var input = new AgentContentInput
+                    {
+                        Title = S("title"), Markdown = S("markdown"), WorkItem = Num("work_item"), ParentId = Num("parent_id"), Version = (int?)Num("version"),
+                    };
+                    return Result(name switch
+                    {
+                        "create_document" => await content.CreateAsync(AgentContentService.Document, input, User, ct),
+                        "create_deck" => await content.CreateAsync(AgentContentService.Deck, input, User, ct),
+                        "create_wiki_page" => await content.CreateAsync(AgentContentService.WikiPage, input, User, ct),
+                        _ => await content.UpdateAsync(S("kind") ?? "", S("id") ?? "", input, User, ct),
+                    });
+                }
                 case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
                 {
                     // a host without the tracker answers with a tool error (audited as failed), not an unhandled exception
@@ -274,6 +311,11 @@ public sealed partial class OntologyMcpController : ControllerBase
         {
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status }, true);
+        }
+        catch (AgentContentException e)
+        {
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
+            return Result(new { error = e.Message, status = e.Status, version = e.Version }, true);
         }
     }
 

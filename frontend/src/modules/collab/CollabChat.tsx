@@ -8,6 +8,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
+import { AgentReceipts } from "@elements/AgentReceipts";
 
 const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
 const EMOJI = [
@@ -1167,14 +1168,24 @@ export const CollabChat: m.ClosureComponent = () => {
                     </span>
                 </a>
             );
-        const href = l.kind == "recording" ? `/collab/recordings?r=${l.id}` : `/workiq/file/${l.id}`;
+        const href =
+            l.kind == "recording"
+                ? `/collab/recordings?r=${l.id}`
+                : l.kind == "wiki_page"
+                  ? `/workiq/wiki/page/${l.id}`
+                  : `/workiq/file/${l.id}`;
         return (
             <a data-chat-link href={href} onclick={(e: Event) => (e.preventDefault(), m.route.set(href))}>
                 <i
+                    role="img"
+                    aria-label={l.kind == "recording" ? "Recording" : l.kind == "wiki_page" ? "Wiki page" : "File"}
+                    title={l.kind == "recording" ? "Recording" : l.kind == "wiki_page" ? "Wiki page" : "File"}
                     class={
                         l.kind == "recording"
                             ? "vp:i-[solar--videocamera-record-bold-duotone]"
-                            : "vp:i-[solar--document-text-bold-duotone]"
+                            : l.kind == "wiki_page"
+                              ? "vp:i-[solar--notebook-bold-duotone]"
+                              : "vp:i-[solar--document-text-bold-duotone]"
                     }
                 />
                 {l.title}
@@ -1243,6 +1254,8 @@ export const CollabChat: m.ClosureComponent = () => {
                     {prods.length > 0 && (
                         <div data-product-cards>{prods.map(([id, name]) => ProductCard(id, name))}</div>
                     )}
+                    {/* only a mention or one's own message (a direct message) can have woken an agent */}
+                    {(mine || msg.body.includes("(user:")) && m(AgentReceipts, { kind: "chat", refId: String(msg.id) })}
                     {unfurls(msg.body)}
                     {msg.links && msg.links.length > 0 && (
                         <div data-msg-links>{msg.links.map((l) => linkChip(msg, l))}</div>
@@ -2019,7 +2032,7 @@ export const CollabChat: m.ClosureComponent = () => {
                                 s.search = (e.target as HTMLInputElement).value;
                                 if (!s.search) s.results = null;
                             }}
-                            onkeydown={(e: KeyboardEvent) => e.key == "Enter" && runSearch()}
+                            onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && runSearch())}
                         />
                     </label>
                     <nav data-chat-nav>

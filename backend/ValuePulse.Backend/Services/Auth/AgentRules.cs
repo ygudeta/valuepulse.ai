@@ -21,7 +21,8 @@ public static class AgentRules
 
     /// <summary>Administration, user management and role management.</summary>
     public static bool IsForbidden(string scope, string permission) =>
-        scope is "users" or "roles" || (scope == "company" && permission == "companyUpdate");
+        scope is "users" or "roles" || (scope == "company" && permission == "companyUpdate")
+        || (scope == "sandboxes" && permission == "sandboxManage");
 
     public static List<string> Forbidden(IDictionary<string, List<string>>? scopes) =>
         (scopes ?? new Dictionary<string, List<string>>())
@@ -39,6 +40,17 @@ public static class AgentRules
 
     public static string Compose(string shortName, string title) =>
         title.Length == 0 ? $"{shortName} {Suffix}" : $"{shortName}{NameSeparator}{title} {Suffix}";
+
+    /// <summary>Account statuses beyond "active" and "inactive" (paused). Neither gets or uses a token.</summary>
+    public const string Retired = "retired", OwnerInactive = "owner_inactive";
+
+    /// <summary>An agent only works while an active person of its company answers for it.</summary>
+    public static async Task<bool> LacksResponsibleAsync(AppDbContext db, UserDB user)
+    {
+        if (!IsAgent(user)) return false;
+        var owner = await db.ServicePrincipals.AsNoTracking().Where(p => p.UserId == user.Id).Select(p => p.OwnerUserId).FirstOrDefaultAsync();
+        return owner == null || !await db.Users.AsNoTracking().AnyAsync(u => u.Id == owner && u.CompanyId == user.CompanyId && u.Status == "active");
+    }
 
     public static IQueryable<UserDB> Agents(AppDbContext db, long companyId)
     {

@@ -36,7 +36,7 @@ public sealed class IntegrationsController : ControllerBase
     }
 
     public sealed record CreatePayload(string Name, string? Description, long RoleId, int? SecretDays);
-    public sealed record UpdatePayload(string? Name, string? Description, long? RoleId, string? Status);
+    public sealed record UpdatePayload(string? Name, string? Description, long? RoleId, string? Status, long? OwnerUserId = null, long? SupervisorUserId = null);
     public sealed record AvatarPayload(string? Image);
     public sealed record SecretPayload(string? Label, int? Days);
 
@@ -78,6 +78,8 @@ public sealed class IntegrationsController : ControllerBase
             status = user.Status,
             role = new { id = user.RoleId.ToString(), name = user.Role?.Name },
             owner,
+            ownerId = sp.OwnerUserId?.ToString(),
+            supervisorId = sp.SupervisorUserId?.ToString(),
             createdAt = sp.CreatedAt,
             lastUsedAt = sp.LastUsedAt,
             secrets = secrets.Select(s => new
@@ -143,10 +145,16 @@ public sealed class IntegrationsController : ControllerBase
         if (!string.IsNullOrWhiteSpace(p.Name)) user.Name = p.Name.Trim();
         if (p.Description != null) sp.Description = p.Description.Trim();
         if (p.Status is "active" or "inactive") user.Status = p.Status;
+        // owner and supervisor: an active person of this company; 0 clears
+        foreach (var personId in new[] { p.OwnerUserId, p.SupervisorUserId })
+            if (personId is > 0 && !await _db.Users.AsNoTracking().AnyAsync(u => u.Id == personId && u.CompanyId == _current.CompanyId && u.Kind == "person" && u.Status == "active"))
+                return BadRequest(new { message = "Pick an active person from your company." });
+        if (p.OwnerUserId is long o) sp.OwnerUserId = o > 0 ? o : null;
+        if (p.SupervisorUserId is long s) sp.SupervisorUserId = s > 0 ? s : null;
         await _db.SaveChangesAsync();
         ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
         await _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, "sp.update", true, "service",
-            detail: $"status {user.Status}, role {user.RoleId}", collapse: false);
+            detail: $"status {user.Status}, role {user.RoleId}, owner {sp.OwnerUserId}, supervisor {sp.SupervisorUserId}", collapse: false);
         return Ok(await RowAsync(id));
     }
 

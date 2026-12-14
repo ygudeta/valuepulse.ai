@@ -6,6 +6,8 @@ import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
+import { WorkHits } from "@modules/work/WorkHits";
+import { workQuestion } from "@modules/work/cards";
 import { WorkIqRequests } from "@modules/workiq/WorkIqRequests";
 import { WorkIqNewDrawing } from "@modules/workiq/WorkIqDrawing";
 import { drawingApi } from "@modules/workiq/workiqDrawings";
@@ -149,6 +151,11 @@ export const WorkIqPage: m.ClosureComponent = () => {
         state.asking = q;
         state.answer = null;
         m.redraw();
+        // "what is blocked?" and the like are answered from the work tracker, shown as cards above the files
+        if (await workQuestion(q)) {
+            state.asking = "";
+            return m.redraw();
+        }
         try {
             state.answer = await WorkIq.api.ask(q);
         } catch (e: any) {
@@ -1232,6 +1239,12 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             <span class="vp:grow">{$L.l2322}</span>
                             <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
                         </a>
+                        {/** Work: the work tracker of people and agents (projects, items, who is doing what) */}
+                        <a data-rail-wiki data-rail-work onclick={() => m.route.set($V.routes.list.work)}>
+                            <i class="vp:i-[solar--checklist-minimalistic-linear]" />
+                            <span class="vp:grow">{$L.l2920}</span>
+                            <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
+                        </a>
                         {/** Labels (Gmail style) */}
                         <div data-rail-labels>
                             <header>
@@ -1348,6 +1361,9 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                 {$L.l2283}
                             </button>
                         </div>
+                        {/** work in the search: a question gets answer cards, other words the matching work items */}
+                        {/* its own array: a keyed component among unkeyed siblings is an error in Mithril */}
+                        {q ? [m(WorkHits, { key: q, q })] : null}
                         {/** Ask PulseIQ (in WorkIQ) answer (from files you can open, cited) */}
                         {(state.asking || state.answer) && (
                             <div data-workiq-answer onclick={(e: Event) => e.stopPropagation()}>

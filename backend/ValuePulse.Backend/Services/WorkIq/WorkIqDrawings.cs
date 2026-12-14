@@ -85,7 +85,7 @@ public sealed class WorkIqDrawings
             throw new WorkIqException(409, $"The drawing changed (it is now version {file.Version}). Reload it, or save your work as a copy.");
         Apply(doc, p, creating: false);
         // the save is refused (409) if another one landed since this version was read; it also records the edit in the audit log
-        var saved = await _files.SaveContentAsync(companyId, userId, id, new MemoryStream(WorkIqDrawingFile.Bytes(doc)), ct, from: file.Version);
+        var saved = await _files.SaveContentAsync(companyId, userId, id, new MemoryStream(WorkIqDrawingFile.Bytes(doc)), ct, expectedVersion: file.Version);
         return Dto(saved, doc);
     }
 

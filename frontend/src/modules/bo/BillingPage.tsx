@@ -33,6 +33,27 @@ type Org = {
     planName?: string;
     discountPercent: number;
     estimate: { currency: string; lines?: Array<Line>; subtotal?: number; discount?: number; total?: number };
+    agentLimit?: number | null;
+    monthlyAgentSpendUsd?: number | null;
+};
+/** Saves a company's agent limits; an empty box means no limit. */
+const saveAgentLimits = async (org: Org, form: HTMLElement) => {
+    const read = (name: string) => {
+        const text = (form.querySelector(`[name="${name}"]`) as HTMLInputElement).value.trim();
+        return text ? Number(text) : null;
+    };
+    try {
+        await api(`/bo/billing/organisations/${org.companyId}/agent-limits`, {
+            method: "PUT",
+            body: JSON.stringify({ agentLimit: read("agentLimit"), monthlySpendUsd: read("agentSpend") }),
+        });
+        org.agentLimit = read("agentLimit");
+        org.monthlyAgentSpendUsd = read("agentSpend");
+        $U.toast.open({ type: "success", message: `${org.name} · ${$L.l5658}` });
+    } catch (e: any) {
+        $U.toast.open({ type: "error", message: e.message });
+    }
+    m.redraw();
 };
 type Statement = {
     id: string;
@@ -46,6 +67,7 @@ type Statement = {
     closedAt: string;
     closedBy?: string;
     lines: Array<Line>;
+    agents?: Array<{ name: string; requests: number; costUsd: number }> | null;
 };
 
 const api = (path: string, init?: RequestInit) =>
@@ -441,6 +463,28 @@ export const BillingPage: m.ClosureComponent = () => {
                                                 </button>
                                             </td>
                                         </tr>,
+                                        <tr data-agent-limits={String(o.companyId)}>
+                                            <td colspan={4}>
+                                                <div class="vp:flex vp:flex-wrap vp:items-center vp:gap-2">
+                                                    <label>
+                                                        {$L.l9064}{" "}
+                                                        <input class="vp:input vp:input-xs vp:w-24" type="number" min="0" name="agentLimit" placeholder={$L.l9069} value={o.agentLimit ?? ""} />
+                                                    </label>
+                                                    <label>
+                                                        {$L.l9065} (USD){" "}
+                                                        <input class="vp:input vp:input-xs vp:w-28" type="number" min="0" name="agentSpend" placeholder={$L.l9069} value={o.monthlyAgentSpendUsd ?? ""} />
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        class="vp:btn vp:btn-xs"
+                                                        data-save-limits
+                                                        onclick={(e: Event) => saveAgentLimits(o, (e.target as HTMLElement).closest("tr")!)}
+                                                    >
+                                                        {$L.l9070}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>,
                                         open.has(`o${o.companyId}`) && o.estimate?.lines?.length && (
                                             <tr data-detail>
                                                 <td colspan={4}>{linesTable(o.estimate.lines, o.estimate.currency)}</td>
@@ -518,6 +562,20 @@ export const BillingPage: m.ClosureComponent = () => {
                                                     <td colspan={5}>{linesTable(s.lines, s.currency)}</td>
                                                 </tr>
                                             ),
+                                            open.has(s.id) && s.agents?.length ? (
+                                                <tr data-statement-agents>
+                                                    <td colspan={5}>
+                                                        <h4>{$L.l9068}</h4>
+                                                        <ul>
+                                                            {s.agents.map((a) => (
+                                                                <li>
+                                                                    {a.name}: <b>{money(a.costUsd)}</b> · {qty(a.requests)}
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </td>
+                                                </tr>
+                                            ) : null,
                                         ])}
                                     </tbody>
                                     <tfoot>

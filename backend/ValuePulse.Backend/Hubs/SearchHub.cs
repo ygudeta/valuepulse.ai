@@ -111,6 +111,9 @@ namespace ValuePulse.Backend.API.Hubs
                 // Work: a researched deck or report instead of a chat answer
                 if (!string.IsNullOrEmpty(request.Work))
                     return await ExecuteWorkAsync(request);
+                // a question about the work of people and agents is answered from the work tracker
+                if (request.Source == null && request.Mode is SearchMode.Auto or SearchMode.Enterprise && await WorkTrackerAnswerAsync(request) is { } tracked)
+                    return await KeepAsync(request, tracked, "work-tracker");
                 switch (request.Mode)
                 {
                     case SearchMode.Auto:
@@ -134,6 +137,21 @@ namespace ValuePulse.Backend.API.Hubs
                 Console.Error.WriteLine(ex);
                 return CreateErrorResponse($"An unexpected error occurred: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// The answer carries only the question: the cards are read when shown, as whoever is looking, so a saved or
+        /// shared chat never holds work items its reader may not see.
+        /// </summary>
+        private async Task<Conversation?> WorkTrackerAnswerAsync(HubSearchRequest request)
+        {
+            if (ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.ParseQuestion(request.Query) == null) return null;
+            using var scope = _scopes.CreateScope();
+            var work = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
+            var actor = await work.ActorAsync(Context.User!, _currentUser.CompanyId, _currentUser.UserId, false, Context.ConnectionAborted);
+            if (!await work.IsWorkQuestionAsync(actor, request.Query, Context.ConnectionAborted)) return null;
+            await SendReasoningStep("Looking at the work tracker...");
+            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = request.Query.Trim() } } };
         }
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)

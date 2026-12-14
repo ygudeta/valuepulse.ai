@@ -102,6 +102,7 @@ namespace ValuePulse.Backend
 
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
+            ValuePulse.Backend.API.Services.Sandboxes.SandboxSetup.AddSandboxes(builder.Services, connectionString);
 
             builder.Services.Configure<BackofficeOptions>(builder.Configuration.GetSection(BackofficeOptions.SectionName));
             builder.Services.AddScoped<IAuthorizationHandler, BackofficeAdminHandler>();
@@ -125,6 +126,11 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.TimeBoundAccessPolicy>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessRiskService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.DataAccessRequests>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalPeople, ValuePulse.Backend.API.Services.Approvals.ApprovalPeople>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalNotifier, ValuePulse.Backend.API.Services.Approvals.ApprovalNotifier>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalEvidence, ValuePulse.Backend.API.Services.Approvals.ApprovalEvidence>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.ApprovalService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Approvals.ApprovalExpiryWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>();
@@ -135,6 +141,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.ServicePrincipalService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentProfileStore, ValuePulse.Backend.API.Services.Auth.ArangoAgentProfileStore>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentAccess, ValuePulse.Backend.API.Services.Auth.EffectiveAgentAccess>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.IAgentHiringStore, ValuePulse.Backend.API.Services.Auth.ArangoAgentHiringStore>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Promotion.PromotionService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Auth.Mfa.DbXmlRepository>();
             // The application name scopes everything Data Protection encrypts (authenticator secrets, connector tokens,
@@ -364,7 +371,12 @@ namespace ValuePulse.Backend
             });
             builder.Services.Configure<AiProviderRuntimeOptions>(builder.Configuration.GetSection("Ai:Providers"));
             builder.Services.Configure<AiModelRoutingOptions>(builder.Configuration.GetSection("Ai:Routing"));
-            builder.Services.AddScoped<IAiRuntimeServiceFactory, AiRuntimeServiceFactory>();
+            // every chat completion passes the agent budget first (people are unaffected)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentSpend>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentAiGate>();
+            builder.Services.AddScoped<AiRuntimeServiceFactory>();
+            builder.Services.AddScoped<IAiRuntimeServiceFactory>(s => new ValuePulse.Backend.API.Services.Auth.BudgetedAiRuntime(
+                s.GetRequiredService<AiRuntimeServiceFactory>(), s.GetRequiredService<ValuePulse.Backend.API.Services.Auth.AgentAiGate>()));
             builder.Services.AddScoped<IAiChatCompletionClient, DefaultAiChatCompletionClient>();
             builder.Services.AddScoped<IAiEmbeddingClient, DefaultAiEmbeddingClient>();
             builder.Services.AddSingleton<AiLocalModelCatalog>();
@@ -528,6 +540,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqInsightsService>();
             builder.Services.AddScoped<PlannerAgent>();
             builder.Services.AddScoped<IAgentResponseMapper, AgentResponseMapper>();
 
@@ -678,9 +691,14 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Agents.AgentEventService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Agents.AgentScheduleWorker>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AgentContentService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabAgentService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabAgentWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IWorkLinkTargets, ValuePulse.Backend.API.Services.WorkTracker.WorkLinkTargets>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IAgentRecordings, ValuePulse.Backend.API.Services.WorkTracker.AgentRecordings>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.AgentWorkService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();
@@ -795,6 +813,9 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            // first in the pipeline: an unhandled exception never reaches the developer exception page
+            ValuePulse.Backend.API.Services.SafeErrorResponses.UseSafeErrorResponses(app);
+
             // every SQL run on a customer connection goes to the audit log (who, channel, connection, rows, success, SQL)
             ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.Services = app.Services;
             ValuePulse.Backend.API.Services.Backoffice.BillingJobs.Services = app.Services;
@@ -870,8 +891,9 @@ namespace ValuePulse.Backend
                     role.Scopes = new Dictionary<string, List<string>>(sc) { ["pulseiq"] = new() { "pulseiqAccess", "pulseiqWeb", "pulseiqConnectors" } };
                     pulse++;
                 }
-                if (changed + pulse > 0) startupDb.SaveChanges();
-                Console.WriteLine($"Governance: CollabIQ permissions added to {changed} role(s) that had WorkIQ access; PulseIQ to {pulse} with product AI chat.");
+                var approvals = ValuePulse.Backend.API.Services.Approvals.ApprovalPermissionBackfill.Apply(startupDb.Roles.ToList());
+                if (changed + pulse + approvals > 0) startupDb.SaveChanges();
+                Console.WriteLine($"Governance: CollabIQ permissions added to {changed} role(s) that had WorkIQ access; PulseIQ to {pulse} with product AI chat; 'Approve agent requests' to {approvals} company admin role(s).");
             }
             catch (Exception ex)
             {
@@ -952,6 +974,16 @@ namespace ValuePulse.Backend
                 await next();
             });
             app.UseAuthentication();
+            // an agent over its daily budget gets the reason, not a server error
+            app.Use(async (ctx, next) =>
+            {
+                try { await next(); }
+                catch (ValuePulse.Backend.API.Services.Auth.AiBudgetExceededException ex) when (!ctx.Response.HasStarted)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                    await ctx.Response.WriteAsJsonAsync(new { message = ex.Message });
+                }
+            });
             // every write an AI agent makes is in the audit log; before authorization, so refusals are too
             ValuePulse.Backend.API.Services.ResourceGrants.AgentAudit.UseAuthorizationWithAgentAudit(app);
             app.UseRateLimiter();

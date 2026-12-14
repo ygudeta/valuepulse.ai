@@ -482,6 +482,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
         [JsonPropertyName("index")]
         public int Index { get; set; }
 
+        /// <summary>The join columns the step's SQL matched on ("superhero.eye_colour_id = colour.id"); null for the first step.</summary>
+        [JsonPropertyName("matchedOn")]
+        public string? MatchedOn { get; set; }
+
         [JsonPropertyName("entity")]
         public string Entity { get; set; }
 

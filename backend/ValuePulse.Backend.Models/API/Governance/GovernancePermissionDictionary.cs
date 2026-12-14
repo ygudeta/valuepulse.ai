@@ -125,6 +125,9 @@ public static class GovernancePermissionDictionary
             Perm("collabAccess", "CollabIQ Access"),
             Perm("collabCompanion", "CollabIQ Companion"));
 
+        yield return Scope("approvals", "Approvals",
+            Perm("request", "Ask for approval"),
+            Perm("decide", "Approve agent requests"));
         yield return Scope("work", "Work tracker",
             Perm("read", "Work Read"),
             Perm("write", "Work Write"),
@@ -280,6 +283,10 @@ public static class GovernancePermissionDictionary
 
         yield return Scope("governance", "Governance",
             Perm("governancePage", "Governance Page"));
+
+        yield return Scope("sandboxes", "Sandboxes",
+            Perm("sandboxUse", "Use sandboxes"),
+            Perm("sandboxManage", "Manage sandboxes"));
     }
 
     private static GovernancePermissionScopeDto Scope(string key, string label, params GovernancePermissionItemDto[] permissions) =>

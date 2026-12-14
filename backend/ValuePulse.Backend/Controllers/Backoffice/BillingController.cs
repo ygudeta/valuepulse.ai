@@ -26,8 +26,14 @@ public sealed class BillingController : ControllerBase
     private readonly BillingService _billing;
     private readonly TenantUsageService _usage;
 
-    public BillingController(AppDbContext db, BillingService billing, TenantUsageService usage)
+    private readonly Services.Auth.IAgentHiringStore? _agentLimits;
+    private readonly Services.Auth.AgentSpend? _agentSpend;
+
+    public BillingController(AppDbContext db, BillingService billing, TenantUsageService usage,
+        Services.Auth.IAgentHiringStore? agentLimits = null, Services.Auth.AgentSpend? agentSpend = null)
     {
+        _agentLimits = agentLimits;
+        _agentSpend = agentSpend;
         _db = db;
         _billing = billing;
         _usage = usage;
@@ -123,6 +129,9 @@ public sealed class BillingController : ControllerBase
         var usage = await _usage.CollectAsync(from, now, ct);
         var assigned = await _billing.AssignmentsAsync(ct);
         var notes = await _db.TenantBilling.AsNoTracking().ToDictionaryAsync(t => t.CompanyId, t => t.Note, ct);
+        var limits = new Dictionary<long, Services.Auth.CompanyAgentLimits>();
+        if (_agentLimits != null)
+            foreach (var u in usage) limits[u.CompanyId] = await _agentLimits.LimitsAsync(u.CompanyId);
         return Ok(new
         {
             from, to = now,
@@ -130,9 +139,22 @@ public sealed class BillingController : ControllerBase
             {
                 var (plan, discount) = assigned.TryGetValue(u.CompanyId, out var a) ? a : (null, 0m);
                 var c = BillingService.Price(u, plan, discount);
-                return new { companyId = u.CompanyId, name = u.Name, status = u.Status, planId = plan?.Id, planName = plan?.Name, discountPercent = discount, note = notes.GetValueOrDefault(u.CompanyId), estimate = c };
+                var limit = limits.GetValueOrDefault(u.CompanyId) ?? Services.Auth.CompanyAgentLimits.None;
+                return new { companyId = u.CompanyId, name = u.Name, status = u.Status, planId = plan?.Id, planName = plan?.Name, discountPercent = discount, note = notes.GetValueOrDefault(u.CompanyId), estimate = c,
+                    agentLimit = limit.AgentLimit, monthlyAgentSpendUsd = limit.MonthlySpendUsd };
             }),
         });
+    }
+
+    /// <summary>How many agents a company may have and what they may spend a month (empty = no limit).</summary>
+    [HttpPut("organisations/{id:long}/agent-limits")]
+    public async Task<IActionResult> AgentLimits(long id, [FromBody] Services.Auth.CompanyAgentLimits p, CancellationToken ct)
+    {
+        if (!await _db.Companies.AnyAsync(c => c.Id == id, ct)) return NotFound();
+        if (p.AgentLimit is < 0 || p.MonthlySpendUsd is < 0) return BadRequest(new { message = "Limits can't be negative." });
+        if (_agentLimits == null) return StatusCode(503);
+        await _agentLimits.SaveLimitsAsync(id, p);
+        return Ok(p);
     }
 
     public sealed class AssignInput
@@ -173,6 +195,9 @@ public sealed class BillingController : ControllerBase
         DateTime start;
         if (!ParseMonth(month, out start)) start = months.FirstOrDefault();
         var rows = start == default ? new List<UsageStatementDb>() : await _db.UsageStatements.AsNoTracking().Where(s => s.PeriodStart == start).OrderByDescending(s => s.Total).ToListAsync(ct);
+        var agents = new Dictionary<long, List<Services.Auth.AgentSpend.StatementRow>>();
+        if (_agentSpend != null)
+            foreach (var r in rows) agents[r.CompanyId] = await _agentSpend.StatementAsync(r.CompanyId, start);
         return Ok(new
         {
             months = months.Select(m => m.ToString("yyyy-MM")),
@@ -183,6 +208,7 @@ public sealed class BillingController : ControllerBase
                 id = r.Id, companyId = r.CompanyId, name = r.CompanyName, plan = r.PlanName, currency = r.Currency,
                 subtotal = r.Subtotal, discount = r.Discount, total = r.Total, closedAt = r.CreatedAt, closedBy = r.CreatedBy,
                 lines = JsonSerializer.Deserialize<List<BillingService.Line>>(r.LinesJson, Json),
+                agents = agents.GetValueOrDefault(r.CompanyId),
             }),
         });
     }
@@ -215,6 +241,15 @@ public sealed class BillingController : ControllerBase
                 sb.AppendLine(string.Join(",", start.ToString("yyyy-MM", inv), r.CompanyId.ToString(inv), Q(r.CompanyName), Q(r.PlanName), r.Currency, Q(l.Label),
                     l.Quantity.ToString("0.###", inv), l.Included.ToString("0.###", inv), l.Billable.ToString("0.###", inv), l.Price.ToString("0.####", inv),
                     l.Per.ToString("0.###", inv), Q(l.Unit), l.Amount.ToString("0.00", inv), r.Subtotal.ToString("0.00", inv), r.Discount.ToString("0.00", inv), r.Total.ToString("0.00", inv)));
+            if (_agentSpend == null) continue;
+            // AI agents: quantity is the recorded AI cost in USD, amount 0 because it is already charged above
+            foreach (var a in await _agentSpend.StatementAsync(r.CompanyId, start))
+            {
+                // a name is user text: never let a spreadsheet read it as a formula
+                var name = a.Name.Length > 0 && "=+-@".Contains(a.Name[0]) ? "'" + a.Name : a.Name;
+                sb.AppendLine(string.Join(",", start.ToString("yyyy-MM", inv), r.CompanyId.ToString(inv), Q(r.CompanyName), Q(r.PlanName), r.Currency, Q("AI agents: " + name),
+                    a.CostUsd.ToString("0.####", inv), "0", "0", "0", "1", "USD of AI cost", "0.00", r.Subtotal.ToString("0.00", inv), r.Discount.ToString("0.00", inv), r.Total.ToString("0.00", inv)));
+            }
         }
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
         return File(bytes, "text/csv; charset=utf-8", $"statements-{start:yyyy-MM}.csv");

@@ -11,6 +11,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [WorkIQ shows and plays images, video, GIFs and audio](feat-eng-docs-editor-workiq-media/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/26)
 - [Every action an AI agent takes is audited](feat-eng-platform-security-agent-audit/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/17)
 - [Onboard AI agents with their own identity, team and responsibilities](feat-eng-platform-security-agent-identity-provider/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/21)
+- [A vault for the credentials agents use](feat-eng-platform-security-agent-secrets-vault/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/52)
 - [Hire agents like employees: skill profiles, a role catalog for every department, and each company's agent fleet](feat-eng-platform-security-agent-templates-fleets/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/48)
 - [Approvals inbox: people approve or reject what agents ask for](feat-eng-platform-security-approvals-inbox/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/50)
 - [Integrations (service accounts and AI agents) can have a profile picture](feat-eng-platform-security-integration-avatars/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/16)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.Models.DB;
@@ -288,25 +289,110 @@ public sealed partial class WorkTrackerService
 
     // ------------------------------------------------------------------ undo
 
-    private static string? Current(WorkItemDb item, string field) => field switch
-    {
-        "status" => item.Status,
-        "priority" => item.Priority,
-        "title" => item.Title,
-        "assignee" => item.AssigneeId?.ToString(CultureInfo.InvariantCulture),
-        "due date" => Day(item.DueDate),
-        _ => null,
-    };
+    private const string LinkField = "link", BlockedField = "blocked", MergedField = "merged:";
 
-    private static ItemInput Restore(WorkChangeDb c) => c.Field switch
+    private sealed record LinkState(string Kind, string Title, string? Url, Guid? TargetId);
+    private sealed record BlockState(string Reason, long? UnblockerId);
+
+    private static string LinkValue(WorkItemLinkDb l) => JsonSerializer.Serialize(new LinkState(l.Kind, l.Title, l.Url, l.TargetId));
+    private static string BlockValue(string reason, long? unblocker) => JsonSerializer.Serialize(new BlockState(reason, unblocker));
+    private static string Joined(List<string> labels) => string.Join("\n", labels);
+
+    /// <summary>What one history line replaced, put together from its rows.</summary>
+    private sealed record Change(long ItemId, long EventId, string Field, string? Before, string? After, List<WorkChangeDb> Rows);
+
+    /// <summary>Keeps what one history line replaced. A value too long for one row (a description) takes several.</summary>
+    private void Record(WorkActor a, long itemId, WorkItemEventDb e, string batch, string field, string? before, string? after)
     {
-        "status" => new ItemInput(Status: c.OldValue),
-        "priority" => new ItemInput(Priority: c.OldValue),
-        "title" => new ItemInput(Title: c.OldValue),
-        "assignee" => new ItemInput(AssigneeId: long.TryParse(c.OldValue, out var who) ? who : 0),
-        "due date" => new ItemInput(DueDate: c.OldValue ?? ""),
-        _ => throw new WorkTrackerException(400, "That change can't be undone."),
-    };
+        var (old, now) = (Parts(before), Parts(after));
+        for (var i = 0; i < Math.Max(1, Math.Max(old.Count, now.Count)); i++)
+            _db.WorkChanges.Add(new WorkChangeDb
+            {
+                CompanyId = a.CompanyId, ItemId = itemId, Event = e, Field = field, ActorId = a.UserId, Batch = batch,
+                OldValue = old.ElementAtOrDefault(i), NewValue = now.ElementAtOrDefault(i),
+            });
+    }
+
+    /// <summary>In pieces a column holds, never splitting a character. Nothing at all for no value.</summary>
+    private static List<string> Parts(string? value)
+    {
+        var parts = new List<string>();
+        for (var rest = value; rest != null; rest = rest.Length > 0 ? rest : null)
+        {
+            var part = Cut(rest, 500);
+            parts.Add(part);
+            rest = rest[part.Length..];
+        }
+        return parts;
+    }
+
+    /// <summary>The rows as changes, newest first.</summary>
+    private static List<Change> Changes(IEnumerable<WorkChangeDb> rows) =>
+        rows.GroupBy(r => r.EventId).Select(g => g.OrderBy(r => r.Id).ToList()).OrderByDescending(g => g[0].Id)
+            .Select(g => new Change(g[0].ItemId, g[0].EventId, g[0].Field, Whole(g.Select(r => r.OldValue)), Whole(g.Select(r => r.NewValue)), g))
+            .ToList();
+
+    private static string? Whole(IEnumerable<string?> parts) => parts.All(p => p == null) ? null : string.Concat(parts);
+
+    private async Task<WorkItemLinkDb?> SameLinkAsync(WorkItemDb item, string value, CancellationToken ct)
+    {
+        var wanted = JsonSerializer.Deserialize<LinkState>(value)!;
+        return await _db.WorkItemLinks.AsNoTracking().OrderByDescending(l => l.Id).FirstOrDefaultAsync(
+            l => l.CompanyId == item.CompanyId && l.ItemId == item.Id && l.Kind == wanted.Kind && l.Url == wanted.Url && l.TargetId == wanted.TargetId, ct);
+    }
+
+    /// <summary>What the field holds now, written the way <see cref="Record"/> wrote it.</summary>
+    private async Task<string?> CurrentAsync(WorkItemDb item, Change c, CancellationToken ct)
+    {
+        var company = item.CompanyId;
+        switch (c.Field)
+        {
+            case "status": return item.Status;
+            case "priority": return item.Priority;
+            case "title": return item.Title;
+            case "type": return item.Type;
+            case "description": return item.Description;
+            case "labels": return Joined(item.Labels);
+            case "assignee": return item.AssigneeId?.ToString(CultureInfo.InvariantCulture);
+            case "due date": return Day(item.DueDate);
+            case WorkRecorded.CostField:
+                return (await WorkRecorded.CostsAsync(_db, company, new() { item.Id }, ct)).TryGetValue(item.Id, out var cost) ? Money(cost) : null;
+            case "epic":
+                return (await _db.WorkItemEpics.AsNoTracking().FirstOrDefaultAsync(e => e.CompanyId == company && e.ItemId == item.Id, ct))?.EpicId.ToString(CultureInfo.InvariantCulture);
+            case BlockedField:
+                var block = await _db.WorkItemBlocks.AsNoTracking().FirstOrDefaultAsync(b => b.CompanyId == company && b.ItemId == item.Id, ct);
+                return block == null ? null : BlockValue(block.Reason, block.UnblockerId);
+            case LinkField:
+                // the recorded text itself when that link is there, so a renamed copy of it still counts
+                var there = await SameLinkAsync(item, (c.After ?? c.Before)!, ct) != null;
+                return there ? c.After ?? c.Before : null;
+            default:
+                if (!c.Field.StartsWith(MergedField, StringComparison.Ordinal)) throw new WorkTrackerException(400, "That change can't be undone.");
+                var link = long.Parse(c.Field[MergedField.Length..], CultureInfo.InvariantCulture);
+                return (await WorkRecorded.MergesAsync(_db, company, new() { item.Id }, ct)).TryGetValue(link, out var merged) ? merged.Date : null;
+        }
+    }
+
+    /// <summary>Adds putting one field back to what this item's update will say.</summary>
+    private static ItemInput Restore(ItemInput input, Change c)
+    {
+        var old = c.Before;
+        long Number() => long.TryParse(old, out var n) ? n : 0;
+        return c.Field switch
+        {
+            "status" => input with { Status = old },
+            "priority" => input with { Priority = old },
+            "title" => input with { Title = old },
+            "type" => input with { Type = old },
+            "description" => input with { Description = old ?? "" },
+            "labels" => input with { Labels = (old ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() },
+            "assignee" => input with { AssigneeId = Number() },
+            "due date" => input with { DueDate = old ?? "" },
+            WorkRecorded.CostField => old == null ? input with { ClearCost = true } : input with { CostUsd = decimal.Parse(old, CultureInfo.InvariantCulture) },
+            "epic" => input with { EpicId = Number() },
+            _ => input with { Merged = (input.Merged ?? new()).Append(new MergeInput(LinkId: c.Field[MergedField.Length..], Date: old ?? "")).ToList() },
+        };
+    }
 
     /// <summary>Reverses the caller's own changes (a bulk edit names several): all of it, or (if anything moved on since) none of it.</summary>
     public async Task<object> UndoAsync(WorkActor a, List<string>? batches, CancellationToken ct = default)
@@ -314,10 +400,10 @@ public sealed partial class WorkTrackerService
         await NeedReadAsync(a, ct);
         await NeedWriteAsync(a, "undo", null, null, ct);
         var wanted = (batches ?? new()).Take(100).ToList();
-        var changes = await _db.WorkChanges.Where(c => c.CompanyId == a.CompanyId && c.ActorId == a.UserId && wanted.Contains(c.Batch) && c.UndoneAt == null)
-            .OrderByDescending(c => c.Id).Take(500).ToListAsync(ct);
-        if (changes.Count == 0) throw new WorkTrackerException(404, "There is nothing to undo.");
-        return await ReverseAsync(a, changes, ct);
+        var rows = await _db.WorkChanges.Where(c => c.CompanyId == a.CompanyId && c.ActorId == a.UserId && wanted.Contains(c.Batch) && c.UndoneAt == null)
+            .OrderByDescending(c => c.Id).Take(4000).ToListAsync(ct);
+        if (rows.Count == 0) throw new WorkTrackerException(404, "There is nothing to undo.");
+        return await ReverseAsync(a, Changes(rows), ct);
     }
 
     /// <summary>Reverses one change from the item's history, whoever made it (an agent or a rule included).</summary>
@@ -328,10 +414,11 @@ public sealed partial class WorkTrackerService
         var change = await _db.WorkChanges.FirstOrDefaultAsync(c => c.Id == changeId && c.CompanyId == a.CompanyId, ct)
                      ?? throw new WorkTrackerException(404, "That change wasn't found.");
         if (change.UndoneAt != null) throw new WorkTrackerException(409, "That change was already undone.");
-        return await ReverseAsync(a, new() { change }, ct);
+        var rows = await _db.WorkChanges.Where(c => c.CompanyId == a.CompanyId && c.EventId == change.EventId).ToListAsync(ct);
+        return await ReverseAsync(a, Changes(rows), ct);
     }
 
-    private async Task<object> ReverseAsync(WorkActor a, List<WorkChangeDb> changes, CancellationToken ct)
+    private async Task<object> ReverseAsync(WorkActor a, List<Change> changes, CancellationToken ct)
     {
         // every change is checked before any is reversed
         var expected = new Dictionary<(long, string), string?>();
@@ -339,22 +426,47 @@ public sealed partial class WorkTrackerService
         {
             var item = await ItemAsync(a, c.ItemId, ct);
             await NeedChangeAsync(a, item, "item.undo", ct);
-            var now = expected.TryGetValue((c.ItemId, c.Field), out var earlier) ? earlier : Current(item, c.Field);
-            if (now != c.NewValue)
+            // links are told apart by what they point at, everything else by its field
+            var slot = (c.ItemId, c.Field == LinkField ? c.After ?? c.Before! : c.Field);
+            var now = expected.TryGetValue(slot, out var earlier) ? earlier : await CurrentAsync(item, c, ct);
+            if (now != c.After)
             {
-                var last = await _db.WorkItemEvents.AsNoTracking().Where(e => e.CompanyId == a.CompanyId && e.ItemId == c.ItemId && e.Field == c.Field)
+                var (type, field) = await _db.WorkItemEvents.AsNoTracking().Where(e => e.CompanyId == a.CompanyId && e.Id == c.EventId)
+                    .Select(e => new ValueTuple<string, string?>(e.Type, e.Field)).FirstOrDefaultAsync(ct);
+                var last = await _db.WorkItemEvents.AsNoTracking()
+                    .Where(e => e.CompanyId == a.CompanyId && e.ItemId == c.ItemId && (c.Field == BlockedField ? e.Type == "blocked" || e.Type == "unblocked" : e.Field == field))
                     .OrderByDescending(e => e.Id).Select(e => (long?)e.ActorId).FirstOrDefaultAsync(ct);
                 var who = last is long id && (await PeopleAsync(a.CompanyId, new[] { id }, ct)).TryGetValue(id, out var p) ? p.Name : "Someone";
                 var key = await _db.WorkProjects.AsNoTracking().Where(p => p.Id == item.ProjectId).Select(p => p.Key).FirstOrDefaultAsync(ct);
-                throw new WorkTrackerException(409, $"{who} changed the {c.Field} of {key}-{item.Number} since, so nothing was undone.");
+                var what = c.Field == BlockedField ? "blocked state" : c.Field == LinkField ? "links" : c.Field.StartsWith(MergedField, StringComparison.Ordinal) ? "merged date" : c.Field;
+                throw new WorkTrackerException(409, $"{who} changed the {what} of {key}-{item.Number} since, so nothing was undone.");
             }
-            expected[(c.ItemId, c.Field)] = c.OldValue;
+            expected[slot] = c.Before;
         }
         var views = new Dictionary<long, object>();
-        foreach (var c in changes)
+        foreach (var group in changes.GroupBy(c => c.ItemId))
         {
-            c.UndoneAt = DateTime.UtcNow;
-            views[c.ItemId] = await UpdateAsync(a, c.ItemId, Restore(c), ct);
+            // one update per item, so fields that depend on each other (type and epic) are checked together;
+            // oldest last, so it wins when a field changed twice
+            var input = group.Where(c => c.Field != BlockedField && c.Field != LinkField).Aggregate(new ItemInput(), Restore);
+            var links = group.Where(c => c.Field == LinkField).ToList();
+            var back = links.Where(c => c.After == null).Select(c => JsonSerializer.Deserialize<LinkState>(c.Before!)!)
+                .Select(l => new LinkInput(l.Kind, l.Title, l.Url, l.TargetId?.ToString())).ToList();
+            if (back.Count > 0) input = input with { AddLinks = back };
+            if (input != new ItemInput()) await UpdateAsync(a, group.Key, input, ct);
+            foreach (var c in links.Where(c => c.After != null))
+                await RemoveLinkAsync(a, group.Key, (await SameLinkAsync(await ItemAsync(a, group.Key, ct), c.After!, ct))!.Id, ct);
+            if (group.LastOrDefault(c => c.Field == BlockedField) is { } blocked)
+            {
+                if (blocked.Before is { } was)
+                {
+                    var state = JsonSerializer.Deserialize<BlockState>(was)!;
+                    await BlockAsync(a, group.Key, new BlockInput(state.Reason, state.UnblockerId), ct);
+                }
+                else await UnblockAsync(a, group.Key, ct);
+            }
+            foreach (var row in group.SelectMany(c => c.Rows)) row.UndoneAt = DateTime.UtcNow;
+            views[group.Key] = (await ViewsAsync(a, new() { await ItemAsync(a, group.Key, ct) }, ct))[0];
         }
         await _db.SaveChangesAsync(ct);
         return new { undone = changes.Count, items = views.Values.ToList() };
@@ -365,7 +477,8 @@ public sealed partial class WorkTrackerService
     {
         if (!a.CanWrite || (a.IsService && item.CreatedBy != a.UserId && item.AssigneeId != a.UserId)) return new();
         var byOthers = events.Where(e => e.ActorKind != "person").Select(e => e.Id).ToList();
-        return await _db.WorkChanges.AsNoTracking().Where(c => c.CompanyId == a.CompanyId && c.ItemId == item.Id && c.UndoneAt == null && byOthers.Contains(c.EventId))
-            .ToDictionaryAsync(c => c.EventId, c => c.Id, ct);
+        var rows = await _db.WorkChanges.AsNoTracking().Where(c => c.CompanyId == a.CompanyId && c.ItemId == item.Id && c.UndoneAt == null && byOthers.Contains(c.EventId))
+            .Select(c => new { c.EventId, c.Id }).ToListAsync(ct);
+        return rows.GroupBy(c => c.EventId).ToDictionary(g => g.Key, g => g.Min(c => c.Id));
     }
 }

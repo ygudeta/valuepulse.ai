@@ -276,4 +276,89 @@ public class WorkPersonalTests
         Assert.Contains("Ana Analyst", refused.Message);
         Assert.Equal("Done", w.Item(item).Status);
     }
+
+    /// <summary>The history lines of an item that offer Undo, newest first, as (change id, event type, field).</summary>
+    private static async Task<List<(long Change, string Type, string Field)>> OfferedAsync(World w, long item) =>
+        Json(await w.Work.HistoryAsync(await w.As(Owner), item)).EnumerateArray().Where(e => e.GetProperty("undoChangeId").GetString() != null)
+            .Select(e => (long.Parse(e.GetProperty("undoChangeId").GetString()!), e.GetProperty("type").GetString()!, e.GetProperty("field").GetString() ?? ""))
+            .Reverse().ToList();
+
+    [Fact]
+    public async Task Every_kind_of_change_an_agent_makes_is_undone_from_history()
+    {
+        var w = await World.NewAsync();
+        var admin = await w.As(Owner, "read write admin");
+        var epic = await w.ItemAsync(type: "Epic");
+        var item = await w.ItemAsync(assignee: Atlas);
+        // longer than one change row holds, with a two-part character across the boundary
+        var before = new string('a', 499) + "🎉" + new string('b', 700);
+        await w.UpdateAsync(Owner, item, new ItemInput(Description: before, Labels: new() { "one, two", "three" }));
+        await w.UpdateAsync(Atlas, item, new ItemInput(Title: "factory-test renamed", Description: new string('c', 900), Type: "Bug",
+            Labels: new() { "other" }, EpicId: epic, CostUsd: 2.5m,
+            AddLinks: new() { new LinkInput("PullRequest", "PR", "https://example.test/pr/1", null) }));
+
+        var offered = await OfferedAsync(w, item);
+        Assert.Equal(new[] { "PullRequest", "cost (USD)", "description", "epic", "labels", "title", "type" }, offered.Select(o => o.Field).Order(StringComparer.Ordinal));
+        // the history line itself never holds the description
+        Assert.DoesNotContain("aaaa", Json(await w.Work.HistoryAsync(admin, item)).GetRawText());
+
+        foreach (var (change, _, _) in offered) await w.Work.UndoChangeAsync(await w.As(Owner), change);
+
+        var now = w.Item(item);
+        Assert.Equal(("factory-test item", before, "Task"), (now.Title, now.Description, now.Type));
+        Assert.Equal(new[] { "one, two", "three" }, now.Labels);
+        Assert.Empty(w.Db.WorkItemEpics);
+        Assert.Empty(w.Db.WorkItemLinks);
+        var view = Json(await w.Work.GetAsync(admin, item)).GetProperty("item");
+        Assert.Equal(JsonValueKind.Null, view.GetProperty("costUsd").ValueKind);
+    }
+
+    [Fact]
+    public async Task An_agents_block_unblock_and_link_removal_are_undone_from_history()
+    {
+        var w = await World.NewAsync();
+        var item = await w.ItemAsync(assignee: Atlas);
+        await w.UpdateAsync(Owner, item, new ItemInput(AddLinks: new() { new LinkInput("Evidence", "proof", "https://example.test/e", null) }));
+        await w.Work.BlockAsync(await w.As(Atlas), item, new BlockInput("factory-test waiting", Ana));
+        async Task UndoNewest() => await w.Work.UndoChangeAsync(await w.As(Owner), (await OfferedAsync(w, item))[0].Change);
+
+        await UndoNewest();
+        Assert.Empty(w.Db.WorkItemBlocks);
+
+        await w.Work.BlockAsync(await w.As(Atlas), item, new BlockInput("factory-test again", Ana));
+        await w.Work.UnblockAsync(await w.As(Atlas), item);
+        await UndoNewest();
+        Assert.Equal(("factory-test again", (long?)Ana), (w.Db.WorkItemBlocks.Single().Reason, w.Db.WorkItemBlocks.Single().UnblockerId));
+
+        await w.Work.RemoveLinkAsync(await w.As(Atlas), item, w.Db.WorkItemLinks.Single().Id);
+        await UndoNewest();
+        Assert.Equal("https://example.test/e", w.Db.WorkItemLinks.Single().Url);
+    }
+
+    [Fact]
+    public async Task An_agent_cannot_change_or_reopen_an_approval_a_person_has_decided()
+    {
+        var w = await World.NewAsync();
+        var item = await w.ItemAsync(Atlas, assignee: Ana, type: "Approval");
+        await w.UpdateAsync(Atlas, item, new ItemInput(Title: "factory-test before the decision"));
+        await w.Work.DecideAsync(await w.As(Ana), item, "changes");
+        await w.UpdateAsync(Atlas, item, new ItemInput(Description: "revised as asked"));
+        await w.Work.DecideAsync(await w.As(Ana), item, "approve");
+
+        foreach (var input in new[]
+                 {
+                     new ItemInput(Title: "factory-test swapped"), new ItemInput(Description: "swapped"), new ItemInput(Status: "InProgress"),
+                     new ItemInput(AddLinks: new() { new LinkInput("Evidence", "x", "https://example.test/x", null) }),
+                 })
+            Assert.Equal(403, await StatusOf(() => w.UpdateAsync(Atlas, item, input)));
+        var earlier = (await OfferedAsync(w, item))[^1].Change;
+        Assert.Equal(403, await StatusOf(async () => await w.Work.UndoChangeAsync(await w.As(Atlas), earlier)));
+        Assert.Equal(("Done", "factory-test before the decision", "revised as asked"), (w.Item(item).Status, w.Item(item).Title, w.Item(item).Description));
+
+        // still closed to the agent when a person reopens it, and still open to comments
+        await w.UpdateAsync(Owner, item, new ItemInput(Status: "InProgress"));
+        Assert.Equal(403, await StatusOf(() => w.UpdateAsync(Atlas, item, new ItemInput(Title: "factory-test swapped"))));
+        await w.CommentAsync(Atlas, item, "factory-test note");
+        await w.UpdateAsync(Ana, item, new ItemInput(Title: "factory-test edited by a person"));
+    }
 }

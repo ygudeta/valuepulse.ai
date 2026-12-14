@@ -296,6 +296,11 @@ function mount() {
 
 const rows = () => [...document.querySelectorAll<HTMLElement>("[data-kb-row]")];
 const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+/** Where Ctrl/Cmd+Z belongs to the text being written. A select, date field or checkbox has no undo of its own. */
+const writing = (el: EventTarget | null) =>
+    !!(el as HTMLElement | null)?.closest?.(
+        "input:not([type='date']):not([type='checkbox']):not([type='radio']):not([type='button']):not([type='submit']), textarea, [contenteditable]:not([contenteditable='false'])",
+    );
 
 export const installWorkShortcuts = () => {
     let tab = false,
@@ -315,11 +320,12 @@ export const installWorkShortcuts = () => {
                 if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), close());
                 return;
             }
-            if (e.defaultPrevented || typing(e.target)) return;
-            if ((e.metaKey || e.ctrlKey) && key === "z" && !e.shiftKey && undoStack.length) return void (e.preventDefault(), undoLast());
-            if (e.metaKey || e.ctrlKey || e.altKey) return;
-            // file editors (documents, sheets, drawings) have their own single keys
-            if (path.startsWith("/workiq/file")) return;
+            if (e.defaultPrevented) return;
+            // file editors (documents, sheets, drawings) have their own undo and single keys
+            const inFile = path.startsWith("/workiq/file");
+            if ((e.metaKey || e.ctrlKey) && key === "z" && !e.shiftKey && !inFile && !writing(e.target) && undoStack.length)
+                return void (e.preventDefault(), undoLast());
+            if (inFile || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
             if (e.key === "?") return void (e.preventDefault(), openShortcuts());
             // an open item panel or dialog keeps the keys to itself
             if (!singleKeys() || document.querySelector("[aria-modal='true']")) return;

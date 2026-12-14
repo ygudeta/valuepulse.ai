@@ -157,6 +157,9 @@ public sealed partial class WorkTrackerService
         await NeedWriteAsync(a, action, item.Id, item.ProjectId, ct);
         if (a.IsService && item.CreatedBy != a.UserId && item.AssigneeId != a.UserId)
             await DenyAsync(a, action, "Agents can change only items they created or are assigned.", item.Id, item.ProjectId, ct);
+        // what a person approved or rejected stays as they saw it, even if a person has reopened it since
+        if (a.IsService && item.Type == ApprovalType && (await DecisionsAsync(a.CompanyId, new() { item.Id }, ct)).GetValueOrDefault(item.Id) is "Approved" or "Rejected")
+            await DenyAsync(a, action, "A person has decided this approval, so an agent can't change it. Ask for a new approval.", item.Id, item.ProjectId, ct);
     }
 
     // ------------------------------------------------------------------ projects
@@ -416,7 +419,7 @@ public sealed partial class WorkTrackerService
         {
             if (e == null) return;
             undoable = true;
-            _db.WorkChanges.Add(new WorkChangeDb { CompanyId = a.CompanyId, ItemId = item.Id, Event = e, Field = field, OldValue = before, NewValue = after, ActorId = a.UserId, Batch = batch });
+            Record(a, item.Id, e, batch, field, before, after);
         }
 
         // validate everything before changing anything
@@ -455,10 +458,11 @@ public sealed partial class WorkTrackerService
         }
 
         Undoable(Changed("field", "title", item.Title, title), "title", item.Title, title);
-        if (description != item.Description) Changed("field", "description", "", "changed");
-        Changed("field", "type", item.Type, type);
+        // the history line never holds the description's text; the undo record does
+        if (description != item.Description) Undoable(Changed("field", "description", "", "changed"), "description", item.Description, description);
+        Undoable(Changed("field", "type", item.Type, type), "type", item.Type, type);
         Undoable(Changed("field", "priority", item.Priority, priority), "priority", item.Priority, priority);
-        Changed("field", "labels", string.Join(", ", item.Labels), string.Join(", ", labels));
+        Undoable(Changed("field", "labels", string.Join(", ", item.Labels), string.Join(", ", labels)), "labels", Joined(item.Labels), Joined(labels));
         Undoable(Changed("field", "due date", Day(item.DueDate), Day(due)), "due date", Day(item.DueDate), Day(due));
         if (input.AssigneeId != null)
         {
@@ -473,10 +477,11 @@ public sealed partial class WorkTrackerService
         }
         // after the assignee: a later assignee event always means a change made after this move
         Undoable(Changed("status", "status", item.Status, status), "status", item.Status, status);
-        Changed("field", WorkRecorded.CostField, Money(costBefore), Money(cost));
+        Undoable(Changed("field", WorkRecorded.CostField, Money(costBefore), Money(cost)), WorkRecorded.CostField, Money(costBefore), Money(cost));
         foreach (var (link, before, date) in merges)
         {
-            Event(a, WorkRecorded.MergedType, item.Id, item.ProjectId, link.ToString(CultureInfo.InvariantCulture), before, date);
+            var mergedLink = link.ToString(CultureInfo.InvariantCulture);
+            Undoable(Event(a, WorkRecorded.MergedType, item.Id, item.ProjectId, mergedLink, before, date), MergedField + mergedLink, before, date);
             changed.Add("merged date");
         }
         (item.Title, item.Description, item.Type, item.Status, item.Priority, item.Labels, item.DueDate) = (title, description, type, status, priority, labels, due);
@@ -485,12 +490,13 @@ public sealed partial class WorkTrackerService
             Changed("field", "rank", item.Rank.ToString(CultureInfo.InvariantCulture), rank.ToString(CultureInfo.InvariantCulture));
             item.Rank = rank;
         }
-        AddLinks(a, item, links);
+        foreach (var (e, row) in AddLinks(a, item, links)) Undoable(e, LinkField, null, LinkValue(row));
         if (epicChanges)
         {
             var before = membership == null ? null
                 : await _db.WorkItems.AsNoTracking().Where(i => i.CompanyId == a.CompanyId && i.Id == membership.EpicId).Select(i => i.Title).FirstOrDefaultAsync(ct);
-            Changed("field", "epic", before, newEpic?.Title);
+            Undoable(Changed("field", "epic", before, newEpic?.Title), "epic",
+                membership?.EpicId.ToString(CultureInfo.InvariantCulture), newEpic?.Id.ToString(CultureInfo.InvariantCulture));
             if (newEpic == null) _db.WorkItemEpics.Remove(membership!);
             else if (membership != null) membership.EpicId = newEpic.Id;
             else _db.WorkItemEpics.Add(new WorkItemEpicDb { CompanyId = a.CompanyId, ItemId = item.Id, EpicId = newEpic.Id });
@@ -546,7 +552,8 @@ public sealed partial class WorkTrackerService
                    ?? throw new WorkTrackerException(404, "Link not found.");
         _db.WorkItemLinks.Remove(link);
         item.UpdatedAt = DateTime.UtcNow;
-        Event(a, "link.removed", item.Id, item.ProjectId, link.Kind, oldValue: LinkText(link));
+        var removed = Event(a, "link.removed", item.Id, item.ProjectId, link.Kind, oldValue: LinkText(link));
+        Record(a, item.Id, removed, Guid.NewGuid().ToString("N"), LinkField, LinkValue(link), null);
         await _db.SaveChangesAsync(ct);
         await AuditAsync(a, "workitem", item.Id, "work.link.remove", true, link.Kind, ct);
         return await GetAsync(a, id, ct);
@@ -635,15 +642,13 @@ public sealed partial class WorkTrackerService
 
     private static string LinkText(WorkItemLinkDb l) => l.Url == null ? l.Title : $"{l.Title} ({l.Url})";
 
-    private void AddLinks(WorkActor a, WorkItemDb item, List<Link> links)
-    {
-        foreach (var l in links)
+    private List<(WorkItemEventDb Event, WorkItemLinkDb Row)> AddLinks(WorkActor a, WorkItemDb item, List<Link> links) =>
+        links.Select(l =>
         {
             var row = new WorkItemLinkDb { CompanyId = a.CompanyId, ItemId = item.Id, Kind = l.Kind, Title = l.Title, Url = l.Url, TargetId = l.TargetId, CreatedBy = a.UserId };
             _db.WorkItemLinks.Add(row);
-            Event(a, "link.added", item.Id, item.ProjectId, l.Kind, newValue: LinkText(row));
-        }
-    }
+            return (Event(a, "link.added", item.Id, item.ProjectId, l.Kind, newValue: LinkText(row)), row);
+        }).ToList();
 
     private async Task<List<(long Link, string? Before, string? Date)>> MergesAsync(WorkItemDb item, List<MergeInput>? inputs, CancellationToken ct)
     {

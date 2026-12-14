@@ -3,7 +3,7 @@ import { describe, test, expect, afterEach, vi } from "vitest";
 import { $U } from "@core/utilities";
 import { MyWork } from "@modules/work/MyWork";
 import { Inbox } from "@modules/work/Inbox";
-import { installWorkShortcuts, undoLast } from "@modules/work/global";
+import { installWorkShortcuts, remember, undoLast } from "@modules/work/global";
 import { addDays, groupFor, mentionAt, rescheduleTo } from "@modules/work/model";
 
 const today = new Date().toLocaleDateString("en-CA");
@@ -157,6 +157,28 @@ describe("shortcuts", () => {
         m.redraw.sync();
         expect(dialog()).toBe("Quick add");
         escape();
+    });
+
+    test("Ctrl/Cmd+Z undoes from a select or date field, but not from text being written or a file editor", async () => {
+        const route = vi.spyOn(m.route, "get").mockReturnValue("/workiq/work");
+        const sent = vi.spyOn($U.http, "query").mockResolvedValue({} as any);
+        await show({
+            view: () => [m("select", m("option", "a")), m("input[type=date]"), m("input[type=checkbox]"), m("input"), m("input[type=search]"), m("textarea"), m("div[contenteditable=true]")],
+        });
+        const undos = () => sent.mock.calls.filter(([r]: any) => r.url === "/work-tracker/undo").length;
+        const undo = async (selector: string, mod: "ctrlKey" | "metaKey" = "ctrlKey") => {
+            const before = undos();
+            remember(["b"], "changed");
+            root.querySelector(selector)!.dispatchEvent(new KeyboardEvent("keydown", { key: "z", [mod]: true, bubbles: true, cancelable: true }));
+            await settle();
+            return undos() - before;
+        };
+
+        for (const field of ["select", "input[type=date]", "input[type=checkbox]"]) expect(await undo(field), field).toBe(1);
+        expect(await undo("select", "metaKey")).toBe(1);
+        for (const field of ["input:not([type])", "input[type=search]", "textarea", "[contenteditable]"]) expect(await undo(field), field).toBe(0);
+        route.mockReturnValue("/workiq/file/abc");
+        expect(await undo("select")).toBe(0);
     });
 
     test("? lists the shortcuts, and switching single keys off stops Q", async () => {

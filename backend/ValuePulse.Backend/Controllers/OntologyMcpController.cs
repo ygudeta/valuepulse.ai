@@ -241,7 +241,7 @@ public sealed class OntologyMcpController : ControllerBase
                     {
                         answer = r.Headline, r.Highlights, r.Reading, notInData = r.NotInData, warnings = r.Warnings, error = r.Error,
                         ranking = r.Ranking == null ? null : new { r.Ranking.EntityName, r.Ranking.Label, top = r.Ranking.Rows.Select(x => new { x.Name, x.Value }) },
-                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.Filters, s.Count, s.Sql }),
+                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.MatchedOn, s.Filters, s.Count, s.Sql }),
                         source = r.Source,
                     });
                 }

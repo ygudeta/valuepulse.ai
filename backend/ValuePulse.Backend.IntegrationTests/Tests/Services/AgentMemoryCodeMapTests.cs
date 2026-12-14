@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging.Abstractions;
 using ValuePulse.Backend.API.Services.CodeMaps;
@@ -263,6 +264,39 @@ public sealed class AgentMemoryCodeMapTests : IDisposable
 
         Assert.Contains(reason, ex.Message);
         Assert.Single(server.Asked); // a redirect is not followed
+    }
+
+    [Fact]
+    public async Task The_background_check_picks_up_a_new_commit_even_when_another_map_cannot_be_checked()
+    {
+        async Task<long> Connected(string name)
+        {
+            var repo = Directory.CreateDirectory(Path.Combine(_demo, name)).FullName;
+            Git(repo, "init", "-q", "-b", "main");
+            Commit(repo, "first", ("stock/Program.cs", "public class Stock { }"));
+            var id = J(await _maps.ConnectAsync(Company, Owner, new(name, repo, "main", null), default)).GetProperty("id").GetInt64();
+            await _maps.RefreshAsync(Company, Owner, id, default);
+            return id;
+        }
+        var broken = await Connected("factory-test-broken");
+        var good = await Connected("factory-test-good");
+        Commit(Path.Combine(_demo, "factory-test-good"), "factory-test automatic pickup", ("stock/Program.cs", "public class Stock { }\npublic class Shelf { }"));
+        foreach (var map in await _db.CodeMaps.ToListAsync())
+        {
+            // the broken one is due first, with a saved token that can no longer be read
+            map.LastCheckedAt = DateTime.UtcNow.AddMinutes(map.Id == broken ? -20 : -10);
+            if (map.Id == broken) map.TokenProtected = "factory-test-unreadable";
+        }
+        await _db.SaveChangesAsync();
+        var services = new ServiceCollection().AddSingleton(_db).AddSingleton(_maps).BuildServiceProvider();
+
+        await new CodeMapWorker(services.GetRequiredService<IServiceScopeFactory>(), NullLogger<CodeMapWorker>.Instance).CheckDueAsync(default);
+
+        var after = J(await _maps.GetAsync(Company, Owner, good, default));
+        Assert.Contains("factory-test automatic pickup", after.GetProperty("lastRefresh").GetRawText());
+        var stuck = await _db.CodeMaps.AsNoTracking().SingleAsync(m => m.Id == broken);
+        Assert.Equal("failed", stuck.Status);
+        Assert.Contains("read token", stuck.Error);
     }
 
     private void Git(string repo, params string[] args)

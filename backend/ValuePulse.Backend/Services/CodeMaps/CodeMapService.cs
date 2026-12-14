@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -191,6 +192,12 @@ public sealed class CodeMapService
             }
         }
         catch (WorkIqException ex) { await FailAsync(map, "auto", ex.Message, ct); return; }
+        catch (CryptographicException ex)
+        {
+            _log.LogError(ex, "code map {Map} token cannot be read", id);
+            await FailAsync(map, "auto", "The saved read token can no longer be read. Connect the repository again.", ct);
+            return;
+        }
         await BuildAsync(id, "auto", ct);
     }
 
@@ -400,22 +407,29 @@ public sealed class CodeMapWorker : BackgroundService
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
+            try { await CheckDueAsync(stoppingToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "code map check failed"); }
+        }
+    }
+
+    /// <summary>One pass over the maps that are due. A map that fails does not hold back the others.</summary>
+    public async Task CheckDueAsync(CancellationToken ct)
+    {
+        List<long> due;
+        using (var scope = _scopes.CreateScope())
+        {
+            var before = DateTime.UtcNow.AddMinutes(-4.5);
+            due = await scope.ServiceProvider.GetRequiredService<AppDbContext>().CodeMaps.AsNoTracking()
+                .Where(m => m.DeletedAt == null && m.Status != "never" && m.LastCheckedAt < before).OrderBy(m => m.LastCheckedAt).Select(m => m.Id).ToListAsync(ct);
+        }
+        foreach (var id in due)
+        {
             try
             {
-                List<long> due;
-                using (var scope = _scopes.CreateScope())
-                {
-                    var before = DateTime.UtcNow.AddMinutes(-4.5);
-                    due = await scope.ServiceProvider.GetRequiredService<AppDbContext>().CodeMaps.AsNoTracking()
-                        .Where(m => m.DeletedAt == null && m.Status != "never" && m.LastCheckedAt < before).Select(m => m.Id).ToListAsync(stoppingToken);
-                }
-                foreach (var id in due)
-                {
-                    using var scope = _scopes.CreateScope();
-                    await scope.ServiceProvider.GetRequiredService<CodeMapService>().CheckAsync(id, stoppingToken);
-                }
+                using var scope = _scopes.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<CodeMapService>().CheckAsync(id, ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "code map check failed"); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "code map {Map} check failed", id); }
         }
     }
 }

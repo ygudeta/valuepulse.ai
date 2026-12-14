@@ -34,7 +34,7 @@ H2 sections in this order: Logo, Colour, Typography, Spacing and radius, Icons, 
 ### Logo (`AppLogo.tsx`)
 - One SVG, `viewBox="0 0 281 277"`, rendered square. Prop `size` is in rem (default 1; px = rem x root font size). Prop `className` is added after the class `AppLogo`.
 - Fill: vertical gradient (y 90 to 350) from `--color-primary` at 0.8 alpha to `--color-secondary` at 0.8 alpha. It follows the theme, so it is never recoloured by hand, never given a hex fill, never a flat colour.
-- Sizes to document with a rendered sample each: 1.5rem (header, inline), 2rem, 3rem, 5rem (auth and empty states). Minimum 1rem. Builder checks the sizes actually used in `frontend/src` (search for `AppLogo`) and lists those.
+- Sizes used in `frontend/src` today: 1.5rem (header), 3.5rem (sign-in and two-step verification), 4rem (system information), 5rem (full-page loading). Minimum 1rem.
 - Clear space: one quarter of the logo width on every side, with nothing overlapping.
 - Wordmark: text "ValuePulse" in `font-outfit` (Outfit) only; nothing else in the app uses Outfit.
 - Don't: stretch (width must equal height), rotate, add shadow or outline, place on `primary` or `secondary` backgrounds, swap the gradient, redraw the path.
@@ -80,9 +80,9 @@ Standard Tailwind sizes (`text-sm`, `text-base`, up) apply above `smd`. Text tar
 - Containers: extra `max-w` sizes `8xl` 84rem, `9xl` 106rem, `10xl` 132rem, `11xl` 164rem, `12xl` 200rem.
 
 ### Icons
-- Family: Iconify through the plugin `@iconify/tailwind4`, class prefix `i`, scale 1.2, used as `vp:i-[set--name]`. Main set: `hugeicons`. Others in use: `solar`, `mdi`, `svg-spinners` (spinners only).
+- Family: Iconify through the plugin `@iconify/tailwind4`, class prefix `i`, scale 1.2, used as `vp:i-[set--name]`. Main set: `hugeicons`. Also widely used: `solar`, `tabler`, `fluent`, `mdi`, `svg-spinners` (spinners); a few glyphs from other sets remain.
 - Fallback glyph: `vp:i-[solar--pulse-line-duotone]`.
-- All glyphs are listed in `icons` in `associatives.ts`; builders reuse an existing entry and add a new one there, never an inline class. Real examples to show with rendered glyphs: `vp:i-[hugeicons--database]`, `vp:i-[hugeicons--warehouse]`, `vp:i-[hugeicons--library]`, `vp:i-[hugeicons--grid-table]`, `vp:i-[hugeicons--dashboard-speed-01]`, `vp:i-[hugeicons--folder-02]`, `vp:i-[svg-spinners--pulse-rings-3]`.
+- Shared glyphs are listed in `icons` in `associatives.ts`; builders reuse an existing entry and add a new shared one there (many screens still write the class inline). Real examples to show with rendered glyphs: `vp:i-[hugeicons--database]`, `vp:i-[hugeicons--warehouse]`, `vp:i-[hugeicons--library]`, `vp:i-[hugeicons--grid-table]`, `vp:i-[hugeicons--dashboard-speed-01]`, `vp:i-[hugeicons--folder-02]`, `vp:i-[svg-spinners--pulse-rings-3]`.
 - Icon colour follows the text colour (`currentColor`): `text-ash` for muted, `text-primary` for active, `text-error` for failure. An icon alone has an accessible name (`aria-label` or a visible label beside it).
 
 ### Charts (`associatives.ts`, `palettes`)

@@ -29,6 +29,7 @@ import { GovernancePage } from "@modules/governance/GovernancePage";
 import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
 import { WorkIqPage } from "@modules/workiq/WorkIqPage";
+import { WorkPage } from "@modules/work/WorkPage";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
@@ -87,6 +88,7 @@ m.route(document.body, routes.home, {
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
+    [routes.work]: resolve(WorkPage, "Work"),
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),

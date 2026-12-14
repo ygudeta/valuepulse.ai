@@ -85,6 +85,7 @@ export const McpApprovalsPage: m.ClosureComponent = () => {
                                     <a
                                         class="vp:link vp:text-sm"
                                         href={i.url}
+                                        aria-label={`Open it: ${i.resourceName}`}
                                         onclick={(e: Event) => (e.preventDefault(), m.route.set(i.url))}
                                     >
                                         Open it
@@ -96,6 +97,7 @@ export const McpApprovalsPage: m.ClosureComponent = () => {
                                             type="button"
                                             class="vp:btn vp:btn-sm vp:btn-primary"
                                             data-approve
+                                            aria-label={`Approve: ${i.resourceName}`}
                                             disabled={!!busy}
                                             onclick={() => decide(i, "approve")}
                                         >
@@ -105,6 +107,7 @@ export const McpApprovalsPage: m.ClosureComponent = () => {
                                             type="button"
                                             class="vp:btn vp:btn-sm vp:btn-ghost"
                                             data-reject
+                                            aria-label={`Reject: ${i.resourceName}`}
                                             disabled={!!busy}
                                             onclick={() => decide(i, "reject")}
                                         >

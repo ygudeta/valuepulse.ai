@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ValuePulse.Backend.API.Service;
+using ValuePulse.Backend.API.Services.DecisionIq;
 using ValuePulse.Backend.API.Hubs.Mapper;
 
 namespace ValuePulse.Backend.API.Services.Mcp;
@@ -107,6 +108,39 @@ public static class McpBuildInputs
     }
 
     /// <summary>The widgets list: each needs a query. Nothing is created when any is wrong.</summary>
+    /// <summary>
+    /// The widgets for a "which X have the most Y" answer: a bar chart and a table of the same two columns, the label and
+    /// the measure, with the measure named after what was ranked (not the query's internal rank_value). When the label
+    /// column is unknown, or the query can't be wrapped (SQL Server's TOP), the ranking query itself is shown as a table.
+    /// </summary>
+    public static List<AnswerWidgetDto> RankingWidgets(string sql, string? labelColumn, string title)
+    {
+        var wrap = labelColumn is { Length: > 0 } && !sql.Contains("TOP ", StringComparison.OrdinalIgnoreCase)
+                   && labelColumn.All(ch => char.IsLetterOrDigit(ch) || ch == '_');
+        if (!wrap) return new() { new() { Title = title, Sql = sql, ChartType = "table" } };
+        var quote = sql.Contains('`') ? "`" : "\"";
+        var measure = MeasureName(title, labelColumn!);
+        var two = $"SELECT {quote}{labelColumn}{quote}, rank_value AS {quote}{measure}{quote} FROM ({sql}) ranked ORDER BY rank_value DESC";
+        return new()
+        {
+            new() { Title = title, Sql = two, ChartType = "bar", X = labelColumn, Y = new() { measure } },
+            new() { Title = title + " (table)", Sql = two, ChartType = "table" },
+        };
+    }
+
+    private static string MeasureName(string title, string labelColumn)
+    {
+        var words = new string(title.ToLowerInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var name = string.Join('_', words);
+        if (name.Length > 60) name = name[..60].TrimEnd('_');
+        return name.Length == 0 || char.IsAsciiDigit(name[0]) || string.Equals(name, labelColumn, StringComparison.OrdinalIgnoreCase) ? "rank_value" : name;
+    }
+
+    /// <summary>The bindings the workspace suggests for this template (what the app's Save starts from), or none.</summary>
+    public static List<DatasetBinding>? SuggestedBindings(DecisionIqWorkspaceDto workspace, string template) =>
+        workspace.Templates.FirstOrDefault(t => t.Spec.ValueKind == JsonValueKind.Object && t.Spec.TryGetProperty("id", out var id) && id.GetString() == template)?.Suggested;
+
     public static List<AnswerWidgetDto> Widgets(JsonElement args, IEnumerable<string>? blockedNames)
     {
         if (!args.TryGetProperty("widgets", out var arr) || arr.ValueKind != JsonValueKind.Array) throw new McpInputException("widgets must be a list.");

@@ -125,6 +125,11 @@ public static class GovernancePermissionDictionary
             Perm("collabAccess", "CollabIQ Access"),
             Perm("collabCompanion", "CollabIQ Companion"));
 
+        yield return Scope("work", "Work tracker",
+            Perm("read", "Work Read"),
+            Perm("write", "Work Write"),
+            Perm("admin", "Work Admin"));
+
         yield return Scope("workflows", "Workflows",
             PermList("workflowsList", "Workflows List"),
             Perm("workflowDetailsRead", "Workflow Details Read"),

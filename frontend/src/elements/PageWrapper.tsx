@@ -245,6 +245,18 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     ),
                                     content: $L.l468,
                                 })}
+                                {/** Work tracker (projects and items for people and AI agents): roles with work:read */}
+                                {$U.auth.can("read", "work") &&
+                                    m(FloatingPopper, {
+                                        options: { mode: "tooltip" },
+                                        anchor: m(
+                                            m.route.Link,
+                                            { href: $V.routes.list.work, "data-link-active": isLinkActive(["work"]) },
+                                            <i class="vp:i-[solar--checklist-minimalistic-bold-duotone]" />,
+                                            "Work",
+                                        ),
+                                        content: "Work: who is doing what, people and AI agents",
+                                    })}
                                 {/** Work IQ (documents, spreadsheets, presentations, PDFs): roles with WorkIQ access */}
                                 {$U.auth.can($A.permissions.workiqAccess, $A.scopes.workiq) &&
                                     m(FloatingPopper, {

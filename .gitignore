@@ -40,3 +40,14 @@ deploy/.env
 deploy/api.env
 deploy/secrets/
 deploy/collab/
+
+# voice sidecar: model weights, Python environments, reference clips and logs are local, never committed
+backend/voice_api/models/
+backend/voice_api/hf-cache/
+backend/voice_api/.run/
+backend/voice_api/.venv*/
+backend/voice_api/data/
+*.safetensors
+*.gguf
+# per-branch build evidence; PR evidence lives on the pr-evidence branch
+.factory/

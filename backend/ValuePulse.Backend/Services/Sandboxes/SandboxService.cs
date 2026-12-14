@@ -112,6 +112,29 @@ public sealed partial class SandboxService
         catch (Exception e) { _log.LogWarning(e, "Could not record {Action} of sandbox {Id}", action, resource); }
     }
 
+    /// <summary>
+    /// A refused call is on record like an allowed one: who, what was tried and why it was turned down. The reason comes
+    /// first, because the log keeps only the start of a long detail.
+    /// </summary>
+    public async Task RefusedAsync(SandboxCaller me, string action, string resource, string? attempted, SandboxException refusal)
+    {
+        // provider failures are not refusals, and some refusals are already written where they are decided
+        if (refusal.Status is < 400 or >= 500 || refusal.Data["audited"] != null) return;
+        var about = "";
+        if (Guid.TryParse(resource, out var id)
+            && await _db.Sandboxes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id && s.CompanyId == me.CompanyId) is { } s)
+            about = $"agent {s.AgentName}, task {s.TaskKey}, ";
+        await AuditAsync(me.CompanyId, resource, me.UserId, action, false,
+            $"{about}requester {me.UserId}, refused ({refusal.Status}): {refusal.Message}{(string.IsNullOrEmpty(attempted) ? "" : " Tried: " + attempted)}");
+    }
+
+    private static SandboxException AlreadyAudited(int status, string message)
+    {
+        var refusal = new SandboxException(status, message);
+        refusal.Data["audited"] = true;
+        return refusal;
+    }
+
     // ── hosts, templates, quotas ────────────────────────────────────────────
 
     public async Task<List<SandboxHostDb>> HostsAsync(SandboxCaller me, CancellationToken ct)
@@ -293,7 +316,7 @@ public sealed partial class SandboxService
         if (!me.CanUse)
         {
             await AuditAsync(me.CompanyId, "request", me.UserId, "sandbox.request", false, $"task {taskKey}: no Use sandboxes permission");
-            throw new SandboxException(403, "You need the Use sandboxes permission.");
+            throw AlreadyAudited(403, "You need the Use sandboxes permission.");
         }
         if (taskKey == null || !TaskKeyRule().IsMatch(taskKey)) throw new SandboxException(400, "The task needs a key of letters, digits, '.', '_' or '-' (up to 40).");
         taskTitle = SandboxMask.Apply(taskTitle?.Trim());
@@ -340,7 +363,7 @@ public sealed partial class SandboxService
         if (existing != null) return existing;
 
         await AuditAsync(me.CompanyId, sandbox.Id.ToString(), me.UserId, "sandbox.request", refusal == null, $"task {taskKey}, template {t.Name}{(refusal == null ? "" : ": " + refusal)}");
-        if (refusal != null) throw new SandboxException(429, refusal);
+        if (refusal != null) throw AlreadyAudited(429, refusal);
 
         var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(Math.Min(t.TimeLimitMinutes, 60)));
         var id = sandbox.Id;

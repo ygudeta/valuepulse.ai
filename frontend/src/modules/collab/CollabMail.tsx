@@ -6,6 +6,7 @@ import type { Collab } from "./collab";
 import { collabApi, collabLive, hue, initials, shortDate } from "./collab";
 import { joinMeeting, newMeeting } from "./CollabMeetings";
 import { mic, voiceBar } from "./CollabVoice";
+import { AgentReceipts } from "@elements/AgentReceipts";
 import { stripTags } from "@core/html";
 
 const tx = (s: string) => s;
@@ -1373,6 +1374,7 @@ export const CollabMail: m.ClosureComponent = () => {
                     )}
                     <b>{r.subject || $L.l3278}</b>
                     <span> — {r.preview}</span>
+                    {sentView && r.messageId && m(AgentReceipts, { kind: "mail", refId: r.messageId })}
                 </span>
                 {r.attachments > 0 && (
                     <i data-row-clip class="vp:i-[solar--paperclip-linear]" title={`${r.attachments} ${$L.l3490}`} />

@@ -345,6 +345,15 @@ export const AgentsSection: m.ClosureComponent = () => {
     const accessView = (a: Agent) => (
         <div data-agent-detail={a.id}>
             {tabs()}
+            {/* who may open it is decided there: people who manage roles, and the responsible person */}
+            <a
+                class="vp:link"
+                data-agent-queue-link
+                href={`/access/agents/${a.id}`}
+                onclick={(e: Event) => (e.preventDefault(), m.route.set(`/access/agents/${a.id}`))}
+            >
+                Triggers and queue
+            </a>
             {editing ? (
                 <form data-integration-form novalidate onsubmit={save(a)}>
                     {fields("edit")}

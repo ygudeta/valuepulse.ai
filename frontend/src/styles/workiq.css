@@ -840,6 +840,11 @@
     & [data-wiki-content] {
         @apply vp:min-w-0;
     }
+    /* a code map page: its banner gets a row of its own, so the article keeps the wide column */
+    & [data-codemap-banner] {
+        @apply vp:min-w-0;
+        grid-column: 1 / -1;
+    }
 }
 [data-wiki-toc] {
     @apply vp:hidden vp:lg:grid vp:content-start vp:gap-1 vp:sticky vp:top-16 vp:self-start vp:text-sm vp:border-l vp:border-base-300 vp:pl-4;

@@ -167,6 +167,8 @@ export const $V = {
             roles: "/roles",
             users: "/users",
             access: "/access",
+            approvals: "/approvals",
+            approvalsitem: "/approvals/:id",
             accesssection: "/access/:section",
             accessitem: "/access/:section/:id",
             workflows: "/workflows",

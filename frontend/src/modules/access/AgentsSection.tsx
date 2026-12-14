@@ -22,6 +22,7 @@ type Agent = {
     role: { id: string; name?: string; areas: string[] };
     responsible?: { id: string; name: string; active: boolean } | null;
     needsResponsible: boolean;
+    supervisor?: { id: string; name: string; active: boolean } | null;
     responsibilities: string;
     voice?: string | null;
     image?: string | null;
@@ -32,7 +33,7 @@ type Agent = {
     activity?: Activity[];
 };
 type Option = { id: string; name: string };
-type Form = { name: string; title: string; roleId: string; responsibleUserId: string; responsibilities: string; voice: string; picture: File | null };
+type Form = { name: string; title: string; roleId: string; responsibleUserId: string; supervisorUserId: string; responsibilities: string; voice: string; picture: File | null };
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
     $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
@@ -71,7 +72,7 @@ const eventText = (e: string): string =>
             picture_changed: $L.l6838,
         }) as Record<string, string>
     )[e] ?? e;
-const blank = (): Form => ({ name: "", title: "", roleId: "", responsibleUserId: "", responsibilities: "", voice: "", picture: null });
+const blank = (): Form => ({ name: "", title: "", roleId: "", responsibleUserId: "", supervisorUserId: "", responsibilities: "", voice: "", picture: null });
 const value = (e: Event) => (e.target as HTMLInputElement).value;
 /** A new secret or an error must be seen and announced where it appears, however far down the list that is. */
 const reveal = ({ dom }: { dom: Element }) => {
@@ -171,6 +172,7 @@ export const AgentsSection: m.ClosureComponent = () => {
         title: form.title.trim(),
         roleId: Number(form.roleId),
         responsibleUserId: form.responsibleUserId ? Number(form.responsibleUserId) : null,
+        supervisorUserId: Number(form.supervisorUserId), // 0 means none
         responsibilities: form.responsibilities,
         voice: form.voice,
     });
@@ -206,6 +208,8 @@ export const AgentsSection: m.ClosureComponent = () => {
             title: a.title,
             roleId: roles.some((r) => r.id == a.role.id) ? a.role.id : "",
             responsibleUserId: a.responsible?.active ? a.responsible.id : "",
+            // kept even when that person has left, so saving something else never removes them unnoticed
+            supervisorUserId: a.supervisor?.id ?? "",
             responsibilities: a.responsibilities,
             voice: a.voice ?? "",
             picture: null,
@@ -213,7 +217,11 @@ export const AgentsSection: m.ClosureComponent = () => {
         if (!form.roleId) form.roleId = a.role.id;
     };
 
-    const fields = (mode: "create" | "edit") => [
+    /** The people to choose from, plus the current supervisor when that account is no longer active. */
+    const supervisors = (current?: Agent["supervisor"]): Option[] =>
+        current && !people.some((p) => p.id == current.id) ? [{ id: current.id, name: `${current.name} (${$L.l6814})` }, ...people] : people;
+
+    const fields = (mode: "create" | "edit", current?: Agent["supervisor"]) => [
         <label>
             <span>{$L.l5524}</span>
             <input
@@ -254,6 +262,22 @@ export const AgentsSection: m.ClosureComponent = () => {
                     <option value={p.id}>{p.name}</option>
                 ))}
             </select>
+        </label>,
+        <label>
+            <span>{$L.l6862}</span>
+            <select
+                class="vp:select vp:select-sm"
+                name="supervisor"
+                aria-describedby="agent-supervisor-hint"
+                value={form.supervisorUserId}
+                onchange={(e: Event) => (form.supervisorUserId = value(e))}
+            >
+                <option value="">{$L.l6863}</option>
+                {supervisors(current).map((p) => (
+                    <option value={p.id}>{p.name}</option>
+                ))}
+            </select>
+            <small id="agent-supervisor-hint">{$L.l6864}</small>
         </label>,
         <label>
             <span>{$L.l6807}</span>
@@ -347,7 +371,7 @@ export const AgentsSection: m.ClosureComponent = () => {
             {tabs()}
             {editing ? (
                 <form data-integration-form novalidate onsubmit={save(a)}>
-                    {fields("edit")}
+                    {fields("edit", a.supervisor)}
                     <footer>
                         <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((editing = false), (formError = ""))}>
                             {$L.l080}
@@ -359,6 +383,8 @@ export const AgentsSection: m.ClosureComponent = () => {
                 </form>
             ) : (
                 <dl data-agent-profile>
+                    <dt>{$L.l6862}</dt>
+                    <dd data-agent-supervisor>{a.supervisor ? `${a.supervisor.name}${a.supervisor.active ? "" : ` (${$L.l6814})`}` : $L.l6863}</dd>
                     <dt>{$L.l6807}</dt>
                     <dd>{a.responsibilities || $L.l6823}</dd>
                     <dt>{$L.l6824}</dt>

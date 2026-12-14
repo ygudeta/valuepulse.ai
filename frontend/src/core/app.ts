@@ -22,6 +22,7 @@ import { AIModelsPage } from "@modules/aimodels/AIModelsPage";
 import { ExplorerPage } from "@modules/explorer/ExplorerPage";
 import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
 import { AccessManagementPage } from "@modules/access/AccessManagementPage";
+import { ApprovalsPage } from "@modules/approvals/ApprovalsPage";
 import { CompanyUpdate } from "@modules/company/CompanyUpdate";
 import { WorkflowsList } from "@modules/workflows/WorkflowsList";
 import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
@@ -66,6 +67,8 @@ m.route(document.body, routes.home, {
     [routes.test]: resolve(TestPage, $L.l048),
     [routes.bi]: resolve(BIBoardsList, $L.l008),
     [routes.roles]: resolve(RolesList, $L.l036),
+    [routes.approvals]: resolve(ApprovalsPage, "Approvals"),
+    [routes.approvalsitem]: resolve(ApprovalsPage, "Approvals"),
     [routes.access]: resolve(AccessManagementPage, $L.l4395),
     [routes.accesssection]: resolve(AccessManagementPage, $L.l4395),
     [routes.accessitem]: resolve(AccessManagementPage, $L.l4395),

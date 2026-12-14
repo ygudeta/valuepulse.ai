@@ -124,6 +124,16 @@ public sealed class OntologyActionService
         return new { version = ontology?.Version ?? 1, actions = ontology?.Content?.Actions ?? new(), runs };
     }
 
+    /// <summary>The company's requests still waiting, on any product (the approvals inbox filters them by who may decide).</summary>
+    public async Task<List<OntologyActionRunDoc>> PendingAsync(CancellationToken ct)
+    {
+        await EnsureAsync();
+        var runs = await _arango.QueryAsync<OntologyActionRunDoc>(
+            "FOR r IN @@c FILTER r.companyId == @co AND r.status == 'pending' SORT r.requestedAt ASC LIMIT 200 RETURN r",
+            new Dictionary<string, object> { { "@c", RunCollection }, { "co", _user.CompanyId } });
+        return runs.ToList();
+    }
+
     /// <param name="automation">Set when an automation proposes the change: it is recorded as the requester (so the person who set
     /// it up can approve it) and a row with a request already waiting is skipped.</param>
     public async Task<OntologyActionRunDoc> RequestAsync(long productId, string actionId, ActionRunRequest req, CancellationToken ct, string? automation = null)
@@ -315,15 +325,20 @@ public sealed class OntologyActionService
     }
 
     /// <summary>Approving, declining and undoing belong to the product's owner, its custodians and its named approvers.</summary>
+    public static bool IsDecider(ProductDB p, long userId)
+    {
+        var id = userId.ToString();
+        return p.OwnerId == userId
+               || (p.Custodians?.Any(u => string.Equals(u.Id, id, StringComparison.Ordinal)) ?? false)
+               || (p.Approvals?.Any(x => string.Equals(x.Signatory, id, StringComparison.Ordinal)) ?? false);
+    }
+
     private async Task RequireDeciderAsync(long productId, CancellationToken ct)
     {
         var p = await _db.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == productId && x.CompanyId == _user.CompanyId, ct)
                 ?? throw new ActionException(404, "Product not found.");
-        var me = _user.UserId.ToString();
-        var ok = p.OwnerId == _user.UserId
-                 || (p.Custodians?.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal)) ?? false)
-                 || (p.Approvals?.Any(x => string.Equals(x.Signatory, me, StringComparison.Ordinal)) ?? false);
-        if (!ok) throw new ActionException(403, "Only the product's owner, custodians or approvers can decide on changes to its data.");
+        if (!IsDecider(p, _user.UserId))
+            throw new ActionException(403, "Only the product's owner, custodians or approvers can decide on changes to its data.");
     }
 
     private async Task<(long Id, string Name)> WhoAsync(CancellationToken ct)

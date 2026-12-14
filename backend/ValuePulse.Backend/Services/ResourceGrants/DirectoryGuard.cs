@@ -321,7 +321,9 @@ public sealed class DirectoryGuard
     public static List<string> Missing(ClaimsPrincipal user, IDictionary<string, List<string>>? scopes) =>
         (scopes ?? new Dictionary<string, List<string>>())
         .SelectMany(kv => (kv.Value ?? new()).Select(p => (kv.Key, p)))
-        .Where(x => !Has(user, x.Key, x.p))
+        .Where(x => !Has(user, x.Key, x.p)
+            // whoever approves what agents ask for may let them ask: "Ask for approval" starts on no role, for agent roles
+            && !(x is ("approvals", "request") && Has(user, "approvals", "decide")))
         .Select(x => $"{x.Key}:{x.p}")
         .Distinct().ToList();
 

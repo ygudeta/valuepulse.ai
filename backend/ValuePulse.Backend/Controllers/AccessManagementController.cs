@@ -94,6 +94,8 @@ public sealed partial class AccessManagementController : ControllerBase
         ["users:userUpdate"] = "Edit people: status, department, and (with role rights) their roles.",
         ["governance:governancePage"] = "Open Governance: access risk, settings and reviews.",
         ["company:companyUpdate"] = "Edit company settings and departments.",
+        ["approvals:request"] = "Ask a person to approve an action, then wait for the answer (usually given to agent roles).",
+        ["approvals:decide"] = "Approve or reject what agents ask for, when named as an approver. Agents never can.",
         ["pulseiq:pulseiqAccess"] = "Use PulseIQ: chat, search the company's catalog (what they can see), keep their chat history.",
         ["pulseiq:pulseiqWeb"] = "Let PulseIQ search the public web.",
         ["pulseiq:pulseiqConnectors"] = "Connect their own apps (email, calendar, Drive…) and ask PulseIQ about them.",

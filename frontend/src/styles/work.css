@@ -599,6 +599,54 @@
             gap: 0.5rem;
         }
     }
+    /* agent profile and "Agent work" */
+    > * {
+        flex-shrink: 0; /* the page scrolls; tiles, chart and tables keep their height */
+    }
+    [data-tiles] {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
+        gap: 0.5rem;
+    }
+    [data-tile] {
+        display: flex;
+        flex-direction: column;
+        gap: 0.125rem;
+        padding: 0.75rem;
+        font-size: 0.75rem;
+        border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+        border-radius: 0.5rem;
+
+        b {
+            font-size: 1.25rem;
+        }
+    }
+    [data-number] {
+        text-align: left;
+        text-decoration: underline dotted;
+        text-underline-offset: 0.2em;
+        cursor: pointer;
+    }
+    [data-scroll] {
+        overflow-x: auto;
+    }
+    [data-chart] .ChartBoard,
+    [data-chart] [data-chart-canvas] {
+        height: 16rem;
+        width: 100%;
+    }
+    [data-agent-profile] h2,
+    [data-agent-work] h2,
+    caption {
+        font-weight: 600;
+        text-align: left;
+    }
+    [data-agent-profile] li,
+    [data-activity] {
+        padding-block: 0.25rem;
+        font-size: 0.8125rem;
+        overflow-wrap: anywhere;
+    }
     button[aria-disabled="true"] {
         opacity: 0.6;
     }

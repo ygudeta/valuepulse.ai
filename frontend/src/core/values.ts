@@ -169,6 +169,8 @@ export const $V = {
             sandboxes: "/sandboxes",
             sandboxesitem: "/sandboxes/:id",
             access: "/access",
+            approvals: "/approvals",
+            approvalsitem: "/approvals/:id",
             accesssection: "/access/:section",
             accessitem: "/access/:section/:id",
             workflows: "/workflows",
@@ -177,6 +179,8 @@ export const $V = {
             work: "/workiq/work",
             workold: "/work",
             workprofile: "/workiq/work/people/:id",
+            agentwork: "/bi/agent-work",
+            agentprofile: "/agents/:id",
             workiq: "/workiq",
             workiqfile: "/workiq/file/:id",
             workiqpublic: "/w/:token",
@@ -389,6 +393,7 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                insights: "/pulseiq/insights",
             },
             enums: {
                 authentications: "/proto/data/enums.authentications.json",
@@ -600,6 +605,7 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                insights: "/pulseiq/insights",
             },
             enums: {
                 Xauthentications: "/proto/data/enums.authentications.json",
@@ -838,6 +844,7 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                insights: "/pulseiq/insights",
             },
             enums: {
                 authentications: "/enums/authentications",

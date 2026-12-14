@@ -18,6 +18,8 @@ public static class WorkMcpTools
         P("assignee", "string", "\"me\", or the user id of a person or AI agent (\"0\" unassigns)"),
         P("labels", "array", "Labels (strings); replaces the item's labels"), P("due_date", "string", "YYYY-MM-DD"),
         P("add_links", "array", "Links to add: {kind: PullRequest|Commit|Evidence (with url, https) or CollabThread|WorkDocument (with targetId), title}"),
+        P("cost_usd", "number", "Recorded cost of the item in US dollars, zero or more (\"\" clears it)"),
+        P("merged", "array", "Merge dates of pull request links already on the item: {url or linkId, date: YYYY-MM-DD, or \"\" to clear it}"),
     };
 
     public static (string Name, string Description, (string, string, string, bool)[] Props)[] Definitions => new[]
@@ -83,8 +85,12 @@ public static class WorkMcpTools
             catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new WorkTrackerException(400, $"{k} must be an array."); }
         }
         async Task<long?> Epic() => S("epic") is not { Length: > 0 } e ? null : e == "0" ? 0 : await work.ResolveItemAsync(actor, e, ct);
+        decimal? Cost() => S("cost_usd") is not { Length: > 0 } c ? null
+            : decimal.TryParse(c, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount
+            : throw new WorkTrackerException(400, "cost_usd is a number.");
         async Task<ItemInput> Input(long? projectId) => new(projectId, S("title"), S("description"), S("type"), S("status"), S("priority"),
-            Assignee(), Many<string>("labels"), S("due_date"), null, Many<LinkInput>("add_links"), await Epic());
+            Assignee(), Many<string>("labels"), S("due_date"), null, Many<LinkInput>("add_links"),
+            Cost(), S("cost_usd") == "", Many<MergeInput>("merged"), await Epic());
 
         switch (name)
         {

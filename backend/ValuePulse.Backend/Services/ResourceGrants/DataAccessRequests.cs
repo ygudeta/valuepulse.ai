@@ -363,8 +363,9 @@ public sealed class DataAccessRequests
                 Product = new AccessProductDto { Id = w.ProductId, Name = p?.Name ?? "", Kit = p?.Kit ?? "" },
                 Requester = new AccessRequesterDto { Id = w.OwnerId, Name = u?.Name ?? "", Email = u?.Email },
                 Justification = w.Justification ?? "", Access = w.AccessLevel ?? "read", Days = w.RequestedDays ?? DefaultDays,
-                Created = w.CreatedDate, DecidedBy = decided?.Owner?.Name, DecidedAt = decided?.Created, Note = decided?.Note,
-                Expiry = g?.Expiry, GrantId = w.GrantId,
+                // stored as UTC in columns without a time zone: say so, or the browser reads them as local time
+                Created = DateTime.SpecifyKind(w.CreatedDate, DateTimeKind.Utc), DecidedBy = decided?.Owner?.Name, DecidedAt = decided?.Created, Note = decided?.Note,
+                Expiry = g?.Expiry is DateTime ends ? DateTime.SpecifyKind(ends, DateTimeKind.Utc) : null, GrantId = w.GrantId,
                 GrantStatus = w.Status != "approved" ? "none" : g == null ? "revoked"
                     : g.Expiry != null && g.Expiry <= now ? "expired"
                     : g.Expiry != null && g.Expiry <= now.AddDays(ExpiringWithinDays) ? "expiring" : "active",

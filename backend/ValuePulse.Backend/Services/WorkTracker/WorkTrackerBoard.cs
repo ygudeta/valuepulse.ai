@@ -85,6 +85,7 @@ public sealed partial class WorkTrackerService
         var related = memberships.SelectMany(m => new[] { m.ItemId, m.EpicId }).Distinct().ToList();
         var others = await _db.WorkItems.AsNoTracking().Where(i => i.CompanyId == company && i.DeletedAt == null && related.Contains(i.Id))
             .Select(i => new { i.Id, i.ProjectId, i.Number, i.Title, i.Status, i.AssigneeId }).ToDictionaryAsync(i => i.Id, ct);
+        var costs = await WorkRecorded.CostsAsync(_db, company, ids, ct);
         var people = await PeopleAsync(company, items.SelectMany(i => new[] { i.AssigneeId ?? 0, i.CreatedBy })
             .Concat(others.Values.Select(o => o.AssigneeId ?? 0))
             .Concat(blocks.Values.SelectMany(b => new[] { b.UnblockerId ?? 0, b.BlockedBy })), ct);
@@ -114,6 +115,7 @@ public sealed partial class WorkTrackerService
                 progress = children.Count == 0 ? null : new { done = children.Count(c => c.Status == "Done"), total = children.Count },
                 members = children.Count == 0 ? null : children.Select(c => c.AssigneeId).Append(i.AssigneeId).Distinct().Select(x => Who(people, x)).Where(x => x != null).ToList(),
                 coverFileId = covers.GetValueOrDefault(i.Id),
+                costUsd = costs.TryGetValue(i.Id, out var cost) ? cost : (decimal?)null,
                 createdAt = Utc(i.CreatedAt), updatedAt = Utc(i.UpdatedAt),
             };
         }).ToList();

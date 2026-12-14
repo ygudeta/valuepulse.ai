@@ -14,6 +14,8 @@ public class ServicePrincipalDB
     public string? Description { get; set; }
     /// <summary>The person responsible for it.</summary>
     public long? OwnerUserId { get; set; }
+    /// <summary>A second person who watches what it asks for (sees its approval requests).</summary>
+    public long? SupervisorUserId { get; set; }
     public long CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastUsedAt { get; set; }

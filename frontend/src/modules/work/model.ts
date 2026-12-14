@@ -117,6 +117,8 @@ export const describeEvent = (e: Event): string => {
             return `added ${article(label(e.field))} link: ${e.newValue ?? ""}`;
         case "link.removed":
             return `removed ${article(label(e.field))} link`;
+        case "link.merged":
+            return e.newValue ? `recorded a pull request as merged on ${e.newValue}` : "cleared a pull request's merge date";
         case "comment":
             return `commented: ${e.newValue ?? ""}`;
         case "blocked":

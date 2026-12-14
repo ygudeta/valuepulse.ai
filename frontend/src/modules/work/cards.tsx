@@ -54,6 +54,7 @@ export const TYPE_ICON: Record<string, string> = {
     Feature: "vp:i-[solar--star-linear]",
     Chore: "vp:i-[solar--settings-linear]",
     Epic: "vp:i-[solar--layers-linear]",
+    Approval: "vp:i-[solar--verified-check-linear]",
 };
 const PRIORITY_ICON: Record<string, string> = {
     Urgent: "vp:i-[solar--double-alt-arrow-up-linear]",

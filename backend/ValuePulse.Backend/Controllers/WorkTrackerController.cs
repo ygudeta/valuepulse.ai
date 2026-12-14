@@ -35,6 +35,11 @@ public sealed class WorkTrackerBadRequestAttribute : ActionFilterAttribute
 public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserContext current) : ControllerBase
 {
     public sealed record CommentPayload(string? Text);
+    public sealed record FollowPayload(bool Following);
+    public sealed record ReactionPayload(string? Emoji);
+    public sealed record DecisionPayload(string? Decision);
+    public sealed record InboxPayload(bool? Read, bool? Archived);
+    public sealed record UndoPayload(List<string>? Batches);
 
     private Task<WorkActor> Me(CancellationToken ct) => work.ActorAsync(User, current.CompanyId, current.UserId,
         Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase), ct);
@@ -104,6 +109,33 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
 
     [HttpGet("items/{id:long}/history")]
     public Task<IActionResult> History(long id, CancellationToken ct) => Run(async a => await work.HistoryAsync(a, id, ct), ct);
+
+    [HttpGet("my")]
+    public Task<IActionResult> MyWork([FromQuery] string? today, CancellationToken ct) => Run(a => work.MyWorkAsync(a, today, ct), ct);
+
+    [HttpGet("inbox")]
+    public Task<IActionResult> Inbox([FromQuery] string? box, CancellationToken ct) => Run(a => work.InboxAsync(a, box, ct), ct);
+
+    [HttpGet("inbox/unread")]
+    public Task<IActionResult> Unread(CancellationToken ct) => Run(async a => new { unread = await work.UnreadAsync(a, ct) }, ct);
+
+    [HttpPatch("inbox/{id:long}")]
+    public Task<IActionResult> Mark(long id, [FromBody] InboxPayload body, CancellationToken ct) => Run(a => work.MarkAsync(a, id, body.Read, body.Archived, ct), ct);
+
+    [HttpPut("items/{id:long}/follow")]
+    public Task<IActionResult> Follow(long id, [FromBody] FollowPayload body, CancellationToken ct) => Run(a => work.FollowAsync(a, id, body.Following, ct), ct);
+
+    [HttpPost("items/{id:long}/decision")]
+    public Task<IActionResult> Decide(long id, [FromBody] DecisionPayload body, CancellationToken ct) => Run(a => work.DecideAsync(a, id, body.Decision, ct), ct);
+
+    [HttpPut("comments/{id:long}/reactions")]
+    public Task<IActionResult> React(long id, [FromBody] ReactionPayload body, CancellationToken ct) => Run(a => work.ReactAsync(a, id, body.Emoji, ct), ct);
+
+    [HttpPost("undo")]
+    public Task<IActionResult> Undo([FromBody] UndoPayload body, CancellationToken ct) => Run(a => work.UndoAsync(a, body.Batches, ct), ct);
+
+    [HttpPost("changes/{id:long}/undo")]
+    public Task<IActionResult> UndoChange(long id, CancellationToken ct) => Run(a => work.UndoChangeAsync(a, id, ct), ct);
 
     [HttpGet("history")]
     public Task<IActionResult> WorkspaceHistory([FromQuery] string? actorKind, [FromQuery] long? before, CancellationToken ct) =>

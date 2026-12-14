@@ -72,7 +72,8 @@ public sealed partial class WorkTrackerService
 
     private static bool IsImage(string name) => Regex.IsMatch(name, @"\.(png|jpe?g|gif|webp)$", RegexOptions.IgnoreCase);
 
-    private async Task<List<object>> ViewsAsync(WorkActor a, List<WorkItemDb> items, CancellationToken ct)
+    /// <param name="undoBatch">Given back by an update, so the caller can undo exactly what it just changed.</param>
+    private async Task<List<object>> ViewsAsync(WorkActor a, List<WorkItemDb> items, CancellationToken ct, string? undoBatch = null)
     {
         var company = a.CompanyId;
         var projects = await _db.WorkProjects.AsNoTracking().Where(p => p.CompanyId == company).ToDictionaryAsync(p => p.Id, ct);
@@ -86,6 +87,7 @@ public sealed partial class WorkTrackerService
         var others = await _db.WorkItems.AsNoTracking().Where(i => i.CompanyId == company && i.DeletedAt == null && related.Contains(i.Id))
             .Select(i => new { i.Id, i.ProjectId, i.Number, i.Title, i.Status, i.AssigneeId }).ToDictionaryAsync(i => i.Id, ct);
         var costs = await WorkRecorded.CostsAsync(_db, company, ids, ct);
+        var decisions = await DecisionsAsync(company, items.Where(i => i.Type == ApprovalType).Select(i => i.Id).ToList(), ct);
         var people = await PeopleAsync(company, items.SelectMany(i => new[] { i.AssigneeId ?? 0, i.CreatedBy })
             .Concat(others.Values.Select(o => o.AssigneeId ?? 0))
             .Concat(blocks.Values.SelectMany(b => new[] { b.UnblockerId ?? 0, b.BlockedBy })), ct);
@@ -115,6 +117,8 @@ public sealed partial class WorkTrackerService
                 progress = children.Count == 0 ? null : new { done = children.Count(c => c.Status == "Done"), total = children.Count },
                 members = children.Count == 0 ? null : children.Select(c => c.AssigneeId).Append(i.AssigneeId).Distinct().Select(x => Who(people, x)).Where(x => x != null).ToList(),
                 coverFileId = covers.GetValueOrDefault(i.Id),
+                undoBatch,
+                decision = i.Status is "Done" or "InProgress" ? decisions.GetValueOrDefault(i.Id) : null,
                 costUsd = costs.TryGetValue(i.Id, out var cost) ? cost : (decimal?)null,
                 createdAt = Utc(i.CreatedAt), updatedAt = Utc(i.UpdatedAt),
             };
@@ -141,9 +145,13 @@ public sealed partial class WorkTrackerService
         var reason = Required(input.Reason, "Say why it is blocked.", 200);
         var unblocker = input.UnblockerId is > 0 ? await AssigneeAsync(a, input.UnblockerId.Value, ct) : null;
         var block = await _db.WorkItemBlocks.FirstOrDefaultAsync(b => b.CompanyId == a.CompanyId && b.ItemId == id, ct);
+        var before = block == null ? null : BlockValue(block.Reason, block.UnblockerId);
         if (block == null) _db.WorkItemBlocks.Add(block = new WorkItemBlockDb { CompanyId = a.CompanyId, ItemId = id });
         (block.Reason, block.UnblockerId, block.BlockedBy) = (reason, unblocker?.Id, a.UserId);
-        Event(a, "blocked", item.Id, item.ProjectId, oldValue: unblocker?.Name, newValue: reason);
+        var blocked = Event(a, "blocked", item.Id, item.ProjectId, oldValue: unblocker?.Name, newValue: reason);
+        var after = BlockValue(reason, unblocker?.Id);
+        if (before != after) Record(a, item.Id, blocked, Guid.NewGuid().ToString("N"), BlockedField, before, after);
+        if (unblocker != null) await NotifyAsync(a, item, "blocked", $"needs you to unblock it: {reason}", new[] { unblocker.Id }, ct);
         (item.UpdatedBy, item.UpdatedAt) = (a.UserId, DateTime.UtcNow);
         await _db.SaveChangesAsync(ct);
         await AuditAsync(a, "workitem", item.Id, "work.item.block", true, null, ct);
@@ -155,8 +163,10 @@ public sealed partial class WorkTrackerService
         await NeedReadAsync(a, ct);
         var item = await ItemAsync(a, id, ct);
         await NeedChangeAsync(a, item, "item.unblock", ct);
-        if (await ClearBlockAsync(a, item, ct))
+        if (await ClearBlockAsync(a, item, ct) is { } cleared)
         {
+            // only an unblock someone asked for is undoable; the one that comes with "Done" goes back with the status
+            Record(a, item.Id, cleared.Event, Guid.NewGuid().ToString("N"), BlockedField, cleared.Was, null);
             (item.UpdatedBy, item.UpdatedAt) = (a.UserId, DateTime.UtcNow);
             await _db.SaveChangesAsync(ct);
             await AuditAsync(a, "workitem", item.Id, "work.item.unblock", true, null, ct);
@@ -165,13 +175,12 @@ public sealed partial class WorkTrackerService
     }
 
     /// <summary>Removes the block, if any, with its history line. The caller saves.</summary>
-    private async Task<bool> ClearBlockAsync(WorkActor a, WorkItemDb item, CancellationToken ct)
+    private async Task<(WorkItemEventDb Event, string Was)?> ClearBlockAsync(WorkActor a, WorkItemDb item, CancellationToken ct)
     {
         var block = await _db.WorkItemBlocks.FirstOrDefaultAsync(b => b.CompanyId == a.CompanyId && b.ItemId == item.Id, ct);
-        if (block == null) return false;
+        if (block == null) return null;
         _db.WorkItemBlocks.Remove(block);
-        Event(a, "unblocked", item.Id, item.ProjectId, oldValue: block.Reason);
-        return true;
+        return (Event(a, "unblocked", item.Id, item.ProjectId, oldValue: block.Reason), BlockValue(block.Reason, block.UnblockerId));
     }
 
     // ------------------------------------------------------------------ work profile

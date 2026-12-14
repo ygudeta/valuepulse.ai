@@ -76,7 +76,9 @@ public sealed class WikiService
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<WikiService> _log;
 
-    public WikiService(AppDbContext db, IServiceScopeFactory scopes, ILogger<WikiService> log) { _db = db; _scopes = scopes; _log = log; }
+    private readonly ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService? _teams;
+    public WikiService(AppDbContext db, IServiceScopeFactory scopes, ILogger<WikiService> log, ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService? teams = null)
+    { _db = db; _scopes = scopes; _log = log; _teams = teams; }
 
     private static HtmlSanitizer MakeSanitizer()
     {
@@ -102,6 +104,10 @@ public sealed class WikiService
     /// <summary>A person's rank in a space: owner / company admin, their own membership, their role's (group), or company-wide read.</summary>
     private async Task<int> RankAsync(WikiSpaceDb s, long userId, bool admin, CancellationToken ct)
     {
+        // a code map's space follows the map's access list only: no admin override, no company-wide read, no members
+        var map = await _db.CodeMaps.AsNoTracking().FirstOrDefaultAsync(m => m.WikiSpaceId == s.Id, ct);
+        if (map != null)
+            return await ValuePulse.Backend.API.Services.CodeMaps.CodeMapAccess.RankAsync(_db, _teams, map, userId, ct) switch { 2 => Editor, 1 => Viewer, _ => 0 };
         if (s.OwnerUserId == userId || admin) return Owner;
         var role = await RoleOfAsync(userId, ct);
         var roles = await _db.WikiSpaceMembers.AsNoTracking()

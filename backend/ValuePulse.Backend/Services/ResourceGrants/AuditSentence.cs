@@ -29,6 +29,21 @@ public static class AuditSentence
         var method = action[(action.IndexOf('.') + 1)..];
         var m = method.ToLowerInvariant();
 
+        if (action == "memory.recall") return "Recalled agent memory for a task";
+        if (action == "memory.list") return "Viewed an agent's memory notes";
+        if (action == "memory.receipts") return "Viewed an agent's memory read receipts";
+        if (action.StartsWith("memory.", StringComparison.Ordinal) && kind == "memory")
+            return (m switch
+            {
+                "create" => "Saved", "read" => "Read", "update" => "Edited", "delete" => "Deleted", "restore" => "Restored",
+                "confirm" => "Confirmed", "suggest" => "Suggested a change to", "accept" => "Accepted a suggestion on", _ => "Dismissed a suggestion on",
+            }) + " the agent memory" + (named == null ? $" {resourceId}" : quoted);
+        if (kind == "codemap" && action.StartsWith("codemap.", StringComparison.Ordinal))
+            return (m switch
+            {
+                "connect" => "Connected", "read" => "Opened", "refresh" => "Refreshed", "share" => "Changed who can see", "delete" => "Removed",
+                "accept" => "Accepted a page update in", _ => "Dismissed a page update in",
+            }) + $" code map {resourceId}";
         if (action == "query.run") return $"Ran a query on {named ?? "a connection"}";
         if (action.StartsWith("mcp.", StringComparison.Ordinal) && kind == "mcp") return $"Used the MCP tool {method}";
         if (action == "chat.ask" || action == "search.PerformSearch") return "Asked PulseIQ a question";

@@ -2,8 +2,11 @@ import m from "mithril";
 import { api, avatar, blockedNote, cardBody, moment, priorityChip, progressBar, shortDay, STATUS_ICON } from "./cards";
 import { WorkAnswer } from "./WorkAnswer";
 import { WorkShell } from "./WorkShell";
+import { MyWork } from "./MyWork";
+import { Inbox } from "./Inbox";
+import { changed, openShortcuts, remember } from "./global";
 import {
-    CHIPS, describeEvent, label, linkHref, LINK_KINDS, monthGrid, overdue, PRIORITIES, rankBetween, STATUSES, TYPES,
+    CHIPS, describeEvent, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, PRIORITIES, rankBetween, REACTIONS, STATUSES, TYPES,
     type Comment, type Detail, type Event, type Item, type Project, type Who,
 } from "./model";
 
@@ -28,7 +31,11 @@ const stored = (): Array<string> => {
     }
 };
 
-export const WorkPage: m.ClosureComponent = () => {
+export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial) => {
+    // My work and Inbox are the same page with another body, so the item panel behaves the same everywhere
+    const page = initial.attrs?.page;
+    const base = page ? `/workiq/work/${page}` : "/workiq/work";
+    let caret = 0;
     let projects: Array<Project> = [],
         people: Array<Who> = [],
         items: Array<Item> = [],
@@ -77,9 +84,9 @@ export const WorkPage: m.ClosureComponent = () => {
     const norm = (p: Record<string, string>) => JSON.stringify(PARAMS.map((k) => p[k] ?? ""));
     let seenRoute = ""; // the address as last read, so a later change to it (a link, Back) is noticed
     const go = (change: Record<string, string>) => {
-        const next: Record<string, string> = { project: projectId(), ...params, ...change };
-        for (const k of Object.keys(next)) if (!next[k]) delete next[k];
-        m.route.set("/workiq/work", next, { replace: true });
+        const next: Record<string, string> = { ...(page ? {} : { project: projectId() }), ...params, ...change };
+        for (const k of Object.keys(next)) if (!next[k] || (page && k !== "item")) delete next[k];
+        m.route.set(base, next, { replace: true });
         apply(next);
     };
 
@@ -91,7 +98,7 @@ export const WorkPage: m.ClosureComponent = () => {
         queue: Promise<unknown> = Promise.resolve(),
         focusKey = "";
     const focusCard = (key: string) =>
-        document.querySelector<HTMLElement>(`[data-card="${key}"], [data-row="${key}"] [data-link]`);
+        document.querySelector<HTMLElement>(`[data-card="${key}"], [data-row="${key}"] [data-link], [data-kb-key="${key}"]`);
     /** A redraw can remove the focused element (a card moves column, a link is removed): put focus back nearby. */
     const keepFocus = () => {
         const active = document.activeElement;
@@ -211,7 +218,7 @@ export const WorkPage: m.ClosureComponent = () => {
             params = readRoute();
             seenRoute = norm(params);
             // without a project in the address, an item's own project is shown
-            if (params.item && !params.project) {
+            if (params.item && !params.project && !page) {
                 await openDetail(params.item);
                 params.project = detail!.item.projectId;
             }
@@ -242,14 +249,25 @@ export const WorkPage: m.ClosureComponent = () => {
     };
     const patch = (item: Item, change: Record<string, unknown>) =>
         run(async () => {
+            let saved: { undoBatch?: string } | undefined;
             try {
-                await api(`/work-tracker/items/${item.id}`, "PATCH", change);
+                saved = await api(`/work-tracker/items/${item.id}`, "PATCH", change);
             } catch (e) {
                 await loadItems(); // a refused move puts the card back
                 throw e;
             }
+            remember([saved?.undoBatch], `${item.key} changed`);
             await reload(item.id);
+            changed("page");
         });
+    // something changed elsewhere on the page (undo, quick add, the inbox)
+    const onChanged = (e: globalThis.Event) => {
+        if ((e as CustomEvent).detail === "page" || !loaded) return;
+        run(async () => {
+            await loadItems();
+            if (detail) await openDetail(detail.item.id);
+        });
+    };
     const move = (item: Item, next: string, rank?: number) => {
         if (item.status === next && (rank === undefined || rank === item.rank)) return Promise.resolve(true);
         status = `${item.key} moved to ${label(next)}`;
@@ -272,10 +290,11 @@ export const WorkPage: m.ClosureComponent = () => {
     const bulk = (change: Record<string, unknown>) =>
         run(async () => {
             const chosen = items.filter((i) => selected.has(i.id)).slice(0, 100),
-                refused: Array<string> = [];
+                refused: Array<string> = [],
+                batches: Array<string | undefined> = []; // one Undo reverses the whole bulk change
             for (const i of chosen) {
                 try {
-                    await api(`/work-tracker/items/${i.id}`, "PATCH", change);
+                    batches.push((await api<{ undoBatch?: string }>(`/work-tracker/items/${i.id}`, "PATCH", change))?.undoBatch);
                     selected.delete(i.id);
                 } catch (e: any) {
                     refused.push(`${i.key}: ${e?.response?.message || "not changed"}`);
@@ -283,6 +302,7 @@ export const WorkPage: m.ClosureComponent = () => {
             }
             await loadItems();
             status = `${chosen.length - refused.length} of ${chosen.length} items changed`;
+            remember(batches, status);
             if (refused.length) error = `Not changed. ${refused.join(" ")}`;
         });
     const toggle = (id: string) => (selected.has(id) ? selected.delete(id) : selected.add(id));
@@ -554,7 +574,7 @@ export const WorkPage: m.ClosureComponent = () => {
     const list = () => (
         <ul data-work-list>
             {items.map((i) => (
-                <li key={i.id} data-row={i.key}>
+                <li key={i.id} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
                     {check(i)}
                     <span data-key>{i.key}</span>
                     {link(i)}
@@ -667,6 +687,18 @@ export const WorkPage: m.ClosureComponent = () => {
                     <small>
                         {moment(e.at)} · {label(e.credential)}
                     </small>
+                    {e.undoChangeId &&
+                        button(
+                            "Undo",
+                            () =>
+                                run(async () => {
+                                    await api(`/work-tracker/changes/${e.undoChangeId}/undo`, "POST");
+                                    status = "Change undone";
+                                    await reload(e.itemId!);
+                                    changed("page");
+                                }),
+                            { "aria-label": `Undo: ${e.actor.name} ${describeEvent(e)}`, "data-undo-change": true },
+                        )}
                 </li>
             ))}
         </ol>
@@ -836,6 +868,91 @@ export const WorkPage: m.ClosureComponent = () => {
         </section>
     );
 
+    const shortWho = (name: string) => name.replace(/\s*\(ai agent\)$/i, "");
+    const mentions = () => {
+        const typed = mentionAt(comment, caret);
+        if (typed === null) return [];
+        const t = typed.toLowerCase();
+        // a finished name (with its trailing space) is no longer a search
+        if (people.some((p) => `${shortWho(p.name).toLowerCase()} ` === t)) return [];
+        return people.filter((p) => shortWho(p.name).toLowerCase().startsWith(t)).slice(0, 6);
+    };
+    const mention = (p: Who) => {
+        const at = comment.lastIndexOf("@", caret - 1),
+            text = `@${shortWho(p.name)} `;
+        comment = comment.slice(0, at) + text + comment.slice(caret);
+        caret = at + text.length;
+        requestAnimationFrame(() => {
+            const box = document.querySelector<HTMLTextAreaElement>("[data-comments] textarea");
+            box?.focus();
+            box?.setSelectionRange(caret, caret);
+        });
+    };
+    const react = (c: Comment, emoji: string) =>
+        run(async () => {
+            const r = await api<{ reactions: Comment["reactions"] }>(`/work-tracker/comments/${c.id}/reactions`, "PUT", { emoji });
+            c.reactions = r.reactions;
+        });
+    const reactionsRow = (d: Detail, c: Comment) => (
+        <div data-reactions>
+            {(c.reactions ?? []).map((r) => (
+                <button
+                    type="button"
+                    data-reaction={r.emoji}
+                    aria-pressed={r.mine ? "true" : "false"}
+                    aria-label={`${r.emoji} ${r.count}: ${r.names.join(", ")}`}
+                    title={r.names.join(", ")}
+                    disabled={!d.canComment}
+                    onclick={() => react(c, r.emoji)}
+                >
+                    {r.emoji} {r.count}
+                </button>
+            ))}
+            {d.canComment && (
+                <select
+                    class="vp:select vp:select-xs"
+                    aria-label="Add reaction"
+                    value=""
+                    onchange={(e: globalThis.Event) => {
+                        const el = e.target as HTMLSelectElement,
+                            emoji = el.value;
+                        el.value = "";
+                        if (emoji) react(c, emoji);
+                    }}
+                >
+                    <option value="">React…</option>
+                    {REACTIONS.filter((x) => !c.reactions?.some((r) => r.emoji === x && r.mine)).map((x) => (
+                        <option value={x}>{x}</option>
+                    ))}
+                </select>
+            )}
+        </div>
+    );
+    const decisionSection = (d: Detail) => {
+        const i = d.item;
+        if (i.type !== "Approval") return null;
+        const decide = (decision: string) =>
+            run(async () => {
+                await api(`/work-tracker/items/${i.id}/decision`, "POST", { decision });
+                delete drafts.status;
+                await reload(i.id);
+                changed("page");
+            });
+        return (
+            <section data-decision aria-label="Approval">
+                <h3>Approval</h3>
+                <p>{i.decision ? <span data-chip>{i.decision}</span> : <span data-muted>Waiting for {i.assignee?.name ?? "someone to be assigned"}.</span>}</p>
+                {d.canDecide && (
+                    <span data-decisions>
+                        {button("Approve", () => decide("approve"), { class: "vp:btn-primary" })}
+                        {button("Request changes", () => decide("changes"))}
+                        {button("Reject", () => decide("reject"))}
+                    </span>
+                )}
+            </section>
+        );
+    };
+
     const commentsSection = (d: Detail) => (
         <section data-comments aria-label="Comments">
             <h3>Comments</h3>
@@ -846,6 +963,7 @@ export const WorkPage: m.ClosureComponent = () => {
                             {person(c.author)} <small>{moment(c.createdAt)}</small>
                         </p>
                         <p data-text>{c.text}</p>
+                        {reactionsRow(d, c)}
                     </li>
                 ))}
             </ul>
@@ -858,7 +976,39 @@ export const WorkPage: m.ClosureComponent = () => {
                         await reload(d.item.id);
                     })}
                 >
-                    {field("Add a comment", <textarea class="vp:textarea vp:textarea-sm" name="comment" rows="3" maxlength="4000" required value={comment} oninput={(e: globalThis.Event) => (comment = value(e))} />)}
+                    {field(
+                        "Add a comment (type @ to mention)",
+                        <textarea
+                            class="vp:textarea vp:textarea-sm"
+                            name="comment"
+                            rows="3"
+                            maxlength="4000"
+                            required
+                            value={comment}
+                            oninput={(e: globalThis.Event) => {
+                                comment = value(e);
+                                caret = (e.target as HTMLTextAreaElement).selectionStart;
+                            }}
+                            onkeyup={(e: KeyboardEvent) => (caret = (e.target as HTMLTextAreaElement).selectionStart)}
+                            onclick={(e: MouseEvent) => (caret = (e.target as HTMLTextAreaElement).selectionStart)}
+                            onkeydown={(e: KeyboardEvent) => {
+                                const first = mentions()[0];
+                                // Enter or Tab takes the first name offered; the others are reached with Tab and picked with Enter
+                                if (e.key === "Enter" && first && !e.shiftKey) (e.preventDefault(), mention(first));
+                            }}
+                        />,
+                    )}
+                    {mentions().length > 0 && (
+                        <ul data-mentions aria-label="Mention">
+                            {mentions().map((p) => (
+                                <li key={p.id}>
+                                    <button type="button" onclick={() => mention(p)}>
+                                        {avatar(p)} {p.name}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                     {send("Comment")}
                 </form>
             )}
@@ -950,6 +1100,7 @@ export const WorkPage: m.ClosureComponent = () => {
                             {i.assignee && m(m.route.Link, { href: `/workiq/work/people/${i.assignee.id}`, "data-profile-link": true }, "Work profile")}
                         </p>
                         {i.progress && progressBar(i.progress)}
+                        {decisionSection(d)}
                         {field("Description", <textarea class="vp:textarea vp:textarea-sm" rows="3" disabled={off} {...edit("description", i.description ?? "", (v) => patch(i, { description: v }), true)} />)}
                         {blockSection(d)}
                         {linksSection(d)}
@@ -957,7 +1108,20 @@ export const WorkPage: m.ClosureComponent = () => {
                     </div>
                 ),
             ],
-            copy,
+            [
+                d.following !== undefined &&
+                    button(
+                        d.following ? "Unfollow" : "Follow",
+                        () =>
+                            run(async () => {
+                                const r = await api<{ following: boolean }>(`/work-tracker/items/${i.id}/follow`, "PUT", { following: !d.following });
+                                d.following = r.following;
+                                status = r.following ? `Following ${i.key}` : `No longer following ${i.key}`;
+                            }),
+                        { "data-follow": true },
+                    ),
+                copy,
+            ],
         );
     };
 
@@ -1053,6 +1217,26 @@ export const WorkPage: m.ClosureComponent = () => {
             )}
         </div>
     );
+    // My work and Inbox: their own heading and body around the same panel
+    const personal = () => (
+        <div data-work-main>
+            <header data-head>
+                <h1>{page === "my" ? "My work" : "Inbox"}</h1>
+                <span data-spacer />
+                {canWrite && button("New work item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
+                {button("Shortcuts (?)", openShortcuts)}
+            </header>
+            <p role="status" data-live>
+                {status}
+            </p>
+            {error && !detail && !dialog && (
+                <p data-error role="alert">
+                    {error}
+                </p>
+            )}
+            {page === "my" ? m(MyWork, { onopen: openItem }) : m(Inbox, { onopen: openItem })}
+        </div>
+    );
     const bulkBar = () =>
         canWrite &&
         selected.size > 0 && (
@@ -1066,9 +1250,11 @@ export const WorkPage: m.ClosureComponent = () => {
 
     return {
         oninit: () => {
-            document.title = "Work";
+            document.title = page === "my" ? "My work" : page === "inbox" ? "Inbox" : "Work";
+            window.addEventListener("work:changed", onChanged);
             load();
         },
+        onremove: () => window.removeEventListener("work:changed", onChanged),
         onupdate: () => {
             const now = readRoute();
             if (!loaded || norm(now) === seenRoute) return;
@@ -1078,8 +1264,11 @@ export const WorkPage: m.ClosureComponent = () => {
         view: () =>
             m(
                 WorkShell,
-                { projects, current: loaded ? projectId() : "" },
+                { projects, current: page ?? (loaded ? projectId() : "") },
                 <section data-work data-asking={asking ? "true" : undefined}>
+                    {page ? (
+                        personal()
+                    ) : (
                     <div data-work-main>
                         {head()}
                         {filters()}
@@ -1119,9 +1308,13 @@ export const WorkPage: m.ClosureComponent = () => {
                             columns(items)
                         )}
                     </div>
+                    )}
                     {asking && askPanel()}
                     {dialog === "project" ? projectDialog() : dialog === "item" ? itemDialog() : detail ? itemPanel(detail) : null}
                 </section>,
             ),
     };
 };
+
+export const MyWorkPage: m.Component = { view: () => m(WorkPage, { page: "my", key: "my" } as any) };
+export const InboxPage: m.Component = { view: () => m(WorkPage, { page: "inbox", key: "inbox" } as any) };

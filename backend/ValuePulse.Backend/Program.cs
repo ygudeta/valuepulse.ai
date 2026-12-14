@@ -390,6 +390,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqComments>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAssistant>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Memory.AgentMemoryService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.CodeMaps.CodeMapService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.CodeMaps.GitRepo>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.CodeMaps.CodeMapWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqOrgTemplates>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();

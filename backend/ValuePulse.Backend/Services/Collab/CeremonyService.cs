@@ -315,9 +315,10 @@ public sealed class CeremonyService
 
     private async Task ScheduleNextAsync(CeremonyDb c, CancellationToken ct)
     {
-        var next = c.StartsAt.AddDays(1);
-        while (next.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || next <= DateTime.UtcNow) next = next.AddDays(1);
         var m = await _db.CollabMeetings.AsNoTracking().FirstAsync(x => x.Id == c.MeetingId, ct);
+        // moving one day in the calendar does not move the days after it
+        var next = (m.OriginalStart ?? c.StartsAt).AddDays(1);
+        while (next.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || next <= DateTime.UtcNow) next = next.AddDays(1);
         // the next one carries only people who are still in the channel
         var audience = await AudienceAsync(c.CompanyId, c.ChannelId, ct);
         var emails = (await _db.Users.AsNoTracking().Where(u => audience.Contains(u.Id)).Select(u => u.Email).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);

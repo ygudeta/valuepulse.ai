@@ -394,6 +394,13 @@ public sealed class CollabService
             var minutes = input.Minutes is >= 5 and <= 720 ? input.Minutes : (int)(m.EndsAt - m.StartsAt).TotalMinutes;
             m.StartsAt = DateTime.SpecifyKind(start.ToUniversalTime(), DateTimeKind.Utc);
             m.EndsAt = m.StartsAt.AddMinutes(minutes);
+            // a ceremony starts when its event says; OriginalStart keeps the repeat's usual time for the days after
+            var ceremony = await _db.CollabCeremonies.FirstOrDefaultAsync(x => x.CompanyId == companyId && x.MeetingId == m.Id && x.Status == "scheduled", ct);
+            if (ceremony != null && ceremony.StartsAt != m.StartsAt)
+            {
+                m.OriginalStart ??= ceremony.StartsAt;
+                ceremony.StartsAt = m.StartsAt;
+            }
         }
         else if (input.Minutes is >= 5 and <= 720) m.EndsAt = m.StartsAt.AddMinutes(input.Minutes);
         var removed = new List<CollabAttendee>();

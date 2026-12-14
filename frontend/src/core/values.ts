@@ -166,6 +166,8 @@ export const $V = {
             repositories: "/repositories",
             roles: "/roles",
             users: "/users",
+            sandboxes: "/sandboxes",
+            sandboxesitem: "/sandboxes/:id",
             access: "/access",
             approvals: "/approvals",
             approvalsitem: "/approvals/:id",

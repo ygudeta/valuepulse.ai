@@ -253,7 +253,7 @@ namespace ValuePulse.Backend.API.Controllers
                         addedBy = extra?.By,
                         addedAt = extra?.At,
                         reason = extra?.Reason,
-                        canGrant = DirectoryGuard.Has(User, sc.Key, pm.Key),
+                        canGrant = DirectoryGuard.MayGrant(User, sc.Key, pm.Key),
                     };
                 }).ToList(),
             }).ToList();
@@ -342,7 +342,7 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 var existing = current.FirstOrDefault(x => x.Scope == scope && x.Permission == perm && x.Live);
                 if (existing != null) { next.Add(existing); continue; }
-                if (!DirectoryGuard.Has(User, scope, perm)) { missing.Add($"{scope}:{perm}"); continue; }
+                if (!DirectoryGuard.MayGrant(User, scope, perm)) { missing.Add($"{scope}:{perm}"); continue; }
                 next.Add(new UserPermissionExtra { Scope = scope, Permission = perm, ExpiresAt = payload.ExpiresAt, Reason = payload.Reason, By = User.Identity?.Name, At = DateTime.UtcNow });
             }
             if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));

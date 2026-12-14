@@ -321,11 +321,19 @@ public sealed class DirectoryGuard
     public static List<string> Missing(ClaimsPrincipal user, IDictionary<string, List<string>>? scopes) =>
         (scopes ?? new Dictionary<string, List<string>>())
         .SelectMany(kv => (kv.Value ?? new()).Select(p => (kv.Key, p)))
-        .Where(x => !Has(user, x.Key, x.p)
+        .Where(x => !MayGrant(user, x.Key, x.p)
             // whoever approves what agents ask for may let them ask: "Ask for approval" starts on no role, for agent roles
             && !(x is ("approvals", "request") && Has(user, "approvals", "decide")))
         .Select(x => $"{x.Key}:{x.p}")
         .Distinct().ToList();
+
+    /// <summary>
+    /// What a caller may hand out: what they hold. Sandbox permissions are also a company administrator's to give,
+    /// because no role holds them when the feature is switched on. Holding them still takes a role that has them.
+    /// </summary>
+    public static bool MayGrant(ClaimsPrincipal user, string scope, string perm) =>
+        Has(user, scope, perm)
+        || (scope == "sandboxes" && Has(user, "company", "companyUpdate") && user.FindFirst("principal_type")?.Value != "service");
 
     public static string EscalationMessage(List<string> missing) =>
         $"You can't hand out permissions you don't have yourself ({string.Join(", ", missing.Take(4))}{(missing.Count > 4 ? $" and {missing.Count - 4} more" : "")}).";

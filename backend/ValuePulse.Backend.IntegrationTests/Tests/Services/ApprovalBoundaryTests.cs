@@ -171,7 +171,7 @@ public class ApprovalBoundaryTests
         await _db.SaveChangesAsync();
         DataAccessRequests Data(long user) => new(_db, new Me { UserId = user }, new ResourceAccessEvaluator(_db, new Me { UserId = user }), null!, null!,
             new ConfigurationBuilder().Build(), NullLogger<DataAccessRequests>.Instance, Microsoft.Extensions.Options.Options.Create(new AccessPolicyOptions()),
-            new ServiceCollection().BuildServiceProvider());
+            new ServiceCollection().BuildServiceProvider(), new Audit(_db));
 
         async Task<JsonElement> Inbox(long user)
         {
@@ -205,7 +205,7 @@ public class ApprovalBoundaryTests
         var me = new Me { UserId = Owner };
         var data = new DataAccessRequests(_db, me, new ResourceAccessEvaluator(_db, me), null!, null!, new ConfigurationBuilder().Build(),
             NullLogger<DataAccessRequests>.Instance, Microsoft.Extensions.Options.Options.Create(new AccessPolicyOptions()),
-            new ServiceCollection().BuildServiceProvider());
+            new ServiceCollection().BuildServiceProvider(), new Audit(_db));
 
         var result = Assert.IsType<OkObjectResult>(await Controller(Owner).Inbox(data, null!, new ResourceAccessEvaluator(_db, me), default));
         var sent = JsonSerializer.SerializeToElement(result.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));

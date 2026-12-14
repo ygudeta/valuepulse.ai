@@ -21,7 +21,8 @@ public static class AgentRules
 
     /// <summary>Administration, user management and role management.</summary>
     public static bool IsForbidden(string scope, string permission) =>
-        scope is "users" or "roles" || (scope == "company" && permission == "companyUpdate");
+        scope is "users" or "roles" || (scope == "company" && permission == "companyUpdate")
+        || (scope == "sandboxes" && permission == "sandboxManage");
 
     public static List<string> Forbidden(IDictionary<string, List<string>>? scopes) =>
         (scopes ?? new Dictionary<string, List<string>>())

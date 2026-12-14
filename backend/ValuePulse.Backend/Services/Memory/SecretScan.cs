@@ -14,7 +14,8 @@ public static class SecretScan
         (Rx(@"\b(?:sk-[\w-]{16,}|gh[pousr]_\w{16,}|github_pat_\w{16,}|AKIA[0-9A-Z]{16}|xox[abprs]-[\w-]{10,}|dapi[0-9a-f]{16,}|AIza[\w-]{20,}|glpat-[\w-]{16,})"), "an access token"),
         (Rx(@"(?i)\bbearer\s+[\w.~+/=-]{20,}"), "an access token"),
         (Rx(@"://[^/\s:@""']+:[^/\s@""']+@"), "a password inside an address"),
-        (Rx(@"(?i)\b(?:password|passwd|client_secret|secret_key|api_key|apikey|access_token)\s*[=:]\s*[""']?[^\s""'<>\[\]{}]{8,}"), "a password or key"),
+        // No word boundary before the key word, so DB_PASSWORD and dbPassword count; a quote may close a JSON or YAML key.
+        (Rx(@"(?i)(?:password|passwd|client_?secret|secret_?access_?key|secret_?key|api_?key|access_?token)[""']?\s*[=:]\s*[""']?[^\s""'<>\[\]{}]{8,}"), "a password or key"),
     };
 
     /// <summary>What kind of secret the texts hold, or null.</summary>

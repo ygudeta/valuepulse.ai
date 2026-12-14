@@ -79,6 +79,7 @@ public sealed class AgentMemoryService
             notes = notes.Where(m => $"{m.Title}\n{m.Text}\n{m.Tags}".Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (!string.IsNullOrWhiteSpace(tag))
             notes = notes.Where(m => TagList(m).Contains(tag.Trim().ToLowerInvariant())).ToList();
+        await AuditViewAsync(c, agent, "memory.list", ct);
         return await DtosAsync(notes, ct);
     }
 
@@ -212,6 +213,7 @@ public sealed class AgentMemoryService
         var agent = await AgentAsync(c, agentId, ct);
         var reads = await _db.AgentMemoryReads.AsNoTracking().Where(r => r.CompanyId == c.CompanyId && r.AgentUserId == agent)
             .OrderByDescending(r => r.At).Take(100).ToListAsync(ct);
+        await AuditViewAsync(c, agent, "memory.receipts", ct);
         return reads.Select(r => (object)new { id = r.Id, task = r.Task, at = Utc(r.At), matched = r.Matched, notes = JsonSerializer.Deserialize<JsonElement>(r.ItemsJson) }).ToList();
     }
 
@@ -280,6 +282,10 @@ public sealed class AgentMemoryService
             suggestion = n.SuggestionJson == null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(n.SuggestionJson),
         }).ToList();
     }
+
+    /// <summary>Notes or read receipts seen in bulk: who, whose and when, never what they say.</summary>
+    private Task AuditViewAsync(MemoryCaller c, long agent, string action, CancellationToken ct) =>
+        _audit.WriteAsync(c.CompanyId, "agentmemory", agent.ToString(), c.UserId, action, true, null, collapse: false, ct: ct);
 
     private Task AuditAsync(MemoryCaller c, string action, AgentMemoryDb note, CancellationToken ct) =>
         _audit.WriteAsync(c.CompanyId, "memory", note.Id.ToString(), c.UserId, action, true, null, collapse: false, ct: ct);

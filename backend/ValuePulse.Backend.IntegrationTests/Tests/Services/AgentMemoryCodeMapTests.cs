@@ -121,10 +121,37 @@ public sealed class AgentMemoryCodeMapTests : IDisposable
     [InlineData("-----BEGIN RSA PRIVATE KEY-----\nabc")]
     [InlineData("use ghp_abcdefghijklmnopqrstuvwxyz012345")]
     [InlineData("password = hunter2hunter2")]
+    [InlineData("DB_PASSWORD=hunter2hunter2")]
+    [InlineData("export AWS_SECRET_ACCESS_KEY=factoryTestNotARealKey0123456789")]
+    [InlineData("{\"password\": \"hunter2hunter2\"}")]
+    [InlineData("'db_password': 'hunter2hunter2'")]
+    [InlineData("\"SecretAccessKey\" : \"factoryTestNotARealKey0123456789\"")]
+    [InlineData("\"clientSecret\":\"factory-test-value\"")]
     public async Task A_note_holding_a_secret_is_refused_and_not_stored(string text)
     {
         Assert.Equal(400, await Status(() => _memory.CreateAsync(Agent, Note("Login", text), default)));
         Assert.Empty(await _db.AgentMemories.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("The DB_PASSWORD variable is set by the deployment.")]
+    [InlineData("Password: ask the owner.")]
+    [InlineData("{\"password\": \"\"}")]
+    public void Talking_about_a_password_is_not_a_secret(string text) => Assert.Null(SecretScan.Find(text));
+
+    [Fact]
+    public async Task Viewing_notes_or_receipts_in_bulk_is_audited_without_their_content()
+    {
+        await _memory.CreateAsync(Agent, Note("Invoice rounding", "Round per line."), default);
+
+        await _memory.ListAsync(Person, Atlas, "rounding", null, false, default);
+        await _memory.ListAsync(CompanyAdmin, Atlas, null, null, true, default);
+        await _memory.ReadsAsync(CompanyAdmin, Atlas, default);
+        Assert.Equal(404, await Status(() => _memory.ListAsync(Outsider, Atlas, null, null, false, default)));
+
+        var views = (await _db.AccessEvents.ToListAsync()).Where(e => e.ResourceKind == "agentmemory").OrderBy(e => e.Id).ToList();
+        Assert.Equal(new[] { $"{Owner} memory.list", $"{Admin} memory.list", $"{Admin} memory.receipts" }, views.Select(e => $"{e.UserId} {e.Action}"));
+        Assert.All(views, e => { Assert.Equal(Atlas.ToString(), e.ResourceId); Assert.Null(e.Detail); });
     }
 
     [Theory]

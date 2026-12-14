@@ -30,6 +30,8 @@ public static class AuditSentence
         var m = method.ToLowerInvariant();
 
         if (action == "memory.recall") return "Recalled agent memory for a task";
+        if (action == "memory.list") return "Viewed an agent's memory notes";
+        if (action == "memory.receipts") return "Viewed an agent's memory read receipts";
         if (action.StartsWith("memory.", StringComparison.Ordinal) && kind == "memory")
             return (m switch
             {

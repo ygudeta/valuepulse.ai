@@ -172,6 +172,7 @@ export const $V = {
             workflows: "/workflows",
             collab: "/collab",
             collabapp: "/collab/:app",
+            work: "/work",
             workiq: "/workiq",
             workiqfile: "/workiq/file/:id",
             workiqpublic: "/w/:token",

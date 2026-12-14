@@ -110,7 +110,7 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
             },
             // what people ask and where answers fall short: only for people who manage the product (the API checks too)
             answerQuality: {
-                label: $L.l6786,
+                label: $L.l13100,
                 icon: $A.icons.ui.chartHistogram,
                 component: ProductAnswerInsights,
                 state: $U.http.document({

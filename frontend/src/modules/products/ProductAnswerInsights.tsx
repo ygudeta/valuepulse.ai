@@ -24,9 +24,9 @@ interface ProductAnswerInsights {
 const threadHref = (l: NonNullable<Link>) => `/?thread=${encodeURIComponent(l.threadId)}`;
 
 /** Trend and status are words as well as symbols (never colour only). */
-const trendLabel = (t: string) => ({ new: $L.l6797, up: $L.l6798, down: $L.l6799, steady: $L.l6800 })[t] ?? t;
+const trendLabel = (t: string) => ({ new: $L.l13111, up: $L.l13112, down: $L.l13113, steady: $L.l13114 })[t] ?? t;
 const trendIcon = (t: string) => ({ new: "✦", up: "▲", down: "▼", steady: "■" })[t] ?? "";
-const reasonLabel = (r: string) => (r == "empty_result" ? $L.l6805 : $L.l6806);
+const reasonLabel = (r: string) => (r == "empty_result" ? $L.l13119 : $L.l13120);
 
 /**
  * What people ask about this data product and where answers fell short: top questions with their trend, no-data and
@@ -51,7 +51,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                 .finally(() => m.redraw());
         },
         openDraft = (g: { term: string; example: string }) =>
-            (draft = { term: g.term, text: `**${g.term.charAt(0).toUpperCase()}${g.term.slice(1)}**: \n\n_${$L.l6811.replace("%q%", g.example)}_` }),
+            (draft = { term: g.term, text: `**${g.term.charAt(0).toUpperCase()}${g.term.slice(1)}**: \n\n_${$L.l13125.replace("%q%", g.example)}_` }),
         /** The existing glossary path: read the current text, add the confirmed entry, save the whole glossary. */
         confirm = async () => {
             if (!draft || !draft.text.trim()) return;
@@ -66,12 +66,12 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                     body: { content: `${content}${content.trim() ? "\n\n" : ""}${draft.text.trim()}` },
                     background: true,
                 } as any);
-                $U.toast.open({ type: "success", message: $L.l6812 });
+                $U.toast.open({ type: "success", message: $L.l13126 });
                 const done = draft.term;
                 draft = null;
                 if (data) data.glossaryGaps = data.glossaryGaps.filter((g) => g.term != done);
             } catch {
-                $U.toast.open({ type: "warning", message: $L.l6814 });
+                $U.toast.open({ type: "warning", message: $L.l13128 });
             } finally {
                 saving = false;
                 m.redraw();
@@ -80,7 +80,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
         linkTo = (l: Link, answer: boolean) =>
             l && (
                 <a class="vp:btn vp:btn-xs vp:btn-ghost" href={threadHref(l)} target="_blank" rel="noopener">
-                    {answer && l.answerId ? $L.l6794 : $L.l6795}
+                    {answer && l.answerId ? $L.l13108 : $L.l13109}
                 </a>
             );
     load();
@@ -90,8 +90,8 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
             const max = Math.max(1, ...(d?.trend.map((p) => p.questions) ?? [1]));
             return (
                 <div class="ProductAnswerInsights" data-answer-insights>
-                    <p data-insights-intro>{$L.l6787}</p>
-                    <div class="vp:join" role="group" aria-label={$L.l6816} data-insights-period>
+                    <p data-insights-intro>{$L.l13101}</p>
+                    <div class="vp:join" role="group" aria-label={$L.l13130} data-insights-period>
                         {[7, 30, 90].map((n) => (
                             <button
                                 type="button"
@@ -99,13 +99,13 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                 aria-pressed={days == n ? "true" : "false"}
                                 onclick={() => ((days = n), load())}
                             >
-                                {$L.l6793.replace("%n%", String(n))}
+                                {$L.l13107.replace("%n%", String(n))}
                             </button>
                         ))}
                     </div>
                     {failed ? (
                         <p role="alert" data-insights-error>
-                            {$L.l6814}
+                            {$L.l13128}
                         </p>
                     ) : !d ? (
                         <div class="vp:skeleton vp:h-40" />
@@ -113,23 +113,23 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                         <>
                             <ul data-insights-totals>
                                 <li>
-                                    <b>{d.totals.questions}</b> {$L.l6815}
+                                    <b>{d.totals.questions}</b> {$L.l13129}
                                 </li>
                                 <li>
-                                    <b>{d.totals.noData}</b> {$L.l6805}
+                                    <b>{d.totals.noData}</b> {$L.l13119}
                                 </li>
                                 <li>
-                                    <b>{d.totals.lowConfidence}</b> {$L.l6806}
+                                    <b>{d.totals.lowConfidence}</b> {$L.l13120}
                                 </li>
                                 <li>
-                                    <b>{d.totals.thumbsDown}</b> {$L.l6790}
+                                    <b>{d.totals.thumbsDown}</b> {$L.l13104}
                                 </li>
                             </ul>
 
                             <section aria-labelledby="ins-top">
-                                <h4 id="ins-top">{$L.l6788}</h4>
+                                <h4 id="ins-top">{$L.l13102}</h4>
                                 {!d.topQuestions.length ? (
-                                    <p data-insights-empty>{$L.l6801}</p>
+                                    <p data-insights-empty>{$L.l13115}</p>
                                 ) : (
                                     <ul data-insights-list="top">
                                         {d.topQuestions.map((q) => (
@@ -137,7 +137,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                                 <span>
                                                     <b>{q.question}</b>
                                                     <small>
-                                                        {$L.l6807.replace("%n%", String(q.count))} ·{" "}
+                                                        {$L.l13121.replace("%n%", String(q.count))} ·{" "}
                                                         <span data-trend={q.trend}>
                                                             <span aria-hidden="true">{trendIcon(q.trend)} </span>
                                                             {trendLabel(q.trend)}
@@ -152,9 +152,9 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                             </section>
 
                             <section aria-labelledby="ins-attention">
-                                <h4 id="ins-attention">{$L.l6789}</h4>
+                                <h4 id="ins-attention">{$L.l13103}</h4>
                                 {!d.needsAttention.length ? (
-                                    <p data-insights-empty>{$L.l6802}</p>
+                                    <p data-insights-empty>{$L.l13116}</p>
                                 ) : (
                                     <ul data-insights-list="attention">
                                         {d.needsAttention.map((a) => (
@@ -162,7 +162,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                                 <span>
                                                     <b>{a.question}</b>
                                                     <small>
-                                                        {reasonLabel(a.reason)} · {$L.l6807.replace("%n%", String(a.count))}
+                                                        {reasonLabel(a.reason)} · {$L.l13121.replace("%n%", String(a.count))}
                                                     </small>
                                                 </span>
                                                 {linkTo(a.link, true)}
@@ -173,9 +173,9 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                             </section>
 
                             <section aria-labelledby="ins-feedback">
-                                <h4 id="ins-feedback">{$L.l6790}</h4>
+                                <h4 id="ins-feedback">{$L.l13104}</h4>
                                 {!d.feedback.length ? (
-                                    <p data-insights-empty>{$L.l6803}</p>
+                                    <p data-insights-empty>{$L.l13117}</p>
                                 ) : (
                                     <ul data-insights-list="feedback">
                                         {d.feedback.map((f) => (
@@ -184,7 +184,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                                     <b>{f.question}</b>
                                                     {f.comment && <q>{f.comment}</q>}
                                                     <small>
-                                                        {f.status == "reviewed" ? $L.l1824 : $L.l6813} · {new Date(f.createdAt).toLocaleDateString()}
+                                                        {f.status == "reviewed" ? $L.l1824 : $L.l13127} · {new Date(f.createdAt).toLocaleDateString()}
                                                     </small>
                                                 </span>
                                                 {linkTo(f.link, true)}
@@ -195,9 +195,9 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                             </section>
 
                             <section aria-labelledby="ins-glossary">
-                                <h4 id="ins-glossary">{$L.l6791}</h4>
+                                <h4 id="ins-glossary">{$L.l13105}</h4>
                                 {!d.glossaryGaps.length ? (
-                                    <p data-insights-empty>{$L.l6804}</p>
+                                    <p data-insights-empty>{$L.l13118}</p>
                                 ) : (
                                     <ul data-insights-list="glossary">
                                         {d.glossaryGaps.map((g) => (
@@ -205,12 +205,12 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                                 <span>
                                                     <b>{g.term}</b>
                                                     <small>
-                                                        {$L.l6807.replace("%n%", String(g.count))} · {$L.l6811.replace("%q%", g.example)}
+                                                        {$L.l13121.replace("%n%", String(g.count))} · {$L.l13125.replace("%q%", g.example)}
                                                     </small>
                                                 </span>
                                                 {canEditGlossary() && (
                                                     <button type="button" class="vp:btn vp:btn-xs vp:btn-primary" data-add-glossary onclick={() => openDraft(g)}>
-                                                        {$L.l6796}
+                                                        {$L.l13110}
                                                     </button>
                                                 )}
                                             </li>
@@ -219,12 +219,12 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                 )}
                                 {draft && (
                                     <div data-glossary-draft role="group" aria-labelledby="ins-draft">
-                                        <h5 id="ins-draft">{$L.l6808}</h5>
-                                        <p>{$L.l6809}</p>
+                                        <h5 id="ins-draft">{$L.l13122}</h5>
+                                        <p>{$L.l13123}</p>
                                         <textarea
                                             class="vp:textarea vp:w-full"
                                             rows={5}
-                                            aria-label={$L.l6808}
+                                            aria-label={$L.l13122}
                                             value={draft.text}
                                             oninput={(e: Event) => draft && (draft.text = (e.target as HTMLTextAreaElement).value)}
                                         />
@@ -233,7 +233,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                                                 {$L.l080}
                                             </button>
                                             <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" data-confirm-glossary disabled={saving} onclick={confirm}>
-                                                {$L.l6810}
+                                                {$L.l13124}
                                             </button>
                                         </div>
                                     </div>
@@ -241,7 +241,7 @@ export const ProductAnswerInsights: m.ClosureComponent<ProductAnswerInsights> = 
                             </section>
 
                             <section aria-labelledby="ins-trend">
-                                <h4 id="ins-trend">{$L.l6792}</h4>
+                                <h4 id="ins-trend">{$L.l13106}</h4>
                                 <ul data-insights-trend>
                                     {d.trend.map((p) => (
                                         <li title={`${p.date}: ${p.questions} / ${p.problems}`}>

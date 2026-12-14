@@ -35,10 +35,17 @@ public static partial class WorkFiles
                 "figures" => v.Figures.Count > 0,
                 "chart" => v.Chart != null && (v.Chart.FromTable == null ? v.Chart.Categories.Count > 1 && v.Chart.Series.Count > 0 : FillChart(v.Chart, tables)),
                 "table" => FillTable(v, tables),
+                "media" => !string.IsNullOrWhiteSpace(v.MediaName) && IsFileLink(v.MediaUrl, out _),
                 _ => false,
             }).ToList();
         EnsureCharts(doc, tables);
     }
+
+    /// <summary>A media link is a WorkIQ file page on the web: a document can carry what an agent wrote, so no other scheme or page is made clickable.</summary>
+    private static bool IsFileLink(string? url, out Uri? link) =>
+        Uri.TryCreate(url, UriKind.Absolute, out link)
+        && (link.Scheme == Uri.UriSchemeHttps || link.Scheme == Uri.UriSchemeHttp)
+        && link.AbsolutePath.StartsWith("/workiq/file/", StringComparison.Ordinal);
 
     /// <summary>
     /// A report shows at least two charts when its data allows (data-rich-work: 2–4). The writer sometimes asks for one;
@@ -256,6 +263,40 @@ public static partial class WorkFiles
                     if (body.LastChild is W.Table dt)
                         foreach (var para in dt.Descendants<W.Paragraph>())
                             (para.ParagraphProperties ??= new W.ParagraphProperties()).KeepNext = new W.KeepNext();
+                    break;
+                }
+            case "media" when !string.IsNullOrWhiteSpace(v.MediaName) && IsFileLink(v.MediaUrl, out var mediaUri):
+                {
+                    // Word cannot play WorkIQ media: it keeps a poster picture (video) and a link, named after the file, to the viewer
+                    if (!string.IsNullOrWhiteSpace(v.Poster))
+                    {
+                        byte[]? png = null;
+                        try { png = Convert.FromBase64String(v.Poster); } catch (FormatException) { }
+                        if (png is { Length: > 0 })
+                        {
+                            var img = main.AddImagePart(ImagePartType.Png);
+                            using (var ps = new MemoryStream(png)) img.FeedData(ps);
+                            var rid = main.GetIdOfPart(img);
+                            var id = ++drawings;
+                            long cx = 4572000, cy = 2571750; // 16:9, 5 x 2.8125 in
+                            var alt = System.Security.SecurityElement.Escape(v.MediaName);
+                            body.Append(new W.Paragraph(
+                                "<w:p xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+                                "<w:pPr><w:keepNext/><w:spacing w:before=\"0\" w:after=\"40\"/></w:pPr><w:r><w:drawing>" +
+                                $"<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>" +
+                                $"<wp:docPr id=\"{id}\" name=\"Poster {id}\" descr=\"{alt}\"/><wp:cNvGraphicFramePr/>" +
+                                "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+                                $"<pic:pic><pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"Poster {id}\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+                                $"<pic:blipFill><a:blip r:embed=\"{rid}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+                                $"<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>" +
+                                "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"));
+                        }
+                    }
+                    var rel = main.AddHyperlinkRelationship(mediaUri!, true);
+                    body.Append(new W.Paragraph(
+                        new W.ParagraphProperties(new W.SpacingBetweenLines { After = "120" }),
+                        new W.Hyperlink(new W.Run(new W.RunProperties(new W.Color { Val = Primary }, new W.Underline { Val = W.UnderlineValues.Single }),
+                            new W.Text("Watch: " + v.MediaName) { Space = SpaceProcessingModeValues.Preserve })) { Id = rel.Id }));
                     break;
                 }
         }

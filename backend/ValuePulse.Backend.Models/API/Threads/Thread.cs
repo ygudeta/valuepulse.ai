@@ -98,6 +98,10 @@ namespace ValuePulse.Backend.Models.API.Threads
         [JsonPropertyName("qualityReason")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string QualityReason { get; set; }
+
+        /// <summary>"denied" when the server's answer is a refusal, so the audit log can say so; never sent to the client</summary>
+        [JsonIgnore]
+        public string AuditResult { get; set; }
     }
 
     public class ConversationRoute

@@ -3,6 +3,7 @@
 Screen recordings and screenshots for pull requests made by the AI factory. Open a folder to see its before/after recordings; each links to its pull request.
 
 - [Every number in an answer or dashboard shows where it came from](feat-eng-ai-agents-traceable-numbers/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/23)
+- [Dashboards of the work agents and people completed](feat-eng-bi-viz-agent-work-dashboards/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/51)
 - [Meet with AI agents: status updates by voice in CollabIQ meetings](feat-eng-collab-agents-in-meetings/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/25)
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)

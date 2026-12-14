@@ -335,22 +335,24 @@
         object-fit: cover;
         border-radius: 0.5rem;
     }
-    /* the status menu: the keyboard and screen-reader way to move a card; quiet until hovered or focused */
+    /* the status menu: the keyboard and screen-reader way to move a card. Cards stay compact: it is shown only
+       while it has focus, and readers, who cannot move cards, don't get it at all */
+    [data-card-status]:not(:focus-within) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    [data-card-status]:has(select:disabled) {
+        display: none;
+    }
     [data-card-status] select {
-        margin-top: 0.375rem;
         width: auto;
         min-height: 1.5rem;
         height: 1.5rem;
         padding-block: 0;
         font-size: 0.6875rem;
-        border-color: transparent;
-        background-color: transparent;
-        opacity: 0.75;
-    }
-    [data-card]:hover [data-card-status] select,
-    [data-card-status] select:focus-visible {
-        border-color: var(--color-base-300);
-        opacity: 1;
     }
     [data-card-tools] {
         position: absolute;

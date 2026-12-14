@@ -69,7 +69,7 @@ public sealed class WorkIqNotify
             var html = Card($"{E(from.Name)} shared a {noun}",
                 $"{E(from.Name)} ({E(fromAddress)}) has invited you to <b>{Verb(role)}</b> the following {noun}:",
                 Icon(f.Kind, f.Name), f.Name, message, "Open", $"{App}/workiq/file/{f.Id}");
-            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = $"{(f.Kind == "folder" ? "Folder" : char.ToUpper(noun[0]) + noun[1..])} shared with you: \"{f.Name}\"", Html = html }, ct);
+            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { Automated = true,To = new() { toAddress }, Subject = $"{(f.Kind == "folder" ? "Folder" : char.ToUpper(noun[0]) + noun[1..])} shared with you: \"{f.Name}\"", Html = html }, ct);
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -94,7 +94,7 @@ public sealed class WorkIqNotify
             var html = Card($"{E(from.Name)} is requesting access",
                 $"{E(from.Name)} ({E(from.Email)}) is asking to <b>{Verb(role)}</b> the following {noun}. Open its sharing settings to add them:",
                 Icon(f.Kind, f.Name), f.Name, message, "Open sharing settings", $"{App}/workiq/file/{f.Id}?share={fromUserId}&role={role}");
-            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { ownerAddress }, Subject = $"Share request for \"{f.Name}\"", Html = html }, ct);
+            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { Automated = true,To = new() { ownerAddress }, Subject = $"Share request for \"{f.Name}\"", Html = html }, ct);
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -119,7 +119,7 @@ public sealed class WorkIqNotify
             var html = Card("Request declined",
                 $"{E(from.Name)} declined your request to access this {noun}. You can ask again if you still need it.",
                 Icon(f.Kind, f.Name), f.Name, message, "Open WorkIQ", $"{App}/workiq");
-            await _mail.SendAsync(companyId, ownerId, new CollabSendInput { To = new() { toAddress }, Subject = $"Request declined: \"{f.Name}\"", Html = html }, ct);
+            await _mail.SendAsync(companyId, ownerId, new CollabSendInput { Automated = true,To = new() { toAddress }, Subject = $"Request declined: \"{f.Name}\"", Html = html }, ct);
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -161,7 +161,7 @@ public sealed class WorkIqNotify
             body.Append($"<div style=\"background:#f1f3f4;border-radius:8px;padding:12px 14px;margin:0 0 20px\"><b style=\"font-size:13px\">{E(from.Name)}</b><p style=\"font-size:14px;line-height:20px;margin:6px 0 0;white-space:pre-wrap\">{E(text)}</p></div>");
             body.Append($"<a href=\"{E(threadId == Guid.Empty ? $"{App}/workiq/file/{f.Id}" : $"{App}/workiq/file/{f.Id}?comment={threadId}")}\" style=\"display:inline-block;background:#1a73e8;color:#fff;text-decoration:none;padding:9px 24px;border-radius:4px;font-size:14px;font-weight:500\">{(why == "assigned" ? "Open action item" : "Open")}</a>");
             body.Append("<p style=\"color:#5f6368;font-size:12px;margin:22px 0 0\">You got this because of a comment in WorkIQ. Reply in the file.</p></div>");
-            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = body.ToString() }, ct);
+            await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { Automated = true,To = new() { toAddress }, Subject = subject, Html = body.ToString() }, ct);
             return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -187,7 +187,7 @@ public sealed class WorkIqNotify
             {
                 var toAddress = await MailboxOfAsync(companyId, to, ct);
                 if (toAddress == null) continue;
-                await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { To = new() { toAddress }, Subject = subject, Html = html }, ct);
+                await _mail.SendAsync(companyId, fromUserId, new CollabSendInput { Automated = true,To = new() { toAddress }, Subject = subject, Html = html }, ct);
                 sent++;
             }
         }

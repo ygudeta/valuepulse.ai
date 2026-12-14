@@ -219,6 +219,9 @@ public sealed class AgentActionScope
         }
         if (IsActionStep(action) || action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
             return detail;
+        // a queued request's trail is found by "event N": keep that reference, never what follows it
+        if (action.StartsWith("agent.") && Regex.Match(detail, "^event [0-9]+(?=:|$)") is { Success: true } request)
+            return request.Value;
         var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
         return name.Success ? name.Value + "}" : null;
     }

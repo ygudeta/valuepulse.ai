@@ -8,6 +8,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
+import { AgentReceipts } from "@elements/AgentReceipts";
 
 const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
 const EMOJI = [
@@ -1253,6 +1254,8 @@ export const CollabChat: m.ClosureComponent = () => {
                     {prods.length > 0 && (
                         <div data-product-cards>{prods.map(([id, name]) => ProductCard(id, name))}</div>
                     )}
+                    {/* only a mention or one's own message (a direct message) can have woken an agent */}
+                    {(mine || msg.body.includes("(user:")) && m(AgentReceipts, { kind: "chat", refId: String(msg.id) })}
                     {unfurls(msg.body)}
                     {msg.links && msg.links.length > 0 && (
                         <div data-msg-links>{msg.links.map((l) => linkChip(msg, l))}</div>

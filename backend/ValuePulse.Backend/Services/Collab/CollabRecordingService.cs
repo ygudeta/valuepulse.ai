@@ -245,7 +245,7 @@ public sealed class CollabRecordingService
             if (_cfg["Collab:AppUrl"] is { Length: > 0 } app)
                 html.Append($"<p><a href=\"{app.TrimEnd('/')}/collab/recordings?r={r.Id}\">Open the recording, transcript and full notes in CollabIQ</a></p>");
             var mail = _scopes.CreateScope().ServiceProvider.GetRequiredService<CollabMailService>();
-            await mail.SendAsync(r.CompanyId, r.UserId, new CollabSendInput { To = to, Subject = $"Notes: {meeting.Title}", Html = html.ToString() }, ct);
+            await mail.SendAsync(r.CompanyId, r.UserId, new CollabSendInput { Automated = true,To = to, Subject = $"Notes: {meeting.Title}", Html = html.ToString() }, ct);
         }
         catch (Exception ex) { _log.LogWarning("CollabIQ: notes for {Id} not emailed: {Message}", r.Id, ex.Message); }
     }

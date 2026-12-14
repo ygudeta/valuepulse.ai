@@ -35,13 +35,13 @@ describe("Work page", () => {
         return root!;
     };
 
-    test("the board has four columns; only agents carry the AI agent badge; every card has a status menu", async () => {
+    test("the board has four columns; only agents carry the AI agent badge; every card has a Move to menu", async () => {
         const page = await open(true);
         expect([...page.querySelectorAll("[data-column]")].map((c) => c.getAttribute("data-column"))).toEqual(["Backlog", "InProgress", "InReview", "Done"]);
         expect(page.querySelector('[data-card="AIF-1"] [data-agent-badge]')?.textContent).toBe("AI agent");
         expect(page.querySelector('[data-card="AIF-2"] [data-agent-badge]')).toBeNull();
         expect(page.querySelector('[data-column="InReview"] [data-card="AIF-2"]')).not.toBeNull();
-        expect(page.querySelector('[aria-label="Status of AIF-1"]')).not.toBeNull();
+        expect(page.querySelector('[aria-label="Move AIF-1"]')).not.toBeNull();
         expect(page.textContent).toContain("New work item");
         expect(page.textContent).toContain("Agent actions only");
     });
@@ -49,7 +49,7 @@ describe("Work page", () => {
     test("a reader sees the board but no way to create or move items", async () => {
         const page = await open(false);
         expect(page.querySelector('[data-card="AIF-1"]')?.getAttribute("draggable")).toBe("false");
-        expect((page.querySelector('[aria-label="Status of AIF-1"]') as HTMLSelectElement).disabled).toBe(true);
+        expect(page.querySelector('[aria-label="Move AIF-1"]')).toBeNull();
         expect(page.textContent).not.toContain("New work item");
         expect(page.textContent).not.toContain("New project");
         expect(page.textContent).not.toContain("Agent actions only");

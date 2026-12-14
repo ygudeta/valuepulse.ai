@@ -3,6 +3,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+import { AgentReceipts } from "@elements/AgentReceipts";
 
 export type CommentAnchor = {
     kind: "word" | "cell" | "slide" | "page" | "file";
@@ -625,6 +626,7 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                                     )}
                                     {first && commentView(first, t, true)}
                                     {replies.map((c) => commentView(c, t, false))}
+                                    {!t.inFile && t.assignee && m(AgentReceipts, { kind: "comment", refId: t.id })}
                                     {t.resolved && t.resolvedBy && (
                                         <div data-cm-resolved>
                                             <i class="vp:i-[solar--check-circle-bold]" />

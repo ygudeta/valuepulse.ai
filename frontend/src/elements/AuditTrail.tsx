@@ -64,6 +64,10 @@ const changeLabels: Record<string, string> = {
     "grant.update": "Changed access",
     "grant.revoke": "Revoked access",
     "grant.expire": "Shortened access",
+    "request.create": "Requested access",
+    "request.withdraw": "Withdrew request",
+    "request.approve": "Approved request",
+    "request.reject": "Rejected request",
 };
 
 /** Databricks audit actions in plain words. */

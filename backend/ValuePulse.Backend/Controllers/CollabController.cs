@@ -16,16 +16,35 @@ public class CollabController : ControllerBase
     private readonly CollabRecordingService _rec;
     private readonly ICurrentUserContext _user;
     private readonly CollabAgentService _agents;
+    private readonly ILogger<CollabController>? _log;
 
-    public CollabController(CollabService svc, CollabMailService mail, CollabChatService chat, CollabRecordingService rec, ICurrentUserContext user, CollabAgentService agents)
-    { _svc = svc; _mail = mail; _chat = chat; _rec = rec; _user = user; _agents = agents; }
+    public CollabController(CollabService svc, CollabMailService mail, CollabChatService chat, CollabRecordingService rec, ICurrentUserContext user, CollabAgentService agents, ILogger<CollabController>? log = null)
+    { _svc = svc; _mail = mail; _chat = chat; _rec = rec; _user = user; _agents = agents; _log = log; }
 
     private long C => _user.CompanyId;
     private long U => _user.UserId;
 
-    private async Task<ActionResult> Run<T>(Func<Task<T>> f)
+    private Task<ActionResult> Run<T>(Func<Task<T>> f) => Guard(async () => Ok(await f()));
+
+    /// <summary><see cref="Run{T}"/> for the mail endpoints: a mail server that drops or breaks the connection is a
+    /// plain 503. Only there, so an I/O error or timeout elsewhere isn't blamed on mail.</summary>
+    private Task<ActionResult> Mail<T>(Func<Task<T>> f) => GuardMail(async () => Ok(await f()));
+
+    private async Task<ActionResult> GuardMail(Func<Task<ActionResult>> f)
     {
-        try { return Ok(await f()); }
+        try { return await Guard(f); }
+        catch (Exception ex) when (ex is MailKit.ProtocolException or MailKit.ServiceNotConnectedException or System.IO.IOException or TimeoutException)
+        {
+            _log?.LogWarning(ex, "Mail server failure");
+            var problem = new ProblemDetails { Status = 503, Title = "Service Unavailable" };
+            problem.Extensions["message"] = "The mail server isn't reachable.";
+            return new ObjectResult(problem) { StatusCode = 503, ContentTypes = { "application/problem+json" } };
+        }
+    }
+
+    private async Task<ActionResult> Guard(Func<Task<ActionResult>> f)
+    {
+        try { return await f(); }
         catch (CollabException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
         catch (MailKit.Security.AuthenticationException) { return StatusCode(502, new { message = "The mail server refused ValuePulse's sign-in." }); }
         catch (System.Net.Sockets.SocketException) { return StatusCode(502, new { message = "The mail server isn't reachable." }); }
@@ -100,43 +119,40 @@ public class CollabController : ControllerBase
     // ---- mail ----
 
     [HttpGet("mail/mailbox")]
-    public Task<ActionResult> Mailbox(CancellationToken ct) => Run(() => _mail.MailboxAsync(C, U, false, null, ct));
+    public Task<ActionResult> Mailbox(CancellationToken ct) => Mail(() => _mail.MailboxAsync(C, U, false, null, ct));
 
     [HttpPost("mail/mailbox")]
-    public Task<ActionResult> CreateMailbox([FromBody] CollabMailboxInput p, CancellationToken ct) => Run(() => _mail.MailboxAsync(C, U, true, p.Name, ct));
+    public Task<ActionResult> CreateMailbox([FromBody] CollabMailboxInput p, CancellationToken ct) => Mail(() => _mail.MailboxAsync(C, U, true, p.Name, ct));
 
     [HttpGet("mail/folders")]
-    public Task<ActionResult> Folders(CancellationToken ct) => Run(() => _mail.FoldersAsync(C, U, ct));
+    public Task<ActionResult> Folders(CancellationToken ct) => Mail(() => _mail.FoldersAsync(C, U, ct));
 
     [HttpGet("mail/messages")]
     public Task<ActionResult> Messages([FromQuery] string? folder, [FromQuery] string? q, [FromQuery] int page, CancellationToken ct) =>
-        Run(() => _mail.MessagesAsync(C, U, folder, q, page, ct));
+        Mail(() => _mail.MessagesAsync(C, U, folder, q, page, ct));
 
     [HttpGet("mail/message")]
-    public Task<ActionResult> Message([FromQuery] string? folder, [FromQuery] uint uid, CancellationToken ct) => Run(() => _mail.MessageAsync(C, U, folder, uid, ct));
+    public Task<ActionResult> Message([FromQuery] string? folder, [FromQuery] uint uid, CancellationToken ct) => Mail(() => _mail.MessageAsync(C, U, folder, uid, ct));
 
     [HttpGet("mail/attachment")]
-    public async Task<ActionResult> Attachment([FromQuery] string? folder, [FromQuery] uint uid, [FromQuery] int index, CancellationToken ct)
-    {
-        try { var (s, name, type) = await _mail.AttachmentAsync(C, U, folder, uid, index, ct); return File(s, type, name); }
-        catch (CollabException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
-    }
+    public Task<ActionResult> Attachment([FromQuery] string? folder, [FromQuery] uint uid, [FromQuery] int index, CancellationToken ct) =>
+        GuardMail(async () => { var (s, name, type) = await _mail.AttachmentAsync(C, U, folder, uid, index, ct); return File(s, type, name); });
 
     [HttpPost("mail/act")]
-    public Task<ActionResult> Act([FromBody] CollabMailActInput p, CancellationToken ct) => Run(() => _mail.ActAsync(C, U, p.Folder, p.Uids, p.Action, ct));
+    public Task<ActionResult> Act([FromBody] CollabMailActInput p, CancellationToken ct) => Mail(() => _mail.ActAsync(C, U, p.Folder, p.Uids, p.Action, ct));
 
     [HttpGet("mail/conversation")]
-    public Task<ActionResult> Conversation([FromQuery] string? folder, [FromQuery] uint uid, CancellationToken ct) => Run(() => _mail.ConversationAsync(C, U, folder, uid, ct));
+    public Task<ActionResult> Conversation([FromQuery] string? folder, [FromQuery] uint uid, CancellationToken ct) => Mail(() => _mail.ConversationAsync(C, U, folder, uid, ct));
 
     [HttpGet("mail/snoozes")]
-    public Task<ActionResult> Snoozes(CancellationToken ct) => Run(() => _mail.SnoozesAsync(C, U, ct));
+    public Task<ActionResult> Snoozes(CancellationToken ct) => Mail(() => _mail.SnoozesAsync(C, U, ct));
 
     // ---- PulseIQ briefs ----
     [HttpPost("mail/catchup")]
-    public Task<ActionResult> MailCatchUp(CancellationToken ct) => Run(() => _mail.CatchUpAsync(C, U, ct));
+    public Task<ActionResult> MailCatchUp(CancellationToken ct) => Mail(() => _mail.CatchUpAsync(C, U, ct));
 
     [HttpGet("mail/replies")]
-    public Task<ActionResult> ReplyIdeas([FromQuery] string? folder, [FromQuery] uint uid, CancellationToken ct) => Run(async () => (object)await _mail.ReplyIdeasAsync(C, U, folder, uid, ct));
+    public Task<ActionResult> ReplyIdeas([FromQuery] string? folder, [FromQuery] uint uid, CancellationToken ct) => Mail(async () => (object)await _mail.ReplyIdeasAsync(C, U, folder, uid, ct));
 
     [HttpPost("chat/channels/{id:guid}/catchup")]
     public Task<ActionResult> ChatCatchUp(Guid id, CancellationToken ct) => Run(() => _chat.CatchUpAsync(C, U, id, ct));
@@ -152,15 +168,15 @@ public class CollabController : ControllerBase
         Run(() => _svc.NotesSettingsAsync(C, U, id, b.AutoNotes, b.NotesTo, b.Language, b.Future, ct));
 
     [HttpPost("mail/draft")]
-    public Task<ActionResult> Draft([FromBody] CollabDraftInput p, CancellationToken ct) => Run(() => _mail.DraftAsync(C, U, p, ct));
+    public Task<ActionResult> Draft([FromBody] CollabDraftInput p, CancellationToken ct) => Mail(() => _mail.DraftAsync(C, U, p, ct));
 
     [HttpPost("mail/attachment/save")]
     public Task<ActionResult> SaveAttachment([FromQuery] string? folder, [FromQuery] uint uid, [FromQuery] int index, CancellationToken ct) =>
-        Run(() => _mail.SaveAttachmentAsync(C, U, folder, uid, index, ct));
+        Mail(() => _mail.SaveAttachmentAsync(C, U, folder, uid, index, ct));
 
     [HttpPost("mail/send")]
     [RequestSizeLimit(40L * 1024 * 1024)]
-    public Task<ActionResult> Send([FromBody] CollabSendInput p, CancellationToken ct) => Run(() => _mail.SendAsync(C, U, p, ct));
+    public Task<ActionResult> Send([FromBody] CollabSendInput p, CancellationToken ct) => Mail(() => _mail.SendAsync(C, U, p, ct));
 
     // ---- chat ----
 

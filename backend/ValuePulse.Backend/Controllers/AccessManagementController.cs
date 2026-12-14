@@ -94,6 +94,8 @@ public sealed partial class AccessManagementController : ControllerBase
         ["users:userUpdate"] = "Edit people: status, department, and (with role rights) their roles.",
         ["governance:governancePage"] = "Open Governance: access risk, settings and reviews.",
         ["company:companyUpdate"] = "Edit company settings and departments.",
+        ["approvals:request"] = "Ask a person to approve an action, then wait for the answer (usually given to agent roles).",
+        ["approvals:decide"] = "Approve or reject what agents ask for, when named as an approver. Agents never can.",
         ["pulseiq:pulseiqAccess"] = "Use PulseIQ: chat, search the company's catalog (what they can see), keep their chat history.",
         ["pulseiq:pulseiqWeb"] = "Let PulseIQ search the public web.",
         ["pulseiq:pulseiqConnectors"] = "Connect their own apps (email, calendar, Drive…) and ask PulseIQ about them.",
@@ -179,7 +181,7 @@ public sealed partial class AccessManagementController : ControllerBase
                     key = p.Key, label = p.Label,
                     description = Special.GetValueOrDefault($"{sc.Key}:{p.Key}") ?? Describe(sc.Key, p.Key, p.Label),
                     sources = ea.Permissions.GetValueOrDefault($"{sc.Key}:{p.Key}") ?? new List<PermissionSource>(),
-                    canGrant = Can(sc.Key, p.Key),
+                    canGrant = DirectoryGuard.MayGrant(User, sc.Key, p.Key),
                 }),
             }),
             total = ea.Permissions.Count,
@@ -282,7 +284,7 @@ public sealed partial class AccessManagementController : ControllerBase
         {
             var existing = current.FirstOrDefault(x => x.Scope == scope && x.Permission == perm && x.Live);
             if (existing != null) { next.Add(existing); continue; }
-            if (!Can(scope, perm)) { missing.Add($"{scope}:{perm}"); continue; }
+            if (!DirectoryGuard.MayGrant(User, scope, perm)) { missing.Add($"{scope}:{perm}"); continue; }
             next.Add(new UserPermissionExtra { Scope = scope, Permission = perm, ExpiresAt = body.ExpiresAt, Reason = body.Reason, By = Me, At = DateTime.UtcNow });
         }
         if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));

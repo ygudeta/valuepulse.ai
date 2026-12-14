@@ -46,9 +46,9 @@ public sealed class AgentsController : ControllerBase
     }
 
     public sealed record CreatePayload(string? Name, string? Title, long RoleId, long? ResponsibleUserId, string? Responsibilities = null,
-        string? Voice = null, string? ExternalId = null, int? SecretDays = null);
+        string? Voice = null, string? ExternalId = null, int? SecretDays = null, long? SupervisorUserId = null);
     public sealed record UpdatePayload(string? Name = null, string? Title = null, long? RoleId = null, long? ResponsibleUserId = null,
-        string? Responsibilities = null, string? Voice = null, string? ExternalId = null, string? Status = null);
+        string? Responsibilities = null, string? Voice = null, string? ExternalId = null, string? Status = null, long? SupervisorUserId = null);
     public sealed record AvatarPayload(string? Image);
     public sealed record SecretPayload(string? Label, int? Days);
 
@@ -58,7 +58,8 @@ public sealed class AgentsController : ControllerBase
     public sealed record ActivityRow(DateTime At, string Event, string Actor, string? Detail);
     public sealed record AgentDto(string Id, string ClientId, string Name, string ShortName, string Title, RoleRef Role, PersonRef? Responsible,
         bool NeedsResponsible, string Responsibilities, string? Voice, string? ExternalId, string? Image, string Status, DateTime CreatedAt,
-        DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null);
+        DateTime? LastUsedAt, IReadOnlyList<SecretRow> Secrets, IReadOnlyList<string> ExtraAreas, IReadOnlyList<ActivityRow>? Activity = null,
+        PersonRef? Supervisor = null);
 
     private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
     private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate");
@@ -97,8 +98,21 @@ public sealed class AgentsController : ControllerBase
     private async Task<string?> ResponsibleProblemAsync(long? userId)
     {
         if (userId is not long id) return "Choose the person responsible for this agent.";
-        var ok = await _db.Users.AnyAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active");
-        return ok ? null : "The responsible person must be an active person in your company.";
+        return await IsActivePersonAsync(id) ? null : "The responsible person must be an active person in your company.";
+    }
+
+    private Task<bool> IsActivePersonAsync(long id) =>
+        _db.Users.AnyAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active");
+
+    /// <summary>The supervisor is optional (0 or nothing means none): they see the agent's approval requests.</summary>
+    private async Task<string?> SupervisorProblemAsync(long? userId) =>
+        userId is not > 0 || await IsActivePersonAsync(userId.Value) ? null : "The supervisor must be an active person in your company.";
+
+    private async Task<PersonRef?> PersonAsync(long? userId)
+    {
+        if (userId is not long id) return null;
+        var person = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind != "service" && u.Kind != "support");
+        return person == null ? null : new PersonRef(person.Id.ToString(), person.Name, string.Equals(person.Status, "active", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? FieldProblem(string? name, string? title, string? responsibilities, string? voice, string? externalId)
@@ -117,9 +131,7 @@ public sealed class AgentsController : ControllerBase
         var sp = await _db.ServicePrincipals.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == user.Id && p.CompanyId == co);
         var profile = (await _profiles.ForCompanyAsync(co)).GetValueOrDefault(user.Id);
         var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId && r.CompanyId == co);
-        var owner = sp?.OwnerUserId is long o
-            ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == o && u.CompanyId == co && u.Kind != "service" && u.Kind != "support") : null;
-        var responsible = owner == null ? null : new PersonRef(owner.Id.ToString(), owner.Name, string.Equals(owner.Status, "active", StringComparison.OrdinalIgnoreCase));
+        var responsible = await PersonAsync(sp?.OwnerUserId);
         var now = DateTime.UtcNow;
         var secrets = (await _db.ServicePrincipalSecrets.AsNoTracking().Where(s => s.UserId == user.Id && s.CompanyId == co).OrderByDescending(s => s.CreatedAt).ToListAsync())
             .Select(s => new SecretRow(s.Id, s.Label, "…" + s.Hint, s.CreatedAt, s.ExpiresAt, s.LastUsedAt,
@@ -134,7 +146,8 @@ public sealed class AgentsController : ControllerBase
         return new AgentDto(user.Id.ToString(), sp?.ClientId ?? "", user.Name, shortName, profile?.Title ?? "",
             new RoleRef(user.RoleId.ToString(), role?.Name, areas), responsible, responsible is not { Active: true },
             profile?.Responsibilities ?? "", profile?.Voice, profile?.ExternalId, AvatarImage.Url(_blob, user.Image), user.Status,
-            sp?.CreatedAt ?? user.CreatedDate, sp?.LastUsedAt, secrets, extraAreas, activity ? await ActivityAsync(user.Id) : null);
+            sp?.CreatedAt ?? user.CreatedDate, sp?.LastUsedAt, secrets, extraAreas, activity ? await ActivityAsync(user.Id) : null,
+            await PersonAsync(sp?.SupervisorUserId));
     }
 
     /// <summary>The agent's history, newest first, as event codes the screen puts into words. Never a secret or token.</summary>
@@ -199,6 +212,7 @@ public sealed class AgentsController : ControllerBase
         if (FieldProblem(name, title, responsibilities, p.Voice, externalId) is { } invalid) return Bad(invalid);
         if (await RoleProblemAsync(p.RoleId) is { } roleProblem) return Bad(roleProblem);
         if (await ResponsibleProblemAsync(p.ResponsibleUserId) is { } personProblem) return Bad(personProblem);
+        if (await SupervisorProblemAsync(p.SupervisorUserId) is { } supervisorProblem) return Bad(supervisorProblem);
 
         var fullName = AgentRules.Compose(name, title);
         await WriteGate.WaitAsync();
@@ -208,6 +222,7 @@ public sealed class AgentsController : ControllerBase
                 return Conflict(new { message = "This agent already exists.", id = existing.ToString() });
             var created = await _sp.CreateAsync(_current.CompanyId, fullName, null, p.RoleId, _current.UserId);
             created.Principal.OwnerUserId = p.ResponsibleUserId;
+            created.Principal.SupervisorUserId = p.SupervisorUserId is > 0 ? p.SupervisorUserId : null;
             await _db.SaveChangesAsync();
             var holder = await SaveProfileAsync(new AgentProfileDoc
             {
@@ -304,6 +319,8 @@ public sealed class AgentsController : ControllerBase
         if (status != null && status is not ("active" or "inactive")) return Bad("Status must be active or inactive.");
         if (p.RoleId is long roleId && roleId != user.RoleId && await RoleProblemAsync(roleId) is { } roleProblem) return Bad(roleProblem);
         if (p.ResponsibleUserId is long person && person != sp.OwnerUserId && await ResponsibleProblemAsync(person) is { } personProblem) return Bad(personProblem);
+        // an unchanged supervisor is not re-checked, so one who has since left does not block other edits
+        if (p.SupervisorUserId != sp.SupervisorUserId && await SupervisorProblemAsync(p.SupervisorUserId) is { } supervisorProblem) return Bad(supervisorProblem);
 
         var profile = (await _profiles.ForCompanyAsync(_current.CompanyId)).GetValueOrDefault(id);
         var (oldShort, oldTitle) = AgentRules.Split(user.Name);
@@ -337,6 +354,13 @@ public sealed class AgentsController : ControllerBase
         if (fullName != user.Name) { user.Name = fullName; changed = true; }
         if (p.RoleId is long newRole && newRole != user.RoleId) { user.RoleId = newRole; changed = true; }
         if (p.ResponsibleUserId is long newOwner && newOwner != sp.OwnerUserId) { sp.OwnerUserId = newOwner; changed = true; }
+        string? supervisorChange = null;
+        if (p.SupervisorUserId is long given && (given > 0 ? given : (long?)null) != sp.SupervisorUserId)
+        {
+            sp.SupervisorUserId = given > 0 ? given : null;
+            supervisorChange = $"supervisor {sp.SupervisorUserId?.ToString() ?? "none"}";
+            changed = true;
+        }
         var statusChange = status != null && !string.Equals(status, user.Status, StringComparison.OrdinalIgnoreCase) ? status : null;
         if (statusChange != null) user.Status = statusChange;
         try { await _db.SaveChangesAsync(); }
@@ -348,13 +372,13 @@ public sealed class AgentsController : ControllerBase
         }
         // tokens already issued are checked against this on their next request
         ValuePulse.Backend.API.Configuration.CurrentPrincipalCache.Invalidate(id);
-        if (changed) await AuditAsync(id, "agent.update");
+        if (changed) await AuditAsync(id, "agent.update", supervisorChange);
         if (statusChange != null) await AuditAsync(id, statusChange == "active" ? "agent.activate" : "agent.deactivate");
         return Ok(await DtoAsync(user));
     }
 
-    private Task AuditAsync(long id, string action) =>
-        _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, action, true, "service", collapse: false);
+    private Task AuditAsync(long id, string action, string? detail = null) =>
+        _audit.WriteAsync(_current.CompanyId, "ServicePrincipal", id.ToString(), _current.UserId, action, true, "service", detail: detail, collapse: false);
 
     [HttpPut("{id:long}/avatar")]
     public async Task<IActionResult> SetAvatar(long id, [FromBody] AvatarPayload? p)

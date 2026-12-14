@@ -300,6 +300,7 @@ public sealed class CollabService
         m.InviteLog = await DeliverAsync(m, "REQUEST", ct);
         m.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        if (_services.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnMeetingAsync(m);
         return await GetAsync(companyId, userId, m.Id, ct);
     }
 
@@ -425,6 +426,7 @@ public sealed class CollabService
         m.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         await agentSvc.AuditAcceptedAsync(companyId, userId, m.Id, m.Title, acceptedAgents, ct);
+        if (_services.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnMeetingAsync(m);
         if (m.SeriesId is Guid series)
         {
             // one occurrence changed: guests get an update for that date only; calendars skip it in the series and
@@ -485,6 +487,7 @@ public sealed class CollabService
                 }
                 else master.InviteLog = await DeliverAsync(master, "CANCEL", ct);
                 await _db.SaveChangesAsync(ct);
+                if (!earlier) await RemoveAgentInvitesAsync(companyId, await _db.CollabMeetings.Where(x => x.SeriesId == series || x.Id == series).Select(x => x.Id).ToListAsync(ct));
                 return await GetAsync(companyId, userId, id, ct);
             }
             // just this occurrence: a cancellation for that date, and the series skips it
@@ -506,7 +509,15 @@ public sealed class CollabService
         m.InviteLog = await DeliverAsync(m, "CANCEL", ct);
         m.UpdatedDate = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await RemoveAgentInvitesAsync(companyId, new() { m.Id });
         return await GetAsync(companyId, userId, id, ct);
+    }
+
+    /// <summary>A cancelled meeting's invitations leave the agents' queues.</summary>
+    private async Task RemoveAgentInvitesAsync(long companyId, List<Guid> meetings)
+    {
+        if (_services.GetService<Agents.AgentEventService>() is not { } agentEvents) return;
+        foreach (var meeting in meetings) await agentEvents.OnSourceRemovedAsync(companyId, "meeting", meeting.ToString());
     }
 
     // ---- delivery: email (iTIP over iMIP) and CalDAV ----

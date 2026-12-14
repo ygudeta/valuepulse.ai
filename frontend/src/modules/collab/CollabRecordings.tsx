@@ -931,7 +931,7 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                     placeholder={`${$L.l3432} ${duration(s.t)}…`}
                     value={s.comment}
                     oninput={(e: Event) => (s.comment = (e.target as HTMLTextAreaElement).value)}
-                    onkeydown={(e: KeyboardEvent) => e.key == "Enter" && !e.shiftKey && (e.preventDefault(), comment())}
+                    onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && !e.shiftKey && (e.preventDefault(), comment()))}
                 />
                 <button type="button" data-primary disabled={!s.comment.trim()} onclick={() => comment()}>
                     {$L.l2180}
@@ -1011,7 +1011,7 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                     disabled={!d.transcript.length}
                     value={s.asking}
                     oninput={(e: Event) => (s.asking = (e.target as HTMLTextAreaElement).value)}
-                    onkeydown={(e: KeyboardEvent) => e.key == "Enter" && !e.shiftKey && (e.preventDefault(), ask())}
+                    onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && !e.shiftKey && (e.preventDefault(), ask()))}
                 />
                 <button type="button" data-primary disabled={!s.asking.trim()} onclick={ask}>
                     <i class="vp:i-[solar--plain-2-bold]" />

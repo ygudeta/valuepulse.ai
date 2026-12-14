@@ -16,6 +16,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
 import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
 import { helpHref, helpPageFor } from "@modules/help/helpDocs";
+import { approvalsWaiting } from "@modules/approvals/ApprovalsPage";
 
 /** The Efficiency page is still an empty placeholder: keep it out of the settings menu until it has content */
 const EFFICIENCY_READY = false;
@@ -62,6 +63,20 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 },
                                 <i class={$A.icons.ui.checklistDT} />,
                                 $L.l014,
+                            )}
+                        </li>
+                    ),
+                    /** Sandboxes: the computers agents work in */
+                    !$U.auth.can("sandboxManage", "sandboxes") && !$U.auth.can("sandboxUse", "sandboxes") ? undefined : (
+                        <li>
+                            {m(
+                                m.route.Link,
+                                {
+                                    href: $V.routes.list.sandboxes,
+                                    "data-menu-active": isLinkActive(["sandboxes"]),
+                                },
+                                <i class={$A.icons.ui.serverDT} />,
+                                "Sandboxes",
                             )}
                         </li>
                     ),
@@ -227,18 +242,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     ),
                                     content: $L.l468,
                                 })}
-                                {/** Work tracker (projects and items for people and AI agents): roles with work:read */}
-                                {$U.auth.can("read", "work") &&
-                                    m(FloatingPopper, {
-                                        options: { mode: "tooltip" },
-                                        anchor: m(
-                                            m.route.Link,
-                                            { href: $V.routes.list.work, "data-link-active": isLinkActive(["work"]) },
-                                            <i class="vp:i-[solar--checklist-minimalistic-bold-duotone]" />,
-                                            "Work",
-                                        ),
-                                        content: "Work: who is doing what, people and AI agents",
-                                    })}
+                                {/** Work (the tracker) lives inside WorkIQ: WorkIQ side menu > Work (owner decision 2026-12-13) */}
                                 {/** Work IQ (documents, spreadsheets, presentations, PDFs): roles with WorkIQ access */}
                                 {$U.auth.can($A.permissions.workiqAccess, $A.scopes.workiq) &&
                                     m(FloatingPopper, {
@@ -252,6 +256,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     "workiqfile",
                                                     "wiki",
                                                     "wikipage",
+                                                    "work",
                                                 ]),
                                             },
                                             <i class="vp:i-[solar--folder-with-files-bold-duotone]" />,
@@ -343,6 +348,19 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                             </button>
                             {/** User Options */}
                             <div>
+                                {/** Approvals: what is waiting for this person */}
+                                {m(
+                                    m.route.Link,
+                                    {
+                                        href: $V.routes.list.approvals,
+                                        class: "vp:btn vp:btn-ghost vp:btn-sm",
+                                        "data-approvals-link": true,
+                                        "aria-label": `Approvals, ${approvalsWaiting()} waiting`,
+                                    },
+                                    "Approvals",
+                                    approvalsWaiting() > 0 &&
+                                        m("span", { class: "vp:badge vp:badge-sm vp:badge-primary", "data-approvals-count": true }, approvalsWaiting()),
+                                )}
                                 {/** Theme */}
                                 {m(FloatingPopper, {
                                     options: { placement: "bottom-end", trigger: "hover" },
@@ -409,6 +427,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                 data-option-active={isLinkActive([
                                                     "workflows",
                                                     "efficiency",
+                                                    "sandboxes",
                                                     "governance",
                                                     "jobs",
                                                     "boCompanies",

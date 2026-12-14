@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.API.Hubs;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.ResourceGrants;
@@ -46,6 +48,21 @@ public class PulseIqController : ControllerBase
     {
         if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can see its feedback." });
         return Ok(new { data = await _feedback.ListFeedbackAsync(_current.CompanyId, productId, rating is "up" or "down" ? rating : null) });
+    }
+
+    /// <summary>
+    /// Answer insights for the people who manage a data product: top questions, answers with no data or low confidence,
+    /// thumbs-down feedback, glossary gaps and the trend. Threads they may not open are counted but never linked.
+    /// </summary>
+    [HttpGet("insights")]
+    public async Task<ActionResult> Insights([FromQuery] long productId, [FromQuery] int days, [FromServices] AppDbContext db, [FromServices] PulseIqInsightsService insights)
+    {
+        if (!await CanManage(productId)) return StatusCode(403, new { message = "Only people who manage this data product can see its answer insights." });
+        // the product must be this company's: another company's product id gets nothing, not even an empty list
+        var product = await db.Products.AsNoTracking().Where(p => p.Id == productId && p.CompanyId == _current.CompanyId)
+            .Select(p => new { p.Name, p.Glossary }).FirstOrDefaultAsync();
+        if (product == null) return NotFound(new { message = "This data product wasn't found." });
+        return Ok(new { data = await insights.GetAsync(_current.CompanyId, productId, _current.UserId, days <= 0 ? 30 : days, product.Glossary, product.Name) });
     }
 
     [HttpPost("feedback/{key}/review")]

@@ -206,8 +206,22 @@ public sealed class AgentActionScope
             return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
         }
         if (action == "chat.sources") return SourcesOnly(detail);
+        if (action.StartsWith("request."))
+        {
+            // the request's number, days and end date stay; the reason and the rejection note are free text
+            var references = Regex.Match(detail, action switch
+            {
+                "request.create" => @"^request #\d+: \d+ days",
+                "request.approve" => @"^request #\d+: access until [\d :-]+ UTC",
+                _ => @"^request #\d+",
+            });
+            return references.Success ? references.Value : null;
+        }
         if (IsActionStep(action) || action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
             return detail;
+        // a queued request's trail is found by "event N": keep that reference, never what follows it
+        if (action.StartsWith("agent.") && Regex.Match(detail, "^event [0-9]+(?=:|$)") is { Success: true } request)
+            return request.Value;
         const string text = "\"(?:[^\"\\\\]|\\\\.)*\"";
         // a ceremony step also keeps who (or which schedule) started it: a name, never content
         var kept = action.StartsWith("ceremony.") ? "(?:,\"" + StartedByKey + "\":" + text + ")?" : "";

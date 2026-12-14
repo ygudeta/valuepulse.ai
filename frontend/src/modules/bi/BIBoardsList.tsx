@@ -628,6 +628,20 @@ export const BIBoardsList: m.ClosureComponent = () => {
                             )}
                         </div>
                     </div>
+                    {/** Built-in dashboards, pinned above the boards */}
+                    {$U.auth.can("read", "work") && (
+                        <nav data-builtin aria-label="Pinned dashboards" class="vp:mb-3 vp:flex vp:flex-wrap vp:gap-2">
+                            {m(
+                                m.route.Link,
+                                { href: $V.routes.list.agentwork, class: "vp:btn vp:btn-sm", "data-builtin-board": "agent-work" },
+                                <>
+                                    <i class="vp:i-[solar--pin-bold]" aria-hidden="true" />
+                                    Agent work
+                                    <small class="vp:opacity-70">Built-in dashboard</small>
+                                </>,
+                            )}
+                        </nav>
+                    )}
                     {/** Recently viewed */}
                     {(() => {
                         const recent = (biboardsState.data ?? [])

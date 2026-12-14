@@ -11,6 +11,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Every action an AI agent takes is audited](feat-eng-platform-security-agent-audit/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/17)
 - [Onboard AI agents with their own identity, team and responsibilities](feat-eng-platform-security-agent-identity-provider/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/21)
 - [Hire agents like employees: skill profiles, a role catalog for every department, and each company's agent fleet](feat-eng-platform-security-agent-templates-fleets/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/48)
+- [Approvals inbox: people approve or reject what agents ask for](feat-eng-platform-security-approvals-inbox/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/50)
 - [Integrations (service accounts and AI agents) can have a profile picture](feat-eng-platform-security-integration-avatars/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/16)
 - [Answer accuracy checks for PulseIQ, with history](feat-eng-text-to-sql-answer-accuracy-evals/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/39)
 - [A sandboxed computer per agent task](feat-platform-devops-agent-sandboxes/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/46)

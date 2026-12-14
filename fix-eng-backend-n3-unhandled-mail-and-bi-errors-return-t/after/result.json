@@ -1,0 +1,38 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi/factory-test-missing",
+  "/bi/factory-test%20bad%20link",
+  "/bi",
+  "/bi/33850006",
+  "/collab/mail"
+ ],
+ "a11y": [],
+ "seconds": 48.4,
+ "steps": [
+  "Open a dashboard link that does not exist",
+  "Server replied 404 application/json; reply carries token/stack/headers: no",
+  "A malformed dashboard link: server replied 404 application/json; carries token/stack/headers: no",
+  "Open the list of dashboards, then an existing dashboard",
+  "Existing dashboard: server replied 200",
+  "Open Mail",
+  "Test setup: mail points at a local server that accepts but never answers; the app gives up",
+  "Server replied 503 application/problem+json; sign-in token sent: yes; reply carries token/stack/headers: no",
+  "The Mail screen says: The mail server isn't reachable."
+ ],
+ "pageErrors": [
+  "Board with ID factory-test-missing not found.",
+  "Board with ID factory-test bad link not found."
+ ],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-missing-dashboard.png",
+  "03-malformed-link.png",
+  "05-existing-dashboard.png",
+  "07-mail-down.png",
+  "08-mail-down.png"
+ ]
+}

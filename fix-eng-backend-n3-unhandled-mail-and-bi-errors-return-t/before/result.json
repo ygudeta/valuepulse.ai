@@ -1,0 +1,38 @@
+{
+ "ok": false,
+ "failure": "missing dashboard: 500, leak true; mail down: no message on screen",
+ "appScreens": [
+  "/bi/factory-test-missing",
+  "/bi",
+  "/bi/33850006",
+  "/collab/mail"
+ ],
+ "seconds": 28.1,
+ "steps": [
+  "Open a dashboard link that does not exist",
+  "Server replied 500 text/plain; reply carries token/stack/headers: YES",
+  "Open the list of dashboards, then an existing dashboard",
+  "Existing dashboard: server replied 200",
+  "Open Mail with the real mail server",
+  "Folders and messages load (folders replied 200)",
+  "Open the first message",
+  "Message opened (replied 200)",
+  "SIMULATED failure: the browser now receives 503 from mail, as if the mail server dropped",
+  "The Mail screen gives no message about the failure",
+  "FAILED: missing dashboard: 500, leak true; mail down: no message on screen"
+ ],
+ "pageErrors": [
+  "null"
+ ],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-missing-dashboard.png",
+  "04-existing-dashboard.png",
+  "06-mail-list.png",
+  "08-mail-message.png",
+  "09-mail-down-simulated.png",
+  "failure.png"
+ ]
+}

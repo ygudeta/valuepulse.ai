@@ -18,6 +18,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Integration test project compiles again](fix-eng-backend-integration-tests-compile/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/13)
 - [Integration tests run against the local test database, not a deleted cloud host](fix-eng-backend-integration-tests-local-db/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/37)
 - [Update four stale integration test expectations to current behaviour](fix-eng-backend-integration-tests-stale-assertions/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/36)
+- [MCP ask counts superheroes matching skin OR hair OR eye colour for 'blue eyes' (239 instea](fix-eng-backend-mcp-ask-eye-colour-filter/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/43)
 - [Unhandled mail and BI errors return the developer exception page: a stack trace with serve](fix-eng-backend-n3-unhandled-mail-and-bi-errors-return-t/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/41)
 - [Calculated-field check recognises the dataset's real columns](fix-eng-bi-viz-calc-check-real-columns/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/15)
 - [PulseIQ chat never reconnects after an AgentHub disconnect; input stuck on 'Connecting...'](fix-eng-performance-pulseiq-hub-reconnect/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/34)

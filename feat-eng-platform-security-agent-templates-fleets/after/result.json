@@ -10,7 +10,7 @@
   "/bo/billing"
  ],
  "a11y": [],
- "seconds": 273.8,
+ "seconds": 337.3,
  "steps": [
   "Open Access management, Agents",
   "Hire an agent: skills, person, manager, department, budget, then review everything",
@@ -147,6 +147,7 @@
   "39-profile-Atlas-also.png",
   "39-profile-Atlas.png",
   "40-profile-Velocity-also.png",
-  "40-profile-Velocity.png"
+  "40-profile-Velocity.png",
+  "failure.png"
  ]
 }

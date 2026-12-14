@@ -59,6 +59,16 @@ public static class AuditSentence
         var verb = Verbs.FirstOrDefault(v => m.StartsWith(v.Prefix, StringComparison.Ordinal)).Verb;
         var article = "aeiou".Contains(noun[0]) ? "an" : "a";
         var what = named != null ? $"the {noun}{quoted}" : $"{article} {noun}";
+        // a step of a data access request: what was created, approved or rejected is the request, not the product
+        var request = action switch
+        {
+            "request.create" => "Requested access to",
+            "request.withdraw" => "Withdrew an access request for",
+            "request.approve" => "Approved an access request for",
+            "request.reject" => "Rejected an access request for",
+            _ => null,
+        };
+        if (request != null) return $"{request} {what}";
         if (m.Contains("query")) return $"Ran a query on {what}";
         if (verb != null) return $"{verb} {what}";
         var words = Regex.Replace(method, "(?<=[a-z])(?=[A-Z])|[._]", " ").ToLowerInvariant();

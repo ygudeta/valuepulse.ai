@@ -46,7 +46,7 @@ export const passRate = (m: Metrics) => (m.firstPassRate == null ? "No data" : `
 export const costNote = (m: Metrics) => `recorded for ${m.costCount} of ${m.completed}`;
 
 export const itemLink = (item: { id: string; projectId: string }, text: string) =>
-    m(m.route.Link, { href: `/work?project=${item.projectId}&item=${item.id}` }, text);
+    m(m.route.Link, { href: `/workiq/work?project=${item.projectId}&item=${item.id}` }, text);
 
 const person = (who?: Who | null) => (who ? [<span>{who.name}</span>, who.kind === "agent" && <span data-agent-badge>AI agent</span>] : <span data-muted>No one</span>);
 

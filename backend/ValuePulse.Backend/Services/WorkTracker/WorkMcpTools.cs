@@ -12,7 +12,8 @@ public static class WorkMcpTools
 
     private static readonly (string, string, string, bool)[] Fields =
     {
-        P("description", "string", "Plain-text description"), P("type", "string", "Task, Bug, Feature or Chore"),
+        P("description", "string", "Plain-text description"), P("type", "string", "Task, Bug, Feature, Chore or Epic"),
+        P("epic", "string", "Key or id of an epic in the same project (\"0\" takes the item out of its epic)"),
         P("status", "string", "Backlog, InProgress, InReview or Done"), P("priority", "string", "Low, Medium, High or Urgent"),
         P("assignee", "string", "\"me\", or the user id of a person or AI agent (\"0\" unassigns)"),
         P("labels", "array", "Labels (strings); replaces the item's labels"), P("due_date", "string", "YYYY-MM-DD"),
@@ -26,7 +27,9 @@ public static class WorkMcpTools
         ("create_work_item", "Create a work item in the work tracker. You are recorded as its creator.",
             new[] { P("project", "string", "Project key (for example AIF) or id", true), P("title", "string", "Short title", true) }.Concat(Fields).ToArray()),
         ("update_work_item", "Keep a work item current (status, links and so on). Agents can change items they created or are assigned.",
-            new[] { P("item", "string", "Item key (for example AIF-3) or id", true), P("title", "string", "New title") }.Concat(Fields).ToArray()),
+            new[] { P("item", "string", "Item key (for example AIF-3) or id", true), P("title", "string", "New title"),
+                P("blocked_reason", "string", "Mark it blocked with this reason (up to 200 characters); \"\" unblocks it"),
+                P("unblocker", "string", "With blocked_reason: user id of the person or AI agent who can unblock it") }.Concat(Fields).ToArray()),
         ("comment_work_item", "Add a comment to a work item.",
             new[] { P("item", "string", "Item key or id", true), P("text", "string", "Plain text, up to 4,000 characters", true) }),
         ("list_work_items", "Work items, filtered by project, status and assignee.",
@@ -40,7 +43,7 @@ public static class WorkMcpTools
         if (args.ValueKind != JsonValueKind.Object) return "";
         var keep = new JsonObject();
         foreach (var p in args.EnumerateObject())
-            if (p.Name is "project" or "item" or "status" or "priority" or "type" or "assignee" or "page" && Readable(p.Value)) keep[p.Name] = JsonNode.Parse(p.Value.GetRawText());
+            if (p.Name is "project" or "item" or "status" or "priority" or "type" or "assignee" or "page" or "epic" or "unblocker" && Readable(p.Value)) keep[p.Name] = JsonNode.Parse(p.Value.GetRawText());
             else keep[p.Name] = "…";
         return keep.ToJsonString();
     }
@@ -81,19 +84,31 @@ public static class WorkMcpTools
             try { return v.Deserialize<List<T>>(new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
             catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new WorkTrackerException(400, $"{k} must be an array."); }
         }
+        async Task<long?> Epic() => S("epic") is not { Length: > 0 } e ? null : e == "0" ? 0 : await work.ResolveItemAsync(actor, e, ct);
         decimal? Cost() => S("cost_usd") is not { Length: > 0 } c ? null
             : decimal.TryParse(c, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount
             : throw new WorkTrackerException(400, "cost_usd is a number.");
-        ItemInput Input(long? projectId) => new(projectId, S("title"), S("description"), S("type"), S("status"), S("priority"),
+        async Task<ItemInput> Input(long? projectId) => new(projectId, S("title"), S("description"), S("type"), S("status"), S("priority"),
             Assignee(), Many<string>("labels"), S("due_date"), null, Many<LinkInput>("add_links"),
-            Cost(), S("cost_usd") == "", Many<MergeInput>("merged"));
+            Cost(), S("cost_usd") == "", Many<MergeInput>("merged"), await Epic());
 
         switch (name)
         {
             case "create_work_item":
-                return await work.CreateAsync(actor, Input(await work.ResolveProjectAsync(actor, S("project"), ct)), ct);
+                return await work.CreateAsync(actor, await Input(await work.ResolveProjectAsync(actor, S("project"), ct)), ct);
             case "update_work_item":
-                return await work.UpdateAsync(actor, await work.ResolveItemAsync(actor, S("item"), ct), Input(null), ct);
+                var target = await work.ResolveItemAsync(actor, S("item"), ct);
+                long? unblocker = S("unblocker") is not { Length: > 0 } u ? null
+                    : long.TryParse(u, out var uid) ? uid : throw new WorkTrackerException(400, "unblocker is a user id.");
+                // only the blocked state: no "saved with no changes" line in the history
+                var onlyBlock = args.EnumerateObject().All(p => p.Name is "item" or "blocked_reason" or "unblocker") && S("blocked_reason") != null;
+                var updated = onlyBlock ? null! : await work.UpdateAsync(actor, target, await Input(null), ct);
+                return S("blocked_reason") switch
+                {
+                    null => updated,
+                    "" => await work.UnblockAsync(actor, target, ct),
+                    var reason => await work.BlockAsync(actor, target, new BlockInput(reason, unblocker), ct),
+                };
             case "comment_work_item":
                 return await work.CommentAsync(actor, await work.ResolveItemAsync(actor, S("item"), ct), S("text"), ct);
             case "list_work_items":

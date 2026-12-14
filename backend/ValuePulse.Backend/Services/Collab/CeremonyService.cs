@@ -30,6 +30,7 @@ public sealed class CeremonyService
     private const string PrdHidden = "Hidden: you can't open the spec page.";
     private static readonly ConcurrentDictionary<long, SemaphoreSlim> Locks = new();
     private static readonly string[] Types = { "standup", "design", "retro" };
+    private static readonly JsonSerializerOptions AuditJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly AppDbContext _db;
     private readonly AccessEventLog _audit;
@@ -119,7 +120,8 @@ public sealed class CeremonyService
 
     private Task AuditAsync(CeremonyDb c, long actor, string action, string startedBy, CancellationToken ct, bool allowed = true) =>
         _audit.WriteAsync(c.CompanyId, "ceremony", c.Id.ToString(), actor, action, allowed, "collabiq",
-            detail: JsonSerializer.Serialize(new Dictionary<string, string> { [AuditChangesFilter.NameKey] = CollabAi.Clip(c.Title, 120), ["startedBy"] = startedBy }),
+            // short and unescaped, so the column never cuts the starter off
+            detail: JsonSerializer.Serialize(new Dictionary<string, string> { [AuditChangesFilter.NameKey] = CollabAi.Clip(c.Title, 120), [AgentActionScope.StartedByKey] = CollabAi.Clip(startedBy, 120) }, AuditJson),
             collapse: false, ct: ct);
 
     /// <summary>All changes to a ceremony go through here: one at a time, on a fresh copy.</summary>
@@ -853,7 +855,7 @@ public sealed class CeremonyService
             }),
             items = own.Where(views.ContainsKey).Select(i => views[i]),
             proposals = c.State.Proposals.Where(p => !hidden || p.AgentId == null).Select(p => new { id = p.Id, kind = p.Kind, text = p.Text, status = p.Status, by = p.By, agent = c.State.Agents.FirstOrDefault(a => a.Id == p.AgentId)?.Name }),
-            drawings = c.State.Drawings.Where(_ => !hidden).Select(d => new { title = d.Title, fileId = d.FileId, outline = d.Outline }),
+            drawings = c.State.Drawings.Where(_ => !hidden).Select(d => new { title = d.Title, fileId = d.FileId, outline = d.Outline, svg = Svg(d.Title, d.Outline) }),
             turn = c.State.Turn, turns = c.State.Turns,
             memory = lessons.Where(l => readable.Contains(l.CeremonyId)).Select(l => new
             {

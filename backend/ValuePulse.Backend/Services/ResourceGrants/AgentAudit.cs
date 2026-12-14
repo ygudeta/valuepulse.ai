@@ -208,9 +208,14 @@ public sealed class AgentActionScope
         if (action == "chat.sources") return SourcesOnly(detail);
         if (IsActionStep(action) || action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
             return detail;
-        var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
+        const string text = "\"(?:[^\"\\\\]|\\\\.)*\"";
+        // a ceremony step also keeps who (or which schedule) started it: a name, never content
+        var kept = action.StartsWith("ceremony.") ? "(?:,\"" + StartedByKey + "\":" + text + ")?" : "";
+        var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":" + text + kept);
         return name.Success ? name.Value + "}" : null;
     }
+
+    public const string StartedByKey = "startedBy";
 
     /// <summary>
     /// Which sources answered, were skipped (fixed wording) or found nothing. The thread's title and the router's

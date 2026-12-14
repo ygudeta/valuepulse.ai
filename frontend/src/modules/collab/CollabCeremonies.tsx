@@ -28,7 +28,7 @@ type Ceremony = {
     messages: Array<{ id: number; author: string; agent: boolean; text: string; sections: Array<{ heading: string; items: Array<Item> }> }>;
     items: Array<Item>;
     proposals: Array<Proposal>;
-    drawings: Array<{ title: string; fileId?: string; outline: Array<string> }>;
+    drawings: Array<{ title: string; fileId?: string; outline: Array<string>; svg: string }>;
     turn: number;
     turns: number;
     memory: Array<{ id: number; text: string; verdict?: string; agent: string; source: string; fromThis: boolean }>;
@@ -49,6 +49,7 @@ const CSS = `
 .Ceremonies section{border:1px solid rgba(128,128,128,.3);border-radius:10px;padding:12px;margin:12px 0}
 .Ceremonies h2,.Ceremonies h3,.Ceremonies h4{margin:4px 0 8px}
 .Ceremonies ul{padding-left:20px;margin:4px 0}
+.Ceremonies img{display:block;max-width:100%;height:auto;border:1px solid rgba(128,128,128,.3);border-radius:8px}
 .Ceremonies label{display:block;margin:8px 0}
 .Ceremonies input:not([type=checkbox]),.Ceremonies select,.Ceremonies textarea{display:block;width:100%;max-width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid rgba(128,128,128,.5);border-radius:6px;background:transparent;color:inherit}
 .Ceremonies button{padding:6px 12px;border:1px solid rgba(128,128,128,.5);border-radius:6px;background:transparent;color:inherit;cursor:pointer;margin:2px 4px 2px 0}
@@ -353,6 +354,8 @@ const CeremonyPage: m.ClosureComponent<{ id: string }> = (vnode) => {
                         m("h3", "Drawings"),
                         c.drawings.map((d) => [
                             m("h4", d.title),
+                            // an image, so nothing inside the drawing can run
+                            m("img", { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(d.svg)}`, alt: `${d.title} diagram: ${d.outline.join("; ")}` }),
                             m("ol", { "aria-label": `${d.title} outline` }, d.outline.map((o) => m("li", o))),
                             d.fileId ? link(`/workiq/file/${d.fileId}`, `Open in WorkIQ: ${d.title}`) : m("p", "Not saved as a file."),
                         ]),

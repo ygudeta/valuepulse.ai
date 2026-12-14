@@ -757,6 +757,11 @@
 }
 
 [data-work-shell] {
+    /* one column no wider than the menu: a long project name is cut short instead of widening every row,
+       which hid the Inbox unread count and the project keys under the page */
+    [data-workiq-rail] nav {
+        grid-template-columns: minmax(0, 1fr);
+    }
     [data-rail-page] {
         padding-left: 2.75rem;
 

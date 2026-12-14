@@ -79,6 +79,7 @@ export const WorkShell: m.Component<{ projects: Array<Project>; current: string 
                             <a
                                 href={`${$V.routes.list.work}?project=${p.id}`}
                                 data-rail-project={p.key || "all"}
+                                title={p.name}
                                 data-selected={current === p.id ? "true" : undefined}
                                 onclick={(e: Event) => (e.preventDefault(), m.route.set($V.routes.list.work, { project: p.id }))}
                             >

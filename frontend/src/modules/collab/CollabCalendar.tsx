@@ -1463,11 +1463,6 @@ export const CollabCalendar: m.ClosureComponent = () => {
                             <i class="vp:i-[solar--trash-bin-minimalistic-linear]" />
                         </button>
                     )}
-                    {e.meetingId && ceremonies[e.meetingId] && (
-                        <button type="button" data-ceremony title="Open ceremony" onclick={() => m.route.set(`/collab/ceremonies/${ceremonies[e.meetingId!]}`)}>
-                            <i class="vp:i-[solar--users-group-rounded-linear]" /> Open ceremony
-                        </button>
-                    )}
                     {e.meetingId && (
                         <button type="button" title={$L.l3257} onclick={() => openThread(e.meetingId!)}>
                             <i class="vp:i-[solar--chat-round-dots-linear]" />
@@ -1496,6 +1491,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                 {!cancelled && !past && e.joinUrl?.startsWith("http") && (
                     <button type="button" data-primary data-wide onclick={() => joinMeeting(e.joinUrl!)}>
                         <i class="vp:i-[solar--videocamera-record-bold]" /> {$L.l3527}
+                    </button>
+                )}
+                {e.meetingId && ceremonies[e.meetingId] && (
+                    <button type="button" data-ceremony data-wide onclick={() => m.route.set(`/collab/ceremonies/${ceremonies[e.meetingId!]}`)}>
+                        <i class="vp:i-[solar--users-group-rounded-linear]" /> Open ceremony
                     </button>
                 )}
                 {!cancelled && !past && prepCard(e)}

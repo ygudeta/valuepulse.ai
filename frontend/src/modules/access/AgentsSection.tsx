@@ -356,7 +356,12 @@ export const AgentsSection: m.ClosureComponent = () => {
         ) : (
             accessView(a)
         );
-    const tabs = () => (
+    const viewWork = () =>
+        $U.auth.can("read", "work") && open ? (
+            <p data-view-work>{m(m.route.Link, { href: `/agents/${open}`, class: "vp:btn vp:btn-xs" }, "View work")}</p>
+        ) : null;
+    const tabs = () => [viewWork(), tabList()];
+    const tabList = () => (
         <div role="tablist" data-integration-tabs>
             <button type="button" role="tab" data-tab="access" aria-selected={tab == "access" ? "true" : "false"} onclick={() => (tab = "access")}>
                 Access

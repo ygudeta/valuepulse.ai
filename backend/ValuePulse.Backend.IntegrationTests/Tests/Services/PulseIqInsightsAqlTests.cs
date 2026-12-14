@@ -31,6 +31,18 @@ public class PulseIqInsightsAqlTests
         Environment.GetEnvironmentVariable(EnvUser)!, Environment.GetEnvironmentVariable(EnvPassword)!,
         NullLogger<ArangoGraphService>.Instance);
 
+    /// <summary>A fresh ArangoDB has no Threads collection; "already exists" (409) is fine.</summary>
+    private static async Task EnsureThreadsCollection()
+    {
+        var url = Environment.GetEnvironmentVariable(EnvUrl)!.TrimEnd('/');
+        var login = $"{Environment.GetEnvironmentVariable(EnvUser)}:{Environment.GetEnvironmentVariable(EnvPassword)}";
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(login)));
+        var response = await http.PostAsync($"{url}/_db/{Environment.GetEnvironmentVariable(EnvDb)}/_api/collection",
+            new StringContent("{\"name\":\"Threads\"}", System.Text.Encoding.UTF8, "application/json"));
+        if (response.StatusCode != System.Net.HttpStatusCode.Conflict) response.EnsureSuccessStatusCode();
+    }
+
     private static Dictionary<string, object?> Thread(long company, long owner, string question, string answerText, long[]? sharedWith = null, bool? linkShared = null, string? linkExpires = null)
     {
         var created = DateTime.UtcNow.AddDays(-1).ToString("o");
@@ -73,6 +85,7 @@ public class PulseIqInsightsAqlTests
     {
         var graph = Connect();
         var svc = new PulseIqInsightsService(graph, null!);
+        await EnsureThreadsCollection();
         await Cleanup(graph);
         try
         {

@@ -17,7 +17,7 @@ public class CeremonyDb
     public long OrganizerUserId { get; set; }
     public DateTime StartsAt { get; set; }
     public bool Weekdays { get; set; }
-    /// <summary>scheduled, running, ended</summary>
+    /// <summary>scheduled, running, ended, missed (a repeating day that was cancelled or never ran)</summary>
     [MaxLength(16)] public string Status { get; set; } = "scheduled";
     public long? PrdPageId { get; set; }
     [MaxLength(100)] public string? Release { get; set; }

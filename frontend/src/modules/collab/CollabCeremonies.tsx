@@ -296,11 +296,12 @@ const CeremonyPage: m.ClosureComponent<{ id: string }> = (vnode) => {
                 m(
                     "p",
                     `${TYPES[c.type]} · #${c.channel} · ${new Date(c.startsAt).toLocaleString()}${c.weekdays ? " · every weekday" : ""}${c.release ? ` · release ${c.release}` : ""} · `,
-                    m("strong", c.cancelled ? "Cancelled" : c.status == "scheduled" ? "Scheduled" : c.status == "running" ? "Running" : "Ended"),
+                    m("strong", c.cancelled ? "Cancelled" : c.status == "scheduled" ? "Scheduled" : c.status == "running" ? "Running" : c.status == "missed" ? "Missed" : "Ended"),
                 ),
                 !c.joined && button("Join", () => act("POST", "/join")),
                 c.isOrganizer && c.status == "scheduled" && !c.cancelled && button(busy ? "Starting…" : "Start now", () => act("POST", "/start")),
                 c.isOrganizer && c.status == "running" && button("End", () => act("POST", "/end")),
+                c.isOrganizer && c.status == "scheduled" && c.weekdays && button("Stop repeating", () => act("POST", "/stop-repeating")),
                 button(listening ? "Stop listening" : "Listen", () => {
                     if (listening) return stopListening();
                     listening = true;

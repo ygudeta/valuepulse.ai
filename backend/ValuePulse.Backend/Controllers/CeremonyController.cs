@@ -38,6 +38,7 @@ public class CeremonyController(CeremonyService svc, ICurrentUserContext user) :
     // a start runs the agents' turns: it goes on even if the browser leaves the page
     [HttpPost("{id:long}/start")] public Task<ActionResult> Start(long id) => Run(() => svc.StartAsync(C, U, id, CancellationToken.None));
     [HttpPost("{id:long}/end")] public Task<ActionResult> End(long id, CancellationToken ct) => Run(() => svc.EndAsync(C, U, id, ct));
+    [HttpPost("{id:long}/stop-repeating")] public Task<ActionResult> StopRepeating(long id, CancellationToken ct) => Run(() => svc.StopRepeatingAsync(C, U, id, ct));
     [HttpPost("{id:long}/messages")] public Task<ActionResult> Post(long id, [FromBody] TextBody b, CancellationToken ct) => Run(() => svc.PostAsync(C, U, id, b.Text, ct));
     [HttpPost("{id:long}/ask")] public Task<ActionResult> Ask(long id, [FromBody] TextBody b, CancellationToken ct) => Run(() => svc.AskAsync(C, U, id, b.AgentId, b.Text, ct));
     [HttpPost("{id:long}/items")]

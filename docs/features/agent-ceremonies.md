@@ -17,6 +17,7 @@ Full journeys with screens: `.factory/cuj/cuj.md`.
 2. Pick type, title, channel, start time, repeat (none or every weekday), agents and people. Design session also picks a wiki page as the PRD. Retro also takes a release name.
 3. Save. The event appears on the calendar. Each agent that can open the channel shows **Accepted**; one that cannot shows **Declined: no access to #channel**. People accept or decline as for any meeting.
 4. The ceremony page `/collab/ceremonies/:id` opens from the event. It starts at its time, or when the organiser presses **Start now**.
+5. Every weekday: cancelling one day in the calendar, or missing a start by more than a day, skips only that day. The organiser ends the repeat with **Stop repeating** on the next scheduled ceremony.
 
 ### Stand-up
 1. On start, each agent that accepted posts one report with **Done**, **Next**, **Blocked**, built only from its own action items (Done = finished since its last stand-up). Every line links to the item. An empty section says "Nothing to report". If items cannot be read the report says "I could not check".

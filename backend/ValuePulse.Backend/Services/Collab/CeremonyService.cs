@@ -262,11 +262,22 @@ public sealed class CeremonyService
 
     // ------------------------------------------------------------------ running
 
-    /// <summary>Starts every ceremony whose time has come (the background worker).</summary>
+    /// <summary>
+    /// Starts every ceremony whose time has come (the background worker). A day of a repeating ceremony that was
+    /// cancelled, or missed by more than a day, is passed over and the next weekday is still scheduled.
+    /// </summary>
     public async Task StartDueAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         var since = now.AddDays(-1);
+        var passed = await _db.CollabCeremonies.AsNoTracking().Where(c => c.Status == "scheduled" && c.Weekdays && c.StartsAt <= now)
+            .Where(c => c.StartsAt <= since || _db.CollabMeetings.Any(m => m.Id == c.MeetingId && m.Status == "cancelled"))
+            .Select(c => c.Id).ToListAsync(ct);
+        foreach (var id in passed)
+        {
+            try { await PassOverAsync(id, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Ceremony {Id}: the next day was not scheduled", id); }
+        }
         var due = await _db.CollabCeremonies.AsNoTracking().Where(c => c.Status == "scheduled" && c.StartsAt <= now && c.StartsAt > since)
             .Where(c => _db.CollabMeetings.Any(m => m.Id == c.MeetingId && m.Status == "scheduled")).Select(c => c.Id).ToListAsync(ct);
         foreach (var id in due)
@@ -276,11 +287,39 @@ public sealed class CeremonyService
         }
     }
 
+    /// <summary>Marks a day that will never run and schedules the next one, saved together.</summary>
+    private async Task PassOverAsync(long id, CancellationToken ct)
+    {
+        var gate = Locks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            _db.ChangeTracker.Clear();
+            var c = await _db.CollabCeremonies.FirstAsync(x => x.Id == id, ct);
+            if (c.Status != "scheduled" || !c.Weekdays) return;
+            c.Status = "missed";
+            c.Version++;
+            await ScheduleNextAsync(c, ct);
+        }
+        finally { gate.Release(); }
+    }
+
     public async Task<object> StartAsync(long companyId, long userId, long id, CancellationToken ct)
     {
         var c = await RequireAsync(companyId, userId, id, ct);
         await RequireChairAsync(c, userId, "start the ceremony", ct);
         await RunAsync(id, (await UserAsync(companyId, userId, ct)).Name, ct);
+        return new { ok = true };
+    }
+
+    /// <summary>No more weekdays after this one; cancelling a day in the calendar only skips that day.</summary>
+    public async Task<object> StopRepeatingAsync(long companyId, long userId, long id, CancellationToken ct)
+    {
+        var c = await RequireAsync(companyId, userId, id, ct);
+        await RequireChairAsync(c, userId, "stop the repeat", ct);
+        if (c.Status != "scheduled" || !c.Weekdays) throw new CollabException(400, "Stop the repeat on the next scheduled ceremony.");
+        await MutateAsync(id, x => x.Weekdays = false, ct);
+        await AuditAsync(c, userId, "ceremony.stop-repeating", (await UserAsync(companyId, userId, ct)).Name, ct);
         return new { ok = true };
     }
 

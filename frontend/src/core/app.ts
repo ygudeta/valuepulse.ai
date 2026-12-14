@@ -30,6 +30,8 @@ import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
 import { WorkIqPage } from "@modules/workiq/WorkIqPage";
 import { WorkPage } from "@modules/work/WorkPage";
+import { AgentWorkPage } from "@modules/work/AgentWorkPage";
+import { AgentProfilePage } from "@modules/work/AgentProfilePage";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
@@ -70,6 +72,9 @@ m.route(document.body, routes.home, {
     [routes.accesssection]: resolve(AccessManagementPage, $L.l4395),
     [routes.accessitem]: resolve(AccessManagementPage, $L.l4395),
     [routes.users]: resolve(UsersList, $L.l037),
+    // before biboard: "agent-work" is a built-in dashboard, not a board id
+    [routes.agentwork]: resolve(AgentWorkPage, "Agent work"),
+    [routes.agentprofile]: resolve(AgentProfilePage, "Agent"),
     [routes.biboard]: resolve(BIBoardView, $L.l593),
     [routes.threads]: resolve(ThreadsList, $L.l018),
     [routes.company]: resolve(CompanyUpdate, $L.l035),

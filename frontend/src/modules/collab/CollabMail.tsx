@@ -549,7 +549,7 @@ const ComposeWindow: m.ClosureComponent<{ w: Win }> = () => {
                                     value={w.ai}
                                     placeholder={d.reply ? $L.l3571 : $L.l3572}
                                     oninput={(e: Event) => (w.ai = (e.target as HTMLInputElement).value)}
-                                    onkeydown={(e: KeyboardEvent) => e.key == "Enter" && (e.preventDefault(), write(w))}
+                                    onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && (e.preventDefault(), write(w)))}
                                 />
                                 {mic(`ai${w.id}|`, (text) => ((w.ai = text), write(w)), { title: $L.l3573 })}
                                 <button

@@ -635,7 +635,7 @@ export const CollabMeet: m.ClosureComponent = () => {
                                     placeholder={tx("Invite by email")}
                                     value={s.invite}
                                     oninput={(e: Event) => (s.invite = (e.target as HTMLInputElement).value)}
-                                    onkeydown={(e: KeyboardEvent) => e.key == "Enter" && inviteGuest()}
+                                    onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && inviteGuest())}
                                 />
                                 <button
                                     type="button"
@@ -809,7 +809,7 @@ export const CollabMeet: m.ClosureComponent = () => {
                                 placeholder={tx("Send a message")}
                                 value={s.draft}
                                 oninput={(e: Event) => (s.draft = (e.target as HTMLInputElement).value)}
-                                onkeydown={(e: KeyboardEvent) => e.key == "Enter" && sendChat()}
+                                onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && sendChat())}
                             />
                             <button
                                 type="button"

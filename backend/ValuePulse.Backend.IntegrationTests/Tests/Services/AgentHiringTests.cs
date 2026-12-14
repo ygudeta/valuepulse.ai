@@ -335,6 +335,72 @@ public class AgentHiringTests
         kept.DailyBudgetUsd.Should().Be(3);
     }
 
+    private const string GuardName = "Guard · Staff Engineer, Identity & Security (AI agent)";
+
+    [Fact]
+    public async Task The_first_import_of_an_agent_set_up_in_the_product_keeps_its_role_and_what_an_admin_set()
+    {
+        var w = await MakeAsync();
+        w.Db.Roles.Add(new RoleDB { Id = 61, CompanyId = Co, Name = "Readers", Status = "active", Note = "", Scopes = new() { ["users"] = new() { "usersList" } } });
+        w.Db.Users.Add(new UserDB { Id = 5, CompanyId = Co, Name = GuardName, Email = "factory-test-5@x.local", Status = "active", Kind = "service", RoleId = 61 });
+        await w.Db.SaveChangesAsync();
+        await w.Profiles.SaveAsync(new AgentProfileDoc
+        {
+            UserId = 5, CompanyId = Co, Title = "Gatekeeper", Charter = "Written here.", Triggers = new() { "the admin's trigger" },
+            Skills = new AgentSkillProfile { Seniority = "Principal", WorkingStyle = "set by an admin" },
+            DepartmentId = "admin-department", ManagerId = Admin,
+        });
+        var bundle = Bundle();
+        bundle.Bots![1] = bundle.Bots[1] with { DisplayName = GuardName, TrendTopics = JsonSerializer.SerializeToElement(new[] { "passkeys" }) };
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            var agent = Body(await w.Agents().Import(bundle with { DryRun = dryRun })).GetProperty("agents").EnumerateArray()
+                .Single(a => a.GetProperty("bot").GetString() == "eng-guard");
+            agent.GetProperty("action").GetString().Should().Be("attach");
+            var changed = agent.GetProperty("changed").EnumerateArray().Select(v => v.GetString()).ToList();
+            changed.Should().Contain("trend topics");
+            var conflicts = agent.GetProperty("conflicts").EnumerateArray().Select(v => v.GetString()).ToList();
+            conflicts.Should().Contain("role: kept \"Readers\"");
+            changed.Should().NotContain("role");
+            foreach (var field in new[] { "title", "skills", "charter", "triggers", "department", "manager" })
+            {
+                conflicts.Should().Contain($"{field}: kept the value edited here");
+                changed.Should().NotContain(field);
+            }
+        }
+
+        // and again: nothing to change, the admin's values are still kept
+        Body(await w.Agents().Import(bundle)).GetProperty("changes").GetInt32().Should().Be(0);
+        (await w.Db.Users.SingleAsync(u => u.Id == 5)).RoleId.Should().Be(61);
+        var kept = (await w.Profiles.ForCompanyAsync(Co))[5];
+        kept.ExternalId.Should().Be("eng-guard");
+        kept.Title.Should().Be("Gatekeeper");
+        kept.Charter.Should().Be("Written here.");
+        kept.Triggers.Should().Equal("the admin's trigger");
+        kept.Skills!.WorkingStyle.Should().Be("set by an admin");
+        kept.DepartmentId.Should().Be("admin-department");
+        kept.ManagerId.Should().Be(Admin);
+        kept.TrendTopics.Should().Equal("passkeys");
+    }
+
+    [Fact]
+    public async Task An_attached_account_without_a_role_gets_the_team_role_and_the_dry_run_says_so()
+    {
+        var w = await MakeAsync();
+        w.Db.Users.Add(new UserDB { Id = 5, CompanyId = Co, Name = GuardName, Email = "factory-test-5@x.local", Status = "active", Kind = "service" });
+        await w.Db.SaveChangesAsync();
+
+        var plan = Body(await w.Agents().Import(Bundle(dryRun: true))).GetProperty("agents").EnumerateArray()
+            .Single(a => a.GetProperty("bot").GetString() == "eng-guard");
+        plan.GetProperty("changed").EnumerateArray().Select(v => v.GetString()).Should().Contain("role");
+        (await w.Db.Users.SingleAsync(u => u.Id == 5)).RoleId.Should().Be(0);
+
+        Status(await w.Agents().Import(Bundle())).Should().Be(200);
+        var roleId = (await w.Db.Users.SingleAsync(u => u.Id == 5)).RoleId;
+        (await w.Db.Roles.SingleAsync(r => r.Id == roleId)).Name.Should().Be("Agent · Engineering");
+    }
+
     [Fact]
     public async Task Editing_or_removing_a_company_role_never_changes_the_budget_of_agents_already_hired()
     {

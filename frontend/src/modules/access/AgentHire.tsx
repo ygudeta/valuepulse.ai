@@ -32,6 +32,17 @@ export type HireAttrs = {
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const value = (e: Event) => (e.target as HTMLInputElement).value;
 
+/** Draws the middle square of the chosen picture, so no address made from the file ever reaches the page. */
+const preview = async (canvas: HTMLCanvasElement, file: File) => {
+    try {
+        const image = await createImageBitmap(file);
+        const side = Math.min(image.width, image.height);
+        canvas.getContext("2d")?.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
+    } catch {
+        canvas.hidden = true; // not a picture the browser can read; saving it reports why
+    }
+};
+
 export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
     let roles: CatalogRole[] = [],
         teams: Team[] = [],
@@ -43,7 +54,6 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
         editing: CatalogRole | null = null,
         isNew = false,
         picture: File | null = null,
-        avatar = "",
         form = { name: "", title: "", team: "", skills: emptySkills(), charter: "", model: "", triggers: [] as string[], responsible: "", supervisor: "", manager: "", department: "", budget: "" };
 
     const load = async () => {
@@ -243,7 +253,6 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
                         accept="image/png,image/jpeg"
                         onchange={(e: Event) => {
                             picture = (e.target as HTMLInputElement).files?.[0] ?? null;
-                            avatar = picture ? URL.createObjectURL(picture) : "";
                         }}
                     />
                 </label>,
@@ -291,7 +300,17 @@ export const AgentHire: m.ClosureComponent<HireAttrs> = () => {
         ];
         return (
             <div data-hire-review>
-                {avatar && <img src={avatar} alt={$L.l6809} class="vp:h-12 vp:w-12 vp:rounded-full" />}
+                {picture && (
+                    <canvas
+                        data-hire-picture
+                        role="img"
+                        aria-label={$L.l6809}
+                        width="96"
+                        height="96"
+                        class="vp:h-12 vp:w-12 vp:rounded-full"
+                        oncreate={({ dom }: m.VnodeDOM) => preview(dom as HTMLCanvasElement, picture!)}
+                    />
+                )}
                 <dl data-agent-profile>
                     {facts.map(([k, v]) => [<dt>{k}</dt>, <dd>{v}</dd>])}
                 </dl>

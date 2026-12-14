@@ -54,6 +54,8 @@ public sealed partial class AgentsController
     private static (string, Func<AgentProfileDoc, string>, Action<AgentProfileDoc, string>) Field<T>(string name, Func<AgentProfileDoc, T> get, Action<AgentProfileDoc, T> set) =>
         (name, d => JsonSerializer.Serialize(get(d)), (d, v) => set(d, JsonSerializer.Deserialize<T>(v)!));
 
+    private static bool IsBlank(string json) => json is "null" or "\"\"" or "[]" or "{}";
+
     private async Task<string?> ImporterProblemAsync()
     {
         const string refused = "Only a signed-in person who manages roles can import agents.";
@@ -167,8 +169,8 @@ public sealed partial class AgentsController
         var lead = plan.FirstOrDefault(x => x.Bot.Bot == "manager");
         foreach (var x in plan.OrderBy(x => x == lead ? 0 : 1))
         {
-            var profile = (x.User == null ? null : profiles.GetValueOrDefault(x.User.Id))?.Copy()
-                ?? new AgentProfileDoc { CompanyId = co, ExternalId = x.Bot.Bot };
+            var stored = x.User == null ? null : profiles.GetValueOrDefault(x.User.Id);
+            var profile = stored?.Copy() ?? new AgentProfileDoc { CompanyId = co, ExternalId = x.Bot.Bot };
             x.Want.ManagerId = x == lead ? null : lead?.User?.Id;
             if (x.User?.Status == AgentRules.Retired) { x.Action = "skipped, retired"; continue; }
             // the budget comes from the catalog role only when the agent is created or its role changes: editing or
@@ -181,8 +183,8 @@ public sealed partial class AgentsController
                 var want = get(x.Want);
                 var current = get(profile);
                 var had = profile.Imported.TryGetValue(field, out var last);
-                // a budget set before the import tracked budgets counts as the admin's: never overwritten silently
-                var edited = had ? current != last : field == "budget" && current != "null";
+                // a value the import never wrote (an agent set up in the product, before its first import) is the admin's
+                var edited = had ? current != last : stored != null && !IsBlank(current);
                 if (!edited && current != want) { set(profile, want); x.Changes.Add(field); }
                 else if (edited && current != want) x.Conflicts.Add($"{field}: kept the value edited here");
                 if (!had || last != want) profile.Imported[field] = want;
@@ -192,6 +194,16 @@ public sealed partial class AgentsController
             if (x.User != null && x.User.Name != x.Name && !rename) x.Conflicts.Add("name: kept the value edited here");
             if (rename) x.Changes.Add("name");
             profile.Imported["name"] = x.Name;
+            // an account keeps the role it has: only one without a role gets the team role, and the plan says which
+            var giveRole = false;
+            if (x.Action == "attach")
+            {
+                var held = await _db.Roles.AsNoTracking().Where(r => r.Id == x.User!.RoleId).Select(r => r.Name).FirstOrDefaultAsync();
+                giveRole = held == null;
+                if (giveRole) x.Changes.Add("role");
+                else if (!string.Equals(held, AgentRules.RolePrefix + x.Team, StringComparison.OrdinalIgnoreCase))
+                    x.Conflicts.Add($"role: kept \"{held}\"");
+            }
             if (x.Action == "update" && x.Changes.Count == 0) x.Action = "unchanged";
             if (p.DryRun || x.Action == "unchanged") continue;
 
@@ -204,7 +216,7 @@ public sealed partial class AgentsController
             }
             else
             {
-                if (x.Action == "attach") x.User.RoleId = (await TeamRoleAsync(x.Team, create: true)).RoleId;
+                if (giveRole) x.User.RoleId = (await TeamRoleAsync(x.Team, create: true)).RoleId;
                 var principal = await _db.ServicePrincipals.FirstOrDefaultAsync(s => s.UserId == x.User.Id && s.CompanyId == co);
                 if (principal != null) principal.OwnerUserId ??= responsible;
                 if (rename) x.User.Name = x.Name;

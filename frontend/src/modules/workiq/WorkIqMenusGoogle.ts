@@ -336,10 +336,10 @@ export const googleMenus = (app: string, a: GoogleActions, base: Menus): Menus =
                     { label: $L.l4779, run: a.image },
                     { label: $L.l4780, run: a.imageUrl },
                 ]),
-                sub($L.l9713, "vp:i-[solar--videocamera-record-linear]", [
-                    { label: $L.l9714, run: () => a.media("video") },
-                    { label: $L.l9715, run: () => a.media("audio") },
-                    { label: $L.l9716, run: a.mediaFromFiles },
+                sub($L.l12813, "vp:i-[solar--videocamera-record-linear]", [
+                    { label: $L.l12814, run: () => a.media("video") },
+                    { label: $L.l12815, run: () => a.media("audio") },
+                    { label: $L.l12816, run: a.mediaFromFiles },
                 ]),
                 sub($L.l4781, "vp:i-[solar--pen-new-square-linear]", [
                     ...(

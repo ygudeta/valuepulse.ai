@@ -26,9 +26,11 @@ import { CompanyUpdate } from "@modules/company/CompanyUpdate";
 import { WorkflowsList } from "@modules/workflows/WorkflowsList";
 import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
 import { GovernancePage } from "@modules/governance/GovernancePage";
+import { SandboxesPage } from "@modules/sandboxes/SandboxesPage";
 import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
 import { WorkIqPage } from "@modules/workiq/WorkIqPage";
+import { WorkPage } from "@modules/work/WorkPage";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
@@ -82,10 +84,13 @@ m.route(document.body, routes.home, {
     [routes.workflows]: resolve(WorkflowsList, $L.l014),
     [routes.efficiency]: resolve(EfficiencyPage, $L.l611),
     [routes.governance]: resolve(GovernancePage, $L.l020),
+    [routes.sandboxes]: resolve(SandboxesPage, "Sandboxes"),
+    [routes.sandboxesitem]: resolve(SandboxesPage, "Sandbox"),
     [routes.connections]: resolve(ConnectionsList, $L.l033),
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
+    [routes.work]: resolve(WorkPage, "Work"),
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),

@@ -133,6 +133,8 @@ export const HomePage: m.ClosureComponent = () => {
         sidebarOpen = readSidebar(),
         listVersion = 0,
         opening = false,
+        /** "Try again" is reconnecting and looking for the saved answer */
+        trying = false,
         talk: (() => void) | null = null,
         starters: Array<Starter> = [],
         mode: Mode = readMode(),
@@ -332,37 +334,76 @@ export const HomePage: m.ClosureComponent = () => {
          * finishes and saves it to the chat. Poll for it (this chat's thread, or for a new chat the newest thread
          * whose last question is this one) and open it when it is there.
          */
-        recover = (question: string, askedAt: number) => {
-            // already waiting for it (the reconnect and the cancelled call both report the same drop)
-            if (transient.recovering) return;
+        /** the saved thread that already holds the answer to this question (this chat's, or for a new chat one of the newest), or null */
+        findSaved = async (question: string, askedAt: number): Promise<string | null> => {
             const known = threadId;
             const plain = (h: string) => stripTags(h).replace(/\s+/g, " ").trim();
             const q = plain(question);
-            transient.recovering = true;
-            $U.toast.open({ type: "warning", message: $L.l5724 });
-            let tries = 0;
             const answered = (full: any) => {
                 const conv: Array<any> = full?.conversations ?? [];
                 const i = conv.map((c) => c?.type).lastIndexOf("prompt");
                 return i >= 0 && plain(conv[i]?.html) == q && conv.slice(i + 1).some((c) => c?.type && c.type != "prompt" && c.type != "thought");
             };
+            const ids: Array<string> = known
+                ? [known]
+                : ((((await $U.http.query({ url: $V.api.endpoints.threads.collection, params: { limit: 5 }, background: true } as any)) as any)?.data ?? []) as Array<any>)
+                      .filter((t) => !t.updatedAt || new Date(t.updatedAt).getTime() >= askedAt - 60000)
+                      .map((t) => String(t.id));
+            for (const id of ids) {
+                const res: any = await $U.http.query({ url: $V.api.endpoints.threads.document.replace(":id", id), background: true } as any);
+                if (answered(res?.data ?? res)) return id;
+            }
+            return null;
+        },
+        showSaved = async (id: string) => {
+            threadId = null;
+            await openThread({ id } as VPTypeAIChats.ThreadLight);
+            listVersion++;
+        },
+        /** connect again (after "Not connected") and wait for it, up to 30 s */
+        reconnect = async () => {
+            if (hub.connected) return true;
+            $U.socket.reconnect(hub);
+            m.redraw();
+            for (let i = 0; i < 120 && !hub.connected && !hub.closed; i++) await new Promise((r) => setTimeout(r, 250));
+            return !!hub.connected;
+        },
+        /**
+         * "Try again" on a dropped answer: reconnect first, then show the answer the server saved for that question;
+         * when none was saved, ask it again (the unanswered question is replaced, never doubled).
+         */
+        tryAgain = async () => {
+            const question = asked?.question;
+            if (!question || trying) return;
+            trying = true;
+            m.redraw();
+            try {
+                if (!(await reconnect())) return;
+                transient.recovering = false; // stops a background look for the same answer
+                const id = await findSaved(question, asked?.at ?? 0).catch(() => null);
+                if (id) {
+                    transient.error = null;
+                    await showSaved(id);
+                } else retry();
+            } finally {
+                trying = false;
+                m.redraw();
+            }
+        },
+        recover = (question: string, askedAt: number) => {
+            // already waiting for it (the reconnect and the cancelled call both report the same drop)
+            if (transient.recovering) return;
+            transient.recovering = true;
+            $U.toast.open({ type: "warning", message: $L.l5724 });
+            let tries = 0;
             const look = async () => {
                 if (!transient.recovering) return;
                 tries++;
                 try {
-                    const ids: Array<string> = known
-                        ? [known]
-                        : ((((await $U.http.query({ url: $V.api.endpoints.threads.collection, params: { limit: 5 }, background: true } as any)) as any)?.data ?? []) as Array<any>)
-                              .filter((t) => !t.updatedAt || new Date(t.updatedAt).getTime() >= askedAt - 60000)
-                              .map((t) => String(t.id));
-                    for (const id of ids) {
-                        const res: any = await $U.http.query({ url: $V.api.endpoints.threads.document.replace(":id", id), background: true } as any);
-                        const full = res?.data ?? res;
-                        if (!answered(full)) continue;
+                    const id = await findSaved(question, askedAt);
+                    if (id) {
                         transient.recovering = false;
-                        threadId = null;
-                        await openThread({ id } as VPTypeAIChats.ThreadLight);
-                        listVersion++;
+                        await showSaved(id);
                         return;
                     }
                 } catch {
@@ -655,7 +696,7 @@ export const HomePage: m.ClosureComponent = () => {
                             <div data-chat-dropped role="status">
                                 <i class="vp:i-[hugeicons--wifi-disconnected-02]" />
                                 <span>{$L.l6705}</span>
-                                <button type="button" class="vp:btn vp:btn-sm" disabled={!hub.connected} onclick={retry}>
+                                <button type="button" class="vp:btn vp:btn-sm" disabled={trying} onclick={tryAgain}>
                                     <i class="vp:i-[hugeicons--reload]" />
                                     {$L.l6706}
                                 </button>
@@ -663,6 +704,16 @@ export const HomePage: m.ClosureComponent = () => {
                         )}
                         {/** Chat input */}
                         <div data-chat-input data-input-sticky={!empty}>
+                            {/* the automatic retries gave up: connect again by hand (above the input so it is always in view) */}
+                            {!hub.connected && !hub.waiting && (
+                                <div data-chat-offline role="status">
+                                    <span>{$L.l596}</span>
+                                    <button type="button" class="vp:btn vp:btn-sm" data-chat-reconnect onclick={() => void reconnect()}>
+                                        <i class="vp:i-[hugeicons--reload]" />
+                                        {$L.l2889}
+                                    </button>
+                                </div>
+                            )}
                             {m(ChatInput, {
                                 hub,
                                 annex,

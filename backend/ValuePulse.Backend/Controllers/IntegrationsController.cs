@@ -22,10 +22,12 @@ public sealed class IntegrationsController : ControllerBase
     private readonly AccessEventLog _audit;
     private readonly AzureBlobStorage _blob;
     private const string BlobContainer = "maincontainer";
+    private readonly ValuePulse.Backend.API.Services.Voice.VoiceService? _voice;
 
     // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
-    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, AzureBlobStorage? blob = null)
+    public IntegrationsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, AzureBlobStorage? blob = null, ValuePulse.Backend.API.Services.Voice.VoiceService? voice = null)
     {
+        _voice = voice;
         _blob = blob ?? new AzureBlobStorage(ContainerNames.maincontainer);
         _db = db;
         _sp = sp;
@@ -54,6 +56,9 @@ public sealed class IntegrationsController : ControllerBase
         var missing = DirectoryGuard.Missing(User, role.Scopes);
         return missing.Count == 0 ? null : $"You can't give an integration permissions you don't have yourself ({string.Join(", ", missing.Take(5))}).";
     }
+
+    private async Task<string?> AgentProblemAsync(string name, long roleId) => AgentRoles.IntegrationProblem(name,
+        await _db.Roles.AsNoTracking().Where(r => r.Id == roleId && r.CompanyId == _current.CompanyId).Select(r => r.Name).FirstOrDefaultAsync());
 
     private async Task<object?> RowAsync(long userId)
     {
@@ -112,6 +117,7 @@ public sealed class IntegrationsController : ControllerBase
         if (string.IsNullOrWhiteSpace(p.Name)) return BadRequest(new { message = "Give the integration a name." });
         if (AgentRules.IsAgentName(p.Name)) return IsAgent();
         if (await RoleProblemAsync(p.RoleId) is { } problem) return BadRequest(new { message = problem });
+        if (await AgentProblemAsync(p.Name, p.RoleId) is { } mismatch) return BadRequest(new { message = mismatch });
         var created = await _sp.CreateAsync(_current.CompanyId, p.Name, p.Description, p.RoleId, _current.UserId);
         var secret = await _sp.AddSecretAsync(created.User.Id, _current.CompanyId, "First secret", p.SecretDays ?? 180, _current.UserId);
         return Ok(new { integration = await RowAsync(created.User.Id), secret = secret.Value });
@@ -125,6 +131,10 @@ public sealed class IntegrationsController : ControllerBase
         var sp = await _db.ServicePrincipals.FirstOrDefaultAsync(x => x.UserId == id && x.CompanyId == _current.CompanyId);
         if (user == null || sp == null) return NotFound();
         if (AgentRules.IsAgent(user) || AgentRules.IsAgentName(p.Name)) return IsAgent();
+        var nextName = string.IsNullOrWhiteSpace(p.Name) ? user.Name : p.Name.Trim();
+        var nextRole = p.RoleId ?? user.RoleId;
+        if ((nextRole != user.RoleId || AgentRoles.IsAiAgent(nextName) != AgentRoles.IsAiAgent(user.Name))
+            && await AgentProblemAsync(nextName, nextRole) is { } mismatch) return BadRequest(new { message = mismatch });
         if (p.RoleId is long roleId && roleId != user.RoleId)
         {
             if (await RoleProblemAsync(roleId) is { } problem) return BadRequest(new { message = problem });
@@ -174,6 +184,13 @@ public sealed class IntegrationsController : ControllerBase
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _current.CompanyId && u.Kind == "service");
         if (user == null) return NotFound();
         if (AgentRules.IsAgent(user)) return IsAgent(); // agents are deactivated, not deleted
+        // the agent's voice profile and any reference recording go with it; if the recording cannot be confirmed gone,
+        // the agent stays so the admin can retry (nothing is left behind unreferenced)
+        if (_voice != null)
+        {
+            try { await _voice.EraseAsync(_current.CompanyId, id); }
+            catch (ValuePulse.Backend.API.Services.Voice.VoiceException e) { return StatusCode(503, new { message = e.Message }); }
+        }
         user.Status = "deleted";
         await _db.SaveChangesAsync();
         await _sp.RevokeAllAsync(id);

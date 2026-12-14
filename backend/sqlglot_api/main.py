@@ -273,10 +273,15 @@ def tables(request: TablesRequest):
                 continue
             if not t.args.get("db") and not t.args.get("catalog") and name.lower() in ctes:
                 continue  # a CTE, not a table
-            parts = [p for p in (t.catalog, t.db, name) if p]
+            catalog, db = t.catalog, t.db
+            # more than three parts (a BigQuery BigLake dataset such as `project.lake.namespace.table`): sqlglot keeps the
+            # extra parts out of catalog/db, so the middle parts are the dataset, joined as BigQuery names it
+            if len(t.parts) > 3:
+                catalog, db = t.parts[0].name, ".".join(x.name for x in t.parts[1:-1])
+            parts = [p for p in (catalog, db, name) if p]
             full = ".".join(parts)
             key = full.lower()
-            row = out.setdefault(key, {"catalog": t.catalog or None, "db": t.db or None, "name": name, "full": full, "read": False, "write": False})
+            row = out.setdefault(key, {"catalog": catalog or None, "db": db or None, "name": name, "full": full, "read": False, "write": False})
             if id(t) in written:
                 row["write"] = True
             else:

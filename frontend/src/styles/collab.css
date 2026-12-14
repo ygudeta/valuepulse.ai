@@ -953,8 +953,12 @@
             & small {
                 @apply vp:text-[11px] vp:text-base-content/60;
             }
+            /* a long name truncates; the icon and the count badge keep their size */
+            & i {
+                @apply vp:shrink-0;
+            }
             & b {
-                @apply vp:h-5 vp:min-w-5 vp:rounded-full vp:bg-base-300 vp:px-1.5 vp:text-center vp:text-[11px] vp:leading-5;
+                @apply vp:h-5 vp:min-w-5 vp:shrink-0 vp:rounded-full vp:bg-base-300 vp:px-1.5 vp:text-center vp:text-[11px] vp:leading-5;
                 &[data-mention] {
                     @apply vp:bg-error vp:text-error-content;
                 }
@@ -1888,6 +1892,13 @@
         }
     }
 }
+/* AI agents next to people: a small "AI agent" badge and a squarer avatar */
+[data-agent-badge] {
+    @apply vp:inline-flex vp:shrink-0 vp:items-center vp:rounded-full vp:bg-primary/12 vp:px-2 vp:py-0.5 vp:text-xs vp:font-medium vp:text-primary;
+}
+[data-avatar][data-agent]:not([data-agent="false"]) {
+    @apply vp:rounded-lg vp:ring-2 vp:ring-primary/40;
+}
 [data-rcpt] {
     @apply vp:relative vp:flex vp:min-h-10 vp:cursor-text vp:flex-wrap vp:items-center vp:gap-1 vp:border-b vp:border-base-300 vp:py-1.5;
     & [data-rcpt-label] {
@@ -1909,9 +1920,15 @@
         }
     }
     & [data-rcpt-suggest] {
-        @apply vp:absolute vp:top-full vp:left-0 vp:z-50 vp:mt-1 vp:w-full vp:max-w-sm vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:p-1 vp:shadow-xl;
+        @apply vp:absolute vp:top-full vp:left-0 vp:z-50 vp:mt-1 vp:max-h-80 vp:w-full vp:max-w-sm vp:overflow-y-auto vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:p-1 vp:shadow-xl;
+        & [data-rcpt-group] {
+            @apply vp:mt-1 vp:border-t vp:border-base-300 vp:px-3 vp:pt-2 vp:pb-1 vp:text-xs vp:font-semibold vp:text-base-content/65;
+        }
         & button {
             @apply vp:w-full vp:justify-start vp:gap-2.5 vp:rounded-lg vp:border-0 vp:bg-transparent vp:px-3 vp:py-2 vp:font-normal;
+            & b {
+                @apply vp:min-w-0 vp:truncate;
+            }
             & small {
                 @apply vp:ml-auto vp:truncate vp:text-xs vp:text-base-content/65;
             }
@@ -3229,6 +3246,12 @@
                 @apply vp:bg-indigo-300 vp:text-indigo-950;
             }
         }
+        & [data-agent-voices] {
+            @apply vp:flex vp:items-center vp:gap-2 vp:rounded-full vp:border-0 vp:bg-zinc-800/90 vp:px-3 vp:py-1.5 vp:text-sm vp:font-medium vp:whitespace-nowrap vp:text-zinc-100;
+            &:hover {
+                @apply vp:bg-zinc-700;
+            }
+        }
         & [data-notes-live] {
             @apply vp:flex vp:items-center vp:gap-2 vp:rounded-full vp:border-0 vp:bg-indigo-500/25 vp:px-3 vp:py-1.5 vp:text-sm vp:font-medium vp:text-indigo-100;
             & [data-dot] {
@@ -3419,7 +3442,7 @@
         &:not(:has(> *:not([data-spacer]))) {
             @apply vp:hidden;
         }
-        &:has([data-notes-live]) {
+        &:has([data-notes-live], [data-agent-voices]) {
             @apply vp:absolute vp:top-3 vp:left-1/2 vp:z-10 vp:-translate-x-1/2 vp:h-auto;
         }
     }
@@ -3822,6 +3845,9 @@
         @apply vp:p-0;
         & [data-chat-note] {
             @apply vp:m-3 vp:mb-0 vp:flex vp:gap-2 vp:rounded-xl vp:bg-base-200/60 vp:p-3 vp:text-xs vp:text-base-content/70;
+            & > i {
+                @apply vp:mt-0.5 vp:shrink-0;
+            }
         }
         & ul {
             @apply vp:flex vp:min-h-0 vp:grow vp:flex-col vp:gap-0.5 vp:overflow-y-auto vp:px-4 vp:py-3;
@@ -3839,6 +3865,21 @@
             }
             & p {
                 @apply vp:leading-relaxed vp:break-words;
+            }
+        }
+        & li[data-agent-msg]:not([data-agent-msg="false"]) {
+            @apply vp:rounded-xl vp:bg-primary/8 vp:px-3 vp:py-2;
+            & small {
+                @apply vp:flex vp:items-center vp:gap-1.5 vp:whitespace-nowrap;
+                & b {
+                    @apply vp:min-w-0 vp:truncate;
+                }
+            }
+        }
+        & [data-agent-asks] {
+            @apply vp:flex vp:flex-wrap vp:gap-1.5 vp:px-4;
+            & button {
+                @apply vp:rounded-full vp:border vp:border-primary/30 vp:bg-primary/8 vp:px-2.5 vp:py-0.5 vp:text-xs vp:font-medium vp:text-primary;
             }
         }
         & [data-chat-send] {

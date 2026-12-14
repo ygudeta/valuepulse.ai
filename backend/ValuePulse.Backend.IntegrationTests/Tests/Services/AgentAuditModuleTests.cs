@@ -58,7 +58,9 @@ public partial class AgentAuditTests
 
     private sealed class Modules
     {
-        public readonly World World = new();
+        // creating a meeting asks the agents service who was invited (no agent is, in these tests)
+        public readonly World World = new(services => services.AddScoped(sp => new CollabAgentService(
+            sp.GetRequiredService<AppDbContext>(), null!, sp.GetRequiredService<AccessEventLog>(), sp, NullLogger<CollabAgentService>.Instance)));
         private readonly Env _env = new();
         public readonly ServiceProvider Extra;
 
@@ -86,7 +88,7 @@ public partial class AgentAuditTests
                 new CollabChatIndexer(scopes, NullLogger<CollabChatIndexer>.Instance), sp);
             var meetings = new CollabService(db, config, Extra.GetRequiredService<IHttpClientFactory>(), NullLogger<CollabService>.Instance, sp);
             var me = new AgentContext();
-            return new(new WikiController(wiki, null!, links, me), new CollabController(meetings, null!, chat, null!, me),
+            return new(new WikiController(wiki, null!, links, me), new CollabController(meetings, null!, chat, null!, me, sp.GetRequiredService<CollabAgentService>()),
                 new WorkIqController(files, null!, null!, links, null!, null!, me, null!), wiki, chat, meetings, files, db);
         }
 

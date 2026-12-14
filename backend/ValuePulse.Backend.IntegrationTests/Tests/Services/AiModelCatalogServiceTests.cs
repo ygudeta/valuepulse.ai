@@ -124,8 +124,13 @@ public class AiModelCatalogServiceTests
         var components = await service.GetComponentsAsync(1);
         components[0].Id.Should().Be(AiComponentCatalog.SystemWideComponentId);
         components[0].IsFallback.Should().BeTrue();
-        components[0].Provider.Should().BeNull();
-        components[0].Model.Should().BeNull();
+        components[0].Name.Should().Be("Company default");
+        components[0].Provider.Should().NotBeNull();
+        components[0].Model.Should().NotBeNull();
+        components[0].Provider!.Id.Should().Be("wfrdzzmkiy");
+        components[0].Model!.Id.Should().Be("8144e2f9c7");
+        components[0].Model!.Name.Should().Be("OpenAI: GPT-4.1 mini");
+        CreateLocalCatalog().ResolveApiModelId("wfrdzzmkiy", components[0].Model!.Id).Should().Be("gpt-4.1-mini");
 
         await service.CreateComponentSelectionAsync(
             companyId: 1,
@@ -211,7 +216,7 @@ public class AiModelCatalogServiceTests
         var service = CreateCatalogService(db);
 
         var providers = await service.GetProvidersAsync(1);
-        providers.Should().HaveCount(9);
+        providers.Should().HaveCount(14);
         providers.Select(p => p.Id).Should().BeEquivalentTo(AiLocalModelCatalog.SupportedProviderIdsList);
         providers.Should().NotContain(p => p.Id == "mnupk04z01");
     }
@@ -223,7 +228,7 @@ public class AiModelCatalogServiceTests
         var service = CreateCatalogService(db);
 
         var models = await service.GetAllModelsAsync();
-        models.Should().HaveCount(444);
+        models.Should().HaveCount(525);
         models.Should().OnlyHaveUniqueItems(m => m.Id);
 
         var gpt4o = models.Single(m => m.Id == "f7d36437cc");

@@ -81,11 +81,13 @@ public sealed record CollabLink(string Kind, string Id, string Title, string? Co
 /// have threads, emoji reactions, @mentions (people, @channel, data products) and file attachments (saved in WorkIQ).
 /// Mentions are written in the body as @[Name](user:ID) / @[Name](product:ID); @channel and @here notify everyone.
 /// </summary>
-public sealed class CollabChatService
+public class CollabChatService
 {
     public const long MaxFileBytes = 100L * 1024 * 1024;
     private static readonly Regex MentionRx = new(@"@\[([^\]]+)\]\((user|product):(\d+)\)", RegexOptions.Compiled);
     private static readonly Regex AllRx = new(@"(^|\s)@(channel|here|everyone)\b", RegexOptions.Compiled);
+    // every "@" that could still start a mention (a whole run of them, so removing one can't leave another behind)
+    private static readonly Regex LiveAtRx = new(@"@+(?=\[|(?:channel|here|everyone)\b)", RegexOptions.Compiled);
     private readonly AppDbContext _db;
     private readonly IHubContext<CollabHub> _hub;
     private readonly WorkIqService _files;
@@ -377,7 +379,17 @@ public sealed class CollabChatService
         await AddAsync(c, 0, body, null, links, ct);
     }
 
-    private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct)
+    /// <summary>A message posted by an AI agent (its own account) into a conversation it was invited to (a meeting's chat).</summary>
+    /// <param name="saved">runs once the message is saved (with anything else pending on the context), before the live update</param>
+    public async Task<object> PostAsAgentAsync(long companyId, Guid channelId, long agentUserId, string body, CancellationToken ct, Func<Task>? saved = null)
+    {
+        var c = await _db.CollabChannels.FirstOrDefaultAsync(x => x.Id == channelId && x.CompanyId == companyId && x.Kind == "meeting", ct)
+            ?? throw new CollabException(404, "Meeting chat not found.");
+        await AddMembersAsync(companyId, channelId, new[] { agentUserId }, ct);
+        return await AddAsync(c, agentUserId, body.Length > 8000 ? body[..8000] : body, null, null, ct, saved);
+    }
+
+    private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct, Func<Task>? saved = null)
     {
         CollabMessageDb? parent = null;
         if (parentId is long pid)
@@ -386,6 +398,8 @@ public sealed class CollabChatService
                 ?? throw new CollabException(404, "The message you replied to is gone.");
             if (parent.ParentId != null) parent = await _db.CollabMessages.FirstAsync(m => m.Id == parent.ParentId, ct); // replies to replies go to the thread
         }
+        // an agent can't bring anyone into a meeting chat: what it writes there (often quoted text) mentions nobody
+        if (await IsAgentInMeetingAsync(c, userId, ct)) body = WithoutMentions(body);
         var (ids, all) = Mentions(body);
         var msg = new CollabMessageDb
         {
@@ -401,14 +415,69 @@ public sealed class CollabChatService
         // people @mentioned in a channel they can see join it, so they get the message
         if (ids.Count > 0 && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids, ct);
         await _db.SaveChangesAsync(ct);
+        if (saved != null) await saved();
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(c.Id, dto, false, parent == null ? null : (await DtosAsync(new List<CollabMessageDb> { parent }, userId, ct))[0], ct);
         _index.Queue(msg.Id);
         return dto;
     }
 
+    /// <summary>The message, if the user can see its conversation; otherwise 404 (its existence isn't revealed).</summary>
+    public async Task<CollabMessageDb> LinkTargetAsync(long companyId, long userId, long messageId, CancellationToken ct)
+    {
+        var msg = await _db.CollabMessages.FirstOrDefaultAsync(m => m.Id == messageId && !m.Deleted, ct);
+        if (msg == null || !(await VisibleChannelIdsAsync(companyId, userId, ct)).Contains(msg.ChannelId))
+            throw new CollabException(404, "Work item not found.");
+        return msg;
+    }
+
+    /// <summary>Adds a link card under a message (once per target); the message text is left as it is.</summary>
+    public async Task<bool> AddLinkAsync(long companyId, long userId, long messageId, CollabLink link, CancellationToken ct)
+    {
+        var msg = await LinkTargetAsync(companyId, userId, messageId, ct);
+        // All cards share one column, so calls that run together must not save over each other: read what is stored now
+        // (not the copy this request loaded earlier) and write only if it is still that, else read again. A failed
+        // attempt means another card got in, so the limit is only reached on a very busy message.
+        for (var attempt = 1; ; attempt++)
+        {
+            var stored = await _db.CollabMessages.AsNoTracking().Where(m => m.Id == messageId).Select(m => m.Links).FirstAsync(ct);
+            var links = stored == null ? new() : JsonSerializer.Deserialize<List<CollabLink>>(stored, Json) ?? new();
+            if (links.Any(l => l.Kind == link.Kind && l.Id == link.Id)) return false;
+            links.Add(link);
+            if (await ReplaceLinksAsync(messageId, stored, JsonSerializer.Serialize(links, Json), ct)) break;
+            if (attempt == 20) throw new CollabException(409, "The work item is busy. Try again.");
+        }
+        await _db.Entry(msg).ReloadAsync(ct);
+        var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
+        await BroadcastAsync(msg.ChannelId, dto, true, null, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a message's links only if they are still <paramref name="expected"/>, in one statement; false when another
+    /// save got there first. Virtual so a test can hold two writers here.
+    /// </summary>
+    protected virtual async Task<bool> ReplaceLinksAsync(long messageId, string? expected, string links, CancellationToken ct)
+    {
+        var message = _db.CollabMessages.Where(m => m.Id == messageId && m.Links == expected);
+        if (_db.Database.IsRelational())
+            return await message.ExecuteUpdateAsync(u => u.SetProperty(m => m.Links, links), ct) == 1;
+        // the in-memory database of the tests has no bulk update
+        if (!await message.AsNoTracking().AnyAsync(ct)) return false;
+        var row = await _db.CollabMessages.FirstAsync(m => m.Id == messageId, ct);
+        row.Links = links;
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private static (List<long> Ids, bool All) Mentions(string body) =>
         (MentionRx.Matches(body).Where(m => m.Groups[2].Value == "user").Select(m => long.Parse(m.Groups[3].Value)).Distinct().ToList(), AllRx.IsMatch(body));
+
+    private async Task<bool> IsAgentInMeetingAsync(CollabChannelDb c, long userId, CancellationToken ct) =>
+        c.Kind == "meeting" && await _db.Users.AnyAsync(u => u.Id == userId && u.Kind == "service" && u.Name != null && u.Name.EndsWith(CollabAgentService.Suffix), ct);
+
+    /// <summary>The text with its mentions as plain words: nobody is added, pinged or notified by it.</summary>
+    public static string WithoutMentions(string body) => LiveAtRx.Replace(PlainText(body), "");
 
     private async Task BroadcastAsync(Guid channelId, object dto, bool changed, object? parent, CancellationToken ct)
     {
@@ -431,6 +500,8 @@ public sealed class CollabChatService
         {
             var b = (body ?? "").Trim();
             if (b.Length == 0) throw new CollabException(400, "Write a message.");
+            var channel = await _db.CollabChannels.FirstAsync(x => x.Id == msg.ChannelId, ct);
+            if (await IsAgentInMeetingAsync(channel, userId, ct)) b = WithoutMentions(b);
             msg.Body = b; msg.EditedAt = DateTime.UtcNow;
             var (ids, all) = Mentions(b);
             msg.MentionIds = ids.Count == 0 ? null : "," + string.Join(",", ids) + ",";

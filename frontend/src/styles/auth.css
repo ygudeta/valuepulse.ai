@@ -318,6 +318,80 @@
     [data-integration-actions] {
         @apply vp:flex vp:gap-2 vp:pt-2;
     }
+    [data-integration-tabs] {
+        @apply vp:mb-3 vp:flex vp:gap-1 vp:border-b vp:border-base-300;
+        button {
+            @apply vp:-mb-px vp:cursor-pointer vp:border-b-2 vp:border-transparent vp:px-3 vp:py-1 vp:text-sm;
+            &[aria-selected="true"] {
+                @apply vp:border-primary vp:font-semibold;
+            }
+        }
+    }
+}
+
+/** Natural voices: the Voice tab of an agent and the Voice preview page */
+[data-voice],
+[data-voice-preview-page] {
+    [data-voice-form] {
+        @apply vp:mb-2 vp:grid vp:max-w-3xl vp:grid-cols-2 vp:gap-3;
+        label {
+            @apply vp:grid vp:gap-1 vp:text-sm;
+        }
+        [data-voice-wide] {
+            @apply vp:col-span-2;
+        }
+    }
+    [data-voice-engine-note],
+    [data-voice-reference] {
+        @apply vp:mb-2 vp:max-w-3xl vp:text-sm vp:opacity-80;
+    }
+    [data-voice-reference] {
+        @apply vp:grid vp:gap-2 vp:rounded-box vp:border vp:border-base-300 vp:p-3 vp:opacity-100;
+    }
+    [data-voice-actions] {
+        @apply vp:my-3 vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+    }
+    [data-voice-saved] {
+        @apply vp:text-sm vp:text-success;
+    }
+    [data-voice-notice] {
+        @apply vp:my-2 vp:inline-flex vp:items-center vp:gap-2 vp:rounded-box vp:bg-info/10 vp:px-3 vp:py-2 vp:text-sm;
+    }
+    [data-voice-result] {
+        @apply vp:my-2 vp:flex vp:max-w-3xl vp:flex-wrap vp:items-center vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:bg-base-100 vp:p-3 vp:text-sm;
+        audio {
+            @apply vp:h-8;
+        }
+        [data-voice-caption] {
+            @apply vp:w-full vp:border-l-2 vp:border-base-300 vp:pl-3 vp:italic;
+        }
+    }
+    [data-ai-voice] {
+        @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-primary/10 vp:px-2 vp:py-0.5 vp:text-xs vp:font-semibold;
+    }
+    [data-voice-disabled] {
+        @apply vp:text-sm vp:opacity-70;
+    }
+    [data-voice-row-actions] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+    }
+    tr[data-off] {
+        @apply vp:opacity-70;
+    }
+    td small {
+        @apply vp:block vp:opacity-70;
+    }
+}
+
+/** The caption shown with every spoken agent line; it sits on the body, over any page */
+#ai-voice-caption {
+    @apply vp:fixed vp:bottom-4 vp:left-1/2 vp:-translate-x-1/2 vp:rounded-box vp:bg-neutral vp:px-3 vp:py-2 vp:text-sm vp:text-neutral-content vp:shadow-lg;
+    width: max-content;
+    max-width: min(640px, 92vw);
+    z-index: 2147483000;
+    strong {
+        @apply vp:mr-2 vp:rounded-full vp:bg-neutral-content vp:px-2 vp:text-xs vp:text-neutral;
+    }
 }
 
 /** Access management → Agents (shares the integrations look) */

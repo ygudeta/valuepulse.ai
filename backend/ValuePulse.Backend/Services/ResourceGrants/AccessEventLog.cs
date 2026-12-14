@@ -106,7 +106,8 @@ public class AccessEventLog
             var scope = AgentActionScope.Current is { } s && s.UserId == userId && s.CompanyId == companyId ? s : null;
             var actor = scope != null ? AuditActors.Agent : await ResolveActorAsync(ctx, userId);
             // inside an agent's action: a permission check, something done on the way, or the module's record of it
-            var part = collapse ? AuditPart.Check : action is "query.run" or "chat.sources" ? AuditPart.Side : AuditPart.Own;
+            var part = collapse ? AuditPart.Check
+                : action is "query.run" or "chat.sources" || AgentActionScope.IsActionStep(action) ? AuditPart.Side : AuditPart.Own;
             if (actor == AuditActors.Agent)
             {
                 detail = AgentActionScope.SafeDetail(action, via, detail);
@@ -128,6 +129,17 @@ public class AccessEventLog
         {
             _logger.LogWarning(ex, "Could not record access event {Action} on {Kind}/{Id}", LogSafe.Clean(action), kind, LogSafe.Clean(resourceId));
         }
+    }
+
+    /// <summary>
+    /// A row that must be on record before something happens (a command in a sandbox): written at once, never held,
+    /// collapsed or dropped. Unlike <see cref="WriteAsync"/> it throws, so the caller does not go ahead without it.
+    /// </summary>
+    public async Task WriteRequiredAsync(long companyId, string kind, string resourceId, long userId, string action, bool allowed, string detail, CancellationToken ct = default)
+    {
+        var row = Row(companyId, userId, await ResolveActorAsync(_http.HttpContext, userId));
+        (row.ResourceKind, row.ResourceId, row.Action, row.Allowed, row.Via, row.Detail) = (kind, resourceId, action, allowed, "sandbox", detail);
+        await InsertAsync(row, ct);
     }
 
     /// <summary>Writes what an agent's action left behind. Failures are logged, never passed on.</summary>

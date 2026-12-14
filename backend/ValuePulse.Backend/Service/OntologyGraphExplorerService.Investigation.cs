@@ -207,6 +207,7 @@ namespace ValuePulse.Backend.API.Service
             {
                 plan = await PlanAsync(result.Question, request.Entity, catalog, feedback, ct, definitions ??= await DefinitionsAsync(productId), request.Previous);
                 if (plan == null) { feedback = new() { "Your previous answer was not valid JSON in the required shape." }; continue; }
+                plan.Question = result.Question;
                 if (plan.Fits == false || plan.Steps == null || plan.Steps.Count == 0) break; // the planner says a path can't answer it
                 var errors = new List<string>();
                 compiled = Compile(plan, catalog, dialect, errors);
@@ -274,6 +275,7 @@ namespace ValuePulse.Backend.API.Service
                     Entity = step.Entity.Id,
                     EntityName = step.Entity.Name,
                     Via = step.Via,
+                    MatchedOn = step.MatchedOn,
                     Purpose = step.Purpose,
                     Filters = step.FilterTexts,
                     Columns = step.Entity.KeyAttributes?.Select(a => a.Name).ToList() ?? new(),
@@ -582,8 +584,20 @@ namespace ValuePulse.Backend.API.Service
         /// <summary>Join pairs (column in <paramref name="next"/>, column in <paramref name="prev"/>).</summary>
         private static List<(string LeftCol, string RightCol)> LinkPairs(CatalogEntity next, CatalogEntity prev, SemanticEdge rel = null) =>
             BusinessPairs(DeclaredJoin(rel, next.Entity.Id, next.Columns, prev.Columns) ??
-                          ResolveAllLinkColumns(next.Columns, next.TableName, next.TableId, next.View,
-                                                prev.Columns, prev.TableName, prev.TableId, prev.View), rel);
+                          OnRealColumns(ResolveAllLinkColumns(next.Columns, next.TableName, next.TableId, next.View,
+                                                prev.Columns, prev.TableName, prev.TableId, prev.View), next.Columns, prev.Columns), rel);
+
+        /// <summary>A saved view join written with table aliases can come out the wrong way round (colour.eye_colour_id =
+        /// superhero.id). Turns such a pair the way both tables have it, and drops one that fits neither way.</summary>
+        private static List<(string LeftCol, string RightCol)> OnRealColumns(List<(string LeftCol, string RightCol)> pairs,
+            IReadOnlyList<ColumnVertex> left, IReadOnlyList<ColumnVertex> right)
+        {
+            static string Real(IReadOnlyList<ColumnVertex> cols, string name) =>
+                cols.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))?.Name;
+            return pairs.Select(p => Real(left, p.LeftCol) is { } l && Real(right, p.RightCol) is { } r ? (LeftCol: l, RightCol: r)
+                                    : (LeftCol: Real(left, p.RightCol), RightCol: Real(right, p.LeftCol)))
+                .Where(p => p.LeftCol != null && p.RightCol != null).Distinct().ToList();
+        }
 
         /// <summary>Row-lineage columns (who last edited / created a row, its validity period): a key two tables share through
         /// them links rows edited by the same person, not related business records (WWI: every table has LastEditedBy -> People).</summary>
@@ -617,6 +631,10 @@ namespace ValuePulse.Backend.API.Service
             /// row of an entity, a list of chosen columns, two condition groups compared): the SQL answer handles it.</summary>
             public bool? Fits { get; set; }
             public string Misfit { get; set; }
+            /// <summary>The question asked, for naming a linking column the planner left out. Never saved with the plan:
+            /// the column chosen from it is written into the step's Via.</summary>
+            [System.Text.Json.Serialization.JsonIgnore]
+            public string Question { get; set; }
         }
 
         /// <summary>Rank the rows of step `Step` by a count / total over the rows of a later step `By` (1-based).</summary>
@@ -634,6 +652,8 @@ namespace ValuePulse.Backend.API.Service
         private sealed class PlanStep
         {
             public string Entity { get; set; }
+            /// <summary>The relationship verb or linking column(s) meant. A list is read as "a, b".</summary>
+            [System.Text.Json.Serialization.JsonConverter(typeof(LooseViaConverter))]
             public string Via { get; set; }
             public string Purpose { get; set; }
             public List<PlanFilter> Filters { get; set; } = new();
@@ -644,6 +664,87 @@ namespace ValuePulse.Backend.API.Service
             public PlanRank RankBy { get; set; }
             /// <summary>The planner deliberately walks through a shared entity (every flight at the airport, not only those affected).</summary>
             public bool Shared { get; set; }
+            /// <summary>The planner deliberately matches through any of several columns that link the same two tables (departing OR arriving).</summary>
+            public bool Any { get; set; }
+        }
+
+        /// <summary>
+        /// Role-playing foreign keys (superhero.skin_colour_id, hair_colour_id, eye_colour_id all -> colour.id): joining through every
+        /// pair ORs the roles together. Keeps the one pair whose column names the relationship (HAS_EYE_COLOUR -> eye_colour_id).
+        /// Several candidates and no match is an error naming them. With <paramref name="any"/> the OR is meant: across the
+        /// columns listed in <paramref name="roleText"/>, or all of them when it lists none.
+        /// </summary>
+        public static (List<(string LeftCol, string RightCol)> Pairs, string Error) NarrowRolePairs(
+            List<(string LeftCol, string RightCol)> pairs, string roleText, bool any)
+        {
+            var columns = RoleColumns(pairs);
+            if (columns == null) return (pairs, null);
+            if (any)
+            {
+                var listed = ListedPairs(pairs, columns, roleText);
+                return (listed.Count > 0 ? listed : pairs, null);
+            }
+            var text = NormName(roleText);
+            var all = Enumerable.Range(0, pairs.Count).ToList();
+            // The exact column (or its role) wins. Otherwise the longest role in the words: HAS_BILLING_ADDRESS also
+            // contains "address", which must not make billing_address_id unreachable beside address_id.
+            var hits = all.Where(i => NormName(columns[i]) == text || RoleName(columns[i]) == text).ToList();
+            if (hits.Count != 1)
+            {
+                var contained = all.Where(i => RoleName(columns[i]) is { Length: > 0 } r && text.Contains(r)).ToList();
+                hits = contained.Where(i => !contained.Any(o => RoleName(columns[o]) is var longer && RoleName(columns[i]) is var r && longer != r && longer.Contains(r))).ToList();
+            }
+            if (hits.Count == 1) return (new() { pairs[hits[0]] }, null);
+            return (pairs, string.Join(", ", columns));
+        }
+
+        /// <summary>The column of each pair that tells the roles apart. Null for a single pair or a composite key (both sides differ).</summary>
+        private static List<string> RoleColumns(List<(string LeftCol, string RightCol)> pairs)
+        {
+            if (pairs.Count < 2) return null;
+            var sameLeft = pairs.All(p => string.Equals(p.LeftCol, pairs[0].LeftCol, StringComparison.OrdinalIgnoreCase));
+            var sameRight = pairs.All(p => string.Equals(p.RightCol, pairs[0].RightCol, StringComparison.OrdinalIgnoreCase));
+            return sameLeft == sameRight ? null : pairs.Select(p => sameLeft ? p.RightCol : p.LeftCol).ToList();
+        }
+
+        /// <summary>The pairs whose column (or role) is one of the names written in <paramref name="text"/> ("eye_colour_id, hair_colour_id").</summary>
+        private static List<(string LeftCol, string RightCol)> ListedPairs(List<(string LeftCol, string RightCol)> pairs, List<string> columns, string text)
+        {
+            var names = System.Text.RegularExpressions.Regex.Split(text ?? "", @"[^\p{L}\p{Nd}_]+").Select(NormName).Where(n => n.Length > 0).ToHashSet();
+            return pairs.Where((_, i) => names.Contains(NormName(columns[i])) || names.Contains(RoleName(columns[i]))).ToList();
+        }
+
+        private static string NormName(string s) => System.Text.RegularExpressions.Regex.Replace((s ?? "").ToLowerInvariant(), "[^a-z0-9]", "");
+
+        private static string RoleName(string column) =>
+            NormName(System.Text.RegularExpressions.Regex.Replace(column ?? "", "_?id$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+        /// <summary>
+        /// The role-playing column the words name, when via and the verb don't (a draft ontology's generic HAS_COLOUR edge):
+        /// "blue eyes" or "blue-eyed" -> eye_colour_id. A column is named when the words that set it apart from the other
+        /// candidates are all in <paramref name="text"/>. A word that also appears in another column of the two tables proves
+        /// nothing ("departure delay" is not the departure airport). Null unless exactly one column is named.
+        /// </summary>
+        public static string RoleColumnFromText(IReadOnlyList<string> candidates, IEnumerable<string> otherColumns, string text) =>
+            RoleColumnsFromText(candidates, otherColumns, text) is { Count: 1 } one ? one[0] : null;
+
+        /// <summary>Every candidate column the words name ("blue eyes or blue hair" -> both).</summary>
+        private static List<string> RoleColumnsFromText(IReadOnlyList<string> candidates, IEnumerable<string> otherColumns, string text)
+        {
+            static HashSet<string> Words(string s) => System.Text.RegularExpressions.Regex
+                .Split(System.Text.RegularExpressions.Regex.Replace(s ?? "", @"(?<=\p{Ll})(?=\p{Lu})", " "), @"[^\p{L}\p{Nd}]+")
+                .Where(w => w.Length > 0).Select(w => w.ToLowerInvariant()).ToHashSet();
+            var tokens = candidates.Select(Words).ToList();
+            if (tokens.Count < 2) return new();
+            var shared = tokens.Skip(1).Aggregate(new HashSet<string>(tokens[0]), (all, t) => { all.IntersectWith(t); return all; });
+            var elsewhere = otherColumns.Where(c => !candidates.Contains(c, StringComparer.OrdinalIgnoreCase)).SelectMany(Words).ToHashSet();
+            var said = Words(text);
+            bool Said(string t) => said.Any(w => w == t || w == t + "s" || w == t + "es" || w == t + "d" || w == t + "ed" || w == t + t[^1] + "ed");
+            return candidates.Where((_, i) =>
+            {
+                var own = tokens[i].Where(t => !shared.Contains(t) && t.Length > 2 && t is not ("from" or "the" or "for" or "and")).ToList();
+                return own.Count > 0 && own.All(t => !elsewhere.Contains(t) && Said(t));
+            }).ToList();
         }
 
         /// <summary>A list of column names written as strings, or as objects naming the column ({"column": "x"}, {"name": "x"}).</summary>
@@ -674,6 +775,14 @@ namespace ValuePulse.Backend.API.Service
 
             public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) =>
                 JsonSerializer.Serialize(writer, value, options);
+        }
+
+        private sealed class LooseViaConverter : System.Text.Json.Serialization.JsonConverter<string>
+        {
+            public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+                string.Join(", ", new LooseColumnListConverter().Read(ref reader, typeof(List<string>), options));
+
+            public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) => writer.WriteStringValue(value);
         }
 
         private sealed class PlanFilter
@@ -750,6 +859,8 @@ namespace ValuePulse.Backend.API.Service
                 from = l.From.Entity.ShortId ?? l.From.Entity.Id,
                 verb = l.Verb,
                 to = l.To.Entity.ShortId ?? l.To.Entity.Id,
+                // several columns join the same two tables (skin/hair/eye colour): the planner names the one meant in "via"
+                linkedBy = LinkPairs(l.From, l.To, l.Rel) is { Count: > 1 } lp ? lp.Select(p => $"{p.LeftCol} = {p.RightCol}").ToList() : null,
             });
             var hint = catalog.Find(startHint);
             var json = JsonSerializer.Serialize(new { entities, relationships = links });
@@ -789,6 +900,13 @@ RULES
   IMPACTED_BY Flight"") over a shared place or date (""Ground Event OCCURS_AT Airport, Flight ... Airport""): going through the
   shared entity reaches every row there, not the ones affected. If the question really means everything at that place, set
   ""shared"": true on that step and say so in reading.
+- When two entities are linked in several ways (a relationship with ""linkedBy"" columns: superhero skin_colour_id / hair_colour_id /
+  eye_colour_id = colour.id; flight DEPARTS_FROM / ARRIVES_AT airport), set ""via"" to the verb or the linking column the question
+  means (""blue eyes"" -> ""eye_colour_id"", ""blue hair"" -> ""hair_colour_id""). When the verb is the same for all of
+  them (HAS_COLOUR), use the column. Keep the step for the things being counted; never drop it. Only when the
+  question means any of them (""flights at Denver"", departing or arriving), set ""any"": true on that step. When it
+  means any of only some of them (""blue eyes or blue hair""), also list just those columns in ""via"":
+  ""eye_colour_id, hair_colour_id"".
 - If a link between the start and the target goes through an intermediate entity, include that step.
 - Keep the path precise: when a condition from the question also applies to a later step (e.g. the airport also
   appears on flights as departure/arrival), repeat it there as a filter. Shared ids in source data can otherwise
@@ -815,8 +933,8 @@ RULES
 Return ONLY JSON:
 {{""reading"": ""one plain-English sentence of how you read the question, including any proxy"",
   ""notInData"": [""...""],
-  ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"", ""purpose"": ""short why"",
-              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false}}],
+  ""steps"": [{{""entity"": ""<id>"", ""via"": null | ""<VERB>"" | ""<linking column>"", ""purpose"": ""short why"",
+              ""filters"": [], ""measures"": [], ""breakdown"": [], ""rankBy"": null, ""shared"": false, ""any"": false}}],
   ""ranking"": null, ""fits"": true, ""misfit"": null}}
 {(feedback.Count > 0 ? "\nYOUR PREVIOUS PLAN WAS REJECTED. Fix exactly these problems:\n- " + string.Join("\n- ", feedback) : "")}
 
@@ -907,6 +1025,8 @@ CATALOG
             public string RankLabel { get; set; }
             /// <summary>Columns of the previous step this step was matched on (to check they identify one row).</summary>
             public List<string> MatchedOnPrevious { get; } = new();
+            /// <summary>The join columns the SQL used, as text ("superhero.eye_colour_id = colour.id").</summary>
+            public string MatchedOn { get; set; }
             public CompiledStep Previous { get; set; }
             /// <summary>Join pairs to the previous step: (column here, column in the previous step).</summary>
             public List<(string LeftCol, string RightCol)> Pairs { get; } = new();
@@ -1027,10 +1147,27 @@ CATALOG
 
                 if (prev != null)
                 {
-                    var link = catalog.Links.FirstOrDefault(l =>
-                        (l.From == prev && l.To == ce || l.From == ce && l.To == prev) &&
-                        (string.IsNullOrEmpty(ps.Via) || string.Equals(l.Verb, ps.Via, StringComparison.OrdinalIgnoreCase)))
-                        ?? catalog.Links.FirstOrDefault(l => l.From == prev && l.To == ce || l.From == ce && l.To == prev);
+                    var between = catalog.Links.Where(l => l.From == prev && l.To == ce || l.From == ce && l.To == prev).ToList();
+                    // The plan's via wins; with no via, several links between the same two entities are a choice the planner must make.
+                    var link = between.FirstOrDefault(l => !string.IsNullOrEmpty(ps.Via) && string.Equals(l.Verb, ps.Via, StringComparison.OrdinalIgnoreCase));
+                    // via may also name the linking column (eye_colour_id) while the catalog edge is generic (HAS_COLOUR).
+                    if (link == null && !string.IsNullOrWhiteSpace(ps.Via))
+                    {
+                        var named = ps.Via.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        link = between.FirstOrDefault(l => LinkPairs(ce, prev, l.Rel).Any(p => named.Contains(p.LeftCol) || named.Contains(p.RightCol)));
+                    }
+                    if (link == null && between.Count > 1 && !ps.Any)
+                    {
+                        var verbs = between.Select(l => l.Verb).Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                        if (verbs.Count > 1)
+                        {
+                            errors.Add($"Step {i + 1}: {prev.Entity.Name} and {ce.Entity.Name} are linked in several ways ({string.Join(", ", verbs)}); " +
+                                       "set via to the one meant, or set \"any\": true on the step if matching through any of them is meant.");
+                            prev = ce;
+                            continue;
+                        }
+                    }
+                    link ??= between.FirstOrDefault();
                     if (link == null)
                     {
                         errors.Add($"Step {i + 1}: there is no relationship between {prev.Entity.Name} and {ce.Entity.Name}. Go through an entity that links them.");
@@ -1039,6 +1176,32 @@ CATALOG
                     }
                     cs.Via = $"{link.From.Entity.Name} {Humanize(link.Verb)} {link.To.Entity.Name}";
                     var pairs = LinkPairs(ce, prev, link.Rel);
+                    // The plan's via (a verb or the linking column) decides first; the verb alone is the fallback. Descriptions are not used:
+                    // a generic HAS_COLOUR edge described for one role would silently pick that role for every question.
+                    var (narrowed, narrowError) = NarrowRolePairs(pairs, ps.Via, ps.Any);
+                    if (narrowError != null && !string.IsNullOrWhiteSpace(link.Verb))
+                        (narrowed, narrowError) = NarrowRolePairs(pairs, link.Verb, ps.Any);
+                    // neither names a column: the question itself may ("blue eyes"; with "any", "blue eyes or blue hair")
+                    if (RoleColumns(pairs) is { } candidates && (narrowError != null || ps.Any && ListedPairs(pairs, candidates, ps.Via).Count == 0))
+                    {
+                        var others = ce.Columns.Concat(prev.Columns).Select(c => c.Name).ToList();
+                        var named = RoleColumnsFromText(candidates, others, plan.Question);
+                        if (ps.Any ? named.Count > 0 : named.Count == 1)
+                        {
+                            ps.Via = string.Join(", ", named); // the saved plan compiles the same way without the question
+                            (narrowed, narrowError) = NarrowRolePairs(pairs, ps.Via, ps.Any);
+                        }
+                    }
+                    if (narrowError != null)
+                    {
+                        errors.Add($"Step {i + 1}: {prev.Entity.Name} links to {ce.Entity.Name} through several columns ({narrowError}); " +
+                                   "keep this step and set its via to the column meant, or set \"any\": true on it if matching through any of them is meant " +
+                                   "(with via listing just the columns meant, if not all of them).");
+                        prev = ce;
+                        continue;
+                    }
+                    pairs = narrowed;
+                    cs.MatchedOn = string.Join(", ", pairs.Select(p => $"{ce.TableName}.{p.LeftCol} = {prev.TableName}.{p.RightCol}"));
                     cs.MatchedOnPrevious.AddRange(pairs.Select(p => p.RightCol));
                     cs.Pairs.AddRange(pairs);
                     cs.Verb = link.Verb;

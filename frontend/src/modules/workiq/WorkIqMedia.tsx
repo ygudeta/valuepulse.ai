@@ -231,7 +231,13 @@ const clock = (s: number) => {
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
-export type DocMedia = { id: string; kind: "video" | "audio"; access: boolean; name?: string | null; caption?: string | null };
+export type DocMedia = {
+    id: string;
+    kind: "video" | "audio";
+    access: boolean;
+    name?: string | null;
+    caption?: string | null;
+};
 
 /**
  * The players for the videos and audio a document links to, shown with the document. The document holds only a link to
@@ -241,7 +247,7 @@ export type DocMedia = { id: string; kind: "video" | "audio"; access: boolean; n
 export const DocMediaStrip: m.Component<{ items: DocMedia[] }> = {
     view: ({ attrs }) =>
         attrs.items.length == 0 ? null : (
-            <section data-doc-media aria-label={$L.l9723}>
+            <section data-doc-media aria-label={$L.l12823}>
                 {attrs.items.map((x) =>
                     x.access ? (
                         <figure data-doc-media-item data-kind={x.kind} key={x.id}>
@@ -254,7 +260,12 @@ export const DocMediaStrip: m.Component<{ items: DocMedia[] }> = {
                                     aria-label={x.name ?? ""}
                                 />
                             ) : (
-                                <audio controls preload="metadata" src={WorkIqMedia.url(x.id)} aria-label={x.name ?? ""} />
+                                <audio
+                                    controls
+                                    preload="metadata"
+                                    src={WorkIqMedia.url(x.id)}
+                                    aria-label={x.name ?? ""}
+                                />
                             )}
                             <figcaption>
                                 {x.caption && <span data-doc-media-caption>{x.caption} · </span>}
@@ -266,8 +277,8 @@ export const DocMediaStrip: m.Component<{ items: DocMedia[] }> = {
                     ) : (
                         <figure data-doc-media-item data-no-access role="note" key={x.id}>
                             <i class="vp:i-[solar--lock-keyhole-linear] vp:text-2xl" />
-                            <b>{$L.l9721}</b>
-                            <p>{$L.l9722}</p>
+                            <b>{$L.l12821}</b>
+                            <p>{$L.l12822}</p>
                         </figure>
                     ),
                 )}
@@ -378,22 +389,29 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
             const f = attrs.file;
             // another file in the same viewer: nothing (a failure, the time, the speed) carries over from the last one
             if (shown != f.id) {
-                if (shown) ((failed = null), (resume = 0), (time = 0), (length = 0), (playing = false), (rate = 1), (help = false));
+                if (shown)
+                    ((failed = null),
+                        (resume = 0),
+                        (time = 0),
+                        (length = 0),
+                        (playing = false),
+                        (rate = 1),
+                        (help = false));
                 shown = f.id;
             }
             const kind = WorkIqMedia.kind(f.name)!;
             const src = WorkIqMedia.url(f.id);
             const mime = WorkIqMedia.mime(f.name);
             const download = (
-                <a data-media-download class="vp:btn" href={src} download={f.name} aria-label={$L.l9706}>
-                    <i class="vp:i-[solar--download-minimalistic-linear]" /> {$L.l9706}
+                <a data-media-download class="vp:btn" href={src} download={f.name} aria-label={$L.l12806}>
+                    <i class="vp:i-[solar--download-minimalistic-linear]" /> {$L.l12806}
                 </a>
             );
             if (kind == "image")
                 return (
                     <div data-media-viewer data-kind="image">
                         {failed ? (
-                            <p role="alert">{$L.l9712}</p>
+                            <p role="alert">{$L.l12812}</p>
                         ) : (
                             // an <img> never runs scripts, so an SVG with a script in it is only a picture
                             <img src={src} alt={f.name} onerror={() => ((failed = "format"), m.redraw())} />
@@ -408,10 +426,10 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                 return (
                     <div data-media-viewer data-kind={kind} data-load-error role="alert">
                         <i class="vp:i-[solar--danger-triangle-bold-duotone] vp:text-3xl" />
-                        <b>{$L.l9734}</b>
-                        <p>{$L.l9735}</p>
+                        <b>{$L.l12834}</b>
+                        <p>{$L.l12835}</p>
                         <button type="button" data-media-retry class="vp:btn vp:btn-primary" onclick={retry}>
-                            {$L.l9736}
+                            {$L.l12836}
                         </button>
                         {download}
                     </div>
@@ -422,9 +440,9 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                 return (
                     <div data-media-viewer data-kind={kind} data-unsupported role="alert">
                         <i class="vp:i-[solar--danger-triangle-bold-duotone] vp:text-3xl" />
-                        <b>{$L.l9709.replace("%type%", (ext(f.name) || kind).toUpperCase())}</b>
-                        <p>{$L.l9710.replace("%name%", mime || ext(f.name))}</p>
-                        <p>{$L.l9711}</p>
+                        <b>{$L.l12809.replace("%type%", (ext(f.name) || kind).toUpperCase())}</b>
+                        <p>{$L.l12810.replace("%name%", mime || ext(f.name))}</p>
+                        <p>{$L.l12811}</p>
                         {download}
                     </div>
                 );
@@ -435,7 +453,7 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                     data-kind={kind}
                     tabindex={0}
                     role="group"
-                    aria-label={`${$L.l9719}: ${f.name}`}
+                    aria-label={`${$L.l12819}: ${f.name}`}
                     onkeydown={key}
                     oncreate={({ dom }: m.VnodeDOM) => {
                         box = dom as HTMLElement;
@@ -464,9 +482,14 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                         onended={sync}
                     />
                     <div data-media-controls>
-                        {btn(playing ? $L.l9701 : $L.l9700, playing ? "vp:i-[solar--pause-bold]" : "vp:i-[solar--play-bold]", toggle, {
-                            "data-media-play": true,
-                        })}
+                        {btn(
+                            playing ? $L.l12801 : $L.l12800,
+                            playing ? "vp:i-[solar--pause-bold]" : "vp:i-[solar--play-bold]",
+                            toggle,
+                            {
+                                "data-media-play": true,
+                            },
+                        )}
                         <span data-media-time aria-hidden="true">
                             {clock(time)}
                         </span>
@@ -474,21 +497,25 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                             type="range"
                             data-media-seek
                             class="vp:range vp:range-primary vp:range-xs"
-                            aria-label={$L.l9702}
+                            aria-label={$L.l12802}
                             min={0}
                             max={isFinite(length) ? length : 0}
                             step="any"
                             value={time}
                             aria-valuetext={`${clock(time)} / ${clock(length)}`}
-                            oninput={(e: Event) => el && (el.currentTime = Number((e.target as HTMLInputElement).value))}
+                            oninput={(e: Event) =>
+                                el && (el.currentTime = Number((e.target as HTMLInputElement).value))
+                            }
                         />
                         <span data-media-time aria-hidden="true">
                             {clock(length)}
                         </span>
                         <span data-media-sound>
                             {btn(
-                                $L.l9720,
-                                muted || volume == 0 ? "vp:i-[solar--volume-cross-linear]" : "vp:i-[solar--volume-loud-linear]",
+                                $L.l12820,
+                                muted || volume == 0
+                                    ? "vp:i-[solar--volume-cross-linear]"
+                                    : "vp:i-[solar--volume-loud-linear]",
                                 () => el && (el.muted = !el.muted),
                                 { "aria-pressed": String(muted) },
                             )}
@@ -496,21 +523,22 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                                 type="range"
                                 data-media-volume
                                 class="vp:range vp:range-primary vp:range-xs"
-                                aria-label={$L.l9703}
+                                aria-label={$L.l12803}
                                 min={0}
                                 max={1}
                                 step="0.05"
                                 value={muted ? 0 : volume}
                                 oninput={(e: Event) =>
-                                    el && ((el.muted = false), (el.volume = Number((e.target as HTMLInputElement).value)))
+                                    el &&
+                                    ((el.muted = false), (el.volume = Number((e.target as HTMLInputElement).value)))
                                 }
                             />
                         </span>
                         <select
                             data-media-speed
-                            class="vp:select vp:select-sm vp:w-auto"
-                            aria-label={$L.l9704}
-                            title={$L.l9704}
+                            class="vp:select vp:w-auto vp:select-sm"
+                            aria-label={$L.l12804}
+                            title={$L.l12804}
                             onchange={(e: Event) => setRate(Number((e.target as HTMLSelectElement).value))}
                         >
                             {SPEEDS.map((s) => (
@@ -521,17 +549,17 @@ export const WorkIqMediaViewer: m.ClosureComponent<{ file: WorkIq.File }> = () =
                         </select>
                         {kind == "video" &&
                             btn(
-                                $L.l9705,
+                                $L.l12805,
                                 full ? "vp:i-[solar--minimize-square-linear]" : "vp:i-[solar--maximize-square-linear]",
                                 fullscreen,
                                 { "data-media-full": true },
                             )}
-                        {btn($L.l9707,"vp:i-[solar--keyboard-linear]", () => (help = !help), {
+                        {btn($L.l12807, "vp:i-[solar--keyboard-linear]", () => (help = !help), {
                             "aria-expanded": String(help),
                         })}
                         {download}
                     </div>
-                    {help && <p data-media-help>{$L.l9708}</p>}
+                    {help && <p data-media-help>{$L.l12808}</p>}
                     <footer>
                         <b>{f.name}</b>
                     </footer>

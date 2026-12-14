@@ -185,6 +185,13 @@ public sealed class AgentActionScope
     }
 
     /// <summary>
+    /// The steps of an ontology action run. Their detail is built from names, the row key and the run key
+    /// (ActionAuditDetail), and each is a row of its own next to the request's row, which they never replace.
+    /// </summary>
+    public static bool IsActionStep(string action) =>
+        action is "action.request" or "action.approve" or "action.reject" or "action.undo" or "action.failed";
+
+    /// <summary>
     /// Least data: an agent's event holds names and references, never message text, file contents, query text,
     /// tool arguments or secrets.
     /// </summary>
@@ -199,7 +206,18 @@ public sealed class AgentActionScope
             return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
         }
         if (action == "chat.sources") return SourcesOnly(detail);
-        if (action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
+        if (action.StartsWith("request."))
+        {
+            // the request's number, days and end date stay; the reason and the rejection note are free text
+            var references = Regex.Match(detail, action switch
+            {
+                "request.create" => @"^request #\d+: \d+ days",
+                "request.approve" => @"^request #\d+: access until [\d :-]+ UTC",
+                _ => @"^request #\d+",
+            });
+            return references.Success ? references.Value : null;
+        }
+        if (IsActionStep(action) || action.StartsWith("sp.")|| action.StartsWith("grant.") || action.StartsWith("generalAccess.") || action.StartsWith("promotion.") || action == "audit.export")
             return detail;
         var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
         return name.Success ? name.Value + "}" : null;

@@ -6,6 +6,7 @@ import { copy } from "@modules/auth/MfaPage";
 import { AgentActivity } from "@modules/access/AgentActivity";
 import { AgentProfileTab, type About } from "@modules/access/AgentSkills";
 import { AgentHire, type Limits } from "@modules/access/AgentHire";
+import { VoicePanel } from "@modules/access/VoiceSection";
 
 /**
  * Access management → Agents: AI agents as colleagues. Each has a title, an agent role (its team), a responsible person,
@@ -225,6 +226,7 @@ export const AgentsSection: m.ClosureComponent = () => {
     };
     const toggle = async (id: string) => {
         open = open == id ? null : id;
+        tab = "access";
         detail = null;
         editing = false;
         rowError = null;
@@ -426,8 +428,30 @@ export const AgentsSection: m.ClosureComponent = () => {
     /** The secret sits in its agent's open row when there is one, otherwise at the top (a new agent, a closed row). */
     const secretInRow = () => !!shown && open == shown.agentId && detail?.id == shown.agentId;
 
-    const view = (a: Agent) => (
+    /** An agent's details: its access (profile, secrets, activity) or its voice (natural voice profile). */
+    let tab: "access" | "voice" = "access";
+    const view = (a: Agent) =>
+        tab == "voice" ? (
+            <div data-agent-detail={a.id}>
+                {tabs()}
+                {m(VoicePanel, { agent: { id: a.id, name: a.name } })}
+            </div>
+        ) : (
+            accessView(a)
+        );
+    const tabs = () => (
+        <div role="tablist" data-integration-tabs>
+            <button type="button" role="tab" data-tab="access" aria-selected={tab == "access" ? "true" : "false"} onclick={() => (tab = "access")}>
+                Access
+            </button>
+            <button type="button" role="tab" data-tab="voice" aria-selected={tab == "voice" ? "true" : "false"} onclick={() => (tab = "voice")}>
+                Voice
+            </button>
+        </div>
+    );
+    const accessView = (a: Agent) => (
         <div data-agent-detail={a.id}>
+            {tabs()}
             {editing ? (
                 <form data-integration-form novalidate onsubmit={save(a)}>
                     {fields()}

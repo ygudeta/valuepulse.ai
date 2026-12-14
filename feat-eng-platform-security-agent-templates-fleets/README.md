@@ -101,6 +101,7 @@ Screenshots:
 ![21-role-catalog-13.png](after/21-role-catalog-13.png)
 ![21-role-catalog-14.png](after/21-role-catalog-14.png)
 ![21-role-catalog-15.png](after/21-role-catalog-15.png)
+![21-role-catalog-16.png](after/21-role-catalog-16.png)
 ![22-company-role.png](after/22-company-role.png)
 ![23-hire-access.png](after/23-hire-access.png)
 ![23-hire-place.png](after/23-hire-place.png)

@@ -336,6 +336,28 @@ public class AgentHiringTests
     }
 
     [Fact]
+    public async Task Editing_or_removing_a_company_role_never_changes_the_budget_of_agents_already_hired()
+    {
+        var w = await MakeAsync();
+        Body(await w.Agents().Import(Bundle()));
+        var guardId = (await w.Profiles.ForCompanyAsync(Co)).Values.Single(p => p.ExternalId == "eng-guard").UserId;
+        var hired = (await w.Profiles.ForCompanyAsync(Co))[guardId].DailyBudgetUsd;
+        hired.Should().NotBeNull();
+        var key = (await w.Profiles.ForCompanyAsync(Co))[guardId].CatalogKey!;
+
+        var role = w.Hiring.Own.Single(r => r.Key == key);
+        role.DailyBudgetUsd = 50;
+        await w.Hiring.SaveRoleAsync(Co, role);
+        var again = Body(await w.Agents().Import(Bundle()));
+        again.GetProperty("changes").GetInt32().Should().Be(0);
+        (await w.Profiles.ForCompanyAsync(Co))[guardId].DailyBudgetUsd.Should().Be(hired);
+
+        await w.Hiring.DeleteRoleAsync(Co, key);
+        Body(await w.Agents().Import(Bundle()));
+        (await w.Profiles.ForCompanyAsync(Co))[guardId].DailyBudgetUsd.Should().Be(hired);
+    }
+
+    [Fact]
     public async Task Import_gives_department_rows_to_their_bots_reports_the_rest_and_shows_the_charter()
     {
         var w = await MakeAsync();

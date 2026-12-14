@@ -171,6 +171,11 @@ public sealed partial class AgentsController
                 ?? new AgentProfileDoc { CompanyId = co, ExternalId = x.Bot.Bot };
             x.Want.ManagerId = x == lead ? null : lead?.User?.Id;
             if (x.User?.Status == AgentRules.Retired) { x.Action = "skipped, retired"; continue; }
+            // the budget comes from the catalog role only when the agent is created or its role changes: editing or
+            // removing a company role never changes agents already hired
+            if (profile.Imported.TryGetValue("budget", out var hiredBudget) && profile.Imported.TryGetValue("catalog role", out var lastRole)
+                && lastRole == JsonSerializer.Serialize(x.Want.CatalogKey))
+                Imported.First(f => f.Name == "budget").Set(x.Want, hiredBudget);
             foreach (var (field, get, set) in Imported)
             {
                 var want = get(x.Want);

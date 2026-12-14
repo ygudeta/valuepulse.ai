@@ -33,11 +33,11 @@ describe("Work board", () => {
         return root!;
     };
 
-    test("cards carry the AI badge and no status menu or zero counts; columns can add and collapse", async () => {
+    test("cards carry the AI agent badge, one status menu and no zero counts; columns can add and collapse", async () => {
         const page = await open(true);
         const card = page.querySelector('[data-card="AIF-1"]')!;
-        expect(card.querySelector("[data-ai]")?.textContent).toBe("AI");
-        expect(card.querySelector("select")).toBeNull();
+        expect(card.querySelector("[data-ai]")?.textContent).toBe("AI agent");
+        expect(card.querySelectorAll("select[data-status-menu]")).toHaveLength(1);
         expect(card.querySelector("[data-count-of]")).toBeNull();
         expect(page.querySelectorAll("[data-column] [data-collapse]")).toHaveLength(4);
         expect(page.querySelectorAll("[data-add-here]")).toHaveLength(4);

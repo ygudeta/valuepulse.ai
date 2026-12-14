@@ -26,7 +26,7 @@ describe("work answer card", () => {
         expect(card.textContent).toContain("factory-test org chart");
         expect(card.querySelector("[data-status]")?.textContent).toBe("In progress");
         expect(card.querySelector("[data-priority]")?.getAttribute("data-priority")).toBe("High");
-        expect(card.querySelector("[data-ai]")?.textContent).toBe("AI");
+        expect(card.querySelector("[data-ai]")?.textContent).toBe("AI agent");
         expect(card.textContent).toContain("Updated");
         expect(card.textContent).toContain("factory-test waiting");
         expect(card.querySelector("[data-progress]")).toBeNull();

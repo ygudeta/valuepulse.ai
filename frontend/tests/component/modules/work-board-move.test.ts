@@ -62,7 +62,7 @@ describe("Work board card menu", () => {
 
     test("a writer can add items and see agent actions; a reader can do neither", async () => {
         const writer = await open(true);
-        expect(button(writer.page, "Add item")).toBeDefined();
+        expect(button(writer.page, "New work item")).toBeDefined();
         expect(writer.page.textContent).toContain("Agent actions only");
         m.mount(root!, null);
         cleanupComponent(root!);

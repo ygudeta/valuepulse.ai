@@ -792,6 +792,9 @@ namespace ValuePulse.Backend
             builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
             var app = builder.Build();
 
+            // first in the pipeline: an unhandled exception never reaches the developer exception page
+            ValuePulse.Backend.API.Services.SafeErrorResponses.UseSafeErrorResponses(app);
+
             // every SQL run on a customer connection goes to the audit log (who, channel, connection, rows, success, SQL)
             ValuePulse.Backend.API.Services.ResourceGrants.AuditRetention.Services = app.Services;
             ValuePulse.Backend.API.Services.Backoffice.BillingJobs.Services = app.Services;

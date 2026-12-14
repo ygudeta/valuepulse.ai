@@ -385,7 +385,7 @@ const ComposeWindow: m.ClosureComponent<{ w: Win }> = () => {
             if (editor) editor.innerHTML = out.html + signature();
             w.ai = "";
         } catch (e: any) {
-            $U.toast.open({ type: "error", message: e?.message ?? $L.l3463 });
+            $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l3463 });
         } finally {
             w.writing = false;
             m.redraw();
@@ -698,6 +698,7 @@ export const CollabMail: m.ClosureComponent = () => {
         expanded: new Set<string>(),
         images: new Set<string>(),
         error: "",
+        listError: "", // why the message list didn't load (e.g. the mail server isn't reachable)
         rsvp: {} as Record<string, string>,
         brief: null as null | "loading" | { data: Collab.InboxBrief; count: number; unread: number },
         ideas: {} as Record<string, Array<{ label: string; prompt: string }> | "loading">,
@@ -754,7 +755,8 @@ export const CollabMail: m.ClosureComponent = () => {
             }
         } catch (e: any) {
             s.box = null;
-            s.error = e?.message ?? $L.l3266;
+            // the server's plain sentence, never the raw response body (e.message)
+            s.error = e?.response?.message ?? $L.l3266;
         }
         m.redraw();
     };
@@ -775,11 +777,13 @@ export const CollabMail: m.ClosureComponent = () => {
                 s.page,
             );
             s.list = out.items;
+            s.listError = "";
             s.total = out.total;
             if (role() == "snoozed")
                 s.snoozes = Object.fromEntries((await collabApi.snoozes()).map((x) => [x.messageId, x.until]));
-        } catch {
+        } catch (e: any) {
             s.list = [];
+            s.listError = e?.response?.message ?? $L.l3266;
         }
         m.redraw();
     };
@@ -803,7 +807,7 @@ export const CollabMail: m.ClosureComponent = () => {
             s.brief = { data: out.brief, count: out.count, unread: out.unread };
         } catch (e: any) {
             s.brief = null;
-            $U.toast.open({ type: "error", message: e?.message ?? tx("PulseIQ couldn't read the inbox just now.") });
+            $U.toast.open({ type: "error", message: e?.response?.message ?? tx("PulseIQ couldn't read the inbox just now.") });
         }
         m.redraw();
     };
@@ -1445,6 +1449,11 @@ export const CollabMail: m.ClosureComponent = () => {
                             <li />
                         ))}
                     </ul>
+                ) : s.listError ? (
+                    <div data-collab-empty role="alert">
+                        <i class="vp:i-[solar--danger-circle-bold-duotone]" />
+                        <p>{s.listError}</p>
+                    </div>
                 ) : items.length == 0 ? (
                     <div data-collab-empty>
                         <i

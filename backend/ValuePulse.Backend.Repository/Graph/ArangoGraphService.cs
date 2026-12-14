@@ -2312,13 +2312,15 @@ FOR db IN Database
             return response.Result;
         }
 
-        public async Task<BoardVertex> GetBoardByIdAsync(string id)
+        /// <summary>The board, or null when there is no such document. Other database errors throw.</summary>
+        public async Task<BoardVertex?> GetBoardByIdAsync(string id)
         {
             // Matches your GetVertexByIdAsync pattern
             // Handles full ID "Board/123" if passed, or Key "123" if collection is implicit in GetDocumentAsync logic 
             // (usually safer to ensure it is the full ID if using the generic GetDocumentAsync(id) overload)
             if (!id.Contains("/")) id = $"Board/{id}";
-            return await _client.Document.GetDocumentAsync<BoardVertex>(id);
+            try { return await _client.Document.GetDocumentAsync<BoardVertex>(id); }
+            catch (ApiErrorException ex) when (ex.ApiError?.ErrorNum == 1202) { return null; } // document not found
         }
 
         public async Task<BoardVertex?> GetBoardByWidgetIdAsync(string widgetId)

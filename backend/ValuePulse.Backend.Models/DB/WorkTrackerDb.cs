@@ -62,6 +62,27 @@ public class WorkItemCommentDb
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>Why an item is blocked, and who can unblock it. One row per blocked item; removed when unblocked (history keeps it).</summary>
+public class WorkItemBlockDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public string Reason { get; set; } = "";
+    public long? UnblockerId { get; set; }
+    public long BlockedBy { get; set; }
+    public DateTime BlockedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>The epic an item belongs to (an item of type Epic in the same project). One per item.</summary>
+public class WorkItemEpicDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public long EpicId { get; set; }
+}
+
 /// <summary>Append-only history: who (person or agent), with which credential, changed what. Never edited or deleted.</summary>
 public class WorkItemEventDb
 {

@@ -16,6 +16,8 @@ import {
     speakStop,
 } from "@modules/aichats/voice";
 import { stripTags } from "@core/html";
+import { WorkAnswer } from "@modules/work/WorkAnswer";
+import { workQuestion } from "@modules/work/cards";
 
 /** something the person pointed PulseIQ at with "@": a data product, asset, dashboard, KPI, table or WorkIQ file */
 export type Ref = { kind: string; id: string; name: string; subtitle?: string; route?: string };
@@ -53,6 +55,8 @@ type Msg = {
     text?: string;
     html?: string;
     sources?: Array<{ route: string; name: string; ns: Array<number> }>;
+    /** a question about work: answered as cards from the work tracker */
+    work?: string;
     /** a deck, report or workbook PulseIQ made and saved into the folder */
     created?: Created;
     building?: boolean;
@@ -439,6 +443,7 @@ export const WorkIqAsk: m.ClosureComponent<{
             // Auto: your files first, and PulseIQ (company, web, your apps) when they don't answer it
             else if (product) await askPulse(told, answer, { mode: 0, product });
             else if (state.scope.mode == "websearch") await askPulse(told, answer, { mode: 2 });
+            else if (await workQuestion(text)) answer.work = text;
             else {
                 await question(told, answer);
                 if (state.scope.mode == "auto" && !answer.sources?.length) {
@@ -553,7 +558,7 @@ export const WorkIqAsk: m.ClosureComponent<{
                                     )}
                                     {msg.error ? (
                                         <p class="vp:text-sm vp:text-error">{msg.error}</p>
-                                    ) : !msg.build && !msg.html ? (
+                                    ) : !msg.build && !msg.html && !msg.work ? (
                                         // thinking, as on the PulseIQ page: each step as it happens
                                         (() => {
                                             const live = msg.from != null ? stepsOf(msg) : [];
@@ -618,6 +623,7 @@ export const WorkIqAsk: m.ClosureComponent<{
                                             <i class="vp:i-[hugeicons--arrow-right-01]" />
                                         </button>
                                     )}
+                                    {msg.work && m(WorkAnswer, { question: msg.work })}
                                     {msg.html && !msg.build && <article data-answer>{m.trust(msg.html)}</article>}
                                     {!!msg.sources?.length && (
                                         <footer data-ask-sources>

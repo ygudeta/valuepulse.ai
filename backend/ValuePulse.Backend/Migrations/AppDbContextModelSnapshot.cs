@@ -3250,6 +3250,44 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("WorkIqUserFiles");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemBlockDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("BlockedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("BlockedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("UnblockerId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique();
+
+                    b.ToTable("WorkItemBlocks");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemCommentDb", b =>
                 {
                     b.Property<long>("Id")
@@ -3359,6 +3397,33 @@ namespace ValuePulse.Backend.API.Migrations
                         .IsUnique();
 
                     b.ToTable("WorkItems");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemEpicDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("EpicId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "EpicId");
+
+                    b.ToTable("WorkItemEpics");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemEventDb", b =>

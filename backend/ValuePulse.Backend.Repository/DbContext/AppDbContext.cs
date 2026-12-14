@@ -96,6 +96,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemLinkDb> WorkItemLinks { get; set; }
         public DbSet<WorkItemCommentDb> WorkItemComments { get; set; }
         public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
+        public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
+        public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
 
 
 
@@ -460,6 +462,17 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.Property(e => e.Text).HasMaxLength(4000);
                 entity.HasIndex(e => e.ItemId);
+            });
+            modelBuilder.Entity<WorkItemBlockDb>(entity =>
+            {
+                entity.Property(e => e.Reason).HasMaxLength(200);
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => e.CompanyId);
+            });
+            modelBuilder.Entity<WorkItemEpicDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.EpicId });
             });
             modelBuilder.Entity<WorkItemEventDb>(entity =>
             {

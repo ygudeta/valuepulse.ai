@@ -83,6 +83,61 @@ public class WorkItemEpicDb
     public long EpicId { get; set; }
 }
 
+/// <summary>A person's own choice to follow (or stop following) an item, or a mention that made them a follower.
+/// Creators, assignees and commenters follow without a row.</summary>
+public class WorkFollowDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public long UserId { get; set; }
+    public bool Following { get; set; }
+}
+
+/// <summary>One inbox entry. The item's title is read when the inbox is shown, never stored here.</summary>
+public class WorkNotificationDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long UserId { get; set; }
+    public long ItemId { get; set; }
+    public string Kind { get; set; } = "";
+    /// <summary>Who did it; null for the due-date sweep.</summary>
+    public long? ActorId { get; set; }
+    public string Text { get; set; } = "";
+    public DateTime AtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ReadAt { get; set; }
+    public DateTime? ArchivedAt { get; set; }
+    /// <summary>Set for entries that must exist once (a due date reminder).</summary>
+    public string? DedupKey { get; set; }
+}
+
+public class WorkReactionDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long CommentId { get; set; }
+    public long UserId { get; set; }
+    public string Emoji { get; set; } = "";
+}
+
+/// <summary>The exact values behind a history line, so that change can be undone.</summary>
+public class WorkChangeDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public long EventId { get; set; }
+    public WorkItemEventDb? Event { get; set; }
+    public string Field { get; set; } = "";
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public long ActorId { get; set; }
+    /// <summary>Changes made together (a bulk edit) are undone together.</summary>
+    public string Batch { get; set; } = "";
+    public DateTime? UndoneAt { get; set; }
+}
+
 /// <summary>Append-only history: who (person or agent), with which credential, changed what. Never edited or deleted.</summary>
 public class WorkItemEventDb
 {

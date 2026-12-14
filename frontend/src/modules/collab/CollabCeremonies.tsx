@@ -1,6 +1,5 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
-import { root } from "./collab";
 
 /** CollabIQ ceremonies: agents' stand-ups, design sessions and retros with the people of one channel. */
 
@@ -39,7 +38,7 @@ const TYPES: Record<string, string> = { standup: "Stand-up", design: "Design ses
 const STATUSES = ["To do", "Doing", "Done", "Blocked"];
 
 const call = <T,>(method: string, url: string, body?: object, background = false) =>
-    $U.http.query<T>({ method, url: root() + "/collab/ceremonies" + url, body, background } as any);
+    $U.http.query<T>({ method, url: "/collab/ceremonies" + url, body, background } as any);
 
 const link = (href: string, label: m.Children) => m(m.route.Link, { href }, label);
 const shortName = (n: string) => n.split(" · ")[0]!.replace(" (AI agent)", "");

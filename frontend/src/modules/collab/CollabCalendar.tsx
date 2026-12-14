@@ -124,7 +124,7 @@ export const CollabCalendar: m.ClosureComponent = () => {
     // calendar events that are ceremonies (by their meeting), so they can open the ceremony's own page
     const ceremonies: Record<string, number> = {};
     $U.http
-        .query<Array<{ id: number; meetingId: string }>>({ method: "GET", url: $V.api.endpoints.root + "/collab/ceremonies", background: true } as any)
+        .query<Array<{ id: number; meetingId: string }>>({ method: "GET", url: "/collab/ceremonies", background: true } as any)
         .then((rows) => (rows.forEach((r) => (ceremonies[r.meetingId] = r.id)), m.redraw()))
         .catch(() => {});
     const s = {

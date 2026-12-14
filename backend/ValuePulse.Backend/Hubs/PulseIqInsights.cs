@@ -97,8 +97,10 @@ public static class AnswerInsightsBuilder
     public static string GroupKey(string question) =>
         string.Join(' ', Word.Matches(question.ToLowerInvariant()).Select(x => Singular(x.Value)).Where(w => !Stop.Contains(w)).Distinct().OrderBy(w => w, StringComparer.Ordinal));
 
+    /// <summary>A stem for matching only (never shown): "movie" and "movies" both give "movy".</summary>
     private static string Singular(string w) =>
         w.Length > 4 && w.EndsWith("ies") ? w[..^3] + "y" :
+        w.Length > 3 && w.EndsWith("ie") ? w[..^2] + "y" :
         w.Length > 4 && w.EndsWith("es") && (w.EndsWith("ses") || w.EndsWith("xes") || w.EndsWith("oes") || w.EndsWith("ches") || w.EndsWith("shes")) ? w[..^2] :
         w.Length > 3 && w.EndsWith("s") && !w.EndsWith("ss") ? w[..^1] : w;
 
@@ -155,15 +157,24 @@ public static class AnswerInsightsBuilder
     {
         var known = new HashSet<string>(Word.Matches((glossary ?? "").ToLowerInvariant()).Select(m => Singular(m.Value)));
         foreach (Match m in Word.Matches((productName ?? "").ToLowerInvariant())) known.Add(Singular(m.Value));
-        var terms = new Dictionary<string, (int Count, string Example)>();
+        // keyed by the matching stem; the words as typed are kept, because that is what people see and add
+        var terms = new Dictionary<string, (int Count, string Example, List<string> Typed)>();
         foreach (var r in cur)
         {
             var q = CleanQuestion(r.Question);
-            foreach (var t in Word.Matches(q.ToLowerInvariant()).Select(m => Singular(m.Value)).Where(w => w.Length >= 4 && !Stop.Contains(w) && !known.Contains(w)).Distinct())
-                terms[t] = terms.TryGetValue(t, out var e) ? (e.Count + 1, e.Example) : (1, q);
+            var words = Word.Matches(q.ToLowerInvariant()).Select(m => (Typed: m.Value, Stem: Singular(m.Value)))
+                .Where(w => w.Stem.Length >= 4 && !Stop.Contains(w.Stem) && !Stop.Contains(w.Typed) && !known.Contains(w.Stem));
+            foreach (var g in words.GroupBy(w => w.Stem))
+            {
+                if (!terms.TryGetValue(g.Key, out var e)) e = (0, q, new List<string>());
+                e.Typed.AddRange(g.Select(w => w.Typed));
+                terms[g.Key] = (e.Count + 1, e.Example, e.Typed);
+            }
         }
         return terms.OrderByDescending(t => t.Value.Count).ThenBy(t => t.Key, StringComparer.Ordinal).Take(20)
-            .Select(t => new GlossaryGap(t.Key, t.Value.Count, t.Value.Example)).ToList();
+            .Select(t => new GlossaryGap(
+                t.Value.Typed.GroupBy(w => w).OrderByDescending(g => g.Count()).First().Key, t.Value.Count, t.Value.Example))
+            .ToList();
     }
 
     private static List<TrendPoint> TrendPoints(IReadOnlyList<InsightRow> cur, DateTime from, DateTime to, int days)

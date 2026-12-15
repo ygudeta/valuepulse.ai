@@ -41,8 +41,8 @@ local services using the credentials in `local-dev/.env.services` (variable name
 Database migrations are not applied on start-up in local dev: run `dotnet ef database update` from the backend
 folder with the connection strings from `run-backend.sh`.
 
-> **Note:** `start-db.sh` uses an embedded Postgres binary for Apple Silicon macOS. On other machines run Postgres 17
-> on port 5433 yourself (for example in Docker).
+> **Note:** `start-db.sh` uses an embedded Postgres binary for macOS, on Apple Silicon and on Intel. On Linux and
+> Windows run Postgres 17 on port 5433 yourself (for example in Docker).
 
 ## Dev: shared cloud
 

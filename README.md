@@ -2,6 +2,7 @@
 
 Screen recordings and screenshots for pull requests made by the AI factory. Open a folder to see its before/after recordings; each links to its pull request.
 
+- [Agents work in every module: one permission-checked tool set over MCP and REST](feat-eng-ai-agents-agents-work-in-every-module-one-permission-check/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/73)
 - [Certified-sources-only mode for PulseIQ answers](feat-eng-ai-agents-certified-sources-only/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/59)
 - [MCP tools that create dashboards and documents, with approval](feat-eng-ai-agents-mcp-build-tools/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/61)
 - [Scheduled questions that send their answer](feat-eng-ai-agents-scheduled-ai-tasks/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/60)

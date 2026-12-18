@@ -41,6 +41,8 @@ type CheckResponse = {
 
 /** What each thread (its conversation list) has chosen: ambiguity term → reading key. A new thread starts empty. */
 const choices = new WeakMap<object, Record<string, string>>();
+/** What each thread has edited in an assumption chip: "kind|label" → the new condition (and the one it replaced). A later edit overwrites it. */
+const chipEdits = new WeakMap<object, Record<string, { from: string; to: string }>>();
 /** answers already rerun for a remembered choice (never twice) */
 const rerun = new Set<string>();
 
@@ -84,6 +86,21 @@ export const AnswerCheck: m.ClosureComponent<{
                 if (r?.rerunSql && !rerun.has(sql)) {
                     rerun.add(sql);
                     follow(`Rerun the previous question reading it as "${r.rerunLabel}" (your earlier choice in this thread). Use this SQL: ${r.rerunSql}`);
+                } else if (!rerun.has(sql)) {
+                    // the thread already edited an assumption (e.g. the period) and this answer still has the old one: apply the edit once
+                    const edits = chipEdits.get(thread) ?? {};
+                    const stale = (r?.chips ?? []).find((c) => c.editable && edits[`${c.kind}|${c.label}`]?.from == c.value && edits[`${c.kind}|${c.label}`].to != c.value);
+                    if (stale) {
+                        const e = edits[`${stale.kind}|${stale.label}`];
+                        rerun.add(sql);
+                        connection
+                            .invoke("EditAnswerChip", { productId, sql, oldCondition: stale.value, newCondition: e.to })
+                            .then((x: CheckResponse) => {
+                                if (x?.editedSql)
+                                    follow(`Rerun the previous question with this assumption changed (your earlier edit in this thread): ${stale.label.toLowerCase()} "${stale.value}" becomes "${e.to || "(removed)"}". Use this SQL: ${x.editedSql}`);
+                            })
+                            .catch(() => {});
+                    }
                 }
                 m.redraw();
             })
@@ -110,6 +127,7 @@ export const AnswerCheck: m.ClosureComponent<{
             const r: CheckResponse = await answerCheckLink.connection.invoke("EditAnswerChip", { productId, sql, oldCondition: chip.value, newCondition: next });
             if (r?.editedSql) {
                 open = null;
+                chipEdits.set(thread, { ...(chipEdits.get(thread) ?? {}), [`${chip.kind}|${chip.label}`]: { from: chip.value, to: next } });
                 follow(`Rerun the previous question with this assumption changed: ${chip.label.toLowerCase()} "${chip.value}" becomes "${next || "(removed)"}". Use this SQL: ${r.editedSql}`);
             } else if (res) res = { ...res, error: r?.error ?? "That change can't be applied." };
         } catch {

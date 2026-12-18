@@ -126,6 +126,24 @@ namespace Valuepulse.Backend.Agents.Tests
         }
 
         [Fact]
+        public async Task Plain_distinct_count_is_recounted_with_distinct()
+        {
+            var w = new Warehouse();
+            await Check("SELECT COUNT(DISTINCT s.publisher_id) FROM superhero s", w);
+            w.Asked.Should().Contain(q => q.Contains("COUNT(DISTINCT t.c)"));
+            w.Asked.Should().NotContain(q => q.Contains("COUNT(t.c)"));
+        }
+
+        [Fact]
+        public async Task Grouped_distinct_count_is_not_compared_to_the_ungrouped_distinct_total()
+        {
+            var w = new Warehouse();
+            var r = await Check("SELECT s.publisher_id, COUNT(DISTINCT s.id) AS n FROM superhero s GROUP BY s.publisher_id", w);
+            r.Status.Should().NotBe("differs");
+            w.Asked.Should().NotContain(q => q.Contains("SUM(p.m)"));
+        }
+
+        [Fact]
         public async Task Parts_that_do_not_add_up_to_the_total_are_flagged()
         {
             var r = await Check("SELECT s.publisher_id, COUNT(*) AS heroes FROM superhero s GROUP BY s.publisher_id", new Warehouse { PartsExtra = 3 });

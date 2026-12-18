@@ -151,7 +151,8 @@ namespace Valuepulse.Backend.Agents.Pipeline
             }
 
             // 2. parts add up to the total (a ranking or breakdown over every group)
-            if (grouped && string.IsNullOrWhiteSpace(shape.Having) && string.IsNullOrWhiteSpace(shape.Limit))
+            // (not for DISTINCT: the same value can legitimately fall in several groups, so the parts may exceed the total)
+            if (grouped && !agg.Distinct && string.IsNullOrWhiteSpace(shape.Having) && string.IsNullOrWhiteSpace(shape.Limit))
             {
                 var r = await query(
                     $"SELECT (SELECT SUM(p.m) FROM (SELECT {agg.Expression} AS m {shape.FromWhere} GROUP BY {shape.GroupBy}) p), (SELECT {agg.Expression} {shape.FromWhere})", ct);
@@ -173,7 +174,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
             {
                 var arg = agg.Argument == "*" ? "1" : agg.Argument;
                 var rTask = query($"SELECT {agg.Expression} {shape.FromWhere}", ct);
-                var againTask = query($"SELECT {(agg.Function == "COUNT" ? "COUNT" : "SUM")}(t.c), COUNT(*) FROM (SELECT {arg} AS c {shape.FromWhere}) t", ct);
+                var againTask = query($"SELECT {(agg.Function == "COUNT" ? "COUNT" : "SUM")}({(agg.Distinct ? "DISTINCT " : "")}t.c), COUNT(*) FROM (SELECT {arg} AS c {shape.FromWhere}) t", ct);
                 await Task.WhenAll(rTask, againTask);
                 var (r, again) = (await rTask, await againTask);
                 if (r == null || again == null || r.Length < 1 || again.Length < 2 || r[0] == null || again[0] == null)

@@ -453,6 +453,13 @@ public class CollabChatService
         if (ids.Count > 0 && !agentIds.Contains(userId) && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids.Except(agentIds), ct);
         await _db.SaveChangesAsync(ct);
         if (saved != null) await saved();
+        // people mentioned by name get an item in the notification centre (agents are woken by their own events instead)
+        if (userId != 0 && ids.Count > 0 && _services?.GetService<Notifications.NotificationEmitter>() is { } centre)
+        {
+            var who = (await NamesAsync(new[] { userId }, ct)).GetValueOrDefault(userId) ?? "Someone";
+            await centre.EmitAsync(new Notifications.NotifyEvent(c.CompanyId, "mention", "message", msg.Id.ToString(), "mention", userId,
+                $"{who} mentioned you", c.Kind == "dm" ? "Direct message" : c.Name, ids.Except(agentIds).ToList()));
+        }
         if (userId != 0 && _services?.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnChatAsync(c, msg);
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(c.Id, dto, false, parent == null ? null : (await DtosAsync(new List<CollabMessageDb> { parent }, userId, ct))[0], ct);

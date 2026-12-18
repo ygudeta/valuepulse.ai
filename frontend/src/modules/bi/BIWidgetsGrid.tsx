@@ -9,6 +9,17 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
+import {
+    linkFor,
+    markAction,
+    marksReachable,
+    norm,
+    rowSelected,
+    selectedRows,
+    withMarkSelection,
+    type MarkPick,
+    type WidgetSelection,
+} from "@modules/bi/biSelection";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { MapBoard } from "@elements/MapBoard";
@@ -73,7 +84,12 @@ export interface BIWidgetsGrid {
         delete?: (widget: VPTypeBI.WidgetCompound) => void;
     };
     /** Click on a bar / slice / cell: the category clicked, for filtering the board by it. */
-    onPick?: (widget: VPTypeBI.WidgetCompound, pick: ChartPick) => boolean | void;
+    onPick?: (widget: VPTypeBI.WidgetCompound, pick: ChartPick | Array<ChartPick>, additive?: boolean) => boolean | void;
+    /** What this widget has selected (its marks dim around it) and the notes for selections it cannot apply. */
+    selection?: (widget: VPTypeBI.WidgetCompound) => WidgetSelection;
+    notes?: (widget: VPTypeBI.WidgetCompound) => Array<string>;
+    /** Escape on a widget: clear the selection made there. */
+    onClear?: (widget: VPTypeBI.WidgetCompound) => void;
     /** a widget's "go to page" click action */
     onPage?: (page: string) => void;
     /** Page (tab) shown; the grid holds only that page's widgets. Remount the grid when it changes. */
@@ -84,7 +100,95 @@ export interface BIWidgetsGrid {
     empty?: m.Children;
 }
 
-export type ChartPick = { dimension: string; displayName?: string; value: string };
+export type ChartPick = MarkPick;
+
+/**
+ * The board redraws its widgets after a selection (new data), which would drop the keyboard focus: the mark that was
+ * activated is remembered and takes focus again when its widget is drawn.
+ */
+let keepFocus: string | null = null;
+const markKey = (widget: VPTypeBI.WidgetCompound, picks: Array<ChartPick>) =>
+        `${widget.id}|${picks.map((p) => `${p.dimension}=${p.value}`).join("&")}`,
+    regainFocus = (dom: Element, key: string) => {
+        if (keepFocus != key) return;
+        keepFocus = null;
+        (dom as HTMLElement).focus?.({ preventScroll: true });
+    };
+
+/** Ctrl (or Cmd on a Mac) adds to the selection instead of replacing it. */
+const additiveKey = (e?: { ctrlKey?: boolean; metaKey?: boolean } | null) => !!(e?.ctrlKey || e?.metaKey);
+
+/**
+ * What a mark does when clicked or activated from the keyboard, per the widget's "When a mark is clicked" setting:
+ * filter the board (the default), go to a page, open a link with the clicked value, or nothing.
+ */
+const runMarkAction = (
+    widget: VPTypeBI.WidgetCompound,
+    picks: Array<ChartPick>,
+    additive: boolean,
+    on: { onPick?: BIWidgetsGrid["onPick"]; onPage?: BIWidgetsGrid["onPage"] },
+) => {
+    const action = markAction(widget),
+        a = widget.display?.action as any;
+    if (action == "none" || !picks.length) return;
+    if (action == "page") return a?.page && on.onPage?.(a.page);
+    if (action == "url") {
+        const url = linkFor(widget, picks[0]!.value);
+        url && window.open(url, "_blank", "noopener");
+        return;
+    }
+    on.onPick?.(widget, picks, additive);
+};
+
+/** Once the chart has drawn, selects the marks the viewer picked (the outline); the rest stays dimmed. */
+const dimMarks = (_widget: any, chart: any, selection: WidgetSelection) => {
+    if (!chart || !selection.length) return;
+    const once = () => {
+        chart.off("finished", once);
+        const opt = chart.getOption?.() as any,
+            dataIndex = selectedRows(opt, selection);
+        if (!dataIndex.length) return;
+        ((opt?.series ?? []) as Array<any>).forEach((_s, seriesIndex) =>
+            chart.dispatchAction({ type: "select", seriesIndex, dataIndex }),
+        );
+    };
+    chart.on("finished", once);
+};
+
+/** A table row's picks: every cell with a value; the board's filters decide which columns count (see resolvePick). */
+const rowPicks = (widget: VPTypeBI.WidgetCompound, row: Array<unknown>): Array<ChartPick> => {
+    const columns = ((widget as any).option?.columns ?? []) as Array<string>;
+    return columns.flatMap((name, c) =>
+        row[c] === null || row[c] === undefined || row[c] === ""
+            ? []
+            : [{ dimension: String(name), value: String(row[c]), exact: typeof row[c] == "number" }],
+    );
+};
+
+/** The marks a chart draws, as the picks a click on each would make (a heatmap cell has two columns). */
+export const marksOf = (widget: VPTypeBI.WidgetCompound, limit = 60): Array<Array<ChartPick>> => {
+    const ds = (widget as any).view?.dataset,
+        dims = (ds?.dimensions ?? []) as Array<any>,
+        source = (ds?.source ?? []) as Array<Array<any>>;
+    if (!dims.length || !source.length || dims[0]?.type == "time") return [];
+    const cols = widget.type == "heatmap" ? [0, 1] : [0],
+        pick = (row: Array<any>, c: number): ChartPick => ({
+            dimension: dims[c]?.name,
+            displayName: dims[c]?.displayName,
+            value: String(row[c] ?? ""),
+        }),
+        seen = new Set<string>(),
+        marks: Array<Array<ChartPick>> = [];
+    for (const row of source) {
+        const picks = cols.map((c) => pick(row, c)).filter((p) => p.dimension && p.value !== "");
+        const key = picks.map((p) => p.value).join("\u0001");
+        if (picks.length != cols.length || seen.has(key)) continue;
+        seen.add(key);
+        marks.push(picks);
+        if (marks.length >= limit) break;
+    }
+    return marks;
+};
 
 /**
  * Tooltip that also shows the hovered category in the board's other widgets (Tableau's viz in tooltip, from data
@@ -283,7 +387,7 @@ const NOOB = {},
     };
 
 export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
-    attrs: { actions, board, mode = "view", skeleton, hub, session, onPick, onPage, page },
+    attrs: { actions, board, mode = "view", skeleton, hub, session, onPick, onPage, page, selection, notes, onClear },
 }) => {
     const shown = () => (syncBoardParams(board), skeleton ? (board.widgets ?? []) : widgetsOnPage(board, page));
     let gridInstance: null | GridStack,
@@ -662,9 +766,58 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                             </tr>
                                                         </thead>
                                                         <tbody>
-                                                            {option?.rows?.map((row, index) => (
-                                                                <tr>
-                                                                    <th>{index + 1}</th>
+                                                            {option?.rows?.map((row, index) => {
+                                                                const picks = rowPicks(widget, row),
+                                                                    sel = selection?.(widget) ?? [],
+                                                                    on = sel.length > 0 && rowSelected(sel, option?.columns ?? [], row),
+                                                                    action = markAction(widget),
+                                                                    clickable = picks.length > 0 && (action == "filter" ? !!onPick : action != "none"),
+                                                                    act = (e: Event) => runMarkAction(widget, picks, additiveKey(e as MouseEvent), { onPick, onPage });
+                                                                return (
+                                                                <tr
+                                                                    data-mark={sel.length ? (on ? "selected" : "dim") : undefined}
+                                                                    {...(clickable
+                                                                        ? { "data-pickable": "", onclick: act }
+                                                                        : {})}
+                                                                >
+                                                                    <th>
+                                                                        {clickable ? (
+                                                                            // the keyboard stop is a real button (a row may not be interactive itself);
+                                                                            // its name starts with the visible number and then reads the displayed cells
+                                                                            <button
+                                                                                type="button"
+                                                                                class="vp:cursor-pointer"
+                                                                                aria-pressed={on ? "true" : "false"}
+                                                                                aria-label={`${index + 1}: ${row
+                                                                                    .map((cell, c) =>
+                                                                                        tableCellText(
+                                                                                            cell,
+                                                                                            option?.columns?.[c] ?? "",
+                                                                                            (option?.rows ?? []).map((r) => r[c]),
+                                                                                        ),
+                                                                                    )
+                                                                                    .join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
+                                                                                onkeydown={(e: KeyboardEvent) => {
+                                                                                    if (e.key == "Escape") return onClear?.(widget);
+                                                                                    // Enter and Space select; Ctrl or Cmd adds, as on the mark strip. Handled here because the
+                                                                                    // click a key makes carries no Ctrl/Cmd, so the row's click would always replace (A12)
+                                                                                    if (e.key == "Enter" || e.key == " ") {
+                                                                                        e.preventDefault();
+                                                                                        e.stopPropagation();
+                                                                                        keepFocus = markKey(widget, picks);
+                                                                                        runMarkAction(widget, picks, additiveKey(e), { onPick, onPage });
+                                                                                    }
+                                                                                }}
+                                                                                oncreate={({ dom }: { dom: Element }) =>
+                                                                                    regainFocus(dom, markKey(widget, picks))
+                                                                                }
+                                                                            >
+                                                                                {index + 1}
+                                                                            </button>
+                                                                        ) : (
+                                                                            index + 1
+                                                                        )}
+                                                                    </th>
                                                                     {row.map((cell, c) => (
                                                                         <td
                                                                             data-num={
@@ -687,7 +840,8 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                         </td>
                                                                     ))}
                                                                 </tr>
-                                                            ))}
+                                                                );
+                                                            })}
                                                         </tbody>
                                                     </table>
                                                 )}
@@ -700,15 +854,18 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                             m(ChartBoard, {
                                                                 // a new date level is a new chart (the board sets its option when it mounts)
                                                                 key: `chart-${widget.display?.grain ?? "auto"}`,
-                                                                option: withBoardTooltip(
-                                                                    $U.chart.buildOption({
-                                                                        colorStore,
-                                                                        view: widget.view,
-                                                                        option: option as VPTypeBI.WidgetChart["option"],
+                                                                option: withMarkSelection(
+                                                                    withBoardTooltip(
+                                                                        $U.chart.buildOption({
+                                                                            colorStore,
+                                                                            view: widget.view,
+                                                                            option: option as VPTypeBI.WidgetChart["option"],
+                                                                            widget,
+                                                                        }),
+                                                                        board,
                                                                         widget,
-                                                                    }),
-                                                                    board,
-                                                                    widget,
+                                                                    ),
+                                                                    selection?.(widget) ?? [],
                                                                 ),
                                                                 //option: option as VPTypeBI.WidgetChart["option"],
                                                                 onMount: (chart) => {
@@ -737,7 +894,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                 });
                                                                     });
                                                                     chart.off("click");
-                                                                    chart.on("click", (params: any) => {
+                                                                    const markClick = (params: any) => {
                                                                         const action = widget.display?.action,
                                                                             clicked =
                                                                                 params?.name ??
@@ -762,11 +919,30 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                             return;
                                                                         }
                                                                         if (!onPick) return;
-                                                                        const x = (widget as any).view?.dataset
-                                                                            ?.dimensions?.[0];
+                                                                        const dims = (widget as any).view?.dataset
+                                                                                ?.dimensions as Array<any> | undefined,
+                                                                            x = dims?.[0],
+                                                                            plus = additiveKey(params?.event?.event),
+                                                                            sourceRows = (chart.getOption?.() as any)?.dataset?.[0]?.source,
+                                                                            row = Array.isArray(sourceRows?.[params?.dataIndex])
+                                                                                ? (sourceRows[params.dataIndex] as Array<any>)
+                                                                                : undefined;
                                                                         if (!x || x.type == "time") return; // months filter via the date filter
+                                                                        // a heatmap cell is two columns: it sets both
+                                                                        if (widget.type == "heatmap" && Array.isArray(params?.value) && dims?.[1]) {
+                                                                            const cell = [0, 1].map((c) => ({
+                                                                                dimension: dims[c].name,
+                                                                                displayName: dims[c].displayName,
+                                                                                value: String(row?.[c] ?? params.value[c] ?? ""),
+                                                                            }));
+                                                                            if (cell.every((p) => p.value !== "")) onPick(widget, cell, plus);
+                                                                            return;
+                                                                        }
+                                                                        // the clicked mark's own row: right even when the axis reshapes the value (a
+                                                                        // season axis is a time axis, its value a timestamp)
                                                                         const value =
-                                                                            params?.name ??
+                                                                            row?.[0] ??
+                                                                            (params?.name || undefined) ??
                                                                             (Array.isArray(params?.value)
                                                                                 ? params.value[0]
                                                                                 : undefined);
@@ -779,12 +955,43 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                 String(value).startsWith(`${$L.l341} (`))
                                                                         )
                                                                             return;
-                                                                        onPick(widget, {
-                                                                            dimension: x.name,
-                                                                            displayName: x.displayName,
-                                                                            value: String(value),
+                                                                        onPick(
+                                                                            widget,
+                                                                            {
+                                                                                dimension: x.name,
+                                                                                displayName: x.displayName,
+                                                                                value: String(value),
+                                                                            },
+                                                                            plus,
+                                                                        );
+                                                                    };
+                                                                    let fired = false;
+                                                                    chart.on("click", (p: any) => ((fired = true), markClick(p)));
+                                                                    // a line or area has marks only where its symbols are: a click on the plot
+                                                                    // picks the nearest point (the line is a mark too, and symbols can be hidden)
+                                                                    const zr = chart.getZr?.(),
+                                                                        previous = (widget._temp as any).zrClick;
+                                                                    previous && zr?.off("click", previous);
+                                                                    const plotClick = (e: any) => {
+                                                                        // a data mark was hit and chart.on("click") has it (it runs in the same tick)
+                                                                        setTimeout(() => (fired ? (fired = false) : plotPick(e)), 0);
+                                                                    };
+                                                                    const plotPick = (e: any) => {
+                                                                        const opt = chart.getOption?.() as any,
+                                                                            rows = opt?.dataset?.[0]?.source as Array<Array<any>> | undefined,
+                                                                            pt = [e.offsetX, e.offsetY];
+                                                                        if (!rows?.length || !/^(line|area)$/.test(widget.type) || !chart.containPixel?.({ gridIndex: 0 }, pt)) return;
+                                                                        let best = -1,
+                                                                            gap = Infinity;
+                                                                        rows.forEach((r, i) => {
+                                                                            const px = chart.convertToPixel({ seriesIndex: 0 }, [r[0], r[1]])?.[0];
+                                                                            if (typeof px == "number" && Math.abs(px - pt[0]!) < gap) ((gap = Math.abs(px - pt[0]!)), (best = i));
                                                                         });
-                                                                    });
+                                                                        if (best >= 0 && gap <= 24) markClick({ dataIndex: best, name: "", value: rows[best], event: e });
+                                                                    };
+                                                                    (widget._temp as any).zrClick = plotClick;
+                                                                    zr?.on("click", plotClick);
+                                                                    dimMarks(widget, chart, selection?.(widget) ?? []);
                                                                 },
                                                                 onremove: () =>
                                                                     widget._temp && delete widget._temp.chart,
@@ -792,6 +999,52 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                         ]}
                                                     </div>
                                                 )}
+                                                {/** Keyboard: the chart's marks as buttons (Tab, Enter/Space selects, Ctrl/Cmd+Enter adds, Esc clears) */}
+                                                {isChart && !!onPick && marksReachable(widget) && (
+                                                    <div
+                                                        data-mark-strip
+                                                        role="group"
+                                                        aria-label={$L.l6923.replace("%name%", String(widget.name ?? ""))}
+                                                        onkeydown={(e: KeyboardEvent) => e.key == "Escape" && onClear?.(widget)}
+                                                    >
+                                                        {marksOf(widget).map((picks) => {
+                                                            const sel = selection?.(widget) ?? [],
+                                                                on = sel.length > 0 && picks.every((p) => sel.some((s) => s.values.has(p.value) && norm(s.dimension) == norm(p.dimension)));
+                                                            return (
+                                                                <button
+                                                                    type="button"
+                                                                    aria-pressed={on ? "true" : "false"}
+                                                                    aria-label={`${picks.map((p) => `${p.displayName || p.dimension}: ${p.value}`).join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
+                                                                    onclick={(e: MouseEvent) =>
+                                                                        runMarkAction(widget, picks, additiveKey(e), { onPick, onPage })
+                                                                    }
+                                                                    // Enter and Space select; Ctrl or Cmd adds. Handled here: the page's own key handling
+                                                                    // otherwise swallows Enter before the button turns it into a click.
+                                                                    onkeydown={(e: KeyboardEvent) => {
+                                                                        if (e.key == "Enter" || e.key == " ") {
+                                                                            e.preventDefault();
+                                                                            e.stopPropagation();
+                                                                            keepFocus = markKey(widget, picks);
+                                                                            runMarkAction(widget, picks, additiveKey(e), { onPick, onPage });
+                                                                        }
+                                                                    }}
+                                                                    oncreate={({ dom }: { dom: Element }) =>
+                                                                        regainFocus(dom, markKey(widget, picks))
+                                                                    }
+                                                                >
+                                                                    {picks.map((p) => p.value).join(" · ")}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                                {/** Selections of other widgets this one cannot apply say so */}
+                                                {(notes?.(widget) ?? []).map((note) => (
+                                                    <p data-widget-note role="status">
+                                                        <i class="vp:i-[hugeicons--filter-remove]" />
+                                                        {$L.l6924.replace("%filter%", note)}
+                                                    </p>
+                                                ))}
                                                 {/** HTML */}
                                                 {isHTML &&
                                                     (isEditActive ? (

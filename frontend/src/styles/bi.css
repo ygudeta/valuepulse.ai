@@ -1277,6 +1277,64 @@
     }
 }
 
+/* Click-to-filter: tables dim unselected rows, the keyboard strip lists a chart's marks, notes say what is not filtered */
+tr[data-pickable] {
+    @apply vp:cursor-pointer;
+
+    &:focus-visible {
+        @apply vp:outline-2 vp:-outline-offset-2 vp:outline-primary;
+    }
+}
+
+tr[data-mark="dim"] {
+    @apply vp:opacity-45;
+}
+
+tr[data-mark="selected"] > * {
+    @apply vp:bg-primary/10 vp:font-semibold;
+}
+
+tr[data-mark="selected"] > th:first-child {
+    @apply vp:shadow-[inset_3px_0_0_var(--color-primary)];
+}
+
+/* visually hidden until a mark button takes focus; then it floats over the top of the chart (its own surface, no layout
+   shift): inside the chart area, so it never covers the widget title above or the status line (footer) below */
+[data-widget-content]:has(> [data-mark-strip]) {
+    @apply vp:relative;
+}
+
+[data-mark-strip] {
+    @apply vp:absolute vp:size-px vp:overflow-hidden vp:p-0;
+    clip-path: inset(50%);
+
+    &:focus-within {
+        @apply vp:absolute vp:inset-x-0 vp:top-0 vp:z-20 vp:flex vp:size-auto vp:max-h-[45%] vp:flex-wrap vp:gap-1.5 vp:overflow-auto vp:rounded-box vp:border vp:border-primary/40 vp:bg-base-100 vp:p-2 vp:shadow-lg;
+        clip-path: none;
+    }
+
+    & > button {
+        @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-2 vp:py-0.5 vp:text-xs;
+
+        &[aria-pressed="true"] {
+            @apply vp:border-primary vp:bg-primary/12 vp:font-semibold;
+        }
+
+        /* focus ring: a thick primary outline with a light halo, clear on any chart colour (WCAG 2.4.7 / 2.4.11) */
+        &:focus,
+        &:focus-visible {
+            @apply vp:border-primary vp:bg-primary vp:text-primary-content;
+            outline: 3px solid var(--color-primary);
+            outline-offset: 2px;
+            box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-primary) 25%, transparent);
+        }
+    }
+}
+
+[data-widget-note] {
+    @apply vp:mt-1 vp:flex vp:items-center vp:gap-1 vp:text-xs vp:text-base-content/66;
+}
+
 .BIFilterPanel {
     @apply vp:flex vp:w-72 vp:flex-col vp:gap-2 vp:p-3 vp:text-sm;
 

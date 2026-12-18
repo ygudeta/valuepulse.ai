@@ -23,6 +23,7 @@ import { ExplorerPage } from "@modules/explorer/ExplorerPage";
 import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
 import { AccessManagementPage } from "@modules/access/AccessManagementPage";
 import { ApprovalsPage } from "@modules/approvals/ApprovalsPage";
+import { NotificationsPage } from "@modules/notifications/NotificationsPage";
 import { CompanyUpdate } from "@modules/company/CompanyUpdate";
 import { WorkflowsList } from "@modules/workflows/WorkflowsList";
 import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
@@ -80,6 +81,7 @@ m.route(document.body, routes.home, {
     /** Sharing that an outside AI client (MCP) asked for, waiting for its owner (before /approvals/:id, which would match it) */
     "/approvals/sharing": resolve(McpApprovalsPage, "Sharing approvals"),
     [routes.approvalsitem]: resolve(ApprovalsPage, "Approvals"),
+    [routes.notifications]: resolve(NotificationsPage, "Notifications"),
     [routes.access]: resolve(AccessManagementPage, $L.l4395),
     [routes.accesssection]: resolve(AccessManagementPage, $L.l4395),
     [routes.accessitem]: resolve(AccessManagementPage, $L.l4395),

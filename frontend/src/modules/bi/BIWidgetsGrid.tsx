@@ -788,8 +788,14 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                     .join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
                                                                                 onkeydown={(e: KeyboardEvent) => {
                                                                                     if (e.key == "Escape") return onClear?.(widget);
-                                                                                    // Enter / Space click the button, the click reaches the row
-                                                                                    if (e.key == "Enter" || e.key == " ") keepFocus = markKey(widget, picks);
+                                                                                    // Enter and Space select; Ctrl or Cmd adds, as on the mark strip. Handled here because the
+                                                                                    // click a key makes carries no Ctrl/Cmd, so the row's click would always replace (A12)
+                                                                                    if (e.key == "Enter" || e.key == " ") {
+                                                                                        e.preventDefault();
+                                                                                        e.stopPropagation();
+                                                                                        keepFocus = markKey(widget, picks);
+                                                                                        runMarkAction(widget, picks, additiveKey(e), { onPick, onPage });
+                                                                                    }
                                                                                 }}
                                                                                 oncreate={({ dom }: { dom: Element }) =>
                                                                                     regainFocus(dom, markKey(widget, picks))

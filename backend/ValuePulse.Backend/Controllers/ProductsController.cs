@@ -666,6 +666,21 @@ namespace ValuePulse.Backend.API.Controllers
             // regenerate the 360 glossary only when its tables really changed (a rename or note edit must not rewrite it)
             bool assetsChanged = !(productDb.Assets ?? new List<long>()).OrderBy(x => x).SequenceEqual(oldAssetIds.OrderBy(x => x));
 
+            // verified answers read the product's tables: when they change, each verified answer must be re-checked
+            if (assetsChanged || oldRepositoryId != productDb.RepositoryId || oldKit != productDb.Kit)
+            {
+                try
+                {
+                    await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Hubs.VerifiedAnswerService>()
+                        .FlagProductChangedAsync(_currentUser.CompanyId, id, "The product's tables changed. Re-check this answer before it is shown as verified again.");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("VerifiedAnswers")
+                        .LogWarning(ex, "Could not mark verified answers for review after a product change");
+                }
+            }
+
             if ((isNew360 || assetsChanged) && productDb.Kit == "360" && productDb.Assets != null && productDb.Assets.Count > 1)
             {
                 await _jobScheduler.EnqueueProduct360Discovery(productDb.Id);

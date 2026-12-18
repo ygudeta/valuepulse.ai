@@ -203,7 +203,7 @@ public class PulseIqController : ControllerBase
             await verified.SaveAsync(doc, doc.Tables);
             await verified.SetStatusAsync(key, "verified", null);
         }
-        else await verified.SetStatusAsync(key, "needs_review", run.Error);
+        else await verified.NeedsReviewAsync(doc, run.Error);
         return Ok(new { data = await verified.GetAsync(_current.CompanyId, productId, key), run = new { run.Ok, run.Error } });
     }
 

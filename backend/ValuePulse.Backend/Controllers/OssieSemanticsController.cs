@@ -59,11 +59,18 @@ namespace ValuePulse.Backend.API.Controllers
 
         /// <summary>Makes the draft live. 409 when the live semantics changed since the draft was saved (unless force=true).</summary>
         [HttpPost("/products/{id}/semantics/ossie/certify")]
-        public Task<IActionResult> CertifyProduct(long id, [FromQuery] bool force, CancellationToken ct)
+        public Task<IActionResult> CertifyProduct(long id, [FromQuery] bool force, [FromServices] ValuePulse.Backend.API.Hubs.VerifiedAnswerService verified, CancellationToken ct)
         {
             if (!JwtScopeClaims.HasScope(User, "products", "productCertify"))
                 return Task.FromResult<IActionResult>(StatusCode(StatusCodes.Status403Forbidden, new { message = "You don't have permission to certify this product." }));
-            return Run(async () => Ok(await _ossie.CertifyProductAsync(id, force, ct)));
+            return Run(async () =>
+            {
+                var result = await _ossie.CertifyProductAsync(id, force, ct);
+                // the product's metrics just changed: verified answers on it must be re-checked
+                if (long.TryParse(User.FindFirst("company_id")?.Value, out var company) && company > 0)
+                    await verified.FlagProductChangedAsync(company, id, "The product's metrics changed. Re-check this answer before it is shown as verified again.");
+                return Ok(result);
+            });
         }
 
         /// <summary>PulseIQ revises the YAML as asked and returns the whole document with its issues. Never saves.</summary>

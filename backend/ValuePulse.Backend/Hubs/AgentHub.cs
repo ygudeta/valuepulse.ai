@@ -181,29 +181,45 @@ namespace ValuePulse.Backend.API.Hubs
                     nearVerified = near;
                     if (hit != null)
                     {
-                        var run = await verifiedSvc.RunAsync(hit.Sql, context);
-                        if (run.Ok)
+                        // The approved SQL runs once, exactly as written (no repair, no rewrite), as this asker.
+                        var blocked = await verifiedSvc.ReadOnlyErrorAsync(hit.Sql, context);
+                        if (blocked != null)
                         {
+                            if (blocked.StartsWith("Only read-only", StringComparison.Ordinal)) await verifiedSvc.NeedsReviewAsync(hit, blocked);
+                        }
+                        else
+                        {
+                            var saved = (context.Message, context.ConversationHistory.Count);
                             context.Message = request.Message;
                             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
                             context.PendingActionContext = null;
                             context.ResolvedConceptLabels = new List<string>();
                             context.AnswerBasis = null;
-                            var direct = await _sqlAgent.ExecuteDirectSqlAsync(hit.Question, hit.Sql, context);
-                            await _orchestrator.TryAttachLineageAsync(context, direct, null);
-                            var served = await _orchestrator.FinalizeOutput(direct, context);
-                            if (served.Output is Conversation sc)
+                            var direct = await _sqlAgent.ExecuteVerbatimSqlAsync(hit.Question, hit.Sql, context);
+                            if (direct.Success)
                             {
-                                var who = System.Net.WebUtility.HtmlEncode(hit.ApproverName);
-                                sc.Chunks.Insert(0, new FormatHtmlDto { Data = $"<p data-verified-badge role=\"status\"><b>✓ Verified</b> by {who} on {hit.ApprovedAt:d MMM yyyy}</p>" });
-                                await verifiedSvc.CountUseAsync(hit);
-                                await UpdateHistoryInContext(context, served);
-                                await _sessionManager.FinalizeRequestAsync(context, served, request);
-                                return sc;
+                                await _orchestrator.TryAttachLineageAsync(context, direct, null);
+                                var served = await _orchestrator.FinalizeOutput(direct, context);
+                                if (served.Output is Conversation sc)
+                                {
+                                    var who = System.Net.WebUtility.HtmlEncode(hit.ApproverName);
+                                    sc.Chunks.Insert(0, new FormatHtmlDto { Data = $"<p data-verified-badge role=\"status\"><b>✓ Verified</b> by {who} on {hit.ApprovedAt:d MMM yyyy}</p>" });
+                                    await verifiedSvc.CountUseAsync(hit);
+                                    await UpdateHistoryInContext(context, served);
+                                    await _sessionManager.FinalizeRequestAsync(context, served, request);
+                                    return sc;
+                                }
+                            }
+                            else
+                            {
+                                // undo the early message so the normal answer below adds it once
+                                context.Message = saved.Message;
+                                while (context.ConversationHistory.Count > saved.Count) context.ConversationHistory.RemoveAt(context.ConversationHistory.Count - 1);
+                                var error = direct.Output as string ?? "The query failed.";
+                                // a person without access to the data is not a fault of the verified answer
+                                if (!VerifiedAnswerService.LooksLikeAccess(error)) await verifiedSvc.NeedsReviewAsync(hit, error.Length > 400 ? error[..400] : error);
                             }
                         }
-                        else if (!run.AccessDenied)
-                            await verifiedSvc.SetStatusAsync(hit.Key!, "needs_review", run.Error); // the asker is answered normally below
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

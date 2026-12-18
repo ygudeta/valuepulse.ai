@@ -45,7 +45,7 @@ public sealed class VerifiedRun
 }
 
 /// <summary>Verified answers: storage (document collection, no SQL migration), safe runs and matching.</summary>
-public sealed class VerifiedAnswerService
+public class VerifiedAnswerService
 {
     public const string Collection = "PulseIqVerified";
     private const int PreviewRows = 20;
@@ -54,14 +54,15 @@ public sealed class VerifiedAnswerService
     private readonly SqlExecutionTool _exec;
     private readonly SqlGlotClient _glot;
     private readonly ISessionManager _sessions;
+    private readonly ValuePulse.Backend.API.Services.Collab.CollabMailService _mail;
     private readonly ILogger<VerifiedAnswerService> _logger;
 
-    public VerifiedAnswerService(ArangoGraphService graph, SqlExecutionTool exec, SqlGlotClient glot, ISessionManager sessions, ILogger<VerifiedAnswerService> logger)
+    public VerifiedAnswerService(ArangoGraphService graph, SqlExecutionTool exec, SqlGlotClient glot, ISessionManager sessions, ValuePulse.Backend.API.Services.Collab.CollabMailService mail, ILogger<VerifiedAnswerService> logger)
     {
-        _graph = graph; _exec = exec; _glot = glot; _sessions = sessions; _logger = logger;
+        _graph = graph; _exec = exec; _glot = glot; _sessions = sessions; _mail = mail; _logger = logger;
     }
 
-    public async Task<List<VerifiedAnswerDoc>> ListAsync(long companyId, long productId)
+    public virtual async Task<List<VerifiedAnswerDoc>> ListAsync(long companyId, long productId)
     {
         await _graph.EnsureDocumentCollectionAsync(Collection);
         return await _graph.QueryAsync<VerifiedAnswerDoc>(
@@ -69,10 +70,10 @@ public sealed class VerifiedAnswerService
             new Dictionary<string, object> { { "@c", Collection }, { "company", companyId }, { "product", productId } });
     }
 
-    public async Task<VerifiedAnswerDoc?> GetAsync(long companyId, long productId, string key) =>
+    public virtual async Task<VerifiedAnswerDoc?> GetAsync(long companyId, long productId, string key) =>
         (await ListAsync(companyId, productId)).FirstOrDefault(v => v.Key == key);
 
-    public async Task<VerifiedAnswerDoc> SaveAsync(VerifiedAnswerDoc doc, IEnumerable<string>? tables)
+    public virtual async Task<VerifiedAnswerDoc> SaveAsync(VerifiedAnswerDoc doc, IEnumerable<string>? tables)
     {
         await _graph.EnsureDocumentCollectionAsync(Collection);
         doc.Key ??= Guid.NewGuid().ToString("N");
@@ -85,9 +86,9 @@ public sealed class VerifiedAnswerService
         return doc;
     }
 
-    public Task DeleteAsync(string key) => _graph.DeleteDocumentAsync(Collection, key);
+    public virtual Task DeleteAsync(string key) => _graph.DeleteDocumentAsync(Collection, key);
 
-    public Task SetStatusAsync(string key, string status, string? note) =>
+    public virtual Task SetStatusAsync(string key, string status, string? note) =>
         _graph.UpsertVertexAsync(Collection, key, new Dictionary<string, object?> { { "status", status }, { "statusNote", note }, { "lastCheckedAt", DateTime.UtcNow } });
 
     /// <summary>Counts one served verified answer.</summary>
@@ -107,20 +108,9 @@ public sealed class VerifiedAnswerService
     /// Runs the SQL as the person in <paramref name="context"/> (their own access), only when it is a read-only query, with
     /// no automatic repair: what runs is exactly what was approved.
     /// </summary>
-    public async Task<VerifiedRun> RunAsync(string sql, OrchestrationContext context)
+    public virtual async Task<VerifiedRun> RunAsync(string sql, OrchestrationContext context)
     {
-        if (string.IsNullOrWhiteSpace(sql)) return new VerifiedRun { Error = "Write the SQL first." };
-        var platform = context.Connection?.PlatformName ?? "";
-        var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
-        try
-        {
-            if (!await _glot.QuerySafeAsync(sql, dialect)) return new VerifiedRun { Error = "Only read-only SELECT queries can be verified." };
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "Read-only check unavailable for a verified answer");
-            return new VerifiedRun { Error = "The query couldn't be checked, so it wasn't run." };
-        }
+        if (await ReadOnlyErrorAsync(sql, context) is { } blocked) return new VerifiedRun { Error = blocked };
         try
         {
             var rich = await _exec.ExecuteAsync(new Dictionary<string, object> { { "sql", sql } }, context) as RichAgentResult;
@@ -146,11 +136,29 @@ public sealed class VerifiedAnswerService
         }
     }
 
-    private static bool LooksLikeAccess(string error) =>
+    /// <summary>Why this SQL may not be run as a verified answer (empty, not read-only, or unchecked); null when it may.</summary>
+    public async Task<string?> ReadOnlyErrorAsync(string sql, OrchestrationContext context)
+    {
+        if (string.IsNullOrWhiteSpace(sql)) return "Write the SQL first.";
+        var platform = context.Connection?.PlatformName ?? "";
+        var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
+        try
+        {
+            if (!await _glot.QuerySafeAsync(sql, dialect)) return "Only read-only SELECT queries can be verified.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Read-only check unavailable for a verified answer");
+            return "The query couldn't be checked, so it wasn't run.";
+        }
+        return null;
+    }
+
+    public static bool LooksLikeAccess(string error) =>
         System.Text.RegularExpressions.Regex.IsMatch(error, @"permission denied|access denied|not authori[sz]ed|insufficient privilege|forbidden|unauthori[sz]ed", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>A context for the signed-in person on a product, to run SQL with their own access (used by Preview and Re-check).</summary>
-    public async Task<OrchestrationContext> ContextAsync(long companyId, long productId, long userId)
+    public virtual async Task<OrchestrationContext> ContextAsync(long companyId, long productId, long userId)
     {
         var request = new UserMessageRequest { SessionId = "verified-" + Guid.NewGuid().ToString("N")[..10], ProductId = productId, UserId = userId, TenantId = companyId };
         var context = await _sessions.GetActiveContextForRequestAsync(request, request.SessionId);
@@ -159,7 +167,7 @@ public sealed class VerifiedAnswerService
     }
 
     /// <summary>The tables a SQL statement reads (lower case, last name part), or empty when it cannot be parsed.</summary>
-    public async Task<List<string>> TablesAsync(string sql, string? platform)
+    public virtual async Task<List<string>> TablesAsync(string sql, string? platform)
     {
         try
         {
@@ -170,19 +178,36 @@ public sealed class VerifiedAnswerService
         catch { return new(); }
     }
 
-    /// <summary>
-    /// Product tables changed or removed: any verified answer reading a table that is no longer there goes to Needs review.
-    /// Returns the entries flagged.
-    /// </summary>
-    public async Task<List<VerifiedAnswerDoc>> FlagMissingTablesAsync(long companyId, long productId, IReadOnlyCollection<string> currentTables)
+    /// <summary>Marks an entry Needs review and tells the person who approved it (in their CollabIQ inbox), once per change.</summary>
+    public virtual async Task NeedsReviewAsync(VerifiedAnswerDoc v, string? note)
     {
-        var current = currentTables.Select(t => t.ToLowerInvariant()).ToHashSet();
+        var already = v.Status == "needs_review";
+        await SetStatusAsync(v.Key!, "needs_review", note);
+        if (already) return;
+        try
+        {
+            var address = await _mail.AddressAsync(v.CompanyId, v.ApproverId, CancellationToken.None);
+            if (address == null) return;
+            var html = $"<p>The verified answer <b>{System.Net.WebUtility.HtmlEncode(v.Question)}</b> needs review and is not being served as verified.</p>"
+                + $"<p>{System.Net.WebUtility.HtmlEncode(note ?? "")}</p><p>Open the product's Verified answers tab and use Re-check or edit it.</p>";
+            await _mail.SendAsync(v.CompanyId, v.ApproverId, new ValuePulse.Backend.API.Services.Collab.CollabSendInput { Automated = true, To = new() { address }, Subject = "Verified answer needs review", Html = html }, CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Needs-review notice for a verified answer was not sent");
+        }
+    }
+
+    /// <summary>
+    /// The product's tables or metrics changed: every verified answer on it goes to Needs review (we cannot tell which still
+    /// hold, so none keeps the badge until re-checked) and its approver is told. Returns the entries flagged.
+    /// </summary>
+    public async Task<List<VerifiedAnswerDoc>> FlagProductChangedAsync(long companyId, long productId, string reason)
+    {
         var flagged = new List<VerifiedAnswerDoc>();
         foreach (var v in (await ListAsync(companyId, productId)).Where(v => v.Status == "verified"))
         {
-            var gone = v.Tables.Where(t => !current.Contains(t)).ToList();
-            if (gone.Count == 0) continue;
-            await SetStatusAsync(v.Key!, "needs_review", "A table it reads changed or was removed: " + string.Join(", ", gone));
+            await NeedsReviewAsync(v, reason);
             flagged.Add(v);
         }
         return flagged;

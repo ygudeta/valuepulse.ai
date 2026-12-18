@@ -80,10 +80,17 @@ export const groupFor = (dueDate: string | null | undefined, group: string, toda
 export const mentionAt = (text: string, caret: number) => /(?:^|\s)@([\p{L}\p{N} ]{0,30})$/u.exec(text.slice(0, caret))?.[1] ?? null;
 export type Answer = {
     summary: string;
-    groups: Array<{ title: string; who?: Who | null; items: Array<Item> }>;
+    groups: Array<{ title: string; who?: Who | null; items: Array<Item>; note?: string | null }>;
     total: number;
     more: number;
     boardLink?: string | null;
+    /** the filter used, in plain words */
+    filter?: string | null;
+    notes?: Array<string> | null;
+    /** more than one person matched: each choice is a full question to ask */
+    choices?: Array<{ label: string; question: string }> | null;
+    /** follow-ups that keep the filters ("only mine", "by person") */
+    chips?: Array<string> | null;
 };
 export type Link = { id: string; kind: string; title: string; url?: string | null; targetId?: string | null };
 export type Comment = { id: string; author?: Who | null; text: string; createdAt: string; reactions?: Array<Reaction> };

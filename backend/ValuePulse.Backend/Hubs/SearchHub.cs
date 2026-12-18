@@ -145,13 +145,17 @@ namespace ValuePulse.Backend.API.Hubs
         /// </summary>
         private async Task<Conversation?> WorkTrackerAnswerAsync(HubSearchRequest request)
         {
-            if (ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.ParseQuestion(request.Query) == null) return null;
+            var session = PulseSupervisor.SessionFor(request.SessionId);
+            // "only mine" / "by person" after a work answer: the earlier question with that added, so its filters stay
+            var question = ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.Compose(session.LastWork, request.Query) ?? request.Query;
+            if (ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.Parse(question) == null) { session.LastWork = null; return null; }
             using var scope = _scopes.CreateScope();
             var work = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
             var actor = await work.ActorAsync(Context.User!, _currentUser.CompanyId, _currentUser.UserId, false, Context.ConnectionAborted);
-            if (!await work.IsWorkQuestionAsync(actor, request.Query, Context.ConnectionAborted)) return null;
+            if (!await work.IsWorkQuestionAsync(actor, question, Context.ConnectionAborted)) { session.LastWork = null; return null; }
+            session.LastWork = question;
             await SendReasoningStep("Looking at the work tracker...");
-            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = request.Query.Trim() } } };
+            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = question.Trim() } } };
         }
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)

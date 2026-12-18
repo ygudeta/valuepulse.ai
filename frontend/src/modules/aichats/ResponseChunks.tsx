@@ -918,7 +918,7 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                     return doc ? <li data-chunk-document>{m(WorkFileCard, { doc })}</li> : null;
                 }
                 // a question about work: the cards are read now, as whoever is looking
-                if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data })}</li>;
+                if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data, action })}</li>;
                 switch (chunk.type) {
                     case "investigation":
                         return m(ChunkInvestigation, { chunk, action });

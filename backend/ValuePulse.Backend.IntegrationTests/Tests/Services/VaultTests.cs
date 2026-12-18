@@ -294,4 +294,123 @@ public class VaultTests
         await w.As(Agent).Ask(new(Name, "Something else", 8760), default);
         (await w.Db.VaultRequests.SingleAsync(r => r.Status == "pending")).Id.Should().NotBe(shown.Id);
     }
+
+    [Fact]
+    public async Task A_new_secret_is_not_kept_when_its_record_fails()
+    {
+        var w = new World();
+        w.Audit.Broken = true;
+
+        var result = await w.As(Admin).Create(new(Name, Value, "Billing", Admin), default);
+
+        Status(result).Should().Be(503);
+        Json(result).Should().Contain("not_recorded").And.NotContain(Value);
+        (await w.Db.VaultSecrets.CountAsync()).Should().Be(0);
+        w.Audit.Broken = false;
+        Status(await w.As(Admin).Create(new(Name, Value, "Billing", Admin), default)).Should().Be(200); // a retry is not a duplicate
+        (await w.Db.AccessEvents.CountAsync(e => e.Action == "vault.create")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_grant_is_not_kept_when_its_record_fails()
+    {
+        var w = new World();
+        var id = await w.SecretAsync();
+        w.Audit.Broken = true;
+
+        Status(await w.As(Admin).Grant(id, new(Agent, "Nightly export", null, DateTime.UtcNow.AddHours(1)), default)).Should().Be(503);
+
+        (await w.Db.VaultGrants.CountAsync()).Should().Be(0);
+        w.Audit.Broken = false;
+        Refused(await w.FetchAsync(), "not_granted");
+    }
+
+    [Fact]
+    public async Task An_approval_is_not_kept_when_its_record_fails()
+    {
+        var w = new World();
+        var id = await w.SecretAsync(owner: Tom);
+        await w.As(Agent).Ask(new(Name, "Publish notes", 2), default);
+        var request = await w.Db.VaultRequests.SingleAsync();
+        w.Audit.Broken = true;
+
+        Status(await w.As(Tom).Decide(id, request.Id, "approve", default)).Should().Be(503);
+
+        (await w.Db.VaultGrants.CountAsync()).Should().Be(0);
+        (await w.Db.VaultRequests.AsNoTracking().SingleAsync()).Status.Should().Be("pending");
+        w.Audit.Broken = false;
+        Refused(await w.FetchAsync(), "not_granted");
+        Status(await w.As(Tom).Decide(id, request.Id, "approve", default)).Should().Be(204); // still waiting, so it can be decided again
+        Status(await w.FetchAsync()).Should().Be(200);
+    }
+
+    [Fact]
+    public async Task No_other_change_is_kept_without_its_record()
+    {
+        var w = new World();
+        var id = await w.SecretAsync();
+        var grant = await w.GrantAsync(id);
+        var before = await w.Db.AccessEvents.CountAsync();
+        w.Audit.Broken = true;
+
+        Status(await w.As(Admin).Rotate(id, new("factory-test-second"), default)).Should().Be(503);
+        Status(await w.As(Admin).Update(id, new("Changed", Tom), default)).Should().Be(503);
+        Status(await w.As(Admin).RevokeGrant(id, grant, default)).Should().Be(503);
+        Status(await w.As(Admin).Revoke(id, default)).Should().Be(503);
+        Status(await w.As(Agent).Ask(new(Name, "Publish notes", 2), default)).Should().Be(503);
+
+        var secret = await w.Db.VaultSecrets.AsNoTracking().SingleAsync();
+        (secret.Version, secret.OwnerUserId, secret.Description, secret.RevokedAt).Should().Be((1, Admin, "Billing", (DateTime?)null));
+        (await w.Db.VaultGrants.AsNoTracking().SingleAsync()).RevokedAt.Should().BeNull();
+        (await w.Db.VaultRequests.CountAsync()).Should().Be(0);
+        (await w.Db.AccessEvents.CountAsync()).Should().Be(before);
+        w.Audit.Broken = false;
+        Json(await w.FetchAsync()).Should().Contain(Value).And.Contain("\"version\":1");
+    }
+
+    [Fact]
+    public async Task A_new_owner_takes_over_and_the_former_owner_keeps_nothing()
+    {
+        var w = new World();
+        var id = await w.SecretAsync(owner: Tom);
+        await w.GrantAsync(id, user: Tom);
+        await w.As(Agent).Ask(new(Name, "Publish notes", 2), default);
+        var request = await w.Db.VaultRequests.SingleAsync();
+
+        Status(await w.As(Admin).Update(id, new(null, Bea), default)).Should().Be(204);
+
+        foreach (var call in new[]
+                 {
+                     await w.As(Tom).Get(id, default), await w.As(Tom).Log(id, default), await w.As(Tom).Rotate(id, new("factory-test-tom"), default),
+                     await w.As(Tom).Grant(id, new(Tom, "p", null, DateTime.UtcNow.AddHours(1)), default),
+                     await w.As(Tom).Decide(id, request.Id, "approve", default), await w.As(Tom).Revoke(id, default),
+                 })
+            Status(call).Should().Be(403);
+        Refused(await w.FetchAsync(Tom), "grant_revoked");
+        Json(await w.As(Tom).List(default)).Should().Contain("\"secrets\":[]");
+        (await w.Db.VaultSecrets.AsNoTracking().SingleAsync()).RevokedAt.Should().BeNull();
+
+        Status(await w.As(Bea).Decide(id, request.Id, "approve", default)).Should().Be(204);
+        Status(await w.As(Bea).Rotate(id, new("factory-test-bea"), default)).Should().Be(200);
+        Json(await w.As(Bea).Log(id, default)).Should().Contain("owner is now account 3 (was account 2); 1 grant(s) of the former owner revoked");
+    }
+
+    [Fact]
+    public async Task Only_an_active_grant_of_an_active_account_lists_the_secret()
+    {
+        var w = new World();
+        var id = await w.SecretAsync();
+        var grant = await w.GrantAsync(id, starts: DateTime.UtcNow.AddHours(1), ends: DateTime.UtcNow.AddHours(2));
+
+        Json(await w.As(Agent).List(default)).Should().Contain("\"secrets\":[]"); // not started yet
+
+        var row = await w.Db.VaultGrants.SingleAsync(g => g.Id == grant);
+        row.StartsAt = DateTime.UtcNow.AddMinutes(-1);
+        await w.Db.SaveChangesAsync();
+        Json(await w.As(Agent).List(default)).Should().Contain(Name);
+
+        (await w.Db.Users.SingleAsync(u => u.Id == Agent)).Status = "inactive";
+        await w.Db.SaveChangesAsync();
+        Json(await w.As(Agent).List(default)).Should().Contain("\"secrets\":[]");
+    }
 }

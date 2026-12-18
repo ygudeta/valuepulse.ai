@@ -14,6 +14,9 @@ namespace ValuePulse.Backend.API.Services.Vault;
 /// <summary>A refusal or bad request: the HTTP status, a stable reason and words a person or agent can act on.</summary>
 public sealed record VaultProblem(int Status, string Reason, string Message);
 
+/// <summary>A vault change whose audit row could not be written; the change was not kept.</summary>
+public sealed class VaultNotRecordedException(Exception inner) : Exception("The vault change could not be recorded, so it was not made.", inner);
+
 public sealed record VaultValue(string Name, int Version, string Value, DateTime GrantEndsAt);
 
 /// <summary>
@@ -59,6 +62,50 @@ public sealed class VaultService
     public Task RecordAsync(long companyId, Guid? secretId, long userId, string action, bool allowed, string? via,
         Guid? grantId = null, string? detail = null, CancellationToken ct = default) =>
         _audit.RecordNowAsync(companyId, Kind, secretId?.ToString() ?? "-", userId, action, allowed, via, grantId, detail, ct);
+
+    /// <summary>
+    /// Saves the pending vault change together with its audit row: both are kept or neither is. A failed audit write
+    /// throws <see cref="VaultNotRecordedException"/>; a failed save throws as <see cref="DbContext.SaveChangesAsync(CancellationToken)"/> does.
+    /// </summary>
+    public async Task SaveRecordedAsync(long companyId, Guid secretId, long userId, string action, bool allowed, string? via,
+        Guid? grantId, string? detail, CancellationToken ct)
+    {
+        async Task Record()
+        {
+            try { await RecordAsync(companyId, secretId, userId, action, allowed, via, grantId, detail, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { throw new VaultNotRecordedException(ex); }
+        }
+
+        if (_db.Database.IsRelational())
+        {
+            // one transaction: the audit insert is raw SQL on the same connection, so it commits or rolls back with the change
+            await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var tx = await _db.Database.BeginTransactionAsync(ct);
+                await _db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+                await Record();
+                await tx.CommitAsync(ct);
+            });
+            _db.ChangeTracker.AcceptAllChanges();
+            return;
+        }
+
+        // databases without transactions (the in-memory one of tests): the saved change is undone when its record fails
+        var undo = _db.ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .Select(e => (Entry: e, e.State, Original: e.OriginalValues.Clone())).ToList();
+        await _db.SaveChangesAsync(ct);
+        try { await Record(); }
+        catch (VaultNotRecordedException)
+        {
+            foreach (var (entry, state, original) in undo)
+            {
+                if (state == EntityState.Added) entry.State = EntityState.Deleted;
+                else entry.CurrentValues.SetValues(original);
+            }
+            await _db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+    }
 
     /// <summary>The account if it may use the vault at all: this company's, active, not a provider support account.</summary>
     public async Task<UserDB?> ActiveAccountAsync(long companyId, long userId, CancellationToken ct) =>
@@ -144,9 +191,16 @@ public sealed class VaultService
                 Id = Guid.NewGuid(), CompanyId = companyId, SecretId = secret.Id, UserId = userId,
                 Purpose = purpose, Hours = hours, CreatedAt = DateTime.UtcNow,
             });
-            await _db.SaveChangesAsync(ct);
         }
-        await RecordAsync(companyId, secret.Id, userId, "vault.request", !waiting, waiting ? "already_waiting" : "change", detail: $"{hours}h · {purpose}", ct: ct);
+        try
+        {
+            await SaveRecordedAsync(companyId, secret.Id, userId, "vault.request", !waiting, waiting ? "already_waiting" : "change", null, $"{hours}h · {purpose}", ct);
+        }
+        catch (VaultNotRecordedException ex)
+        {
+            _logger.LogError(ex.InnerException, "Could not record a vault access request; it was not filed");
+            return new(503, "not_recorded", "The request could not be recorded, so it was not sent. Try again.");
+        }
         return null;
     }
 

@@ -17,6 +17,10 @@ once, and see every read.
 
 The owner must be an active person, not a service account. A role administrator who grants themselves access is audited
 like anyone else. Support sessions can neither manage secrets nor fetch values.
+When the owner changes, the former owner loses management at once and their own grants on that secret are revoked.
+A grantee sees a secret in the list only while their grant has started and not ended, and their account is active.
+Every change (create, edit, rotate, revoke, grant, revoke a grant, approve, decline, request) is saved in one
+transaction with its access-log row: if the row can't be written, the change is not made and the call answers 503.
 
 ## Journey
 1. An admin opens Access Management, **Secrets** (`/access/secrets`), and presses **New secret**: name, value (masked

@@ -43,6 +43,12 @@ public sealed class VaultController : ControllerBase
 
     private IActionResult Fail(VaultProblem p) => StatusCode(p.Status, new { reason = p.Reason, message = p.Message });
     private IActionResult Invalid(string message) => BadRequest(new { reason = "invalid", message });
+    private IActionResult NotRecorded() =>
+        StatusCode(503, new { reason = "not_recorded", message = "The change could not be recorded, so it was not made. Try again." });
+
+    /// <summary>Saves the pending change with its audit row, in one transaction: a change is never kept without its record.</summary>
+    private Task SaveRecordedAsync(Guid secretId, string action, Guid? grantId, string detail, CancellationToken ct) =>
+        _vault.SaveRecordedAsync(_me.CompanyId, secretId, _me.UserId, action, true, "change", grantId, detail, ct);
 
     private async Task<IActionResult> DenyAsync(string action, CancellationToken ct, Guid? secretId = null)
     {
@@ -80,8 +86,10 @@ public sealed class VaultController : ControllerBase
         if (IsSupport || await AccountAsync(_me.UserId, ct) == null) return Ok(new { secrets = Array.Empty<object>(), canCreate = false });
         var now = DateTime.UtcNow;
         var soon = now.AddDays(7);
+        // a grantee sees a secret only while a grant of theirs is active: started, not ended, not revoked (an inactive
+        // account was turned away above)
         var mine = await _db.VaultGrants.AsNoTracking()
-            .Where(g => g.CompanyId == _me.CompanyId && g.UserId == _me.UserId && g.RevokedAt == null && g.EndsAt > now).ToListAsync(ct);
+            .Where(g => g.CompanyId == _me.CompanyId && g.UserId == _me.UserId && g.RevokedAt == null && g.StartsAt <= now && g.EndsAt > now).ToListAsync(ct);
         var mineIds = mine.Select(g => g.SecretId).ToList();
         var admin = IsAdmin;
         var secrets = await _db.VaultSecrets.AsNoTracking()
@@ -154,9 +162,9 @@ public sealed class VaultController : ControllerBase
         };
         _vault.Seal(secret, p.Value!);
         _db.VaultSecrets.Add(secret);
-        try { await _db.SaveChangesAsync(ct); }
+        try { await SaveRecordedAsync(secret.Id, "vault.create", null, $"v1 · {name}", ct); }
         catch (DbUpdateException) { return Conflict(new { reason = "exists", message = taken }); }
-        await _vault.RecordAsync(_me.CompanyId, secret.Id, _me.UserId, "vault.create", true, "change", detail: $"v1 · {name}", ct: ct);
+        catch (VaultNotRecordedException) { return NotRecorded(); }
         return Ok(new { id = secret.Id });
     }
 
@@ -204,10 +212,22 @@ public sealed class VaultController : ControllerBase
         if (p.Description?.Trim().Length > VaultService.MaxText) return Invalid("The description can be up to 200 characters.");
         if (p.OwnerUserId is { } owner && !await CanOwnAsync(owner, ct)) return Invalid("The owner must be an active person, not an agent or integration.");
         if (p.Description != null) s.Description = p.Description.Trim();
-        if (p.OwnerUserId != null) s.OwnerUserId = p.OwnerUserId.Value;
-        await _db.SaveChangesAsync(ct);
-        await _vault.RecordAsync(_me.CompanyId, s.Id, _me.UserId, "vault.update", true, "change",
-            detail: p.OwnerUserId != null ? $"owner is now account {p.OwnerUserId}" : "description", ct: ct);
+        var detail = "description";
+        if (p.OwnerUserId is { } next && next != s.OwnerUserId)
+        {
+            // the owner's control moves whole: the former owner loses management with the ownership, and the access they
+            // held on this secret goes with it, so nothing is left with them that the new owner did not give
+            var former = s.OwnerUserId;
+            s.OwnerUserId = next;
+            var now = DateTime.UtcNow;
+            var theirs = await _db.VaultGrants
+                .Where(g => g.CompanyId == _me.CompanyId && g.SecretId == s.Id && g.UserId == former && g.RevokedAt == null && g.EndsAt > now)
+                .ToListAsync(ct);
+            foreach (var g in theirs) g.RevokedAt = now;
+            detail = $"owner is now account {next} (was account {former}); {theirs.Count} grant(s) of the former owner revoked";
+        }
+        try { await SaveRecordedAsync(s.Id, "vault.update", null, detail, ct); }
+        catch (VaultNotRecordedException) { return NotRecorded(); }
         return NoContent();
     }
 
@@ -221,9 +241,9 @@ public sealed class VaultController : ControllerBase
         s.Version++;
         s.RotatedAt = DateTime.UtcNow;
         _vault.Seal(s, p.Value!); // replaces the previous version's ciphertext
-        try { await _db.SaveChangesAsync(ct); }
+        try { await SaveRecordedAsync(s.Id, "vault.rotate", null, $"v{s.Version} · {s.Name}", ct); }
         catch (DbUpdateConcurrencyException) { return Conflict(new { reason = "conflict", message = "Someone else rotated this secret. Reload and try again." }); }
-        await _vault.RecordAsync(_me.CompanyId, s.Id, _me.UserId, "vault.rotate", true, "change", detail: $"v{s.Version} · {s.Name}", ct: ct);
+        catch (VaultNotRecordedException) { return NotRecorded(); }
         return Ok(new { version = s.Version });
     }
 
@@ -236,9 +256,9 @@ public sealed class VaultController : ControllerBase
         {
             s.RevokedAt = DateTime.UtcNow;
             s.Ciphertext = null;
-            try { await _db.SaveChangesAsync(ct); }
+            try { await SaveRecordedAsync(s.Id, "vault.revoke", null, $"v{s.Version} · {s.Name}", ct); }
             catch (DbUpdateConcurrencyException) { return Conflict(new { reason = "conflict", message = "This secret was just changed. Revoke it again." }); }
-            await _vault.RecordAsync(_me.CompanyId, s.Id, _me.UserId, "vault.revoke", true, "change", detail: $"v{s.Version} · {s.Name}", ct: ct);
+            catch (VaultNotRecordedException) { return NotRecorded(); }
         }
         return NoContent();
     }
@@ -268,8 +288,8 @@ public sealed class VaultController : ControllerBase
         if (await AccountAsync(p.UserId, ct) is not { } grantee) return Invalid("Pick an active person or agent of your company.");
         var grant = NewGrant(s.Id, grantee.Id, purpose, starts, ends!.Value);
         _db.VaultGrants.Add(grant);
-        await _db.SaveChangesAsync(ct);
-        await _vault.RecordAsync(_me.CompanyId, s.Id, _me.UserId, "vault.grant", true, "change", grant.Id, $"v{s.Version} · {grantee.Name}: {purpose}", ct);
+        try { await SaveRecordedAsync(s.Id, "vault.grant", grant.Id, $"v{s.Version} · {grantee.Name}: {purpose}", ct); }
+        catch (VaultNotRecordedException) { return NotRecorded(); }
         return Ok(new { id = grant.Id });
     }
 
@@ -283,8 +303,8 @@ public sealed class VaultController : ControllerBase
         if (grant.RevokedAt == null)
         {
             grant.RevokedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync(ct);
-            await _vault.RecordAsync(_me.CompanyId, s.Id, _me.UserId, "vault.grant.revoke", true, "change", grant.Id, $"v{s.Version} · {grant.Purpose}", ct);
+            try { await SaveRecordedAsync(s.Id, "vault.grant.revoke", grant.Id, $"v{s.Version} · {grant.Purpose}", ct); }
+            catch (VaultNotRecordedException) { return NotRecorded(); }
         }
         return NoContent();
     }
@@ -307,8 +327,8 @@ public sealed class VaultController : ControllerBase
             _db.VaultGrants.Add(grant = NewGrant(s.Id, request.UserId, request.Purpose, now, now.AddHours(request.Hours)));
         }
         (request.Status, request.DecidedBy, request.DecidedAt) = (approve ? "approved" : "declined", _me.UserId, DateTime.UtcNow);
-        await _db.SaveChangesAsync(ct);
-        await _vault.RecordAsync(_me.CompanyId, s.Id, _me.UserId, action, true, "change", grant?.Id, $"v{s.Version} · {request.Purpose}", ct);
+        try { await SaveRecordedAsync(s.Id, action, grant?.Id, $"v{s.Version} · {request.Purpose}", ct); }
+        catch (VaultNotRecordedException) { return NotRecorded(); }
         return NoContent();
     }
 

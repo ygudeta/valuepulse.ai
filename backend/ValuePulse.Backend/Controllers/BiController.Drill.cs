@@ -56,16 +56,8 @@ namespace ValuePulse.Backend.API.Controllers
         {
             if (body?.Extra is { Count: > 0 } || body?.Path?.Any(p => p.Extra is { Count: > 0 }) == true)
                 return (null, BadRequest(new { message = "Only the widget, the drill path, page, sort and format can be sent. SQL and other fields are not accepted." }));
-            if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User))
-                return (null, StatusCode(403, new { message = "You can't open this dashboard." }));
-            var target = await _boardFilteringService.OpenWidgetForDrillAsync(id, widgetId, body?.Filters);
-            if (target == null) return (null, NotFound(new { message = "This widget has no data query to drill into." }));
-            if (target.Board.CompanyId != _currentUser.CompanyId) return (null, StatusCode(403, new { message = "You can't open this dashboard." }));
-            var widget = target.Board.Widgets?.FirstOrDefault(w => w.Id == widgetId);
-            var readable = await ReadableTablesAsync(target.Board, guard, ct);
-            // the same judgement as the number popover, on the widget's own saved query
-            if (widget == null || !AnswerProvenanceBuilder.MayShowWidgetQuery(widget.Query, widget.QueryTemplate, readable))
-                return (null, StatusCode(403, new { code = "restricted", message = "Some of this data is restricted for you, so its drill levels and records aren't available." }));
+            var (target, readable, refused) = await OpenWidgetDataAsync(id, widgetId, body?.Filters, guard, "This widget has no data query to drill into.", exportSql: false, ct);
+            if (refused != null) return (null, refused);
             var tablesRead = target.SourceColumns.Select(c => c.Table).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var hidden = new HashSet<string>(tablesRead.Where(readable.ContainsKey).SelectMany(t => readable[t]), StringComparer.OrdinalIgnoreCase);
             var parsed = WidgetDrillSql.Parse(target.Sql);
@@ -96,6 +88,25 @@ namespace ValuePulse.Backend.API.Controllers
                 path.Add(new DrillStep(step.Column, step.Value));
             }
             return (new DrillContext(target, extended, readable, hidden, path, extended.ExprOf), null);
+        }
+
+        /// <summary>The one gate in front of every drill, records and export endpoint: board access (as the widget's own run), the
+        /// dashboard's company, then the same judgement as the number popover on the widget's saved query. With
+        /// <paramref name="exportSql"/> the SQL that will be run and written to the file is judged too. A refusal is the same 403
+        /// 'restricted' answer everywhere, so data refused in the panel is refused in a download.</summary>
+        private async Task<(BoardFilteringService.WidgetDrillTarget Target, Dictionary<string, IReadOnlyCollection<string>> Readable, IActionResult? Error)> OpenWidgetDataAsync(
+            string id, string widgetId, Dictionary<string, List<string>>? filters, ITableAccessGuard guard, string noQueryMessage, bool exportSql, CancellationToken ct)
+        {
+            if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User))
+                return (null!, null!, StatusCode(403, new { message = "You can't open this dashboard." }));
+            var target = await _boardFilteringService.OpenWidgetForDrillAsync(id, widgetId, filters);
+            if (target == null) return (null!, null!, NotFound(new { message = noQueryMessage }));
+            if (target.Board.CompanyId != _currentUser.CompanyId) return (null!, null!, StatusCode(403, new { message = "You can't open this dashboard." }));
+            var widget = target.Board.Widgets?.FirstOrDefault(w => w.Id == widgetId);
+            var readable = await ReadableTablesAsync(target.Board, guard, ct);
+            if (widget == null || !WidgetDrillSql.MayReadWidgetData(widget.Query, widget.QueryTemplate, readable, exportSql ? target.Sql : null))
+                return (null!, null!, StatusCode(403, new { code = "restricted", message = "Some of this data is restricted for you, so its drill levels, records and export aren't available." }));
+            return (target, readable, null);
         }
 
         /// <summary>A built query is judged like the number popover judges a widget's: it may read only tables the person can read, name no
@@ -302,16 +313,15 @@ namespace ValuePulse.Backend.API.Controllers
             return FileOf(body.Format, "records-" + FileSlug(d.Target.WidgetName), columns, res.Rows, note);
         }
 
-        /// <summary>The widget's own data as a file (no drill filter), after the same board access check as the widget's own run.</summary>
+        /// <summary>The widget's own data as a file (no drill filter), after the same board access, table and protected-column checks as
+        /// drill-down and the records: a widget the panel refuses is refused here too, before any query runs.</summary>
         [HttpPost("{id}/widgets/{widgetId}/export")]
-        public async Task<IActionResult> ExportWidget(string id, string widgetId, [FromBody] DrillRequest? body, CancellationToken ct)
+        public async Task<IActionResult> ExportWidget(string id, string widgetId, [FromBody] DrillRequest? body, [FromServices] ITableAccessGuard guard, CancellationToken ct)
         {
             if (body?.Extra is { Count: > 0 }) return BadRequest(new { message = "Only the format and the board's filters can be sent." });
             if (body?.Format is not ("csv" or "xlsx")) return BadRequest(new { message = "The format is csv or xlsx." });
-            if (!await _resourceAccess.HasBiBoardPermissionAsync(id, "biBoardDetailsRead", User)) return StatusCode(403, new { message = "You can't open this dashboard." });
-            var target = await _boardFilteringService.OpenWidgetForDrillAsync(id, widgetId, body.Filters);
-            if (target == null) return NotFound(new { message = "This widget has no data query to export." });
-            if (target.Board.CompanyId != _currentUser.CompanyId) return StatusCode(403, new { message = "You can't open this dashboard." });
+            var (target, _, refused) = await OpenWidgetDataAsync(id, widgetId, body.Filters, guard, "This widget has no data query to export.", exportSql: true, ct);
+            if (refused != null) return refused;
             var results = await _boardFilteringService.RunQueriesAsync(target.Context, new[] { ("export", target.Sql) });
             var q = results.FirstOrDefault()?.QueryResult;
             if (q == null || !q.Success) return StatusCode(422, new { message = "The data couldn't be read: " + Short(q?.ErrorMessage ?? "") });

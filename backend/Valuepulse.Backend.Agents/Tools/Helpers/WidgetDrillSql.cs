@@ -57,6 +57,16 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             RecordColumns = RecordColumns?.ToList(), LevelExprs = new Dictionary<string, string>(LevelExprs),
         };
 
+        /// <summary>
+        /// The one judgement drill levels, a drill, the records, a records export and a widget export all make before any row is read:
+        /// the widget's saved query (and its filter template) may be shown to the person, as in the number popover, and, when given,
+        /// the SQL that will actually run and be written out passes the same check. Fails closed: an unreadable table, a protected
+        /// column or a wildcard over a table with protected columns says no.
+        /// </summary>
+        public static bool MayReadWidgetData(string? savedQuery, string? template, IReadOnlyDictionary<string, IReadOnlyCollection<string>> readableTables, string? runSql = null) =>
+            global::Valuepulse.Backend.Agents.Pipeline.AnswerProvenanceBuilder.MayShowWidgetQuery(savedQuery, template, readableTables)
+            && (runSql == null || global::Valuepulse.Backend.Agents.Pipeline.AnswerProvenanceBuilder.MayShowQuery(runSql, readableTables));
+
         /// <summary>Takes a widget's SQL apart. Null when it is not a plain grouped SELECT (set operations, HAVING, windows, DISTINCT, no FROM).</summary>
         public static WidgetDrillSql? Parse(string? sql)
         {

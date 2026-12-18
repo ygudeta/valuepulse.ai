@@ -182,6 +182,31 @@ public class PulseIqWorkQuestionsTests
         Assert.Null(await w.Ask("what is revenue doing; only mine")); // a data question stays a data question
     }
 
+    [Theory]
+    [InlineData("what is blocked in my team", WorkQuestion.Blocked)]
+    [InlineData("What's blocked for my team?", WorkQuestion.Blocked)]
+    [InlineData("what is overdue across the company", WorkQuestion.Overdue)]
+    [InlineData("which epics are at risk in my team", WorkQuestion.EpicsAtRisk)]
+    [InlineData("which items need me in my team", WorkQuestion.NeedsMe)]
+    public void A_team_or_company_suffix_means_all_cards_the_asker_can_see(string text, WorkQuestion kind)
+    {
+        var q = WorkTrackerService.Parse(text);
+        Assert.NotNull(q);
+        Assert.Equal(kind, q!.Kind);
+        Assert.False(q.OnlyMine);
+        Assert.Null(WorkTrackerService.Parse("what is revenue doing in my team"));
+    }
+
+    [Fact]
+    public async Task Blocked_in_my_team_names_the_projects_in_the_filter_line()
+    {
+        var w = await new World().StartAsync();
+        await w.Work.BlockAsync(await w.As(Owner), await w.ItemAsync("factory-test stuck", Owner), new BlockInput("waiting", null));
+        var answer = (await w.Ask("what is blocked in my team"))!;
+        Assert.Equal(new[] { "factory-test stuck" }, Titles(answer));
+        Assert.Contains("all projects you can see", answer.Filter);
+    }
+
     [Fact]
     public async Task Two_people_with_one_first_name_are_asked_which_and_show_no_cards()
     {

@@ -64,6 +64,10 @@ public sealed partial class WorkTrackerService
     {
         var q = Normal(text);
         if (q.Length is 0 or > 200) return null;
+        // "... in my team" / "for my team" / "across the company": the same as all cards the asker can see (no team concept of its own).
+        var scope = Regex.Match(q, @"^(?<base>.+?) (?:in|on|for|across|within) (?:my|our|the) (?:team|teams|company|organi[sz]ation|org)$", RegexOptions.IgnoreCase);
+        if (scope.Success)
+            return ParseBase(scope.Groups["base"].Value) is { Kind: WorkQuestion.Blocked or WorkQuestion.Overdue or WorkQuestion.EpicsAtRisk or WorkQuestion.NeedsMe } scoped ? scoped : null;
         Match M(string pattern) => Regex.Match(q, "^(?:please )?(?:" + pattern + ")$", RegexOptions.IgnoreCase);
         const string things = "(?:work )?(?:items?|tasks?|tickets?|cards?|work)";
         const string lead = "(?:what(?:'s| is)?|what are|which {0} (?:are|is)|show(?: me)?(?: what(?:'s| is))?|list)(?: currently| the)? ";

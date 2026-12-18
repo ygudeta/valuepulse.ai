@@ -73,5 +73,7 @@ namespace ValuePulse.Backend.API.Service
         /// <summary>The value of the action's key column for each object key (the keys themselves when they are the same column).</summary>
         Task<List<string>> ActionKeysAsync(string productId, string entityKey, string? actionKeyColumn, IReadOnlyList<string> ids);
         Task<string> EntityIdAsync(string productId, string entityKey);
+        /// <summary>False when the action's key column or one of its fields is a column this viewer may not see.</summary>
+        Task<bool> ActionVisibleAsync(string productId, string entityKey, string? actionKeyColumn, IReadOnlyList<string> fieldColumns) => Task.FromResult(true);
     }
 }

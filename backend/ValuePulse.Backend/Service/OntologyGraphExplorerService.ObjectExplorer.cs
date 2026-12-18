@@ -124,7 +124,7 @@ namespace ValuePulse.Backend.API.Service
                     if (!TryDay(raw, out _)) throw new ExploreException(400, $"{p.Name} needs a date.");
                     return TemporalLiteral(raw, p.Temporal == "" ? "date" : p.Temporal, dialect);
                 default:
-                    return "'" + raw.Replace("'", "''") + "'";
+                    return "'" + EscapeSql(raw, dialect) + "'";
             }
         }
 
@@ -143,8 +143,8 @@ namespace ValuePulse.Backend.API.Service
             {
                 case "empty": return p.Kind == "text" ? $"({col} IS NULL OR {col} = '')" : $"{col} IS NULL";
                 case "notempty": return p.Kind == "text" ? $"({col} IS NOT NULL AND {col} <> '')" : $"{col} IS NOT NULL";
-                case "contains": return $"LOWER({col}) LIKE '%{LikeText(f.Value)}%'";
-                case "starts": return $"LOWER({col}) LIKE '{LikeText(f.Value)}%'";
+                case "contains": return $"LOWER({col}) LIKE '%{LikeText(f.Value, dialect)}%'";
+                case "starts": return $"LOWER({col}) LIKE '{LikeText(f.Value, dialect)}%'";
             }
             var lit = ExploreLit(p, f.Value, dialect);
             var sym = op switch { "eq" => "=", "neq" => "<>", "gt" => ">", "gte" => ">=", "lt" => "<", _ => "<=" };
@@ -155,7 +155,15 @@ namespace ValuePulse.Backend.API.Service
         private static ExploreProp? ExploreNameProp(ExploreCtx c) =>
             c.Props.FirstOrDefault(p => p.Kind == "text" && System.Text.RegularExpressions.Regex.IsMatch(p.Name, "name|title|label", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
-        private static string LikeText(string? v) => (v ?? "").Trim().ToLowerInvariant().Replace("'", "''");
+        /// <summary>Escapes text for a SQL string literal: quotes doubled, and backslashes doubled on dialects where a backslash escapes.</summary>
+        private static string EscapeSql(string v, string dialect)
+        {
+            v = v.Replace("\0", "");
+            if (dialect is "mysql" or "bigquery" or "databricks") v = v.Replace("\\", "\\\\");
+            return v.Replace("'", "''");
+        }
+
+        private static string LikeText(string? v, string dialect) => EscapeSql((v ?? "").Trim().ToLowerInvariant(), dialect);
 
         /// <summary>The WHERE for the query. In lenient mode a condition the viewer can't use is dropped and counted.</summary>
         private async Task<(string Where, int Dropped)> ExploreWhereAsync(string productId, ExploreCtx c, ExploreQuery q, List<BusinessEntity> all, List<SemanticEdge> rels)
@@ -169,7 +177,7 @@ namespace ValuePulse.Backend.API.Service
             }
             if (!string.IsNullOrWhiteSpace(q.Search))
             {
-                var term = LikeText(q.Search);
+                var term = LikeText(q.Search, c.Dialect);
                 var text = c.Props.Where(p => p.Kind == "text").Select(p => $"LOWER(r.{QuoteIdentifier(p.Col, c.Dialect)}) LIKE '%{term}%'").ToList();
                 parts.Add(text.Count == 0 ? "1 = 0" : "(" + string.Join(" OR ", text) + ")");
             }
@@ -345,6 +353,13 @@ namespace ValuePulse.Backend.API.Service
                 keys.AddRange(page);
             }
             return (total, keys);
+        }
+
+        public async Task<bool> ActionVisibleAsync(string productId, string entityKey, string? actionKeyColumn, IReadOnlyList<string> fieldColumns)
+        {
+            var (all, _, _) = await ExploreOntologyAsync(productId);
+            var c = await ExploreCtxAsync(productId, FindExploreEntity(all, entityKey));
+            return !fieldColumns.Any(f => c.Hidden.Contains(f)) && (string.IsNullOrWhiteSpace(actionKeyColumn) || !c.Hidden.Contains(actionKeyColumn));
         }
 
         public async Task<List<string>> ActionKeysAsync(string productId, string entityKey, string? actionKeyColumn, IReadOnlyList<string> ids)

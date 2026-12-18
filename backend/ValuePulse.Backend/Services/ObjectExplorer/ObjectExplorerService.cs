@@ -206,6 +206,9 @@ public sealed class ObjectExplorerService
         var actions = (await _arango.GetOntologyByProductIdAsync(pid))?.Content?.Actions ?? new();
         var action = actions.FirstOrDefault(a => a.Id == req.ActionId && a.Enabled && a.EntityId == entityId)
                      ?? throw new ExploreException(404, "This action isn't available for this object type.");
+        // same rule as the object page: an action touching a column this viewer can't see isn't theirs to run (same answer as not found)
+        if (!await _explorer.ActionVisibleAsync(pid, entityKey, action.KeyColumn, action.Fields.Select(f => f.Column).ToList()))
+            throw new ExploreException(404, "This action isn't available for this object type.");
         List<string> ids;
         if (req.AllMatching)
         {
@@ -224,8 +227,10 @@ public sealed class ObjectExplorerService
         }
         if (ids.Count == 0) throw new ExploreException(400, "Choose at least one object.");
         var actionKeys = await _explorer.ActionKeysAsync(pid, entityKey, action.KeyColumn, ids);
+        if (actionKeys.Count != ids.Count)
+            throw new ExploreException(400, "Some of these objects no longer exist or can't be matched. Refresh the list and try again.");
         var items = new List<BulkRunItem>();
-        foreach (var key in ids.Count == actionKeys.Count ? actionKeys : ids)
+        foreach (var key in actionKeys)
         {
             try
             {

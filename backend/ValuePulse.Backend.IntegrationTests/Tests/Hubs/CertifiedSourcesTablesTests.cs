@@ -125,6 +125,8 @@ public class CertifiedSourcesTablesTests
     [InlineData(Intent.DataAnalysis)]
     [InlineData(Intent.DrillDown)]
     [InlineData(Intent.DataInvestigation)]
+    [InlineData(Intent.SchemaExploration)]
+    [InlineData(Intent.GeneralChat)]
     public void ADataAnswer_NoCheckRanOn_IsReplacedByTheRefusal(Intent intent)
     {
         var context = new OrchestrationContext { Message = "q", CertifiedOnly = true, IntentInfo = new IntentAgentResponse { Intent = intent } };

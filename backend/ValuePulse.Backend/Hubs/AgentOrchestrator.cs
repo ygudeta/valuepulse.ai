@@ -123,6 +123,8 @@ public class AgentOrchestrator
     /// </summary>
     private async Task ApplyCompanyCertifiedModeAsync(OrchestrationContext context)
     {
+        // the check flag belongs to one question; the session context is reused for the next one
+        context.CertifiedChecked = false;
         using var scope = _scopes.CreateScope();
         var mode = await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
             scope.ServiceProvider, context.TenantId > 0 ? context.TenantId.ToString() : null);
@@ -547,7 +549,7 @@ public class AgentOrchestrator
     private static OrchestrationResult CertifiedUnchecked(OrchestrationContext context, OrchestrationResult result)
     {
         if (!context.CertifiedOnly || context.CertifiedChecked || !result.Success || result.Output == null) return result;
-        if (context.IntentInfo?.Intent is not (Intent.DataAnalysis or Intent.DrillDown or Intent.DataInvestigation)) return result;
+        // every intent, not only the data ones: a KPI fast lane or any other path that returns an answer without the check is refused too
         var refused = result.Output is Conversation c && (c.Chunks ?? new()).OfType<FormatAnswerContextDto>().Any(a => a.Data?.Certified?.Refused == true);
         return refused ? result : CertifiedRefusal(context, "Its sources couldn't be checked, so it is treated as not certified.", null);
     }

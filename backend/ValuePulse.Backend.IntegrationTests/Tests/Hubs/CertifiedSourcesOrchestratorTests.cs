@@ -146,6 +146,23 @@ public class CertifiedSourcesOrchestratorTests
     }
 
     [Fact]
+    public async Task TheCheckedFlag_DoesNotCarryOverToTheNextQuestion()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IConfiguration>(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["PulseIQ:CertifiedSourcesMode"] = "on" }).Build())
+            .BuildServiceProvider();
+        var o = (AgentOrchestrator)RuntimeHelpers.GetUninitializedObject(typeof(AgentOrchestrator));
+        Set(o, "_scopes", services.GetRequiredService<IServiceScopeFactory>());
+        var context = new OrchestrationContext { TenantId = 7, CertifiedOnly = true, CertifiedChecked = true };
+
+        var m = typeof(AgentOrchestrator).GetMethod("ApplyCompanyCertifiedModeAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)m.Invoke(o, new object[] { context })!;
+
+        Assert.False(context.CertifiedChecked);
+    }
+
+    [Fact]
     public async Task CompanyDefault_FailsClosed_WhenTheStoreIsUnreadableAndNothingWasLoaded()
     {
         // no database listens on this port: the read fails, and this company was never loaded

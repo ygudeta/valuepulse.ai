@@ -7,13 +7,23 @@ import { collabApi, collabLive, clock, dayKey, duration, hue, initials, shortDat
 import { CollabMail, ComposeDock } from "./CollabMail";
 import { CollabMeet } from "./CollabMeet";
 import { CollabCalendar } from "./CollabCalendar";
+import { CollabCeremonies } from "./CollabCeremonies";
 import { CollabChat } from "./CollabChat";
+import { CollabOrg, ProfileCardHost } from "./CollabOrg";
 import { CollabMeetings, joinMeeting, meetNow, newMeeting } from "./CollabMeetings";
 import { CollabRecordings, RecordingBar, newRecording } from "./CollabRecordings";
 
 type App = { key: string; name: string; icon: string; color: string; about: string; view: m.ComponentTypes };
 
 const APPS: Array<App> = [
+    {
+        key: "ceremonies",
+        name: "Ceremonies",
+        icon: "vp:i-[solar--users-group-rounded-bold-duotone]",
+        color: "#7c3aed",
+        about: "Stand-ups, design sessions and retros with your agents",
+        view: CollabCeremonies,
+    },
     {
         key: "mail",
         name: $L.l3220,
@@ -53,6 +63,14 @@ const APPS: Array<App> = [
         color: "#ea580c",
         about: $L.l3384,
         view: CollabRecordings,
+    },
+    {
+        key: "org",
+        name: "Org chart",
+        icon: "vp:i-[solar--structure-bold-duotone]",
+        color: "#0891b2",
+        about: "Who is who: people and AI agents, by team",
+        view: CollabOrg,
     },
 ];
 
@@ -120,6 +138,7 @@ const Launcher: m.ClosureComponent = () => {
         if (key == "recordings")
             return o.recordings ? `${o.recordings} ${o.recordings == 1 ? $L.l3385 : $L.l3386}` : $L.l3387;
         if (key == "meetings") return o.upcoming ? `${o.upcoming} ${$L.l3388}` : $L.l3245;
+        if (key == "org") return "People and AI agents";
         if (!o.next) return $L.l3389;
         return `${$L.l2340} ${clock(new Date(o.next.startsAt))}`;
     };
@@ -454,6 +473,7 @@ export const CollabPage: m.ClosureComponent = () => {
                     <div data-app-stage>{[app ? m(app.view, { key: app.key }) : m(Launcher, { key: "home" })]}</div>
                     {m(RecordingBar)}
                     {m(ComposeDock)}
+                    {m(ProfileCardHost)}
                 </div>,
             );
         },

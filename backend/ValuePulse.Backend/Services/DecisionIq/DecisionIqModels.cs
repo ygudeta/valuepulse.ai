@@ -345,6 +345,8 @@ public sealed class ScenarioSaveRequest
     [JsonPropertyName("params")] public Dictionary<string, JsonElement>? Params { get; set; }
     [JsonPropertyName("options")] public SolveOptions? Options { get; set; }
     [JsonPropertyName("objective")] public JsonElement? Objective { get; set; }
+    /// <summary>Set by the MCP create tool only: a new scenario starts visible to its creator alone.</summary>
+    [JsonIgnore] public bool PrivateDraft { get; set; }
 }
 
 public sealed class ScenarioDetailDto

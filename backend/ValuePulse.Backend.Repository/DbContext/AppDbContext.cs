@@ -112,6 +112,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiCommentDb> WikiComments { get; set; }
+        public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
+        public DbSet<WikiFollowDb> WikiFollows { get; set; }
+        public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
         public DbSet<AgentMemoryDb> AgentMemories { get; set; }
         public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
         public DbSet<CodeMapDb> CodeMaps { get; set; }
@@ -140,12 +144,24 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemLinkDb> WorkItemLinks { get; set; }
         public DbSet<WorkItemCommentDb> WorkItemComments { get; set; }
         public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
+        public DbSet<VaultSecretDb> VaultSecrets { get; set; }
+        public DbSet<VaultGrantDb> VaultGrants { get; set; }
+        public DbSet<VaultRequestDb> VaultRequests { get; set; }
         public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
         public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
         public DbSet<WorkFollowDb> WorkFollows { get; set; }
         public DbSet<WorkNotificationDb> WorkNotifications { get; set; }
         public DbSet<WorkReactionDb> WorkReactions { get; set; }
         public DbSet<WorkChangeDb> WorkChanges { get; set; }
+        public DbSet<NotificationDb> Notifications { get; set; }
+        public DbSet<NotificationPreferenceDb> NotificationPreferences { get; set; }
+        public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
+        public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
+        public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
+
+        public DbSet<CeremonyDb> CollabCeremonies { get; set; }
+        public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
+        public DbSet<AgentLessonDb> AgentLessons { get; set; }
 
 
 
@@ -242,6 +258,18 @@ namespace ValuePulse.Backend.Repository
                             v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
+            modelBuilder.Entity<CeremonyDb>(entity =>
+            {
+                entity.Property(e => e.State)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<CeremonyState>(v, jsonOptions) ?? new CeremonyState(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<CeremonyState>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<CeremonyState>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
             modelBuilder.Entity<WorkIqFileDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -291,6 +319,23 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiCommentDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.ParentId });
+            });
+            modelBuilder.Entity<WikiCommentReactionDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<WikiFollowDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiNotificationDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.UserId, e.ReadAt });
             });
             modelBuilder.Entity<WorkIqUserFileDb>(entity =>
             {
@@ -487,6 +532,19 @@ namespace ValuePulse.Backend.Repository
 
             modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
 
+            modelBuilder.Entity<VaultSecretDb>(entity =>
+            {
+                entity.Property(e => e.Version).IsConcurrencyToken();
+                entity.Property(e => e.RevokedAt).IsConcurrencyToken(); // a rotation must not put a value back on a revoked secret
+                entity.HasIndex(e => new { e.CompanyId, e.Name }).IsUnique();
+            });
+            modelBuilder.Entity<VaultGrantDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.SecretId, e.UserId });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+            });
+            modelBuilder.Entity<VaultRequestDb>(entity => entity.HasIndex(e => new { e.SecretId, e.UserId }));
+
             modelBuilder.Entity<WorkProjectDb>(entity =>
             {
                 entity.Property(e => e.Name).HasMaxLength(120);
@@ -528,6 +586,24 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.ItemId).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.EpicId });
             });
+            modelBuilder.Entity<WorkItemScheduleDb>(entity =>
+            {
+                entity.Property(e => e.Repeat).HasMaxLength(16);
+                entity.Property(e => e.EffortHours).HasPrecision(7, 2);
+                entity.Property(e => e.RepeatedAsId).IsConcurrencyToken();
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ParentId });
+            });
+            modelBuilder.Entity<WorkDependencyDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.BlockerId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.BlockerId });
+            });
+            modelBuilder.Entity<WorkItemProjectDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.ProjectId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+            });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {
                 entity.HasIndex(e => new { e.ItemId, e.UserId }).IsUnique();
@@ -544,6 +620,22 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.Property(e => e.Emoji).HasMaxLength(16);
                 entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<NotificationDb>(entity =>
+            {
+                entity.Property(e => e.Type).HasMaxLength(24);
+                entity.Property(e => e.SourceKind).HasMaxLength(24);
+                entity.Property(e => e.SourceId).HasMaxLength(100);
+                entity.Property(e => e.EventKey).HasMaxLength(100);
+                entity.Property(e => e.Title).HasMaxLength(200);
+                entity.Property(e => e.Detail).HasMaxLength(300);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Id });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Type, e.SourceKind, e.SourceId, e.EventKey }).IsUnique();
+            });
+            modelBuilder.Entity<NotificationPreferenceDb>(entity =>
+            {
+                entity.Property(e => e.Type).HasMaxLength(24);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Type }).IsUnique();
             });
             modelBuilder.Entity<WorkChangeDb>(entity =>
             {

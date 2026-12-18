@@ -5,7 +5,7 @@ import { $L } from "@core/locales";
 
 /** Work IQ: API calls and the bridge to the embedded editors (WordCraft, GridCraft, DeckCraft, PdfCraft). */
 export namespace WorkIq {
-    export type Kind = "folder" | "document" | "spreadsheet" | "presentation" | "pdf" | "other";
+    export type Kind = "folder" | "document" | "spreadsheet" | "presentation" | "pdf" | "drawing" | "other";
     export type Role = "viewer" | "commenter" | "editor";
     export type ShareRole = "owner" | Role;
     export interface Person {
@@ -580,6 +580,7 @@ export const WorkIq = {
         spreadsheet: "vp:i-[solar--chart-square-bold-duotone] vp:text-success",
         presentation: "vp:i-[solar--presentation-graph-bold-duotone] vp:text-warning",
         pdf: "vp:i-[solar--file-text-bold-duotone] vp:text-error",
+        drawing: "vp:i-[solar--pen-new-square-bold-duotone] vp:text-secondary",
         other: "vp:i-[solar--file-bold-duotone] vp:opacity-60",
     } as Record<WorkIq.Kind, string>,
 

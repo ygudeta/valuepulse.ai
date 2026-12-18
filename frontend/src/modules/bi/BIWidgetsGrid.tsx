@@ -4,10 +4,22 @@ import * as Marked from "marked";
 import DOMPurify from "dompurify";
 import m from "mithril";
 import { valueColors } from "@modules/bi/BIEditColors";
+import { KpiCompare, KpiEmptyNote, KpiError, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
+import {
+    linkFor,
+    markAction,
+    marksReachable,
+    norm,
+    rowSelected,
+    selectedRows,
+    withMarkSelection,
+    type MarkPick,
+    type WidgetSelection,
+} from "@modules/bi/biSelection";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { MapBoard } from "@elements/MapBoard";
@@ -25,7 +37,7 @@ import { prepareChartView, tableCellText, widgetHtmlMarkup } from "@modules/bi/B
 const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
     view: ({
         attrs: {
-            widget: { name, grid },
+            widget: { name, grid, type },
         },
     }) => (
         <div class="grid-stack-item" gs-w={grid.w} gs-h={grid.h} gs-x={grid.x} gs-y={grid.y}>
@@ -39,7 +51,11 @@ const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
                         )}
                         <button class="vp:size-7 vp:skeleton"></button>
                     </div>
-                    <span class="vp:mt-3 vp:block vp:min-h-12 vp:grow vp:skeleton vp:rounded-lg" />
+                    {type == "kpi" ? (
+                        m(KpiSkeleton)
+                    ) : (
+                        <span class="vp:mt-3 vp:block vp:min-h-12 vp:grow vp:skeleton vp:rounded-lg" />
+                    )}
                 </div>
             </div>
         </div>
@@ -55,6 +71,11 @@ export interface BIWidgetsGrid {
     busy?: boolean;
     disabled?: boolean;
     skeleton?: boolean;
+    /** the board's queries are still running: a KPI with no saved value yet shows the skeleton */
+    loading?: boolean;
+    /** the last data run failed: KPI cards show the error with a retry instead of a value for other filters */
+    failed?: boolean;
+    onRetry?: () => void;
     className?: string;
     actions?: {
         add?: (widget: VPTypeBI.WidgetCompound) => void;
@@ -63,7 +84,12 @@ export interface BIWidgetsGrid {
         delete?: (widget: VPTypeBI.WidgetCompound) => void;
     };
     /** Click on a bar / slice / cell: the category clicked, for filtering the board by it. */
-    onPick?: (widget: VPTypeBI.WidgetCompound, pick: ChartPick) => boolean | void;
+    onPick?: (widget: VPTypeBI.WidgetCompound, pick: ChartPick | Array<ChartPick>, additive?: boolean) => boolean | void;
+    /** What this widget has selected (its marks dim around it) and the notes for selections it cannot apply. */
+    selection?: (widget: VPTypeBI.WidgetCompound) => WidgetSelection;
+    notes?: (widget: VPTypeBI.WidgetCompound) => Array<string>;
+    /** Escape on a widget: clear the selection made there. */
+    onClear?: (widget: VPTypeBI.WidgetCompound) => void;
     /** a widget's "go to page" click action */
     onPage?: (page: string) => void;
     /** Page (tab) shown; the grid holds only that page's widgets. Remount the grid when it changes. */
@@ -74,7 +100,95 @@ export interface BIWidgetsGrid {
     empty?: m.Children;
 }
 
-export type ChartPick = { dimension: string; displayName?: string; value: string };
+export type ChartPick = MarkPick;
+
+/**
+ * The board redraws its widgets after a selection (new data), which would drop the keyboard focus: the mark that was
+ * activated is remembered and takes focus again when its widget is drawn.
+ */
+let keepFocus: string | null = null;
+const markKey = (widget: VPTypeBI.WidgetCompound, picks: Array<ChartPick>) =>
+        `${widget.id}|${picks.map((p) => `${p.dimension}=${p.value}`).join("&")}`,
+    regainFocus = (dom: Element, key: string) => {
+        if (keepFocus != key) return;
+        keepFocus = null;
+        (dom as HTMLElement).focus?.({ preventScroll: true });
+    };
+
+/** Ctrl (or Cmd on a Mac) adds to the selection instead of replacing it. */
+const additiveKey = (e?: { ctrlKey?: boolean; metaKey?: boolean } | null) => !!(e?.ctrlKey || e?.metaKey);
+
+/**
+ * What a mark does when clicked or activated from the keyboard, per the widget's "When a mark is clicked" setting:
+ * filter the board (the default), go to a page, open a link with the clicked value, or nothing.
+ */
+const runMarkAction = (
+    widget: VPTypeBI.WidgetCompound,
+    picks: Array<ChartPick>,
+    additive: boolean,
+    on: { onPick?: BIWidgetsGrid["onPick"]; onPage?: BIWidgetsGrid["onPage"] },
+) => {
+    const action = markAction(widget),
+        a = widget.display?.action as any;
+    if (action == "none" || !picks.length) return;
+    if (action == "page") return a?.page && on.onPage?.(a.page);
+    if (action == "url") {
+        const url = linkFor(widget, picks[0]!.value);
+        url && window.open(url, "_blank", "noopener");
+        return;
+    }
+    on.onPick?.(widget, picks, additive);
+};
+
+/** Once the chart has drawn, selects the marks the viewer picked (the outline); the rest stays dimmed. */
+const dimMarks = (_widget: any, chart: any, selection: WidgetSelection) => {
+    if (!chart || !selection.length) return;
+    const once = () => {
+        chart.off("finished", once);
+        const opt = chart.getOption?.() as any,
+            dataIndex = selectedRows(opt, selection);
+        if (!dataIndex.length) return;
+        ((opt?.series ?? []) as Array<any>).forEach((_s, seriesIndex) =>
+            chart.dispatchAction({ type: "select", seriesIndex, dataIndex }),
+        );
+    };
+    chart.on("finished", once);
+};
+
+/** A table row's picks: every cell with a value; the board's filters decide which columns count (see resolvePick). */
+const rowPicks = (widget: VPTypeBI.WidgetCompound, row: Array<unknown>): Array<ChartPick> => {
+    const columns = ((widget as any).option?.columns ?? []) as Array<string>;
+    return columns.flatMap((name, c) =>
+        row[c] === null || row[c] === undefined || row[c] === ""
+            ? []
+            : [{ dimension: String(name), value: String(row[c]), exact: typeof row[c] == "number" }],
+    );
+};
+
+/** The marks a chart draws, as the picks a click on each would make (a heatmap cell has two columns). */
+export const marksOf = (widget: VPTypeBI.WidgetCompound, limit = 60): Array<Array<ChartPick>> => {
+    const ds = (widget as any).view?.dataset,
+        dims = (ds?.dimensions ?? []) as Array<any>,
+        source = (ds?.source ?? []) as Array<Array<any>>;
+    if (!dims.length || !source.length || dims[0]?.type == "time") return [];
+    const cols = widget.type == "heatmap" ? [0, 1] : [0],
+        pick = (row: Array<any>, c: number): ChartPick => ({
+            dimension: dims[c]?.name,
+            displayName: dims[c]?.displayName,
+            value: String(row[c] ?? ""),
+        }),
+        seen = new Set<string>(),
+        marks: Array<Array<ChartPick>> = [];
+    for (const row of source) {
+        const picks = cols.map((c) => pick(row, c)).filter((p) => p.dimension && p.value !== "");
+        const key = picks.map((p) => p.value).join("\u0001");
+        if (picks.length != cols.length || seen.has(key)) continue;
+        seen.add(key);
+        marks.push(picks);
+        if (marks.length >= limit) break;
+    }
+    return marks;
+};
 
 /**
  * Tooltip that also shows the hovered category in the board's other widgets (Tableau's viz in tooltip, from data
@@ -190,39 +304,23 @@ export const statusLine = (widget: VPTypeBI.WidgetCompound): string | null => {
     return `${marks} · ${rate ? $L.l1317 : $L.l1316} ${name} ${$U.number.formatted(value, measure?.format)}`;
 };
 
-/** Last N days vs the N before, as a business reader reads it: "▲ 2.1 pts vs previous 30 days" in good/bad colour. */
-const KpiCompare = (compare: any, format?: string) => {
-    const cur = Number(compare?.current),
-        prev = Number(compare?.previous);
-    if (!compare || isNaN(cur) || isNaN(prev)) return null;
-    // nothing in either window (a measure the dates don't reach): no comparison rather than "0.0% · Last 30 days: 0"
-    if (cur == 0 && prev == 0) return null;
-    const diff = cur - prev,
-        isPct = format == "percent" || format == "percent100",
-        relative = prev ? diff / Math.abs(prev) : 0,
-        flat = isPct ? Math.abs(format == "percent" ? diff * 100 : diff) < 0.05 : Math.abs(relative) < 0.005,
-        good = compare.betterWhen == "lower" ? diff < 0 : diff > 0,
-        text = isPct
-            ? `${Math.abs(format == "percent" ? diff * 100 : diff).toFixed(1)} pts`
-            : prev
-              ? `${Math.abs(relative * 100).toFixed(1)}%`
-              : `${$U.number.formatted(Math.abs(diff), format)}`;
-    return (
-        <small
-            data-kpi-compare={flat ? "flat" : good ? "good" : "bad"}
-            title={$L.l1089.replace("%d%", String(compare.asOf ?? "").slice(0, 10))}
-        >
-            <span>
-                {flat ? "▬" : diff > 0 ? "▲" : "▼"} {flat ? "0.0" + (isPct ? " pts" : "%") : text}{" "}
-                {$L.l1084.replace("%n%", String(compare.days ?? 30))}
-            </span>
-            <span data-kpi-recent>
-                {$L.l1085
-                    .replace("%n%", String(compare.days ?? 30))
-                    .replace("%v%", String($U.number.formatted(cur, format)))}
-            </span>
-        </small>
-    );
+/** The widget's comparison, with the "better when" the user set in the widget editor. */
+const kpiCompareOf = (widget: VPTypeBI.WidgetCompound) => {
+    const compare = (widget.option as any)?.compare;
+    return compare && widget.display?.better ? { ...compare, betterWhen: widget.display.better } : compare;
+};
+
+/** The card as one sentence for a screen reader: it says up or down only when the card shows that arrow. */
+export const widgetKpiSentence = (widget: VPTypeBI.WidgetCompound): string => {
+    const option = widget.option as any,
+        value = $U.number.kpi(option.value, effectiveFormat(option.format, widget.display, [Number(option.value)])),
+        word = (direction?: string) =>
+            direction == "up" ? $L.l6786.toLowerCase() : direction == "down" ? $L.l6787.toLowerCase() : "";
+    let change = "";
+    if (kpiMissing(option.value)) change = $L.l6788;
+    else if (!option.compare) change = word(option.trend);
+    else if (widget.display?.compare !== false) change = kpiChangeWords(kpiCompareOf(widget), option.format);
+    return $U.number.kpiSentence(widget.name, value, "", change);
 };
 
 /** Progress to the goal set in the widget editor: "92% of goal (85%)", green once reached (or under, for "lower"). */
@@ -289,7 +387,7 @@ const NOOB = {},
     };
 
 export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
-    attrs: { actions, board, mode = "view", skeleton, hub, session, onPick, onPage, page },
+    attrs: { actions, board, mode = "view", skeleton, hub, session, onPick, onPage, page, selection, notes, onClear },
 }) => {
     const shown = () => (syncBoardParams(board), skeleton ? (board.widgets ?? []) : widgetsOnPage(board, page));
     let gridInstance: null | GridStack,
@@ -408,7 +506,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
             );
             isModeView && gridInstance.setStatic(true);
         },
-        view: ({ attrs: { busy, active, disabled, className = "", empty, filters } }) => {
+        view: ({ attrs: { busy, active, disabled, className = "", empty, filters, loading, failed, onRetry } }) => {
             // the board's palette; entity -> colour slots are shared by every chart of the board
             colorStore.palette = board.palette;
             colorStore.fixed = valueColors(board);
@@ -463,6 +561,14 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                     negative: " vp:text-error",
                                 }[option.sign as string] || "";
                         }
+                        const hasQuery = !!((widget as any).query || (widget as any).queryTemplate),
+                            kpiState = !isKPI
+                                ? ""
+                                : widget._temp?.updating || busy || (loading && hasQuery && kpiMissing(option.value))
+                                  ? "loading"
+                                  : failed && hasQuery
+                                    ? "error"
+                                    : "";
                         isChart && prepareChartView(widget);
                         // a table's cells share one provenance, built once per render
                         let tableProv: VPTypeAIChats.Provenance | undefined;
@@ -494,7 +600,8 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                         <div
                                             data-widget-wrapper
                                             class={
-                                                widget._temp?.updating || busy
+                                                // a KPI shows the shared card skeleton instead of a greyed copy
+                                                !isKPI && (widget._temp?.updating || busy)
                                                     ? "vp:pointer-events-none vp:skeleton vp:grayscale"
                                                     : undefined
                                             }
@@ -552,20 +659,31 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                             {/** Widget Content */}
                                             <div data-widget-content>
                                                 {/** KPI */}
-                                                {isKPI && (
-                                                    <div data-widget-kpi>
-                                                        <div>
+                                                {kpiState == "loading" && m(KpiSkeleton)}
+                                                {kpiState == "error" && m(KpiError, { onretry: () => onRetry?.() })}
+                                                {isKPI && !kpiState && (
+                                                    <div
+                                                        data-widget-kpi
+                                                        data-kpi-card
+                                                        role="group"
+                                                        aria-label={widgetKpiSentence(widget)}
+                                                    >
+                                                        <div data-kpi-value>
                                                             {(() => {
-                                                                const shown = $U.number.formatted(
-                                                                    option.value,
+                                                                const shown = $U.number.kpi(
+                                                                    option.value as any,
                                                                     effectiveFormat(
                                                                         (option as any).format,
                                                                         widget.display,
                                                                         [Number(option.value)],
                                                                     ),
                                                                 );
-                                                                // hover, focus or tap: where this number comes from
-                                                                return widgetNumber(widget, board, String(shown), <b>{shown}</b>, widgetProvenance(widget, board, filters, !mayShowQuery(board, widget)));
+                                                                // hover, focus or tap: where this number comes from (a missing value has no source)
+                                                                return shown == "—" ? (
+                                                                    <b>{shown}</b>
+                                                                ) : (
+                                                                    widgetNumber(widget, board, shown, <b>{shown}</b>, widgetProvenance(widget, board, filters, !mayShowQuery(board, widget)))
+                                                                );
                                                             })()}
                                                             {/* a data-backed comparison replaces the model's guessed trend arrow */}
                                                             {!(option as any).compare &&
@@ -583,16 +701,9 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                 }[option.trend as string] ||
                                                                     "")}
                                                             {widget.display?.compare !== false &&
-                                                                KpiCompare(
-                                                                    (option as any).compare &&
-                                                                        (widget.display?.better
-                                                                            ? {
-                                                                                  ...(option as any).compare,
-                                                                                  betterWhen: widget.display.better,
-                                                                              }
-                                                                            : (option as any).compare),
-                                                                    (option as any).format,
-                                                                )}
+                                                                !kpiMissing(option.value) &&
+                                                                KpiCompare(kpiCompareOf(widget), (option as any).format)}
+                                                            {kpiMissing(option.value) && m(KpiEmptyNote)}
                                                             {KpiGoal(
                                                                 option.value,
                                                                 (option as any).format,
@@ -629,6 +740,10 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                       })
                                                                 : undefined,
                                                     })}
+                                                {/** Table with no rows: the same words as the answer */}
+                                                {isTable && (option as any)?.rows?.length === 0 && !loading && (
+                                                    <p data-chart-empty>{$L.l6788}</p>
+                                                )}
                                                 {/** Table */}
                                                 {isTable && (
                                                     <table class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm">
@@ -651,9 +766,58 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                             </tr>
                                                         </thead>
                                                         <tbody>
-                                                            {option?.rows?.map((row, index) => (
-                                                                <tr>
-                                                                    <th>{index + 1}</th>
+                                                            {option?.rows?.map((row, index) => {
+                                                                const picks = rowPicks(widget, row),
+                                                                    sel = selection?.(widget) ?? [],
+                                                                    on = sel.length > 0 && rowSelected(sel, option?.columns ?? [], row),
+                                                                    action = markAction(widget),
+                                                                    clickable = picks.length > 0 && (action == "filter" ? !!onPick : action != "none"),
+                                                                    act = (e: Event) => runMarkAction(widget, picks, additiveKey(e as MouseEvent), { onPick, onPage });
+                                                                return (
+                                                                <tr
+                                                                    data-mark={sel.length ? (on ? "selected" : "dim") : undefined}
+                                                                    {...(clickable
+                                                                        ? { "data-pickable": "", onclick: act }
+                                                                        : {})}
+                                                                >
+                                                                    <th>
+                                                                        {clickable ? (
+                                                                            // the keyboard stop is a real button (a row may not be interactive itself);
+                                                                            // its name starts with the visible number and then reads the displayed cells
+                                                                            <button
+                                                                                type="button"
+                                                                                class="vp:cursor-pointer"
+                                                                                aria-pressed={on ? "true" : "false"}
+                                                                                aria-label={`${index + 1}: ${row
+                                                                                    .map((cell, c) =>
+                                                                                        tableCellText(
+                                                                                            cell,
+                                                                                            option?.columns?.[c] ?? "",
+                                                                                            (option?.rows ?? []).map((r) => r[c]),
+                                                                                        ),
+                                                                                    )
+                                                                                    .join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
+                                                                                onkeydown={(e: KeyboardEvent) => {
+                                                                                    if (e.key == "Escape") return onClear?.(widget);
+                                                                                    // Enter and Space select; Ctrl or Cmd adds, as on the mark strip. Handled here because the
+                                                                                    // click a key makes carries no Ctrl/Cmd, so the row's click would always replace (A12)
+                                                                                    if (e.key == "Enter" || e.key == " ") {
+                                                                                        e.preventDefault();
+                                                                                        e.stopPropagation();
+                                                                                        keepFocus = markKey(widget, picks);
+                                                                                        runMarkAction(widget, picks, additiveKey(e), { onPick, onPage });
+                                                                                    }
+                                                                                }}
+                                                                                oncreate={({ dom }: { dom: Element }) =>
+                                                                                    regainFocus(dom, markKey(widget, picks))
+                                                                                }
+                                                                            >
+                                                                                {index + 1}
+                                                                            </button>
+                                                                        ) : (
+                                                                            index + 1
+                                                                        )}
+                                                                    </th>
                                                                     {row.map((cell, c) => (
                                                                         <td
                                                                             data-num={
@@ -676,7 +840,8 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                         </td>
                                                                     ))}
                                                                 </tr>
-                                                            ))}
+                                                                );
+                                                            })}
                                                         </tbody>
                                                     </table>
                                                 )}
@@ -689,15 +854,18 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                             m(ChartBoard, {
                                                                 // a new date level is a new chart (the board sets its option when it mounts)
                                                                 key: `chart-${widget.display?.grain ?? "auto"}`,
-                                                                option: withBoardTooltip(
-                                                                    $U.chart.buildOption({
-                                                                        colorStore,
-                                                                        view: widget.view,
-                                                                        option: option as VPTypeBI.WidgetChart["option"],
+                                                                option: withMarkSelection(
+                                                                    withBoardTooltip(
+                                                                        $U.chart.buildOption({
+                                                                            colorStore,
+                                                                            view: widget.view,
+                                                                            option: option as VPTypeBI.WidgetChart["option"],
+                                                                            widget,
+                                                                        }),
+                                                                        board,
                                                                         widget,
-                                                                    }),
-                                                                    board,
-                                                                    widget,
+                                                                    ),
+                                                                    selection?.(widget) ?? [],
                                                                 ),
                                                                 //option: option as VPTypeBI.WidgetChart["option"],
                                                                 onMount: (chart) => {
@@ -726,7 +894,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                 });
                                                                     });
                                                                     chart.off("click");
-                                                                    chart.on("click", (params: any) => {
+                                                                    const markClick = (params: any) => {
                                                                         const action = widget.display?.action,
                                                                             clicked =
                                                                                 params?.name ??
@@ -751,11 +919,30 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                             return;
                                                                         }
                                                                         if (!onPick) return;
-                                                                        const x = (widget as any).view?.dataset
-                                                                            ?.dimensions?.[0];
+                                                                        const dims = (widget as any).view?.dataset
+                                                                                ?.dimensions as Array<any> | undefined,
+                                                                            x = dims?.[0],
+                                                                            plus = additiveKey(params?.event?.event),
+                                                                            sourceRows = (chart.getOption?.() as any)?.dataset?.[0]?.source,
+                                                                            row = Array.isArray(sourceRows?.[params?.dataIndex])
+                                                                                ? (sourceRows[params.dataIndex] as Array<any>)
+                                                                                : undefined;
                                                                         if (!x || x.type == "time") return; // months filter via the date filter
+                                                                        // a heatmap cell is two columns: it sets both
+                                                                        if (widget.type == "heatmap" && Array.isArray(params?.value) && dims?.[1]) {
+                                                                            const cell = [0, 1].map((c) => ({
+                                                                                dimension: dims[c].name,
+                                                                                displayName: dims[c].displayName,
+                                                                                value: String(row?.[c] ?? params.value[c] ?? ""),
+                                                                            }));
+                                                                            if (cell.every((p) => p.value !== "")) onPick(widget, cell, plus);
+                                                                            return;
+                                                                        }
+                                                                        // the clicked mark's own row: right even when the axis reshapes the value (a
+                                                                        // season axis is a time axis, its value a timestamp)
                                                                         const value =
-                                                                            params?.name ??
+                                                                            row?.[0] ??
+                                                                            (params?.name || undefined) ??
                                                                             (Array.isArray(params?.value)
                                                                                 ? params.value[0]
                                                                                 : undefined);
@@ -768,12 +955,43 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                                 String(value).startsWith(`${$L.l341} (`))
                                                                         )
                                                                             return;
-                                                                        onPick(widget, {
-                                                                            dimension: x.name,
-                                                                            displayName: x.displayName,
-                                                                            value: String(value),
+                                                                        onPick(
+                                                                            widget,
+                                                                            {
+                                                                                dimension: x.name,
+                                                                                displayName: x.displayName,
+                                                                                value: String(value),
+                                                                            },
+                                                                            plus,
+                                                                        );
+                                                                    };
+                                                                    let fired = false;
+                                                                    chart.on("click", (p: any) => ((fired = true), markClick(p)));
+                                                                    // a line or area has marks only where its symbols are: a click on the plot
+                                                                    // picks the nearest point (the line is a mark too, and symbols can be hidden)
+                                                                    const zr = chart.getZr?.(),
+                                                                        previous = (widget._temp as any).zrClick;
+                                                                    previous && zr?.off("click", previous);
+                                                                    const plotClick = (e: any) => {
+                                                                        // a data mark was hit and chart.on("click") has it (it runs in the same tick)
+                                                                        setTimeout(() => (fired ? (fired = false) : plotPick(e)), 0);
+                                                                    };
+                                                                    const plotPick = (e: any) => {
+                                                                        const opt = chart.getOption?.() as any,
+                                                                            rows = opt?.dataset?.[0]?.source as Array<Array<any>> | undefined,
+                                                                            pt = [e.offsetX, e.offsetY];
+                                                                        if (!rows?.length || !/^(line|area)$/.test(widget.type) || !chart.containPixel?.({ gridIndex: 0 }, pt)) return;
+                                                                        let best = -1,
+                                                                            gap = Infinity;
+                                                                        rows.forEach((r, i) => {
+                                                                            const px = chart.convertToPixel({ seriesIndex: 0 }, [r[0], r[1]])?.[0];
+                                                                            if (typeof px == "number" && Math.abs(px - pt[0]!) < gap) ((gap = Math.abs(px - pt[0]!)), (best = i));
                                                                         });
-                                                                    });
+                                                                        if (best >= 0 && gap <= 24) markClick({ dataIndex: best, name: "", value: rows[best], event: e });
+                                                                    };
+                                                                    (widget._temp as any).zrClick = plotClick;
+                                                                    zr?.on("click", plotClick);
+                                                                    dimMarks(widget, chart, selection?.(widget) ?? []);
                                                                 },
                                                                 onremove: () =>
                                                                     widget._temp && delete widget._temp.chart,
@@ -781,6 +999,52 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                         ]}
                                                     </div>
                                                 )}
+                                                {/** Keyboard: the chart's marks as buttons (Tab, Enter/Space selects, Ctrl/Cmd+Enter adds, Esc clears) */}
+                                                {isChart && !!onPick && marksReachable(widget) && (
+                                                    <div
+                                                        data-mark-strip
+                                                        role="group"
+                                                        aria-label={$L.l6923.replace("%name%", String(widget.name ?? ""))}
+                                                        onkeydown={(e: KeyboardEvent) => e.key == "Escape" && onClear?.(widget)}
+                                                    >
+                                                        {marksOf(widget).map((picks) => {
+                                                            const sel = selection?.(widget) ?? [],
+                                                                on = sel.length > 0 && picks.every((p) => sel.some((s) => s.values.has(p.value) && norm(s.dimension) == norm(p.dimension)));
+                                                            return (
+                                                                <button
+                                                                    type="button"
+                                                                    aria-pressed={on ? "true" : "false"}
+                                                                    aria-label={`${picks.map((p) => `${p.displayName || p.dimension}: ${p.value}`).join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
+                                                                    onclick={(e: MouseEvent) =>
+                                                                        runMarkAction(widget, picks, additiveKey(e), { onPick, onPage })
+                                                                    }
+                                                                    // Enter and Space select; Ctrl or Cmd adds. Handled here: the page's own key handling
+                                                                    // otherwise swallows Enter before the button turns it into a click.
+                                                                    onkeydown={(e: KeyboardEvent) => {
+                                                                        if (e.key == "Enter" || e.key == " ") {
+                                                                            e.preventDefault();
+                                                                            e.stopPropagation();
+                                                                            keepFocus = markKey(widget, picks);
+                                                                            runMarkAction(widget, picks, additiveKey(e), { onPick, onPage });
+                                                                        }
+                                                                    }}
+                                                                    oncreate={({ dom }: { dom: Element }) =>
+                                                                        regainFocus(dom, markKey(widget, picks))
+                                                                    }
+                                                                >
+                                                                    {picks.map((p) => p.value).join(" · ")}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                                {/** Selections of other widgets this one cannot apply say so */}
+                                                {(notes?.(widget) ?? []).map((note) => (
+                                                    <p data-widget-note role="status">
+                                                        <i class="vp:i-[hugeicons--filter-remove]" />
+                                                        {$L.l6924.replace("%filter%", note)}
+                                                    </p>
+                                                ))}
                                                 {/** HTML */}
                                                 {isHTML &&
                                                     (isEditActive ? (

@@ -9,6 +9,7 @@ public static class AuditSentence
     {
         ["channel"] = "channel", ["message"] = "message", ["meeting"] = "meeting", ["recording"] = "recording", ["mail"] = "email",
         ["file"] = "file", ["wikipage"] = "wiki page", ["wikispace"] = "wiki space", ["bi_board"] = "board", ["explorer"] = "saved query",
+        ["workiq_file"] = "file", ["decisioniq_scenario"] = "scenario",
         ["connection"] = "connection", ["repository"] = "table", ["integrations"] = "integration", ["product"] = "product", ["ontologyaction"] = "ontology action", ["pulseiq"] = "PulseIQ item",
     };
 
@@ -61,6 +62,11 @@ public static class AuditSentence
         var verb = Verbs.FirstOrDefault(v => m.StartsWith(v.Prefix, StringComparison.Ordinal)).Verb;
         var article = "aeiou".Contains(noun[0]) ? "an" : "a";
         var what = named != null ? $"the {noun}{quoted}" : $"{article} {noun}";
+        // a share an outside AI client asked for: the later steps decide the sharing, they don't create anything
+        var sharing = action.StartsWith("mcp.create_", StringComparison.Ordinal)
+            ? action[(action.LastIndexOf('.') + 1)..] switch { "pending" => "Asked to share", "approved" => "Approved sharing", "rejected" => "Rejected sharing", _ => null }
+            : null;
+        if (sharing != null) return $"{sharing} {what}";
         // a step of a data access request: what was created, approved or rejected is the request, not the product
         var request = action switch
         {

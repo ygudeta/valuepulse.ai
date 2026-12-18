@@ -15,8 +15,10 @@ import { mfaReminder } from "@modules/auth/MfaPage";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { QualityInboxItem } from "@modules/repositories/QualityInbox";
 import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
+import { mcpPending } from "@modules/access/mcpPending";
 import { helpHref, helpPageFor } from "@modules/help/helpDocs";
 import { approvalsWaiting } from "@modules/approvals/ApprovalsPage";
+import { NotificationBell } from "@modules/notifications/NotificationBell";
 
 /** The Efficiency page is still an empty placeholder: keep it out of the settings menu until it has content */
 const EFFICIENCY_READY = false;
@@ -31,6 +33,7 @@ const isLinkActive = (routes: Array<keyof typeof $V.routes.list> = []) =>
 
 export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
     $V.user.logged || $U.auth.login();
+    $V.user.logged && mcpPending.refresh();
     // grace-period reminder to set up two-step verification (once per browser session)
     mfaReminder();
     return {
@@ -177,6 +180,22 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 )}
                             </li>
                         ),
+                    ],
+                    [
+                        /** Approvals: sharing that outside AI clients asked for, waiting for you (count shown when there is any) */
+                        <li>
+                            {m(
+                                m.route.Link,
+                                {
+                                    href: "/approvals/sharing",
+                                    "data-menu-active": m.route.get() == "/approvals/sharing",
+                                    "aria-label": mcpPending.count ? `Sharing approvals, ${mcpPending.count} waiting` : "Sharing approvals",
+                                },
+                                <i class="vp:i-[hugeicons--checkmark-circle-02]" />,
+                                "Sharing approvals",
+                                mcpPending.count > 0 && <span class="vp:badge vp:badge-warning vp:badge-sm">{mcpPending.count}</span>,
+                            )}
+                        </li>,
                     ],
                     [
                         /** Management */
@@ -366,6 +385,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     approvalsWaiting() > 0 &&
                                         m("span", { class: "vp:badge vp:badge-sm vp:badge-primary", "data-approvals-count": true }, approvalsWaiting()),
                                 )}
+                                {/** Notifications: what needs this person, in one place */}
+                                {m(NotificationBell)}
                                 {/** Theme */}
                                 {m(FloatingPopper, {
                                     options: { placement: "bottom-end", trigger: "hover" },
@@ -426,9 +447,10 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                         anchor: (
                                             <button
                                                 type="button"
-                                                aria-label={$L.l022}
-                                                title={$L.l022}
-                                                class={$A.icons.ui.settings}
+                                                aria-label={mcpPending.count ? `${$L.l022}, ${mcpPending.count} approvals waiting` : $L.l022}
+                                                title={mcpPending.count ? `${$L.l022}: ${mcpPending.count} approvals waiting` : $L.l022}
+                                                data-approvals-waiting={mcpPending.count || undefined}
+                                                class={`${$A.icons.ui.settings} ${mcpPending.count ? "vp:relative" : ""}`.trim()}
                                                 data-option-active={isLinkActive([
                                                     "workflows",
                                                     "efficiency",
@@ -445,7 +467,14 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     "roles",
                                                     "users",
                                                 ])}
-                                            ></button>
+                                            >
+                                                {mcpPending.count > 0 && (
+                                                    <span
+                                                        aria-hidden="true"
+                                                        class="vp:absolute vp:-right-1 vp:-top-1 vp:size-2.5 vp:rounded-full vp:bg-warning"
+                                                    ></span>
+                                                )}
+                                            </button>
                                         ),
                                         content: (
                                             <ul class="vp:sh-menu vp:text-smx vp:font-medium">

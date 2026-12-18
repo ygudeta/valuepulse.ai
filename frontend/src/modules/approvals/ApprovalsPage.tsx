@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
 import { PageWrapper } from "@elements/PageWrapper";
+import { mcpPending } from "@modules/access/mcpPending";
 
 type Item = {
     id: number; title: string; kind: string; risk: string; status: string; agent: string;
@@ -119,6 +120,9 @@ const ApprovalList: m.ClosureComponent = () => {
                     select("kind", "Kind", Object.entries(KINDS)),
                     select("risk", "Risk", Object.entries(RISKS)),
                     select("age", "Age", [["hour", "Under 1 hour"], ["day", "Under 1 day"], ["older", "Older"]])),
+                mcpPending.count > 0 &&
+                    m("p", m(m.route.Link, { href: "/approvals/sharing", class: "vp:link", "data-mcp-sharing-link": true },
+                        `Sharing asked for by outside AI clients: ${mcpPending.count} waiting`)),
                 [error, ...inbox.warnings].filter(Boolean).map((w) => m("p.vp:text-error", { role: "alert" }, w)),
                 !items.length && !data.length && !actions.length && m("p.vp:opacity-70", "Nothing here."),
                 m("ul.vp:grid.vp:gap-2",

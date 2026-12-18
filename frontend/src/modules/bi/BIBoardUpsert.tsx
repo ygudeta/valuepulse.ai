@@ -22,6 +22,7 @@ import { BIBoardSources } from "@modules/bi/BIBoardSources";
 import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
 import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
 import { BIWidgetModify } from "@modules/bi/BIWidgetModify";
+import { keepKpiLook, needsQuery, rememberApplied } from "@modules/bi/widgetApply";
 import { restoreCalcFields } from "@modules/bi/BICalcEditor";
 import { flushWidgetHtml } from "@modules/bi/BIWidgetTools";
 import { BIBoardSemantics } from "@modules/bi/BIBoardSemantics";
@@ -151,6 +152,9 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
         upsertWidget = (updateQuery?: boolean) => {
             const currentWidget = current.widget;
             if (!currentWidget) return;
+            // only the card's looks changed: asking the server would rewrite the query and lose the value
+            if (!needsQuery(currentWidget, updateQuery)) return;
+            const instruction = currentWidget.instruction;
             // a widget is dropped at tile size (3×2); as a chart that is too small and the plot spilled out of the
             // card, so a new chart or table gets a chart's room (6×4) where it was dropped
             const grown = !!currentWidget._temp?.new && growDropped(currentWidget);
@@ -172,7 +176,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     // keep the user's display choices if the response omits them; the AI instruction is one-off
                     const display = currentWidget.display,
                         semantic = currentWidget.semantic;
-                    Object.assign(currentWidget, response);
+                    Object.assign(currentWidget, keepKpiLook(currentWidget, response, instruction));
                     // the dataset picked in the Model tab stays picked: the response may name the table another way
                     // (or not at all), which left the Semantic field on "Select option"
                     if (semantic && !board.semantics?.some(({ id }) => id == currentWidget.semantic))
@@ -180,6 +184,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     restoreCalcFields(board, currentWidget);
                     currentWidget.display = response.display ?? display;
                     currentWidget.instruction = undefined;
+                    rememberApplied(currentWidget, true);
                     currentWidget._temp.type = response.type;
                     // charts draw from their view: an empty option ({}) would wipe the canvas, so redraw from the view instead
                     if ((response.option as any)?.series && !grown) currentWidget._temp.chart?.setOption(response.option, true);

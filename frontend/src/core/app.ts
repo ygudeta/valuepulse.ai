@@ -31,13 +31,16 @@ import { SandboxesPage } from "@modules/sandboxes/SandboxesPage";
 import { ConnectionsList } from "@modules/connections/ConnectionsList";
 import { RepositoriesPage } from "@modules/repositories/RepositoriesPage";
 import { WorkIqPage } from "@modules/workiq/WorkIqPage";
-import { WorkPage } from "@modules/work/WorkPage";
+import { InboxPage, MyWorkPage, WorkPage } from "@modules/work/WorkPage";
+import { installWorkShortcuts } from "@modules/work/global";
+import { WorkProfile } from "@modules/work/WorkProfile";
 import { AgentWorkPage } from "@modules/work/AgentWorkPage";
 import { AgentProfilePage } from "@modules/work/AgentProfilePage";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
+import { AgentMemoryPage, CodeDrawingPage, CodeMapsPage } from "@modules/workiq/AgentKnowledge";
 import { MfaPage } from "@modules/auth/MfaPage";
 import { HelpPage } from "@modules/help/HelpPage";
 
@@ -49,6 +52,7 @@ $U.events.set(["click", "keydown", "pointerover"], $V.events).attach();
 $U.events.set(["pointermove", "pointerup"], $V.events, undefined, undefined, false, false).attach();
 $U.dialog.useEscapeKey();
 useCtrlKQuickSearch();
+installWorkShortcuts();
 
 m.route.prefix = "";
 const routes = $V.routes.list,
@@ -99,10 +103,20 @@ m.route(document.body, routes.home, {
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
     [routes.work]: resolve(WorkPage, "Work"),
+    [routes.workmy]: resolve(MyWorkPage, "My work"),
+    [routes.workinbox]: resolve(InboxPage, "Inbox"),
+    [routes.workprofile]: resolve(WorkProfile, "Work profile"),
+    // Work moved into WorkIQ: an old address keeps its project and item
+    [routes.workold]: { onmatch: (args: Record<string, string>) => void m.route.set(routes.work, args, { replace: true }) },
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
     [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),
     [routes.wikipage]: resolve(WikiPage, $L.l2322),
+    [routes.workiqmemory]: resolve(AgentMemoryPage, "Agent memory"),
+    [routes.workiqmemorynote]: resolve(AgentMemoryPage, "Agent memory"),
+    [routes.workiqcodemaps]: resolve(CodeMapsPage, "Code maps"),
+    [routes.workiqcodemap]: resolve(CodeMapsPage, "Code maps"),
+    [routes.workiqdrawing]: resolve(CodeDrawingPage, "Drawing"),
     /** Help & docs (everyone signed in) */
     [routes.help]: resolve(HelpPage, $L.l6550),
     [routes.helppage]: resolve(HelpPage, $L.l6550),

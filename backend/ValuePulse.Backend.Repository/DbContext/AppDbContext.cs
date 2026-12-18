@@ -23,6 +23,44 @@ namespace ValuePulse.Backend.Repository
             : base(options)
         {
         }
+
+        /// <summary>Raised with the account id of an AI agent paused by <see cref="SaveChangesAsync(bool, CancellationToken)"/>.</summary>
+        public static event Action<long>? AgentPaused;
+
+        /// <summary>
+        /// Deactivating or removing a person, by whatever route, pauses the AI agents they are responsible for. The pause
+        /// stays until someone assigns an active person and resumes the agent.
+        /// </summary>
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            var paused = new List<long>();
+            var stopped = ChangeTracker.Entries<UserDB>()
+                .Where(e => e.Entity.Kind != "service" && (e.State == EntityState.Deleted
+                    || (e.State == EntityState.Modified && e.Property(u => u.Status).IsModified
+                        && !string.Equals(e.Entity.Status, "active", StringComparison.OrdinalIgnoreCase))))
+                .Select(e => e.Entity.Id).ToList();
+            if (stopped.Count > 0)
+            {
+                var owned = await ServicePrincipals.AsNoTracking()
+                    .Where(p => p.OwnerUserId != null && stopped.Contains(p.OwnerUserId.Value)).Select(p => p.UserId).ToListAsync(cancellationToken);
+                var agents = await Users.Where(u => owned.Contains(u.Id) && u.Kind == "service" && u.Status == "active"
+                    && u.Name.ToLower().EndsWith("(ai agent)")).ToListAsync(cancellationToken);
+                foreach (var agent in agents)
+                {
+                    agent.Status = "owner_inactive";
+                    paused.Add(agent.Id);
+                    // the pause is audited like one made by hand; the person is left empty because the system did it
+                    AccessEvents.Add(new AccessEventDb
+                    {
+                        CompanyId = agent.CompanyId, ResourceKind = "serviceprincipal", ResourceId = agent.Id.ToString(),
+                        Action = "agent.pause", Allowed = true, AtUtc = DateTime.UtcNow, Via = "responsible person inactive",
+                    });
+                }
+            }
+            var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            foreach (var id in paused) AgentPaused?.Invoke(id);
+            return written;
+        }
         public DbSet<ExplorerDb> Explorers { get; set; }
         public DbSet<ProductDB> Products { get; set; }
         public DbSet<ConnectionDB> Connections { get; set; }
@@ -74,6 +112,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<AgentMemoryDb> AgentMemories { get; set; }
+        public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
+        public DbSet<CodeMapDb> CodeMaps { get; set; }
+        public DbSet<CodeMapAccessDb> CodeMapAccess { get; set; }
+        public DbSet<CodeMapPageDb> CodeMapPages { get; set; }
+        public DbSet<CodeMapRefreshDb> CodeMapRefreshes { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
@@ -99,6 +143,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<VaultSecretDb> VaultSecrets { get; set; }
         public DbSet<VaultGrantDb> VaultGrants { get; set; }
         public DbSet<VaultRequestDb> VaultRequests { get; set; }
+        public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
+        public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
+        public DbSet<WorkFollowDb> WorkFollows { get; set; }
+        public DbSet<WorkNotificationDb> WorkNotifications { get; set; }
+        public DbSet<WorkReactionDb> WorkReactions { get; set; }
+        public DbSet<WorkChangeDb> WorkChanges { get; set; }
 
 
 
@@ -221,6 +271,12 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.TokenHash);
             });
             modelBuilder.Entity<WikiSpaceDb>(entity => { entity.HasKey(e => e.Id); entity.HasIndex(e => e.CompanyId); });
+            modelBuilder.Entity<AgentMemoryDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }));
+            modelBuilder.Entity<AgentMemoryReadDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }));
+            modelBuilder.Entity<CodeMapDb>(entity => { entity.HasIndex(e => e.CompanyId); entity.HasIndex(e => e.WikiSpaceId); });
+            modelBuilder.Entity<CodeMapAccessDb>(entity => entity.HasIndex(e => e.CodeMapId));
+            modelBuilder.Entity<CodeMapPageDb>(entity => { entity.HasIndex(e => e.CodeMapId); entity.HasIndex(e => e.WikiPageId); });
+            modelBuilder.Entity<CodeMapRefreshDb>(entity => entity.HasIndex(e => e.CodeMapId));
             modelBuilder.Entity<WikiSpaceMemberDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -476,6 +532,44 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.Property(e => e.Text).HasMaxLength(4000);
                 entity.HasIndex(e => e.ItemId);
+            });
+            modelBuilder.Entity<WorkItemBlockDb>(entity =>
+            {
+                entity.Property(e => e.Reason).HasMaxLength(200);
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => e.CompanyId);
+            });
+            modelBuilder.Entity<WorkItemEpicDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.EpicId });
+            });
+            modelBuilder.Entity<WorkFollowDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WorkNotificationDb>(entity =>
+            {
+                entity.Property(e => e.Kind).HasMaxLength(24);
+                entity.Property(e => e.Text).HasMaxLength(300);
+                entity.Property(e => e.DedupKey).HasMaxLength(64);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.ArchivedAt });
+                entity.HasIndex(e => new { e.UserId, e.DedupKey }).IsUnique();
+            });
+            modelBuilder.Entity<WorkReactionDb>(entity =>
+            {
+                entity.Property(e => e.Emoji).HasMaxLength(16);
+                entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<WorkChangeDb>(entity =>
+            {
+                entity.Property(e => e.Field).HasMaxLength(40);
+                entity.Property(e => e.OldValue).HasMaxLength(500);
+                entity.Property(e => e.NewValue).HasMaxLength(500);
+                entity.Property(e => e.Batch).HasMaxLength(64);
+                entity.HasOne(e => e.Event).WithMany().HasForeignKey(e => e.EventId);
+                entity.HasIndex(e => new { e.ItemId, e.Field });
+                entity.HasIndex(e => new { e.ActorId, e.Batch });
             });
             modelBuilder.Entity<WorkItemEventDb>(entity =>
             {

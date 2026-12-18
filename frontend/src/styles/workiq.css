@@ -717,7 +717,8 @@
 }
 
 /** WorkIQ Wiki: its own left menu (space switcher, page tree), article with on-page contents, side panels */
-[data-rail-wiki] {
+[data-rail-wiki],
+[data-rail-knowledge] {
     @apply vp:flex vp:items-center vp:gap-3 vp:mx-0 vp:px-4 vp:py-2 vp:rounded-full vp:cursor-pointer vp:text-sm vp:bg-base-200;
 }
 [data-wiki] {
@@ -838,6 +839,11 @@
     @apply vp:grid vp:gap-10 vp:lg:grid-cols-[1fr_14rem];
     & [data-wiki-content] {
         @apply vp:min-w-0;
+    }
+    /* a code map page: its banner gets a row of its own, so the article keeps the wide column */
+    & [data-codemap-banner] {
+        @apply vp:min-w-0;
+        grid-column: 1 / -1;
     }
 }
 [data-wiki-toc] {

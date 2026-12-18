@@ -176,7 +176,11 @@ export const $V = {
             workflows: "/workflows",
             collab: "/collab",
             collabapp: "/collab/:app",
-            work: "/work",
+            work: "/workiq/work",
+            workmy: "/workiq/work/my",
+            workinbox: "/workiq/work/inbox",
+            workold: "/work",
+            workprofile: "/workiq/work/people/:id",
             agentwork: "/bi/agent-work",
             agentprofile: "/agents/:id",
             workiq: "/workiq",
@@ -184,6 +188,11 @@ export const $V = {
             workiqpublic: "/w/:token",
             wiki: "/workiq/wiki",
             wikipage: "/workiq/wiki/page/:id",
+            workiqmemory: "/workiq/memory",
+            workiqmemorynote: "/workiq/memory/:id",
+            workiqcodemaps: "/workiq/codemaps",
+            workiqcodemap: "/workiq/codemaps/:id",
+            workiqdrawing: "/workiq/codemaps/:id/drawing/:page",
             test: "/test",
             help: "/help", //Help & docs: the user guide shipped with this build
             helppage: "/help/:page...",
@@ -391,6 +400,7 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                insights: "/pulseiq/insights",
             },
             enums: {
                 authentications: "/proto/data/enums.authentications.json",
@@ -602,6 +612,7 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                insights: "/pulseiq/insights",
             },
             enums: {
                 Xauthentications: "/proto/data/enums.authentications.json",
@@ -840,6 +851,7 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                insights: "/pulseiq/insights",
             },
             enums: {
                 authentications: "/enums/authentications",

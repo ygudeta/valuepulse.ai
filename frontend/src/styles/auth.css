@@ -425,7 +425,9 @@
     [data-chip-needs] {
         @apply vp:inline-flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-warning vp:bg-warning/10 vp:px-2 vp:py-0.5 vp:text-xs;
     }
-    [data-agent-profile] {
+    [data-agent-profile],
+    [data-skills-view],
+    [data-agent-about] {
         @apply vp:mb-3 vp:grid vp:grid-cols-[auto_1fr] vp:gap-x-4 vp:gap-y-1 vp:text-sm;
         dt {
             @apply vp:opacity-70;
@@ -436,6 +438,18 @@
     }
     [data-integration-actions] {
         @apply vp:flex-wrap;
+    }
+    [data-org-chart] {
+        @apply vp:text-sm;
+        li {
+            @apply vp:py-1;
+        }
+        [data-org-department] {
+            @apply vp:ml-2 vp:border-l vp:border-base-300 vp:pl-4;
+            > small {
+                @apply vp:opacity-70;
+            }
+        }
     }
     [data-agent-history] {
         @apply vp:mt-1 vp:max-h-64 vp:overflow-y-auto vp:text-sm;

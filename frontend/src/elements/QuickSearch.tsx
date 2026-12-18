@@ -27,6 +27,7 @@ type Item = {
 type Group = { key: string; title: string; items: Array<Item> };
 
 const GROUPS: Array<[string, string, string]> = [
+    ["work", "Work", "vp:i-[solar--checklist-minimalistic-linear]"],
     ["products", $L.l006, "vp:i-[hugeicons--package]"],
     ["dashboards", "Dashboards", "vp:i-[hugeicons--dashboard-square-01]"],
     ["kpis", "KPIs", "vp:i-[hugeicons--analytics-01]"],
@@ -155,7 +156,9 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
         loading = true;
         m.redraw();
         const get = (url: string, params?: any) => $U.http.query<any>({ url, params, background: true } as any).catch(() => null);
-        const [everything, chats, flows, docs] = await Promise.all([
+        const [work, everything, chats, flows, docs] = await Promise.all([
+            // work items by key, title, description or comments; empty for someone without work access
+            get(`/work-tracker/search?q=${encodeURIComponent(q)}`),
             get(`/search/everything?q=${encodeURIComponent(q)}&rerank=off`),
             canChats() ? get($V.api.endpoints.threads.collection, { search: q, limit: 5 }) : null,
             canFlows() ? get($V.api.endpoints.workflows.collection, { search: q, limit: 5 }) : null,
@@ -164,6 +167,8 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
         ]);
         if (mine != seq) return; // a newer search is on its way
         const next: Array<Group> = [];
+        const workItems = listOf(work).map((i: any) => ({ kind: "work", id: String(i.id), name: `${i.key} ${i.title}`, subtitle: ["Work", i.projectName, i.assignee?.name].filter(Boolean).join(" · "), route: `/workiq/work?project=${i.projectId}&item=${i.key}`, group: "work" }));
+        if (workItems.length) next.push({ key: "work", title: "Work", items: workItems });
         for (const g of everything?.groups ?? [])
             next.push({
                 key: g.key,

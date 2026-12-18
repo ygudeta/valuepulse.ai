@@ -28,6 +28,9 @@ public sealed class AnswerFeedbackDoc
     [JsonPropertyName("status")] public string Status { get; set; } = "new";
     [JsonPropertyName("inBenchmark")] public bool InBenchmark { get; set; }
     [JsonPropertyName("createdAt")] public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>The saved thread and answer this rating is about (what the Insights view links to); null for ratings given before this was kept.</summary>
+    [JsonPropertyName("threadId")] public string? ThreadId { get; set; }
+    [JsonPropertyName("answerId")] public string? AnswerId { get; set; }
 }
 
 /// <summary>A question with the answer the data team accepted (Benchmark): re-asked to catch regressions.</summary>

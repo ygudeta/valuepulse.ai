@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $V } from "@core/values";
 import { PageWrapper } from "@elements/PageWrapper";
+import { api } from "./cards";
 import type { Project } from "./model";
 
 /** Work sits inside WorkIQ: the same side menu, with Work open on the projects the person can see. */
@@ -12,7 +13,23 @@ const VIEWS: Array<[string, string, string]> = [
     ["shared", "vp:i-[solar--users-group-rounded-linear]", "Shared with me"],
 ];
 
+/** My work and Inbox, under Work; the Inbox link carries the unread count. */
+let unread = 0;
+const count = () =>
+    api<{ unread: number }>("/work-tracker/inbox/unread")
+        .then((r) => ((unread = r.unread), m.redraw()))
+        .catch(() => {});
+const PAGES: Array<[string, string, string]> = [
+    ["my", "vp:i-[solar--user-check-linear]", "My work"],
+    ["inbox", "vp:i-[solar--inbox-linear]", "Inbox"],
+];
+
 export const WorkShell: m.Component<{ projects: Array<Project>; current: string }> = {
+    oninit: () => {
+        count();
+        window.addEventListener("work:changed", count);
+    },
+    onremove: () => window.removeEventListener("work:changed", count),
     view: ({ attrs: { projects, current }, children }) =>
         m(
             PageWrapper,
@@ -40,10 +57,29 @@ export const WorkShell: m.Component<{ projects: Array<Project>; current: string 
                             <i class="vp:i-[solar--checklist-minimalistic-linear]" />
                             <span class="vp:grow">Work</span>
                         </a>
+                        {PAGES.map(([page, icon, name]) => (
+                            <a
+                                href={`${$V.routes.list.work}/${page}`}
+                                data-rail-page={page}
+                                data-selected={current === page ? "true" : undefined}
+                                aria-current={current === page ? "page" : undefined}
+                                onclick={(e: Event) => (e.preventDefault(), m.route.set(`${$V.routes.list.work}/${page}`))}
+                            >
+                                <i class={icon} aria-hidden="true" />
+                                <span class="vp:grow">{name}</span>
+                                {page === "inbox" && unread > 0 && (
+                                    <small data-unread-count>
+                                        {unread}
+                                        <span class="vp:sr-only"> unread</span>
+                                    </small>
+                                )}
+                            </a>
+                        ))}
                         {[{ id: "all", name: "All projects", key: "" }, ...projects].map((p) => (
                             <a
                                 href={`${$V.routes.list.work}?project=${p.id}`}
                                 data-rail-project={p.key || "all"}
+                                title={p.name}
                                 data-selected={current === p.id ? "true" : undefined}
                                 onclick={(e: Event) => (e.preventDefault(), m.route.set($V.routes.list.work, { project: p.id }))}
                             >

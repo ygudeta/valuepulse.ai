@@ -11,6 +11,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
+import { CodeMapBanner } from "@modules/workiq/AgentKnowledge";
 import { stripTags } from "@core/html";
 
 type Space = {
@@ -1065,6 +1066,7 @@ export const WikiPage: m.ClosureComponent = () => {
                     </div>
                 ) : (
                     <div data-wiki-body>
+                        {m(CodeMapBanner, { pageId: p.id })}
                         <div
                             class="vp:sh-prose"
                             data-wiki-content

@@ -112,6 +112,12 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<AgentMemoryDb> AgentMemories { get; set; }
+        public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
+        public DbSet<CodeMapDb> CodeMaps { get; set; }
+        public DbSet<CodeMapAccessDb> CodeMapAccess { get; set; }
+        public DbSet<CodeMapPageDb> CodeMapPages { get; set; }
+        public DbSet<CodeMapRefreshDb> CodeMapRefreshes { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
@@ -136,6 +142,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
         public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
         public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
+        public DbSet<WorkFollowDb> WorkFollows { get; set; }
+        public DbSet<WorkNotificationDb> WorkNotifications { get; set; }
+        public DbSet<WorkReactionDb> WorkReactions { get; set; }
+        public DbSet<WorkChangeDb> WorkChanges { get; set; }
 
 
 
@@ -258,6 +268,12 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.TokenHash);
             });
             modelBuilder.Entity<WikiSpaceDb>(entity => { entity.HasKey(e => e.Id); entity.HasIndex(e => e.CompanyId); });
+            modelBuilder.Entity<AgentMemoryDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }));
+            modelBuilder.Entity<AgentMemoryReadDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }));
+            modelBuilder.Entity<CodeMapDb>(entity => { entity.HasIndex(e => e.CompanyId); entity.HasIndex(e => e.WikiSpaceId); });
+            modelBuilder.Entity<CodeMapAccessDb>(entity => entity.HasIndex(e => e.CodeMapId));
+            modelBuilder.Entity<CodeMapPageDb>(entity => { entity.HasIndex(e => e.CodeMapId); entity.HasIndex(e => e.WikiPageId); });
+            modelBuilder.Entity<CodeMapRefreshDb>(entity => entity.HasIndex(e => e.CodeMapId));
             modelBuilder.Entity<WikiSpaceMemberDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -511,6 +527,33 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasIndex(e => e.ItemId).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.EpicId });
+            });
+            modelBuilder.Entity<WorkFollowDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WorkNotificationDb>(entity =>
+            {
+                entity.Property(e => e.Kind).HasMaxLength(24);
+                entity.Property(e => e.Text).HasMaxLength(300);
+                entity.Property(e => e.DedupKey).HasMaxLength(64);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.ArchivedAt });
+                entity.HasIndex(e => new { e.UserId, e.DedupKey }).IsUnique();
+            });
+            modelBuilder.Entity<WorkReactionDb>(entity =>
+            {
+                entity.Property(e => e.Emoji).HasMaxLength(16);
+                entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<WorkChangeDb>(entity =>
+            {
+                entity.Property(e => e.Field).HasMaxLength(40);
+                entity.Property(e => e.OldValue).HasMaxLength(500);
+                entity.Property(e => e.NewValue).HasMaxLength(500);
+                entity.Property(e => e.Batch).HasMaxLength(64);
+                entity.HasOne(e => e.Event).WithMany().HasForeignKey(e => e.EventId);
+                entity.HasIndex(e => new { e.ItemId, e.Field });
+                entity.HasIndex(e => new { e.ActorId, e.Batch });
             });
             modelBuilder.Entity<WorkItemEventDb>(entity =>
             {

@@ -432,6 +432,8 @@ public sealed class ApprovalExpiryWorker : BackgroundService
     private readonly ILogger<ApprovalExpiryWorker> _log;
     public ApprovalExpiryWorker(IServiceScopeFactory scopes, ILogger<ApprovalExpiryWorker> log) { _scopes = scopes; _log = log; }
 
+    private DateTime _dueSweptAt;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -444,6 +446,22 @@ public sealed class ApprovalExpiryWorker : BackgroundService
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception ex) { _log.LogWarning("Approvals: expiry pass failed: {Message}", ex.Message); }
+            await SweepWorkDueAsync(stoppingToken);
         }
+    }
+
+    /// <summary>The work tracker's due-date reminders ride on this worker, every five minutes.</summary>
+    private async Task SweepWorkDueAsync(CancellationToken ct)
+    {
+        if (DateTime.UtcNow - _dueSweptAt < TimeSpan.FromMinutes(5)) return;
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+            await ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.SweepDueAsync(db, DateTime.UtcNow, ct);
+            _dueSweptAt = DateTime.UtcNow;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { _log.LogWarning("Work: due-date pass failed: {Message}", ex.Message); }
     }
 }

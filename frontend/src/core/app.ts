@@ -106,6 +106,7 @@ m.route(document.body, routes.home, {
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
+    [routes.collabitem]: resolve(CollabPage, "CollabIQ"),
     [routes.work]: resolve(WorkPage, "Work"),
     [routes.workmy]: resolve(MyWorkPage, "My work"),
     [routes.workinbox]: resolve(InboxPage, "Inbox"),

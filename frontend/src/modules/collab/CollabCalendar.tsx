@@ -122,6 +122,12 @@ type Editing = {
 };
 
 export const CollabCalendar: m.ClosureComponent = () => {
+    // calendar events that are ceremonies (by their meeting), so they can open the ceremony's own page
+    const ceremonies: Record<string, number> = {};
+    $U.http
+        .query<Array<{ id: number; meetingId: string }>>({ method: "GET", url: "/collab/ceremonies", background: true } as any)
+        .then((rows) => (rows.forEach((r) => (ceremonies[r.meetingId] = r.id)), m.redraw()))
+        .catch(() => {});
     const s = {
         view: ((): View => {
             try {
@@ -1075,6 +1081,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                                     <i class="vp:i-[solar--videocamera-add-linear]" /> {$L.l3217}
                                 </button>
                             </li>
+                            <li>
+                                <button type="button" onclick={() => m.route.set("/collab/ceremonies", { new: 1 })}>
+                                    <i class="vp:i-[solar--users-group-rounded-linear]" /> Ceremony
+                                </button>
+                            </li>
                         </ul>
                     )}
                 </div>
@@ -1481,6 +1492,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                 {!cancelled && !past && e.joinUrl?.startsWith("http") && (
                     <button type="button" data-primary data-wide onclick={() => joinMeeting(e.joinUrl!)}>
                         <i class="vp:i-[solar--videocamera-record-bold]" /> {$L.l3527}
+                    </button>
+                )}
+                {e.meetingId && ceremonies[e.meetingId] && (
+                    <button type="button" data-ceremony data-wide onclick={() => m.route.set(`/collab/ceremonies/${ceremonies[e.meetingId!]}`)}>
+                        <i class="vp:i-[solar--users-group-rounded-linear]" /> Open ceremony
                     </button>
                 )}
                 {!cancelled && !past && prepCard(e)}

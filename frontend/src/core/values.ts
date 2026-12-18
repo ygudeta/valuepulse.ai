@@ -176,6 +176,7 @@ export const $V = {
             workflows: "/workflows",
             collab: "/collab",
             collabapp: "/collab/:app",
+            collabitem: "/collab/:app/:id",
             work: "/workiq/work",
             workmy: "/workiq/work/my",
             workinbox: "/workiq/work/inbox",

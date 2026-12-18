@@ -150,6 +150,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkReactionDb> WorkReactions { get; set; }
         public DbSet<WorkChangeDb> WorkChanges { get; set; }
 
+        public DbSet<CeremonyDb> CollabCeremonies { get; set; }
+        public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
+        public DbSet<AgentLessonDb> AgentLessons { get; set; }
+
 
 
 
@@ -243,6 +247,18 @@ namespace ValuePulse.Backend.Repository
                             (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
                             v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
                             v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CeremonyDb>(entity =>
+            {
+                entity.Property(e => e.State)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<CeremonyState>(v, jsonOptions) ?? new CeremonyState(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<CeremonyState>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<CeremonyState>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
             modelBuilder.Entity<WorkIqFileDb>(entity =>

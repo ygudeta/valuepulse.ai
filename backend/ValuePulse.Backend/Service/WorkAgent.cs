@@ -79,8 +79,12 @@ public sealed class WorkChart
 /// </summary>
 public sealed class WorkVisual
 {
-    /// <summary>figures | chart | table</summary>
+    /// <summary>figures | chart | table | media</summary>
     public string Kind { get; set; } = "chart";
+    /// <summary>media: the file's name, its WorkIQ viewer link (Word keeps it as a hyperlink) and a poster picture (PNG, base64; none for audio)</summary>
+    public string? MediaName { get; set; }
+    public string? MediaUrl { get; set; }
+    public string? Poster { get; set; }
     public string? Title { get; set; }
     /// <summary>"Based on: …" what was measured, from where, for which period</summary>
     public string? Note { get; set; }

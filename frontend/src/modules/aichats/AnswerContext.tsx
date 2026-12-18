@@ -49,19 +49,19 @@ export const certifiedSources = (certified?: VPTypeAIChats.AnswerContext["certif
         <section data-certified-sources>
             <h5>
                 <i class="vp:i-[hugeicons--checkmark-badge-01]" />
-                <span data-certified-line>{certified.line || $L.l6790 + ": on"}</span>
+                <span data-certified-line>{certified.line || $L.l13790 + ": on"}</span>
             </h5>
             {certified.refused ? (
-                <p data-muted>{certified.reason ? `${certified.reason} ${$L.l6798}` : $L.l6798}</p>
+                <p data-muted>{certified.reason ? `${certified.reason} ${$L.l13798}` : $L.l13798}</p>
             ) : (
                 <dl>
-                    {!!certified.products?.length && [<dt>{$L.l6794}</dt>, <dd>{certified.products.join(", ")}</dd>]}
-                    {!!certified.glossaryTerms?.length && [<dt>{$L.l6795}</dt>, <dd>{certified.glossaryTerms.join(", ")}</dd>]}
-                    {!!certified.metrics?.length && [<dt>{$L.l6796}</dt>, <dd>{certified.metrics.join(", ")}</dd>]}
+                    {!!certified.products?.length && [<dt>{$L.l13794}</dt>, <dd>{certified.products.join(", ")}</dd>]}
+                    {!!certified.glossaryTerms?.length && [<dt>{$L.l13795}</dt>, <dd>{certified.glossaryTerms.join(", ")}</dd>]}
+                    {!!certified.metrics?.length && [<dt>{$L.l13796}</dt>, <dd>{certified.metrics.join(", ")}</dd>]}
                 </dl>
             )}
             {!!certified.notUsed?.length && (
-                <small data-muted>{certified.notUsed.map((n) => `${n} (${$L.l6797.toLowerCase()})`).join(", ")}</small>
+                <small data-muted>{certified.notUsed.map((n) => `${n} (${$L.l13797.toLowerCase()})`).join(", ")}</small>
             )}
         </section>
     );

@@ -8,6 +8,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
+import { AgentReceipts } from "@elements/AgentReceipts";
 
 const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
 const EMOJI = [
@@ -743,7 +744,21 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
     (attrs as Required<VPTypeApp.DialogAttributes>)._screen.size = "small";
     const f = { name: "", topic: "", priv: false, filter: "", picked: new Set<number>() };
     let answered = false,
-        busy = false;
+        busy = false,
+        agents: Array<Collab.Agent> = [];
+    // AI agents are only offered for a new message, never added to channels
+    if (attrs.mode == "dm")
+        collabApi
+            .agents()
+            .then((a) => ((agents = a), m.redraw()))
+            .catch(() => {});
+    const messagePerson = async (id: number) => {
+        try {
+            finish((await collabApi.direct([id])).id);
+        } catch {
+            m.redraw();
+        }
+    };
     const finish = (id: string | null) => {
         if (answered) return;
         answered = true;
@@ -775,6 +790,7 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
                 (p) => p.id != myId() && (p.name + p.email).toLowerCase().includes(f.filter.toLowerCase()),
             );
             const valid = attrs.mode == "channel" ? f.name.trim().length > 0 : f.picked.size > 0;
+            const bots = agents.filter((a) => a.name.toLowerCase().includes(f.filter.toLowerCase()));
             return (
                 <article data-collab-new role="dialog" aria-modal="true" aria-labelledby="collab-new-conv-title">
                     <h3 id="collab-new-conv-title">{attrs.mode == "channel" ? $L.l3297 : $L.l3261}</h3>
@@ -841,7 +857,44 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
                                 </label>
                             </li>
                         ))}
-                        {others.length == 0 && <li data-none>{$L.l3303}</li>}
+                        {bots.map((a) => (
+                            <li data-agent-pick={a.id}>
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        checked={f.picked.has(a.id)}
+                                        onchange={(e: Event) =>
+                                            (e.target as HTMLInputElement).checked ? f.picked.add(a.id) : f.picked.delete(a.id)
+                                        }
+                                    />
+                                    <span data-avatar style={`--h:${hue(a.name)}`}>
+                                        {initials(a.name)}
+                                    </span>
+                                    <span>
+                                        {a.name}
+                                        <small data-agent-label>{$L.l6855}</small>
+                                    </span>
+                                </label>
+                                {(f.filter || f.picked.has(a.id)) && (
+                                    <div data-agent-card>
+                                        <dl>
+                                            <dt>{$L.l6805}</dt>
+                                            <dd>{a.team}</dd>
+                                            <dt>{$L.l6807}</dt>
+                                            <dd>{a.responsibilities || $L.l6823}</dd>
+                                            <dt>{$L.l6806}</dt>
+                                            <dd>{a.responsible?.name ?? $L.l6829}</dd>
+                                        </dl>
+                                        {a.responsible && a.responsible.id != myId() && (
+                                            <button type="button" onclick={() => messagePerson(a.responsible!.id)}>
+                                                {$L.l6856.replace("%name%", a.responsible.name)}
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </li>
+                        ))}
+                        {others.length == 0 && bots.length == 0 && <li data-none>{$L.l3303}</li>}
                     </ul>
                     <div data-ask-actions>
                         <button type="button" onclick={() => finish(null)}>
@@ -1115,14 +1168,24 @@ export const CollabChat: m.ClosureComponent = () => {
                     </span>
                 </a>
             );
-        const href = l.kind == "recording" ? `/collab/recordings?r=${l.id}` : `/workiq/file/${l.id}`;
+        const href =
+            l.kind == "recording"
+                ? `/collab/recordings?r=${l.id}`
+                : l.kind == "wiki_page"
+                  ? `/workiq/wiki/page/${l.id}`
+                  : `/workiq/file/${l.id}`;
         return (
             <a data-chat-link href={href} onclick={(e: Event) => (e.preventDefault(), m.route.set(href))}>
                 <i
+                    role="img"
+                    aria-label={l.kind == "recording" ? "Recording" : l.kind == "wiki_page" ? "Wiki page" : "File"}
+                    title={l.kind == "recording" ? "Recording" : l.kind == "wiki_page" ? "Wiki page" : "File"}
                     class={
                         l.kind == "recording"
                             ? "vp:i-[solar--videocamera-record-bold-duotone]"
-                            : "vp:i-[solar--document-text-bold-duotone]"
+                            : l.kind == "wiki_page"
+                              ? "vp:i-[solar--notebook-bold-duotone]"
+                              : "vp:i-[solar--document-text-bold-duotone]"
                     }
                 />
                 {l.title}
@@ -1191,6 +1254,8 @@ export const CollabChat: m.ClosureComponent = () => {
                     {prods.length > 0 && (
                         <div data-product-cards>{prods.map(([id, name]) => ProductCard(id, name))}</div>
                     )}
+                    {/* only a mention or one's own message (a direct message) can have woken an agent */}
+                    {(mine || msg.body.includes("(user:")) && m(AgentReceipts, { kind: "chat", refId: String(msg.id) })}
                     {unfurls(msg.body)}
                     {msg.links && msg.links.length > 0 && (
                         <div data-msg-links>{msg.links.map((l) => linkChip(msg, l))}</div>
@@ -1967,7 +2032,7 @@ export const CollabChat: m.ClosureComponent = () => {
                                 s.search = (e.target as HTMLInputElement).value;
                                 if (!s.search) s.results = null;
                             }}
-                            onkeydown={(e: KeyboardEvent) => e.key == "Enter" && runSearch()}
+                            onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && runSearch())}
                         />
                     </label>
                     <nav data-chat-nav>

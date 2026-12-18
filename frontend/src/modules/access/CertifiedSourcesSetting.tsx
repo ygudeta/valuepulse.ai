@@ -37,18 +37,18 @@ export const CertifiedSourcesSetting: m.ClosureComponent = () => {
                 <section data-access-default data-certified-setting>
                     <i class="vp:i-[hugeicons--checkmark-badge-01]" />
                     <div>
-                        <h4>{$L.l6790}</h4>
-                        <p>{$L.l6799}</p>
+                        <h4>{$L.l13790}</h4>
+                        <p>{$L.l13799}</p>
                     </div>
-                    <select class="vp:select vp:select-sm" aria-label={$L.l6790} disabled={busy} onchange={(e: Event) => save((e.target as HTMLSelectElement).value as Mode)}>
+                    <select class="vp:select vp:select-sm" aria-label={$L.l13790} disabled={busy} onchange={(e: Event) => save((e.target as HTMLSelectElement).value as Mode)}>
                         <option value="off" selected={value == "off"}>
-                            {$L.l6800}
+                            {$L.l13800}
                         </option>
                         <option value="on" selected={value == "on"}>
-                            {$L.l6801}
+                            {$L.l13801}
                         </option>
                         <option value="choose" selected={value == "choose"}>
-                            {$L.l6802}
+                            {$L.l13802}
                         </option>
                     </select>
                 </section>

@@ -57,7 +57,13 @@ namespace ValuePulse.Backend.API.Controllers
             if (mode is not ("off" or "on" or "choose")) return BadRequest(new { message = "mode is off, on or choose." });
             HttpContext.Items[AuditChangesFilter.AuditIdItem] = "certified-sources";
             HttpContext.Items[AuditChangesFilter.AuditNameItem] = "Certified sources only (" + mode + ")";
-            var d = await _settings.SaveCertifiedSourcesAsync(_current.CompanyId, mode, User.Identity?.Name);
+            GovernanceSettingsDoc d;
+            try { d = await _settings.SaveCertifiedSourcesAsync(_current.CompanyId, mode, User.Identity?.Name); }
+            catch (GovernanceSettingsUnavailableException)
+            {
+                // the current settings can't be read: nothing was written, so the company's other settings stay as they are
+                return StatusCode(503, new { message = "The governance settings can't be reached right now. Nothing was changed; please try again." });
+            }
             return Ok(new { mode = CertifiedSourcesPolicy.NormalizeMode(d.CertifiedSourcesMode) });
         }
     }

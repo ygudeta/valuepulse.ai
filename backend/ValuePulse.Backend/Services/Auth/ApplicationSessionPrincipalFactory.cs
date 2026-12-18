@@ -43,6 +43,10 @@ public static class ApplicationSessionPrincipalFactory
                     if (have.Add($"{kv.Key}:{v}")) claims.Add(new Claim("scope", $"{kv.Key}:{v}"));
         }
 
+        // least privilege for AI agents, whatever their role or extras say
+        if (AgentRules.IsAgent(user))
+            claims.RemoveAll(c => c.Type == "scope" && c.Value.Split(':', 2) is [var scope, var permission] && AgentRules.IsForbidden(scope, permission));
+
         var id = new ClaimsIdentity(
             claims,
             CookieAuthenticationDefaults.AuthenticationScheme,

@@ -34,7 +34,13 @@ public sealed class OntologyActionsController : ControllerBase
 
     [HttpPost("/products/{id:long}/ontology/actions/{actionId}/run")]
     public Task<IActionResult> Run(long id, string actionId, [FromBody] ActionRunRequest request, CancellationToken ct) =>
-        Guard(id, "productQuery", async () => Ok(await _actions.RequestAsync(id, actionId, request, ct)));
+        Guard(id, "productQuery", async () =>
+        {
+            var run = await _actions.RequestAsync(id, actionId, request, ct);
+            // an agent's audit row names the action it requested
+            if (AgentActionScope.Current is { } audit) audit.ResourceName ??= run.ActionName;
+            return Ok(run);
+        });
 
     [HttpPost("/products/{id:long}/ontology/action-runs/{run}/approve")]
     public Task<IActionResult> Approve(long id, string run, [FromBody] ActionDecision d, CancellationToken ct) =>

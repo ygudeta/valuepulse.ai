@@ -6,6 +6,7 @@ import type { Collab } from "./collab";
 import { collabApi, collabLive, hue, initials, shortDate } from "./collab";
 import { joinMeeting, newMeeting } from "./CollabMeetings";
 import { mic, voiceBar } from "./CollabVoice";
+import { AgentReceipts } from "@elements/AgentReceipts";
 import { stripTags } from "@core/html";
 
 const tx = (s: string) => s;
@@ -191,12 +192,22 @@ const restore = () => {
 };
 
 /** recipients as chips; typing suggests people (CollabIQ mailboxes first) */
-export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string; autofocus?: boolean }> = () => {
+export const Recipients: m.ClosureComponent<{
+    list: Array<string>;
+    label: string;
+    autofocus?: boolean;
+    /** the calendar's guest picker also offers the company's AI agents (when the person may invite them) */
+    agents?: boolean;
+    /** the meeting being edited: only its organizer may invite agents */
+    meetingId?: string;
+}> = () => {
     // whoever shows the field first loads the people (Mail, Calendar guests…)
     if (!composer.people.length) collabApi.people().then((p) => ((composer.people = p), m.redraw()));
     let text = "",
         active = 0,
+        agentList: Array<Collab.GuestAgent> | null = null,
         input: HTMLInputElement | null = null;
+    const isAgent = (email: string) => !!agentList?.some((a) => a.email.toLowerCase() == email.toLowerCase());
     const add = (list: Array<string>, raw: string) => {
         for (const x of raw
             .split(/[,;\n]+/)
@@ -207,27 +218,45 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
     };
     return {
         view: ({ attrs }) => {
+            if (attrs.agents && agentList == null) {
+                agentList = [];
+                collabApi
+                    .guestAgents(attrs.meetingId)
+                    .then((r) => ((agentList = r.agents), m.redraw()))
+                    .catch(() => m.redraw());
+            }
             const t = text.trim().toLowerCase();
-            const hits = t
-                ? composer.people
-                      .filter((p) => (p.name + " " + (p.mailbox ?? "") + " " + p.email).toLowerCase().includes(t))
-                      .map((p) => ({ name: p.name, email: p.mailbox ?? p.email, online: p.online }))
-                      .filter((p) => !attrs.list.some((x) => x.includes(p.email)))
-                      .slice(0, 6)
+            const fresh = <T extends { email: string }>(rows: Array<T>) => rows.filter((p) => !attrs.list.some((x) => x.includes(p.email)));
+            const agentHits = !t
+                ? []
+                : fresh(
+                      (attrs.agents ? (agentList ?? []) : [])
+                          .filter((a) => a.name.toLowerCase().includes(t))
+                          .map((a) => ({ name: a.name, email: a.email, online: undefined as boolean | undefined, agent: true })),
+                  );
+            // people are listed as ever; agents come in addition, in their own group below them
+            const peopleHits = t
+                ? fresh(
+                      composer.people
+                          .filter((p) => (p.name + " " + (p.mailbox ?? "") + " " + p.email).toLowerCase().includes(t))
+                          .map((p) => ({ name: p.name, email: p.mailbox ?? p.email, online: p.online as boolean | undefined, agent: false })),
+                  ).slice(0, 6)
                 : [];
+            const hits = [...peopleHits, ...agentHits.slice(0, 6)];
             return (
                 <div data-rcpt onclick={() => input?.focus()}>
                     <span data-rcpt-label>{attrs.label}</span>
                     {attrs.list.map((x, i) => {
                         const email = /<([^>]+)>/.exec(x)?.[1] ?? x;
-                        const name = stripTags(x).trim() || email;
+                        const name = (stripTags(x).trim() || email).replace(/\s*\(AI agent\)\s*$/i, "");
                         const bad = !/^[^@\s]+@[^@\s]+$/.test(email);
                         return (
                             <span data-chip data-bad={bad} title={email}>
-                                <span data-avatar data-small style={`--h:${hue(email)}`}>
+                                <span data-avatar data-small data-agent={isAgent(email)} style={`--h:${hue(email)}`}>
                                     {initials(name)}
                                 </span>
                                 {name}
+                                {isAgent(email) && <small data-agent-badge>AI agent</small>}
                                 <button
                                     type="button"
                                     aria-label={$L.l2838}
@@ -256,6 +285,9 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                             if (hits.length && (e.key == "ArrowDown" || e.key == "ArrowUp")) {
                                 e.preventDefault();
                                 active = (active + (e.key == "ArrowDown" ? 1 : hits.length - 1)) % hits.length;
+                                // the list scrolls when people and agents don't both fit: keep the highlighted one in view
+                                const list = (e.target as HTMLElement).parentElement?.querySelector("[data-rcpt-suggest]");
+                                list?.querySelectorAll("button")[active]?.scrollIntoView({ block: "nearest" });
                             } else if ((e.key == "Enter" || e.key == "Tab") && hits.length) {
                                 e.preventDefault();
                                 attrs.list.push(`${hits[active]!.name} <${hits[active]!.email}>`);
@@ -269,6 +301,7 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                         <ul data-rcpt-suggest>
                             {hits.map((p, i) => (
                                 <li>
+                                    {p.agent && i == peopleHits.length && <div data-rcpt-group>AI agents</div>}
                                     <button
                                         type="button"
                                         data-active={i == active}
@@ -281,13 +314,14 @@ export const Recipients: m.ClosureComponent<{ list: Array<string>; label: string
                                         <span
                                             data-avatar
                                             data-small
+                                            data-agent={p.agent}
                                             style={`--h:${hue(p.email)}`}
                                             data-presence={!!p.online}
                                         >
                                             {initials(p.name)}
                                         </span>
-                                        <b>{p.name}</b>
-                                        <small>{p.email}</small>
+                                        <b>{p.agent ? p.name.replace(/\s*\(AI agent\)\s*$/i, "") : p.name}</b>
+                                        {p.agent ? <small data-agent-badge>AI agent</small> : <small>{p.email}</small>}
                                     </button>
                                 </li>
                             ))}
@@ -352,7 +386,7 @@ const ComposeWindow: m.ClosureComponent<{ w: Win }> = () => {
             if (editor) editor.innerHTML = out.html + signature();
             w.ai = "";
         } catch (e: any) {
-            $U.toast.open({ type: "error", message: e?.message ?? $L.l3463 });
+            $U.toast.open({ type: "error", message: e?.response?.message ?? $L.l3463 });
         } finally {
             w.writing = false;
             m.redraw();
@@ -516,7 +550,7 @@ const ComposeWindow: m.ClosureComponent<{ w: Win }> = () => {
                                     value={w.ai}
                                     placeholder={d.reply ? $L.l3571 : $L.l3572}
                                     oninput={(e: Event) => (w.ai = (e.target as HTMLInputElement).value)}
-                                    onkeydown={(e: KeyboardEvent) => e.key == "Enter" && (e.preventDefault(), write(w))}
+                                    onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && (e.preventDefault(), write(w)))}
                                 />
                                 {mic(`ai${w.id}|`, (text) => ((w.ai = text), write(w)), { title: $L.l3573 })}
                                 <button
@@ -665,6 +699,7 @@ export const CollabMail: m.ClosureComponent = () => {
         expanded: new Set<string>(),
         images: new Set<string>(),
         error: "",
+        listError: "", // why the message list didn't load (e.g. the mail server isn't reachable)
         rsvp: {} as Record<string, string>,
         brief: null as null | "loading" | { data: Collab.InboxBrief; count: number; unread: number },
         ideas: {} as Record<string, Array<{ label: string; prompt: string }> | "loading">,
@@ -721,7 +756,8 @@ export const CollabMail: m.ClosureComponent = () => {
             }
         } catch (e: any) {
             s.box = null;
-            s.error = e?.message ?? $L.l3266;
+            // the server's plain sentence, never the raw response body (e.message)
+            s.error = e?.response?.message ?? $L.l3266;
         }
         m.redraw();
     };
@@ -742,11 +778,13 @@ export const CollabMail: m.ClosureComponent = () => {
                 s.page,
             );
             s.list = out.items;
+            s.listError = "";
             s.total = out.total;
             if (role() == "snoozed")
                 s.snoozes = Object.fromEntries((await collabApi.snoozes()).map((x) => [x.messageId, x.until]));
-        } catch {
+        } catch (e: any) {
             s.list = [];
+            s.listError = e?.response?.message ?? $L.l3266;
         }
         m.redraw();
     };
@@ -770,7 +808,7 @@ export const CollabMail: m.ClosureComponent = () => {
             s.brief = { data: out.brief, count: out.count, unread: out.unread };
         } catch (e: any) {
             s.brief = null;
-            $U.toast.open({ type: "error", message: e?.message ?? tx("PulseIQ couldn't read the inbox just now.") });
+            $U.toast.open({ type: "error", message: e?.response?.message ?? tx("PulseIQ couldn't read the inbox just now.") });
         }
         m.redraw();
     };
@@ -1336,6 +1374,7 @@ export const CollabMail: m.ClosureComponent = () => {
                     )}
                     <b>{r.subject || $L.l3278}</b>
                     <span> — {r.preview}</span>
+                    {sentView && r.messageId && m(AgentReceipts, { kind: "mail", refId: r.messageId })}
                 </span>
                 {r.attachments > 0 && (
                     <i data-row-clip class="vp:i-[solar--paperclip-linear]" title={`${r.attachments} ${$L.l3490}`} />
@@ -1412,6 +1451,11 @@ export const CollabMail: m.ClosureComponent = () => {
                             <li />
                         ))}
                     </ul>
+                ) : s.listError ? (
+                    <div data-collab-empty role="alert">
+                        <i class="vp:i-[solar--danger-circle-bold-duotone]" />
+                        <p>{s.listError}</p>
+                    </div>
                 ) : items.length == 0 ? (
                     <div data-collab-empty>
                         <i

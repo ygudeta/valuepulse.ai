@@ -703,13 +703,13 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                             aria-pressed={isCertified ? "true" : "false"}
                                             // locked stays focusable (a disabled button can't be reached by keyboard or read out)
                                             aria-disabled={certifiedLocked ? "true" : undefined}
-                                            aria-label={certifiedLocked ? `${$L.l6790}. ${$L.l6792}` : $L.l6790}
-                                            title={certifiedLocked ? $L.l6792 : $L.l6791}
+                                            aria-label={certifiedLocked ? `${$L.l13790}. ${$L.l13792}` : $L.l13790}
+                                            title={certifiedLocked ? $L.l13792 : $L.l13791}
                                             onclick={() => !certifiedLocked && (annex.certified = !isCertified)}
                                         >
                                             <i class="vp:i-[hugeicons--checkmark-badge-01]" />
-                                            <span>{$L.l6790}</span>
-                                            {certifiedLocked && <small data-certified-note>{$L.l6792}</small>}
+                                            <span>{$L.l13790}</span>
+                                            {certifiedLocked && <small data-certified-note>{$L.l13792}</small>}
                                         </button>
                                     )}
                                     {/** Monitor & Benchmark for the people who manage the data product */}

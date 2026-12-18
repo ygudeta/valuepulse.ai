@@ -248,6 +248,35 @@ declare global {
             chunks?: Array<VPTypeAIChats.ChunkCompound>;
         };
 
+        /** Source, filters, definition and row count behind a number; a missing or empty field reads "Not available" */
+        type Provenance = {
+            product?: string;
+            tables?: Array<string>;
+            filters?: Array<string>;
+            /** the filters could be read from the SQL (an empty list then means "no filter") */
+            filtersKnown?: boolean;
+            metrics?: Array<{
+                name: string;
+                kind: "business" | "semantic" | "composed";
+                formula?: string;
+                meaning?: string;
+                /** "Certified" / "Not certified" as stored; absent when no KPI record backs the metric */
+                certification?: string;
+            }>;
+            rowCount?: number;
+            rowCountLabel?: string;
+            sql?: string;
+            /** board filters picked on screen that `sql` does not contain */
+            sqlOmits?: Array<string>;
+            /** result columns holding the measure: only their cells are traceable */
+            measureColumns?: Array<string>;
+            /** every cell of the measure columns, column by column, to match figures in the summary text */
+            measureCells?: Array<{ column: string; format: string; values: Array<number | null> }>;
+            /** set by the answer card: it has no Lineage / SQL tab to show, so the popover leaves that link out */
+            lineageAvailable?: boolean;
+            sqlAvailable?: boolean;
+        };
+
         /** How an answer was reached: product, data products read, matched concepts, PulseBI-style stages */
         type AnswerContext = {
             question?: string;
@@ -268,6 +297,8 @@ declare global {
                 metrics: Array<string>;
                 notUsed: Array<string>;
             };
+            /** Where the answer's numbers came from (built on the server, no model call); the number popover reads it */
+            provenance?: VPTypeAIChats.Provenance;
             /** What the answer measures and assumes, and how much of the entity it covers */
             basis?: {
                 metric?: string;

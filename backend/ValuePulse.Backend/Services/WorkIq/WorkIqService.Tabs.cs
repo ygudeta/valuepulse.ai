@@ -30,7 +30,7 @@ public sealed class WorkIqTabHeading
 /// the document's access (access walks up the parent chain), are never listed on their own, and go to the trash and
 /// out of it with the document. A download of the whole document joins the tabs, each on a new page.
 /// </summary>
-public sealed partial class WorkIqService
+public partial class WorkIqService
 {
     private const string TabPrefix = "_wqtab_";
     private const string LegacyTabsProp = "workiq.tabs";

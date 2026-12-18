@@ -20,6 +20,14 @@ import { AssistantToggle } from "@elements/AssistantPanel";
 import { WorkIqAssistant } from "@modules/workiq/WorkIqAssistant";
 import { WorkIqVersions } from "@modules/workiq/WorkIqVersions";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
+import {
+    DocMediaStrip,
+    mediaNotices,
+    WorkIqMedia,
+    WorkIqMediaViewer,
+    type DocMedia,
+} from "@modules/workiq/WorkIqMedia";
+import { canDecodeGif, followGifs } from "@modules/workiq/WorkIqGif";
 import { editorMenus } from "@modules/workiq/WorkIqEditorMenus";
 import { loadFromDataSource } from "@modules/workiq/WorkIqDataSource";
 import { saveSheetToDatabase } from "@modules/workiq/WorkIqSaveToDatabase";
@@ -63,6 +71,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         fmt: null as any,
         seed: { text: "", n: 0 },
         frameKey: 0,
+        /** the videos and audio the open document links to (read from the saved document, so they survive a reload) */
+        media: [] as DocMedia[],
         downloadNext: "" as string,
         /** Docs' modes: Editing, Suggesting (tracked changes) or Viewing (read-only for this person, on this page) */
         mode: "editing" as "editing" | "suggesting" | "viewing",
@@ -98,6 +108,17 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         .then((t) => ((state.canTemplate = t.canManage), m.redraw()))
         .catch(() => undefined);
     let link: ReturnType<typeof WorkIq.connect> | undefined, frame: HTMLIFrameElement | undefined;
+    /** the editor draws a GIF's first frame only: WorkIQ plays it inside the page */
+    const gifs = followGifs({
+        editor: () =>
+            WorkIq.editorFor(state.file?.name ?? "") == "wordcraft"
+                ? (frame?.contentWindow as any)?.wordcraft
+                : undefined,
+        doc: () => state.tab ?? state.file?.id,
+        content: (id) => WorkIq.api.content(id),
+        changed: () => m.redraw(),
+    });
+    const notices = mediaNotices($V.toasts.list, (t) => $U.toast.open(t));
     const setPanel = (p: Panel) => {
         state.panel = state.panel == p ? "" : p;
         try {
@@ -126,9 +147,24 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                     : (state.error = e?.response?.message ?? $L.l104),
             )
             .finally(() => m.redraw());
+    /** The players come from the links in the saved document. */
+    const loadMedia = () => {
+        const f = state.file;
+        if (!f || !/\.docx$/i.test(f.name)) return Promise.resolve();
+        const doc = state.tab ?? f.id;
+        return WorkIq.api
+            .media(doc)
+            .then((list) => {
+                // an answer for a tab that is no longer open is dropped
+                if (doc == (state.tab ?? f.id)) state.media = list;
+            })
+            .catch(() => undefined)
+            .finally(() => m.redraw());
+    };
     reload().then(() => {
         const f = state.file;
         if (!f) return;
+        void loadMedia();
         // a link from an access-request email: the owner lands in sharing with the person ready to add
         const who = Number(m.route.param("share"));
         if (who && WorkIq.rank(f.role) >= 4)
@@ -558,7 +594,13 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const app = WorkIq.editorFor(state.file?.name ?? "");
         if (app == "gridcraft") return exec("insert.picture", { base64: b64, mime, alt: name });
         if (app == "deckcraft") return exec("insert.picture", { data: b64, name });
-        return exec("insert.picture", { data: b64, alt: name });
+        // the next insert must not replace this picture (an animated GIF, a video's still picture)
+        return exec("insert.picture", { data: b64, alt: name }).then(() => {
+            // say why it stands still, so it does not look broken
+            if (mime == "image/gif" && !canDecodeGif())
+                ($U.toast.open({ type: "info", message: $L.l12833 }), m.redraw());
+            return WorkIqMedia.collapse(editor());
+        });
     };
     const imageUrl = async () => {
         const url = await WorkIqDialog.ask({ title: $L.l4983, value: "https://" });
@@ -682,6 +724,141 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                     }
                 } else if (r?.noAccess) $U.toast.open({ type: "info", message: $L.l5012.replace("%name%", p.name) });
                 else if (r?.emailed) $U.toast.open({ type: "success", message: $L.l4993.replace("%name%", p.name) });
+            },
+        } as any);
+    /**
+     * Insert › Video or audio in a Word document: a "Watch: name" link to the file in WorkIQ, and that link is the embed:
+     * it is saved in the document, so the player shows again after a reload. A video also gets a still picture of its first
+     * moment, so a Word export shows a poster next to the link. The video's bytes are never copied into the document, so
+     * what plays follows the file's access. A file picked from WorkIQ adds no second copy to the file list.
+     */
+    const insertMedia = async (kind: "video" | "audio", file: { id: string; name: string }, caption: string) => {
+        const f = state.file;
+        if (!f) return "failed" as const;
+        const doc = state.tab ?? f.id;
+        const here = () => doc == (state.tab ?? f.id);
+        // the still picture and the save check take seconds: say so, or people insert the same file twice
+        notices.say({ type: "info", message: $L.l12830 }, true);
+        m.redraw();
+        // only a Word file keeps a link the players can be read back from
+        const docx = /\.docx$/i.test(f.name);
+        const still =
+            kind == "video" && docx ? await WorkIqMedia.posterOf(`${WorkIqMedia.url(file.id)}?thumb=true`) : "";
+        let pictured = false;
+        const result = await WorkIqMedia.embed({
+            insert: async () => {
+                // the editor is called directly: a refusal must stop here, not become a toast and a player
+                const ed = editor();
+                if (!ed || !here()) throw new Error("The editor is not ready.");
+                // selected text or a selected picture stays as it is: the embed goes after it
+                await WorkIqMedia.collapse(ed);
+                const done = await WorkIqMedia.insertInto(ed, {
+                    kind,
+                    name: file.name,
+                    fileId: file.id,
+                    poster: still,
+                    caption,
+                    origin: location.origin,
+                    label: $L.l12818,
+                });
+                pictured = done.poster;
+                await WorkIqMedia.collapse(ed);
+            },
+            save: () => link?.saveNow(),
+            held: async () => !docx || (await WorkIq.api.media(doc)).some((x) => x.id == file.id),
+            // the list comes from the saved document only: no player for a link that may not survive a reload
+            show: () => (here() ? loadMedia() : undefined),
+        });
+        notices.done();
+        // the caller says so: what became of the file differs between an upload and a file picked from WorkIQ
+        if (result == "failed") return result;
+        if (kind == "video" && docx && !pictured) notices.say({ type: "warning", message: $L.l12827 });
+        if (result == "unsaved") notices.say({ type: "warning", message: $L.l12826 });
+        m.redraw();
+        return result;
+    };
+    // a toast alone doesn't redraw, and these come from a file input's own event: redraw, or nothing shows
+    const notAdded = (message: string = $L.l12825) => {
+        notices.done();
+        notices.say({ type: "error", message });
+        m.redraw();
+    };
+    /** An optional caption, saved in the link's own text. Null when cancelled: nothing is uploaded or inserted. */
+    const askCaption = async (kind: "video" | "audio") => {
+        const answer = await WorkIqDialog.ask({
+            title: $L.l12824,
+            message: kind == "video" ? $L.l12828 : $L.l12832,
+            value: "",
+            optional: true,
+        });
+        return answer == null ? null : answer.slice(0, 300);
+    };
+    /**
+     * Insert › Video or audio › Upload. In a document the file goes into WorkIQ next to it, then is inserted like any
+     * WorkIQ file; other apps (presentations) embed the media with the editor's own command.
+     */
+    const mediaUpload = (kind: "video" | "audio") => {
+        const native = WorkIqMedia.nativeCommand(WorkIq.editorFor(state.file?.name ?? ""), kind);
+        if (native) return pickFile(`${kind}/*`, (file, b64) => exec(native, { data: b64, name: file.name }));
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = WorkIqMedia.accept(kind);
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            notices.clear();
+            // a picker can be switched to "all files": nothing is uploaded that would never get a player
+            if (!WorkIqMedia.insertable(file.name, kind)) return notAdded($L.l12831);
+            const caption = await askCaption(kind);
+            if (caption == null) return;
+            try {
+                const result = await WorkIqMedia.upload({
+                    ready: () => !!editor(),
+                    store: async () => {
+                        const folder = await WorkIqMedia.uploadFolder(
+                            state.file?.parentId,
+                            async (id) => WorkIq.rank((await WorkIq.api.get(id)).role) >= 3,
+                        );
+                        // a large recording takes a while: say what is happening, and where it goes if not here
+                        const elsewhere = !!state.file?.parentId && folder != state.file.parentId;
+                        // where it goes stays readable; "adding" goes when the work ends
+                        notices.say({ type: "info", message: elsewhere ? $L.l12837 : $L.l12830 }, !elsewhere);
+                        m.redraw();
+                        return (await WorkIq.api.upload([file], folder))[0];
+                    },
+                    insert: (f) => insertMedia(kind, f, caption),
+                    // to the trash, not deleted for good: it can still be restored
+                    discard: (f) => WorkIq.api.patch(f.id, { trashed: true }),
+                });
+                if (result == "not-ready" || result == "failed") notAdded();
+                if (result == "left") notAdded($L.l12829);
+            } catch (e: any) {
+                notAdded(e?.message ?? $L.l104);
+            }
+        };
+        input.click();
+    };
+    const mediaFromFiles = () =>
+        $U.dialog.open(PickDialog, {
+            title: $L.l12817,
+            load: async (q: string) =>
+                ((await WorkIq.api.list(q ? { q } : { view: "recent" }))?.items ?? [])
+                    .filter(
+                        (x: any) =>
+                            x.kind != "folder" &&
+                            (WorkIqMedia.insertable(x.name, "video") || WorkIqMedia.insertable(x.name, "audio")),
+                    )
+                    .map((x: any) => ({
+                        label: x.name,
+                        sub: x.location,
+                        icon: "vp:i-[solar--videocamera-record-linear]",
+                        value: x,
+                    })),
+            pick: async (x: any) => {
+                notices.clear();
+                const kind = WorkIqMedia.kind(x.name) as "video" | "audio";
+                const caption = await askCaption(kind);
+                if (caption != null && (await insertMedia(kind, x, caption)) == "failed") notAdded();
             },
         } as any);
     const fileChip = () =>
@@ -1660,6 +1837,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
             url.searchParams.delete("comment");
             history.replaceState(history.state, "", url);
             state.frameKey++;
+            state.media = [];
+            void loadMedia();
             m.redraw();
         }
         if (heading) jumpToHeading(() => (frame?.contentWindow as any)?.wordcraft, heading);
@@ -1695,10 +1874,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         image: () =>
             pickFile("image/png,image/jpeg,image/gif,image/webp", (file, b64) => imageFor(b64, file.name, file.type)),
         imageUrl,
-        media: (kind: "video" | "audio") =>
-            pickFile(kind == "video" ? "video/*" : "audio/*", (file, b64) =>
-                exec(`insert.${kind}`, { data: b64, name: file.name }),
-            ),
+        media: mediaUpload,
+        mediaFromFiles,
         mention,
         fileChip,
         dataChip,
@@ -1712,6 +1889,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     });
     return {
         onremove: () => {
+            gifs.stop();
             link?.disconnect();
             clearInterval(showPoll);
             clearInterval(visualPoll);
@@ -1914,7 +2092,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         <i class="vp:i-[solar--move-to-folder-linear]" />
                                     </button>
                                 )}
-                                {f && rank >= 3 && (
+                                {f && rank >= 3 && (app || !WorkIqMedia.kind(f.name)) && (
                                     <span data-save-state={state.save} title={label()}>
                                         <i
                                             class={
@@ -2022,13 +2200,14 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     {state.openComments > 0 && <b data-count>{state.openComments}</b>}
                                 </button>
                             )}
-                            {f && app && WorkIq.can("workiqAIAssist") && (
+                            {f &&
+                                app &&
+                                WorkIq.can("workiqAIAssist") &&
                                 m(AssistantToggle, {
                                     open: state.panel == "ai",
                                     marks: { "data-ask-pulseiq": "" },
                                     onclick: () => setPanel("ai"),
-                                })
-                            )}
+                                })}
                             {f && rank == 2 && app && (
                                 <button
                                     type="button"
@@ -2233,6 +2412,8 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             <i class="vp:i-[solar--danger-triangle-bold-duotone]" />
                             <b>{state.error}</b>
                         </div>
+                    ) : f && !app && WorkIqMedia.kind(f.name) ? (
+                        m(WorkIqMediaViewer, { file: f })
                     ) : f && !app ? (
                         <div data-workiq-empty>
                             <i class={WorkIq.kindIcon[f.kind]} />
@@ -2253,6 +2434,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                         </div>
                     ) : f && app ? (
                         <div data-editor-body>
+                            {app == "wordcraft" && m(DocMediaStrip, { items: state.media })}
                             {app == "wordcraft" &&
                                 canvasOn() &&
                                 (state.tabsOpen
@@ -2283,11 +2465,15 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                     <iframe
                                         key={`${state.frameKey}:${state.tab ?? ""}`}
                                         title={f.name}
-                                        onload={(e: Event) =>
+                                        onload={(e: Event) => {
+                                            const loaded = e.target as HTMLIFrameElement;
+                                            // before the document is drawn, so GIFs inside it can play
+                                            if (app == "wordcraft" && loaded.contentWindow)
+                                                gifs.attach(loaded.contentWindow);
                                             // viewers: read-only, no download; commenters (not PDFs, which annotate with the mouse): read-only + Add comment
-                                            (rank < 2 || (rank == 2 && app != "pdfcraft") || state.mode == "viewing") &&
-                                            WorkIq.guardViewOnly(e.target as HTMLIFrameElement, blockedNudge, rank < 2)
-                                        }
+                                            if (rank < 2 || (rank == 2 && app != "pdfcraft") || state.mode == "viewing")
+                                                WorkIq.guardViewOnly(loaded, blockedNudge, rank < 2);
+                                        }}
                                         src={WorkIq.editorSrc(app, $V.user.me?.name)}
                                         allow="fullscreen; clipboard-read; clipboard-write"
                                         oncreate={({ dom }) => {
@@ -2341,6 +2527,16 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                         }}
                                     />,
                                 ]}
+                                {app == "wordcraft" && gifs.animated() && (
+                                    <button type="button" data-gif-toggle onclick={gifs.toggle}>
+                                        <i
+                                            class={
+                                                gifs.paused() ? "vp:i-[solar--play-bold]" : "vp:i-[solar--pause-bold]"
+                                            }
+                                        />
+                                        {gifs.paused() ? $L.l12838 : $L.l6839}
+                                    </button>
+                                )}
                                 {app == "gridcraft" && state.visuals.length > 0 && (
                                     <button
                                         type="button"

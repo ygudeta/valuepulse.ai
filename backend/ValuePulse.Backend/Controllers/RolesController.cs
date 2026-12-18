@@ -145,6 +145,7 @@ namespace ValuePulse.Backend.API.Controllers
             if (DirectoryGuard.IsBuiltInRole(payload.Name)) return Deny($"\"{payload.Name!.Trim()}\" is the name of a built-in role. Choose another name.");
             var missing = DirectoryGuard.Missing(User, payload.Scopes);
             if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));
+            if (AgentRules.IsAgentRole(payload.Name) && AgentRules.Forbidden(payload.Scopes).Count > 0) return Deny(AgentRoleAdminMessage);
             var roleDb = new RoleDB
             {
                 CompanyId = _currentUser.CompanyId,
@@ -179,6 +180,7 @@ namespace ValuePulse.Backend.API.Controllers
             if (missingNow.Count > 0) return Deny($"You can't edit the \"{roleDb.Name}\" role: it has permissions you don't hold.");
             var missing = DirectoryGuard.Missing(User, payload.Scopes);
             if (missing.Count > 0) return Deny(DirectoryGuard.EscalationMessage(missing));
+            if (await AgentRoleProblemAsync(roleDb, payload) is { } agentProblem) return Deny(agentProblem);
             var lockout = await _guard.LockoutReasonAsync(_currentUser.CompanyId, roleChange: (rid, sc) => rid == id ? (payload.Scopes ?? new()) : sc);
             if (lockout != null) return Deny(lockout);
             if (DirectoryGuard.IsBuiltInRole(roleDb.Name) && !string.Equals((payload.Name ?? "").Trim(), roleDb.Name, StringComparison.Ordinal))
@@ -200,6 +202,33 @@ namespace ValuePulse.Backend.API.Controllers
                 Data = MapRoleDbToFull(roleDb, memberCount)
             };
             return Ok(response);
+        }
+
+        private const string AgentRoleAdminMessage = "Agent roles can't administer users, roles or the company.";
+
+        /// <summary>
+        /// An agent role never administers, and a rename can't move a role across the "Agent · " line while the wrong
+        /// kind of account holds it: people never hold agent roles, agents hold nothing else.
+        /// </summary>
+        private async Task<string?> AgentRoleProblemAsync(RoleDB role, RoleCreatePayload payload)
+        {
+            var becomesAgent = AgentRules.IsAgentRole(payload.Name);
+            if (becomesAgent && AgentRules.Forbidden(payload.Scopes).Count > 0) return AgentRoleAdminMessage;
+            if (becomesAgent == AgentRules.IsAgentRole(role.Name)) return null;
+
+            var company = _currentUser.CompanyId;
+            var holders = _context.Users.AsNoTracking().Where(u => u.CompanyId == company && u.Status != "deleted");
+            bool Wrong(List<UserDB> users) => users.Any(u => AgentRules.IsAgent(u) != becomesAgent);
+            var wrong = Wrong(await holders.Where(u => u.RoleId == role.Id).ToListAsync());
+            if (!wrong) // people can also hold it as an additional role
+            {
+                var extra = await HttpContext.RequestServices.GetRequiredService<UserPermissionExtrasService>().HoldersOfRoleAsync(company, role.Id);
+                wrong = Wrong(await holders.Where(u => extra.Contains(u.Id)).ToListAsync());
+            }
+            if (!wrong) return null;
+            return becomesAgent
+                ? $"\"{role.Name}\" can't become an agent role while people hold it. Move them to another role first."
+                : $"\"{role.Name}\" must stay an agent role while AI agents hold it. Give them another agent role first.";
         }
 
         [HttpDelete]
@@ -258,6 +287,7 @@ namespace ValuePulse.Backend.API.Controllers
             var userIds = payload.Users.Select(long.Parse).ToList();
             var usersToUpdate = await _context.Users.Where(u => userIds.Contains(u.Id) && u.CompanyId == _currentUser.CompanyId).ToListAsync();
             if (usersToUpdate.Count != userIds.Count) return BadRequest("One or more user IDs were not found.");
+            if (usersToUpdate.Any(ValuePulse.Backend.API.Services.Auth.AgentRules.IsAgent)) return Deny("An AI agent's role is set under Access management → Agents.");
             // moving someone out of a role above you is not yours to do either
             var currentRoles = usersToUpdate.Select(u => u.RoleId).Distinct().ToList();
             foreach (var cr in await _context.Roles.AsNoTracking().Where(r => currentRoles.Contains(r.Id)).ToListAsync())

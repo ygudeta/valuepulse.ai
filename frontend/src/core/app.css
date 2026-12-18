@@ -9,6 +9,7 @@
 @import "../styles/aimodels.css";
 @import "../styles/auth.css";
 @import "../styles/bi.css";
+@import "../styles/work.css";
 @import "../styles/workiq.css";
 @import "../styles/collab.css";
 @import "../styles/company.css";
@@ -22,5 +23,6 @@
 @import "../styles/datasets.css";
 @import "../styles/repositories.css";
 @import "../styles/roles.css";
+@import "../styles/sandboxes.css";
 @import "../styles/users.css";
 @import "../styles/workflows.css";

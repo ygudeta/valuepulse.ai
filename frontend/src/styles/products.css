@@ -3097,7 +3097,8 @@
         }
     }
     > nav {
-        @apply vp:px-5;
+        /* the dialog lets every child shrink and scroll; a long list must not squeeze the tabs away */
+        @apply vp:shrink-0! vp:grow-0! vp:px-5;
     }
     > [data-body] {
         @apply vp:grid vp:content-start vp:gap-3 vp:px-5 vp:pt-3 vp:pb-5;
@@ -3397,5 +3398,54 @@
     }
     & > p {
         @apply vp:text-sm vp:text-base-content/70;
+    }
+}
+
+/* Answer quality insights (owners of a data product) */
+.ProductAnswerInsights {
+    @apply vp:flex vp:flex-col vp:gap-4 vp:p-1;
+    & h4 {
+        @apply vp:text-sm vp:font-semibold vp:mb-1;
+    }
+    & [data-insights-intro],
+    & [data-insights-empty] {
+        @apply vp:text-sm vp:text-base-content/70;
+    }
+    /* the active period is filled, not only aria-pressed */
+    & [data-insights-period] > button[aria-pressed="true"] {
+        @apply vp:bg-primary vp:text-primary-content vp:border-primary;
+    }
+    & [data-insights-totals] {
+        @apply vp:flex vp:flex-wrap vp:gap-4 vp:text-sm;
+    }
+    & [data-insights-list] > li {
+        @apply vp:flex vp:items-start vp:justify-between vp:gap-3 vp:border-b vp:border-base-content/10 vp:py-2;
+        & > span {
+            @apply vp:flex vp:flex-col vp:min-w-0;
+        }
+        & small {
+            @apply vp:text-xs vp:text-base-content/70;
+        }
+        & q {
+            @apply vp:text-sm vp:italic;
+        }
+    }
+    & [data-glossary-draft] {
+        @apply vp:mt-2 vp:flex vp:flex-col vp:gap-2 vp:rounded-md vp:border vp:border-base-content/20 vp:p-3;
+        & > div {
+            @apply vp:flex vp:justify-end vp:gap-2;
+        }
+    }
+    & [data-insights-trend] {
+        @apply vp:flex vp:flex-wrap vp:items-end vp:gap-1;
+        & li {
+            @apply vp:flex vp:flex-col vp:items-center;
+        }
+        & [data-bar] {
+            @apply vp:block vp:w-4 vp:rounded-sm vp:bg-primary;
+        }
+        & small {
+            @apply vp:text-[10px];
+        }
     }
 }

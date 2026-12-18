@@ -158,10 +158,37 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public List<string> ResolvedConceptLabels { get; set; } = new();
         /// <summary>What the current answer measures and assumes (set by SQL generation, coverage filled after it runs).</summary>
         public AnswerBasis? AnswerBasis { get; set; }
+        /// <summary>The number of a one-row, one-cell numeric answer (a KPI such as COUNT(*)), read from the result itself; null otherwise. Kept apart from AnswerBasis, which is absent when the SQL step gave no basis.</summary>
+        public double? ResultSingleValue { get; set; }
+        /// <summary>Rows of the answer's result as it was read (null when no result was read).</summary>
+        public int? ResultRows { get; set; }
+        /// <summary>The result's numeric measure columns (not ids, years or codes) and their first values, read from the result itself for the number popover.</summary>
+        public List<string> ResultMeasureColumns { get; set; } = new();
+        public List<double> ResultMeasureValues { get; set; } = new();
+        private IList<string>? _resultColumns;
+        private IReadOnlyList<IReadOnlyList<object?>>? _resultData;
+
+        /// <summary>Every measure cell of the result with its column and row, without the columns the reader may not see.</summary>
+        public List<global::ValuePulse.Backend.API.Hubs.Mapper.ProvenanceColumnDto> VisibleCells(IEnumerable<string> hidden) =>
+            AnswerProvenanceBuilder.CellsOf(_resultColumns, _resultData, hidden);
+
+        /// <summary>Keeps what the number popover needs from a result just read (both SQL engines call this).</summary>
+        public void NoteResult(IList<string>? columns, IReadOnlyList<IReadOnlyList<object?>>? rows)
+        {
+            ResultRows = rows?.Count;
+            ResultSingleValue = rows is { Count: 1 } && rows[0] is { Count: 1 } only
+                && double.TryParse(only[0]?.ToString()?.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var one)
+                ? one : null;
+            (ResultMeasureColumns, ResultMeasureValues) = AnswerProvenanceBuilder.MeasuresOf(columns, rows);
+            (_resultColumns, _resultData) = (columns, rows);
+        }
+
         /// <summary>Answer mode for the current question: null (one query) or "research" (deep research).</summary>
         public string? Mode { get; set; }
         /// <summary>"Certified sources only" applies to the current question (company setting and chat toggle, resolved by the hub).</summary>
         public bool CertifiedOnly { get; set; }
+        /// <summary>"Certified sources only": this answer's SQL, tables and metrics passed the certified check after the query ran.</summary>
+        public bool CertifiedChecked { get; set; }
         /// <summary>True for a benchmark run: the answer is not saved as a thread.</summary>
         public bool SkipPersist { get; set; }
         public bool AreRelationshipsInfered { get; set; } = false;
@@ -260,6 +287,9 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public QueryModel? Result { get; set; }
         public string? Dialect { get; set; }
         public string? LastExecutedSql { get; set; }
+        /// <summary>The user question that produced <see cref="LastExecutedSql"/> via the SQL engine path; lets a follow-up
+        /// check the SQL came from the immediately preceding user turn before carrying its filters.</summary>
+        public string? LastExecutedSqlQuestion { get; set; }
     }
 
     public class PendingAction

@@ -264,25 +264,68 @@ export const spokenText = (response: any) => {
     return text;
 };
 
-export const speak = (text: string, then?: () => void) => {
+/**
+ * Caption for every spoken agent line: an "AI voice" label plus the words being said, so a listener (or a recording
+ * of the screen) always knows the voice is synthetic and can read it. Plain DOM, text only, announced politely.
+ */
+export const AI_VOICE_CAPTION_ID = "ai-voice-caption";
+export const showAiVoiceCaption = (text: string) => {
+    hideAiVoiceCaption();
+    if (typeof document == "undefined" || !text) return;
+    const box = document.createElement("div");
+    box.id = AI_VOICE_CAPTION_ID;
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-live", "polite");
+    const tag = document.createElement("strong");
+    tag.textContent = "AI voice";
+    const words = document.createElement("span");
+    words.textContent = text.length > 240 ? text.slice(0, 240) + "…" : text;
+    box.append(tag, words);
+    document.body.appendChild(box);
+};
+export const hideAiVoiceCaption = () => {
+    if (typeof document != "undefined") document.getElementById(AI_VOICE_CAPTION_ID)?.remove();
+};
+
+/** The same label and caption for engine audio: attach to an <audio> element (or an Audio object) playing `text`. */
+export const aiVoiceAudio = (text: string) => ({
+    onplay: () => showAiVoiceCaption(text),
+    onpause: hideAiVoiceCaption,
+    onended: hideAiVoiceCaption,
+});
+
+/** The browser-voice line spoken last. */
+let utterance: SpeechSynthesisUtterance | null = null;
+
+/** localOnly: use only voices that run on this device, so the text is not sent to a browser vendor. */
+export const speak = (text: string, then?: () => void, localOnly = false) => {
     if (!canSpeak() || !text) return then?.();
     speechSynthesis.cancel();
+    showAiVoiceCaption(text);
     const u = new SpeechSynthesisUtterance(text);
     u.lang = navigator.language || "en-US";
     u.rate = 1.04;
-    const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(u.lang.split("-")[0]));
+    const voices = speechSynthesis.getVoices().filter((v) => (!localOnly || v.localService) && v.lang.startsWith(u.lang.split("-")[0]));
     u.voice = voices.find((v) => /natural|neural|premium|enhanced|samantha|google/i.test(v.name)) ?? voices[0] ?? null;
+    // no voice on this device: stay silent (the caption still shows the words) rather than use a network voice
+    if (localOnly && !u.voice) return then?.();
     voice.phase = "speaking";
     u.onend = u.onerror = () => {
-        if (voice.phase == "speaking") voice.phase = "idle";
+        // a line cancelled by the next one reports its end late: the caption on screen then belongs to that next line
+        if (utterance === u) {
+            hideAiVoiceCaption();
+            if (voice.phase == "speaking") voice.phase = "idle";
+        }
         redraw();
         then?.();
     };
+    utterance = u;
     speechSynthesis.speak(u);
     redraw();
 };
 
 export const speakStop = () => {
+    hideAiVoiceCaption();
     if (canSpeak() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
     if (voice.phase == "speaking") voice.phase = "idle";
 };

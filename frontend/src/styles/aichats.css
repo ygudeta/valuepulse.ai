@@ -148,8 +148,8 @@
                 }
                 [data-kpi-top] {
                     @apply vp:flex vp:flex-wrap vp:justify-between vp:gap-2;
-                    /* Symbol */
-                    span {
+                    /* Symbol (direct child only: the traceable-number wrapper is a span too and must not get the symbol's size and mask) */
+                    & > span {
                         @apply vp:mask vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:mask-squircle vp:text-2xl;
                     }
                     /* Count */
@@ -364,7 +364,7 @@
             }
             /** Reset & Custom */
             [data-chunk-chart] :not([data-expander-full]) .ChartBoard,
-            [data-chunk-table] :not([data-expander-full]) > div,
+            [data-chunk-table] :not([data-expander-full]) > div:not([data-traceable-popover]),
             [data-chunk-lineage] :not([data-expander-full]) .RepositoryLineage,
             [data-chunk-sql] :not([data-expander-full]) .SyntaxHighlighter,
             [data-chunk-map] :not([data-expander-full]) .MapBoard {
@@ -2080,5 +2080,116 @@
     }
     & > details > ol {
         @apply vp:mt-1 vp:ml-5 vp:list-decimal vp:space-y-0.5;
+    }
+}
+
+/** A KPI headline: the wrapper adds no box of its own, so the tile lays out as it did before (the number stays a direct
+    flex item of its row and is not measured or clipped differently) */
+[data-kpi-top] > div > [data-traceable] {
+    display: contents;
+}
+
+/** Traceable numbers: a number that shows where it came from (hover, focus or tap) */
+[data-traceable] {
+    display: inline-block;
+    [data-traceable-number] {
+        white-space: nowrap;
+        cursor: help;
+        border-radius: 0.25rem;
+        text-decoration: underline dotted;
+        text-underline-offset: 3px;
+        text-decoration-color: color-mix(in oklab, var(--color-base-content) 45%, transparent);
+        &:focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: 2px;
+        }
+    }
+    [data-traceable-popover] {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        overflow: visible;
+        z-index: 60;
+        box-sizing: border-box;
+        width: 20rem;
+        max-width: calc(100vw - 1rem);
+        padding: 0.75rem 0.875rem;
+        border-radius: 0.75rem;
+        border: 1px solid color-mix(in oklab, var(--color-base-content) 20%, transparent);
+        background: var(--color-base-100);
+        color: var(--color-base-content);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+        font-size: 0.8125rem;
+        font-weight: 400;
+        font-stretch: normal;
+        line-height: 1.35;
+        text-align: left;
+        /* the popover sits inside KPI tiles whose span/size rules must not leak in */
+        span {
+            display: block !important;
+            width: auto !important;
+            height: auto !important;
+            mask: none !important;
+            font-size: inherit !important;
+            font-stretch: inherit !important;
+        }
+        text-decoration: none;
+        white-space: normal;
+        cursor: auto;
+        > b {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+        dl {
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            gap: 0.25rem 0.75rem;
+            margin: 0;
+        }
+        /* the summary text's prose styles space and embolden dt/dd: inside the popover they would break the rows */
+        dt {
+            margin: 0;
+            font-weight: 400;
+            color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+        }
+        dd {
+            margin: 0;
+            padding: 0;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            span {
+                display: block;
+            }
+            &[data-known="false"] {
+                font-style: italic;
+                color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+            }
+        }
+        p {
+            display: flex;
+            gap: 1rem;
+            margin: 0.625rem 0 0;
+        }
+        button[data-link] {
+            color: var(--color-primary);
+            text-decoration: underline;
+            font-weight: 500;
+            cursor: pointer;
+            &:focus-visible {
+                outline: 2px solid var(--color-primary);
+                outline-offset: 2px;
+            }
+        }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        [data-traceable-popover] {
+            animation: vp-trace-in 120ms ease-out;
+        }
+    }
+}
+@keyframes vp-trace-in {
+    from {
+        opacity: 0;
     }
 }

@@ -16,7 +16,7 @@ The audit log records every access and change in the company: who did it (a pers
 2. Narrow the list with the filters:
    - **From** and **To** dates.
    - **Anyone**: pick a person or an integration (integrations show "(Integration)" after their name).
-   - **Any channel**: for example `ui`, `api`, `chat`, `mcp`, `job` or `promotion`.
+   - **Any channel**: for example `ui`, `api`, `chat`, `mcp`, `job`, `promotion` or `cli`.
    - **Any kind**: the type of resource.
    - **Any outcome**: **Allowed** or **Denied**.
    - **Search actions, resources, details, IP**.
@@ -36,6 +36,12 @@ Select **Download CSV** to save the events that match your filters.
 - To find blocked attempts on a data product: set **Any outcome** to **Denied** and search for the product name.
 - To review a provider support visit: look for rows where **Who** shows **Provider support**.
 - To check a promotion between environments: set **Any channel** to `promotion`. Exports and applies are recorded as `promotion.export` and `promotion.apply`.
+
+- To see what an AI agent did on a command line: set **Any channel** to `cli`. Each command, file change and blocked attempt is one row, with the command or file path in **Detail**. Blocked attempts show as **Denied**.
+
+## Command-line activity of AI agents
+
+Agents that work outside ValuePulse, for example in a coding tool, can report what they did to `POST /audit/agent-activity`. An agent can report only for itself, signed in with its own account. The events are what the agent's runner reported, not something ValuePulse observed. Passwords, tokens and keys are removed, and file contents and command output are never stored.
 
 ## Related
 

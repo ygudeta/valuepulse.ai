@@ -2,8 +2,11 @@ using System.Text.Json.Nodes;
 
 namespace ValuePulse.Backend.API.Services.Mcp;
 
-/// <summary>What the catalogue says about one tool besides its schema: where it lives, whether it writes, what the role needs.</summary>
-public sealed record AgentToolMeta(string Module, bool Write, string? Scope);
+/// <summary>
+/// What the catalogue says about one tool besides its schema: where it lives, whether it writes, and every role permission
+/// (module:permission) its handler checks. Empty: the tool needs no role permission. Null: unknown, so never shown usable.
+/// </summary>
+public sealed record AgentToolMeta(string Module, bool Write, IReadOnlyList<string>? Scopes);
 
 /// <summary>
 /// The one list of tools for both doors (POST /mcp and /api/agent-tools): the tools added with the cross-module tool set
@@ -58,53 +61,85 @@ public static class AgentToolCatalogue
 
     public static bool IsNew(string? name) => name != null && NewNames.Contains(name);
 
+    private static AgentToolMeta M(string module, bool write, params string[] scopes) => new(module, write, scopes);
+
+    /// <summary>
+    /// Per tool, every role permission its handler checks before it does anything (module:permission), so the Tools panel
+    /// says what a call would. A tool that needs no role permission (the vault: access is per secret, granted by its owner)
+    /// has an empty list. Keep this in step with the handler: OntologyMcpController (and .Drawings), AgentToolService,
+    /// AgentContentService, WorkTrackerService.ActorAsync, VaultService.
+    /// </summary>
     private static readonly Dictionary<string, AgentToolMeta> Meta = new()
     {
-        ["search_glossary"] = new("Catalog", false, "products:productsList"),
-        ["search_kpis"] = new("Catalog", false, "repositories:repositoryDetailsRead"),
-        ["get_lineage"] = new("Catalog", false, "products:productLineageRead"),
-        ["get_certification"] = new("Catalog", false, "products:productOntologyRead"),
-        ["run_query"] = new("Data", false, "products:productQuery"),
-        ["list_dashboard_tiles"] = new("PulseBI", false, "bi:biBoardDetailsRead"),
-        ["get_tile_data"] = new("PulseBI", false, "bi:biBoardDetailsRead"),
-        ["read_document"] = new("WorkIQ", false, "workiq:workiqAccess"),
-        ["list_channels"] = new("CollabIQ", false, "collabiq:collabAccess"),
-        ["post_message"] = new("CollabIQ", true, "collabiq:collabAccess"),
-        ["list_products"] = new("Catalog", false, "products:productOntologyRead"),
-        ["describe_ontology"] = new("Catalog", false, "products:productOntologyRead"),
-        ["get_rows"] = new("Data", false, "products:productQuery"),
-        ["ask"] = new("Data", false, "products:productQuery"),
-        ["list_scenarios"] = new("DecisionIQ", false, "products:productOntologyRead"),
-        ["run_scenario"] = new("DecisionIQ", false, "products:productQuery"),
-        ["create_scenario"] = new("DecisionIQ", true, "products:productQuery"),
-        ["request_action"] = new("Data", true, "products:productQuery"),
-        ["create_dashboard"] = new("PulseBI", true, "bi:biBoardCreate"),
-        ["create_document"] = new("WorkIQ", true, "workiq:workiqFileCreate"),
-        ["create_deck"] = new("WorkIQ", true, "workiq:workiqFileCreate"),
-        ["create_wiki_page"] = new("WorkIQ", true, "workiq:workiqFileCreate"),
-        ["update_document"] = new("WorkIQ", true, "workiq:workiqFileCreate"),
-        ["list_secrets"] = new("Vault", false, null),
-        ["request_secret_access"] = new("Vault", true, null),
+        // AgentToolService
+        ["search_glossary"] = M("Catalog", false, "products:productsList"),
+        ["search_kpis"] = M("Catalog", false, "repositories:repositoryDetailsRead"),
+        ["get_lineage"] = M("Catalog", false, "products:productLineageRead"),
+        ["get_certification"] = M("Catalog", false, "products:productOntologyRead"),
+        ["run_query"] = M("Data", false, "products:productQuery"),
+        ["list_dashboard_tiles"] = M("PulseBI", false, "bi:biBoardDetailsRead"),
+        ["get_tile_data"] = M("PulseBI", false, "bi:biBoardDetailsRead", "products:productQuery"),
+        ["read_document"] = M("WorkIQ", false, "workiq:workiqAccess"),
+        ["list_channels"] = M("CollabIQ", false, "collabiq:collabAccess"),
+        ["post_message"] = M("CollabIQ", true, "collabiq:collabAccess"),
+        // OntologyMcpController
+        ["list_products"] = M("Catalog", false, "products:productOntologyRead"),
+        ["describe_ontology"] = M("Catalog", false, "products:productOntologyRead"),
+        ["get_rows"] = M("Data", false, "products:productQuery"),
+        ["ask"] = M("Data", false, "products:productQuery"),
+        ["list_scenarios"] = M("DecisionIQ", false, "products:productOntologyRead"),
+        ["run_scenario"] = M("DecisionIQ", false, "products:productQuery"),
+        ["create_scenario"] = M("DecisionIQ", true, "products:productOntologyRead", "products:productQuery"),
+        ["request_action"] = M("Data", true, "products:productQuery"),
+        ["create_dashboard"] = M("PulseBI", true, "products:productQuery", "bi:biBoardCreate"),
+        // AgentContentService (an agent's documents, decks and wiki pages)
+        ["create_document"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
+        ["create_deck"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
+        ["create_wiki_page"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
+        ["update_document"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
+        // OntologyMcpController.Drawings
+        ["create_drawing"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
+        ["get_drawing"] = M("WorkIQ", false, "workiq:workiqAccess"),
+        ["update_drawing"] = M("WorkIQ", true, "workiq:workiqAccess"),
+        ["comment_drawing"] = M("WorkIQ", true, "workiq:workiqAccess"),
+        ["export_drawing"] = M("WorkIQ", false, "workiq:workiqAccess"),
+        // WorkTrackerService: reading needs work:read, changing needs work:read and work:write
+        ["list_work_items"] = M("WorkTracker", false, "work:read"),
+        ["create_work_item"] = M("WorkTracker", true, "work:read", "work:write"),
+        ["update_work_item"] = M("WorkTracker", true, "work:read", "work:write"),
+        ["comment_work_item"] = M("WorkTracker", true, "work:read", "work:write"),
+        // VaultService: no role permission; what an agent sees and gets is per secret, granted by its owner
+        ["list_secrets"] = M("Vault", false),
+        ["request_secret_access"] = M("Vault", true),
     };
 
-    /// <summary>Module, read/write and the role permission a tool needs (work items and drawings are named by prefix).</summary>
+    /// <summary>The reason shown for a tool the catalogue has no permission mapping for: it is never shown as usable.</summary>
+    public const string UnknownPermission = "unknown permission"; // the panel shows "Not available: unknown permission"
+
+    /// <summary>Whether the catalogue knows which role permissions a tool needs.</summary>
+    public static bool IsMapped(string name) => Meta.ContainsKey(name);
+
+    /// <summary>Module, read/write and the role permissions a tool needs. An unmapped tool has no scopes (null): it fails closed.</summary>
     public static AgentToolMeta MetaFor(string name)
     {
         if (Meta.TryGetValue(name, out var m)) return m;
         var write = name.StartsWith("create_") || name.StartsWith("update_") || name.StartsWith("comment_");
-        if (name.EndsWith("_drawing")) return new("WorkIQ", write, "workiq:workiqAccess");
-        if (name.EndsWith("_work_item") || name == "list_work_items") return new("WorkTracker", write, null);
         return new("Other", write, null);
     }
 
-    /// <summary>"usable", or why not, for a role holding these permissions (module → permission keys).</summary>
+    /// <summary>
+    /// null when a role holding these permissions (module → permission keys) can call the tool, otherwise why not: the
+    /// permissions it lacks, or <see cref="UnknownPermission"/> for a tool without a mapping.
+    /// </summary>
     public static string? Unavailable(string name, IReadOnlyDictionary<string, List<string>>? roleScopes)
     {
-        var scope = MetaFor(name).Scope;
-        if (scope == null) return null;
-        var (module, permission) = (scope.Split(':')[0], scope.Split(':')[1]);
-        return roleScopes != null && roleScopes.TryGetValue(module, out var perms) && perms.Contains(permission)
-            ? null
-            : $"the agent's role does not include {permission}";
+        var scopes = MetaFor(name).Scopes;
+        if (scopes == null) return UnknownPermission;
+        var missing = scopes.Where(s =>
+        {
+            var (module, permission) = (s.Split(':')[0], s.Split(':')[1]);
+            return !(roleScopes != null && roleScopes.TryGetValue(module, out var perms) && perms.Contains(permission));
+        }).Select(s => s.Split(':')[1]).ToList();
+        return missing.Count == 0 ? null : $"the agent's role does not include {string.Join(" or ", missing)}";
     }
 }

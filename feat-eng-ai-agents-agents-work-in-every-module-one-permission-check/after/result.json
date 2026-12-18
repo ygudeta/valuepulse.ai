@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/access/agents/116",
+  "/access/audit",
+  "/developers/agent-tools",
+  "/workiq/file/53f9a250-ba7e-415c-9614-4267724798ea",
+  "/collab",
+  "/collab/chat"
+ ],
+ "a11y": [
+  {
+   "name": "agent-tools-reference",
+   "selector": "[data-agent-tools-reference]",
+   "violations": [],
+   "passes": 10
+  }
+ ],
+ "seconds": 60.3,
+ "steps": [
+  "Developer connects the agent: initialize and list the tools",
+  "The agent finds data: glossary, KPIs, lineage and certification",
+  "The agent queries the data read-only; a long result is cut and says so",
+  "The agent reads dashboard tiles",
+  "The agent writes a document and reads it back",
+  "The agent reports to a channel it belongs to; another channel refuses it",
+  "Admin opens the agent page and its Tools panel",
+  "Admin opens the audit log: one row per call, refusals with their reason",
+  "The API reference page, generated from the same catalogue",
+  "The document is in WorkIQ",
+  "The agent's post is in CollabIQ, with the agent badge"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "07-tools-panel.png",
+  "08-audit-log.png",
+  "08-audit-refusal.png",
+  "09-api-reference.png",
+  "10-document.png",
+  "11-collab-channel.png"
+ ]
+}

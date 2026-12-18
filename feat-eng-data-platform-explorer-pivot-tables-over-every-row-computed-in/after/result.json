@@ -1,0 +1,68 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/explorer"
+ ],
+ "a11y": [
+  {
+   "name": "pivot",
+   "selector": "[data-pivot]",
+   "violations": [],
+   "passes": 1
+  }
+ ],
+ "seconds": 109.5,
+ "steps": [
+  "Open Explorer on the Snowflake CUSTOMERS table",
+  "A small result is pivoted in the browser by DuckDB, with no request to the source",
+  "Run the whole table with a 1,000 row limit, so most rows stay in the warehouse",
+  "Choose Pivot beside Results",
+  "Add Region to Rows, Market segment to Columns and count, sum and average to Values",
+  "Check the totals against a hand-written GROUP BY on Snowflake",
+  "Open the Postgres Formula 1 query and run the results table with the same 1,000 row limit",
+  "Rank in Rows (some results have no rank), with every aggregate in Values",
+  "The blank rank is its own group, and the grand total equals a hand-written GROUP BY",
+  "Sort by the sum of points, largest first",
+  "Show the SQL that ran in the source",
+  "The read-only check is kept: a write statement as the source is refused, nothing runs",
+  "Open a cell: the rows behind the grand total of Count of rows",
+  "Run every result with its race date (a real date column): dates grouped by year, with round inside each year",
+  "The same dates by quarter",
+  "Group by month, then back to year for the hand-written comparison",
+  "Year and round in Rows: subtotals for each year, then collapse and expand groups",
+  "Race id in Columns: more than 200 values, so a message with the count, the cap and fixes",
+  "Choose the fix: top 20 and Other",
+  "An agent changes the layout: the history shows what changed, and one Undo restores the layout",
+  "Accessibility scan of the Pivot view",
+  "Export the pivot to XLSX",
+  "The layout is saved with the query: reload, reopen and run again"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-browser-pivot.png",
+  "03-results-limited.png",
+  "04-pivot-empty.png",
+  "05-snowflake-pivot.png",
+  "08-postgres-pivot.png",
+  "09-postgres-blank-and-totals.png",
+  "10-sorted.png",
+  "11-show-sql.png",
+  "13-cell-rows.png",
+  "14-dates-by-year.png",
+  "15-dates-by-quarter.png",
+  "16-dates-by-month.png",
+  "17-collapsed.png",
+  "17-one-expanded.png",
+  "17-subtotals.png",
+  "18-column-cap.png",
+  "19-cap-fixed.png",
+  "20-agent-change-history.png",
+  "20-agent-change-undone.png",
+  "22-exported.png",
+  "23-layout-restored.png"
+ ]
+}

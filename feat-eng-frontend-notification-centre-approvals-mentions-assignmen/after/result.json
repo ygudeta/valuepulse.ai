@@ -5,7 +5,7 @@
   "/",
   "/collab/chat",
   "/notifications",
-  "/approvals/6",
+  "/approvals/9",
   "/jobs"
  ],
  "a11y": [
@@ -22,7 +22,7 @@
    "passes": 12
   }
  ],
- "seconds": 150.8,
+ "seconds": 133.6,
  "steps": [
   "Open the home page as the owner",
   "The bell shows no number when nothing is unread",

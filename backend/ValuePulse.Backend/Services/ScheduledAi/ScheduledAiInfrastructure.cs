@@ -179,7 +179,7 @@ public class OrchestratorScheduledAiAnswerer : IScheduledAiAnswerer
 }
 
 /// <summary>Delivery with the existing CollabIQ services: channel posts, direct messages and in-platform mail.</summary>
-public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
+public class CollabScheduledAiDelivery : IScheduledAiDelivery
 {
     private readonly CollabChatService _chat;
     private readonly CollabMailService _mail;
@@ -188,7 +188,7 @@ public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
     public CollabScheduledAiDelivery(CollabChatService chat, CollabMailService mail, AppDbContext db, IConfiguration cfg)
     { _chat = chat; _mail = mail; _db = db; _cfg = cfg; }
 
-    private string TaskUrl(ScheduledAiTaskDoc t) => $"{(_cfg["Collab:AppUrl"] ?? "https://localhost:7771").TrimEnd('/')}/?scheduled={t.Key}";
+    private string TaskUrl(ScheduledAiTaskDoc t) => ScheduledAiRules.TaskUrl(_cfg?["Collab:AppUrl"], t.Key);
 
     public async Task ValidateAsync(ScheduledAiTaskDoc t, CancellationToken ct)
     {
@@ -207,18 +207,22 @@ public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
         t.DestName = $"{name} ({(t.DestKind == "dm" ? "direct message" : "mail")})";
     }
 
+    /// <summary>
+    /// The person a direct message or mail goes to. A channel names nobody: what may be posted there follows the
+    /// creator's access and their right to post in it (checked here), not each member's PulseIQ permission.
+    /// </summary>
     public async Task<List<long>> AudienceAsync(ScheduledAiTaskDoc t, CancellationToken ct)
     {
         if (t.DestKind != "channel") return t.PersonId is long p ? new() { p } : new();
         if (!Guid.TryParse(t.ChannelId, out var id)) throw new CollabDeliveryException("The destination no longer exists.");
         // the creator must still be able to post there (a private channel they left, a deleted one)
-        var channels = await _chat.ChannelsAsync(t.CompanyId, t.CreatedById, ct);
-        if (!channels.Select(c => JsonSerializer.SerializeToElement(c)).Any(c => c.GetProperty("id").GetGuid() == id))
+        if (!await CreatorCanPostAsync(t, id, ct))
             throw new CollabDeliveryException("The person who set this up can no longer post in that channel.");
-        var members = await _db.CollabChannelMembers.AsNoTracking().Where(m => m.ChannelId == id).Select(m => m.UserId).ToListAsync(ct);
-        return await _db.Users.AsNoTracking().Where(u => members.Contains(u.Id) && u.CompanyId == t.CompanyId && u.Kind != "service" && u.Kind != "support" && u.Status == "active")
-            .Select(u => u.Id).ToListAsync(ct);
+        return new();
     }
+
+    protected virtual async Task<bool> CreatorCanPostAsync(ScheduledAiTaskDoc t, Guid channelId, CancellationToken ct) =>
+        (await _chat.ChannelsAsync(t.CompanyId, t.CreatedById, ct)).Select(c => JsonSerializer.SerializeToElement(c)).Any(c => c.GetProperty("id").GetGuid() == channelId);
 
     public async Task<string> DeliverAsync(ScheduledAiTaskDoc t, ScheduledAiAnswer a, DateTime at, double? value, bool condition, CancellationToken ct)
     {
@@ -237,8 +241,9 @@ public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
                 }
                 default:
                 {
-                    var to = await BoxAsync(t.CompanyId, t.PersonId!.Value, ct) ?? throw new CollabDeliveryException("The person has no mailbox.");
-                    if (await BoxAsync(t.CompanyId, t.CreatedById, ct) == null) throw new CollabDeliveryException("The sender has no mailbox.");
+                    // an existing mailbox only: a background run never creates one for anybody
+                    var to = await MailAddressAsync(t.CompanyId, t.PersonId!.Value, ct) ?? throw new CollabDeliveryException("Not sent: the person has no CollabIQ mailbox.");
+                    if (await MailAddressAsync(t.CompanyId, t.CreatedById, ct) == null) throw new CollabDeliveryException("Not sent: the person who set this up has no CollabIQ mailbox. Open Mail once to set it up.");
                     await _mail.SendAsync(t.CompanyId, t.CreatedById, new CollabSendInput { To = new() { to }, Subject = $"{t.Name} · scheduled PulseIQ answer", Html = ScheduledAiRules.Html(t, a, at, TaskUrl(t)) }, ct);
                     return $"Mailed to {t.DestName}";
                 }
@@ -248,11 +253,6 @@ public sealed class CollabScheduledAiDelivery : IScheduledAiDelivery
         catch (InvalidOperationException) { throw new CollabDeliveryException("The destination no longer exists."); }
     }
 
-    private async Task<string?> BoxAsync(long companyId, long id, CancellationToken ct)
-    {
-        var addr = await _mail.AddressAsync(companyId, id, ct);
-        if (addr != null) return addr;
-        await _mail.MailboxAsync(companyId, id, true, null, ct);
-        return await _mail.AddressAsync(companyId, id, ct);
-    }
+    /// <summary>The person's existing mailbox address, or null when they have none.</summary>
+    protected virtual Task<string?> MailAddressAsync(long companyId, long userId, CancellationToken ct) => _mail.AddressAsync(companyId, userId, ct);
 }

@@ -136,6 +136,31 @@ public static class ScheduledAiRules
     public static readonly string[] Frequencies = { "daily", "weekly", "monthly" };
     public const int MaxQuestion = 1000;
     public const int MaxTasksPerPerson = 50;
+    /// <summary>The largest condition number, either sign (a quadrillion: far above any rate, count or amount in an answer).</summary>
+    public const double MaxConditionValue = 1e15;
+
+    /// <summary>
+    /// The condition number as sent: a JSON number, or text as shown ("2.3%"). Null when it is missing, not a number,
+    /// not finite (NaN, infinity, or too large for a double) or outside ±<see cref="MaxConditionValue"/>: such a threshold
+    /// would make every comparison false (or meaningless) and silently turn the alert off.
+    /// </summary>
+    public static double? ConditionNumber(JsonElement? value)
+    {
+        double? number = value switch
+        {
+            { ValueKind: JsonValueKind.Number } v => v.TryGetDouble(out var d) ? d : null,
+            { ValueKind: JsonValueKind.String } v => ParseNumber(v.GetString()),
+            _ => null,
+        };
+        return number is { } n && double.IsFinite(n) && Math.Abs(n) <= MaxConditionValue ? n : null;
+    }
+
+    /// <summary>
+    /// The link back to the task in a message. Uses the app's public address (<c>Collab:AppUrl</c>, the setting every
+    /// CollabIQ notification already uses, set by the deploy kit); without it the link is site-relative, so it still opens
+    /// the task inside the app instead of pointing at a machine that isn't there.
+    /// </summary>
+    public static string TaskUrl(string? appUrl, string key) => $"{(appUrl ?? "").Trim().TrimEnd('/')}/?scheduled={Uri.EscapeDataString(key)}";
 
     public static string BuildCron(ScheduledAiTaskDoc t) => t.Kind == "condition"
         ? (t.CheckEvery == "hourly" ? "0 * * * *" : $"{t.Minute} {t.Hour} * * *")

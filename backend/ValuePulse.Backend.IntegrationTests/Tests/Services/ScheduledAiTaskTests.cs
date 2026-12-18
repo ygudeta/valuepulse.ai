@@ -47,6 +47,7 @@ public class ScheduledAiTaskTests
         public bool Fail;
         public List<long> Audience = new();
         public bool CreatorLostChannel;
+        public Action? OnDeliver;
         public Task<List<long>> AudienceAsync(ScheduledAiTaskDoc t, CancellationToken ct)
         {
             if (CreatorLostChannel) throw new CollabDeliveryException("The person who set this up can no longer post in that channel.");
@@ -61,6 +62,7 @@ public class ScheduledAiTaskTests
         public Task<string> DeliverAsync(ScheduledAiTaskDoc t, ScheduledAiAnswer a, DateTime at, double? value, bool condition, CancellationToken ct)
         {
             if (Fail) throw new CollabDeliveryException("The channel no longer exists.");
+            OnDeliver?.Invoke();
             Sent.Add(a.Text);
             return Task.FromResult("Posted to " + t.DestName);
         }
@@ -580,6 +582,185 @@ public class ScheduledAiTaskTests
         var m = ScheduledAiRules.Message(t, Ans("It was 2.3%."), new DateTime(2026, 12, 7, 8, 0, 0, DateTimeKind.Utc), "https://app/pulseiq?scheduled=k1", null, false);
         m.Should().Contain("Weekly cancellations").And.Contain("It was 2.3%.").And.Contain("• route: A-B").And.Contain("https://app/pulseiq?scheduled=k1");
     }
+
+    // ------------------------------------------------------------ review fixes: condition number range
+
+    [Theory]
+    [InlineData("1e400")]           // a JSON number too large for a double
+    [InlineData("1e16")]            // finite but beyond any sane threshold
+    [InlineData("-1e16")]
+    [InlineData("\"NaN\"")]
+    [InlineData("\"Infinity\"")]
+    [InlineData("\"-Infinity\"")]
+    [InlineData("\"1e400\"")]
+    public async Task A_condition_number_that_is_not_finite_or_out_of_range_is_refused_and_nothing_is_saved(string json)
+    {
+        var w = new World();
+        var input = Condition(); input.ConditionValue = JsonDocument.Parse(json).RootElement;
+        var ex = await Assert.ThrowsAsync<ScheduledAiException>(() => w.Create(input));
+        ex.Status.Should().Be(400);
+        ex.Message.Should().Contain("number between");
+        w.Store.Tasks.Should().BeEmpty();
+        w.Jobs.Registered.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("1e15", 1e15)]
+    [InlineData("-1e15", -1e15)]
+    [InlineData("\"2.3%\"", 2.3)]
+    [InlineData("0", 0)]
+    public void Condition_numbers_within_range_are_kept(string json, double expected) =>
+        ScheduledAiRules.ConditionNumber(JsonDocument.Parse(json).RootElement).Should().Be(expected);
+
+    // ------------------------------------------------------------ review fixes: pause or delete during a post
+
+    [Fact]
+    public async Task A_pause_that_comes_while_the_answer_is_posted_waits_for_it_and_later_jobs_post_nothing()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Answerer.Next.Enqueue(() => Ans("first"));
+        Task? pausing = null;
+        var pausedDuringPost = true;
+        w.Delivery.OnDeliver = () =>
+        {
+            pausing = Task.Run(() => w.Service.SetPausedAsync(Co, Me, t.Key, true));
+            Thread.Sleep(150);
+            pausedDuringPost = pausing.IsCompleted; // must still be waiting for the post
+        };
+        await w.Runner.RunScheduledAsync(t.Key);
+        await pausing!;
+        pausedDuringPost.Should().BeFalse();
+        w.Store.Tasks[t.Key].Paused.Should().BeTrue(); // the run's record did not undo the pause
+        w.Jobs.Registered.Should().NotContainKey(t.Key);
+
+        w.Delivery.OnDeliver = null;
+        w.Answerer.Next.Enqueue(() => Ans("second"));
+        await w.Runner.RunScheduledAsync(t.Key); // a job that was already queued
+        await w.Runner.RunAsync(w.Store.Tasks[t.Key], "schedule", default); // or one already past its first check
+        w.Delivery.Sent.Should().Equal("first");
+    }
+
+    [Fact]
+    public async Task A_delete_that_comes_while_the_answer_is_posted_waits_and_leaves_no_task_job_or_history()
+    {
+        var w = new World();
+        var t = await w.Create();
+        w.Answerer.Next.Enqueue(() => Ans("first"));
+        Task? deleting = null;
+        var deletedDuringPost = true;
+        w.Delivery.OnDeliver = () =>
+        {
+            deleting = Task.Run(() => w.Service.DeleteAsync(Co, Me, t.Key));
+            Thread.Sleep(150);
+            deletedDuringPost = deleting.IsCompleted;
+        };
+        await w.Runner.RunScheduledAsync(t.Key);
+        await deleting!;
+        deletedDuringPost.Should().BeFalse();
+        w.Store.Tasks.Should().BeEmpty();
+        w.Store.Runs.Should().BeEmpty();
+        w.Jobs.Registered.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_checks_of_one_condition_at_the_same_time_send_one_alert()
+    {
+        var w = new World();
+        var t = await w.Create(Condition(2));
+        w.Answerer.Next.Enqueue(() => Ans("rate 3", 3));
+        w.Answerer.Next.Enqueue(() => Ans("rate 3", 3));
+        var second = Task.CompletedTask;
+        w.Delivery.OnDeliver = () =>
+        {
+            w.Delivery.OnDeliver = null;
+            second = Task.Run(() => w.Runner.RunScheduledAsync(t.Key));
+            Thread.Sleep(150);
+        };
+        await w.Runner.RunScheduledAsync(t.Key);
+        await second;
+        w.Delivery.Sent.Should().Equal("rate 3");
+        w.Store.Runs.Should().HaveCount(2);
+        w.Store.Runs.Count(r => r.Delivered).Should().Be(1);
+    }
+
+    // ------------------------------------------------------------ review fixes: a cancelled Run now is still recorded
+
+    [Fact]
+    public async Task A_run_now_cancelled_while_asking_is_stored_as_failed_with_the_reason_and_posts_nothing()
+    {
+        var w = new World();
+        var t = await w.Create();
+        using var cts = new CancellationTokenSource();
+        w.Answerer.Next.Enqueue(() => { cts.Cancel(); throw new OperationCanceledException(cts.Token); });
+        var run = await w.Runner.RunNowAsync(Co, Me, t.Key, cts.Token);
+        run.Status.Should().Be("failed");
+        run.Error.Should().Contain("cancelled");
+        w.Store.Runs.Should().ContainSingle(r => r.Trigger == "run-now" && r.Status == "failed");
+        w.Store.Tasks[t.Key].LastStatus.Should().Be("failed");
+        w.Delivery.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_run_now_cancelled_while_delivering_keeps_the_answer_and_the_reason()
+    {
+        var w = new World();
+        var t = await w.Create();
+        using var cts = new CancellationTokenSource();
+        w.Answerer.Next.Enqueue(() => Ans("rate"));
+        w.Delivery.OnDeliver = () => { cts.Cancel(); throw new OperationCanceledException(cts.Token); };
+        var run = await w.Runner.RunNowAsync(Co, Me, t.Key, cts.Token);
+        run.Status.Should().Be("delivery-failed");
+        run.Error.Should().Contain("cancelled");
+        w.Store.Runs.Single().Answer.Should().Be("rate");
+    }
+
+    // ------------------------------------------------------------ review fixes: the real CollabIQ delivery
+
+    /// <summary>The real delivery with only its CollabIQ lookups replaced (no database, chat or mail service behind it).</summary>
+    sealed class LookupDelivery(Dictionary<long, string> mailboxes, bool creatorCanPost) : CollabScheduledAiDelivery(null!, null!, null!, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build())
+    {
+        protected override Task<string?> MailAddressAsync(long companyId, long userId, CancellationToken ct) => Task.FromResult(mailboxes.GetValueOrDefault(userId));
+        protected override Task<bool> CreatorCanPostAsync(ScheduledAiTaskDoc t, Guid channelId, CancellationToken ct) => Task.FromResult(creatorCanPost);
+    }
+
+    static ScheduledAiTaskDoc Mail(long to) => new() { Key = "k1", CompanyId = Co, CreatedById = Me, DestKind = "email", PersonId = to, Name = "n", Question = "q" };
+
+    [Fact]
+    public async Task Mail_to_a_person_without_a_mailbox_fails_and_creates_none()
+    {
+        // the mail service is absent: creating a mailbox (or sending) would throw something other than a delivery failure
+        var d = new LookupDelivery(new() { [Me] = "me@acme.test" }, true);
+        var ex = await Assert.ThrowsAsync<CollabDeliveryException>(() => d.DeliverAsync(Mail(21), Ans("a"), DateTime.UtcNow, null, false, default));
+        ex.Message.Should().Contain("no CollabIQ mailbox");
+    }
+
+    [Fact]
+    public async Task Mail_from_a_creator_without_a_mailbox_fails_and_creates_none()
+    {
+        var d = new LookupDelivery(new() { [21] = "dana@acme.test" }, true);
+        var ex = await Assert.ThrowsAsync<CollabDeliveryException>(() => d.DeliverAsync(Mail(21), Ans("a"), DateTime.UtcNow, null, false, default));
+        ex.Message.Should().Contain("set this up has no CollabIQ mailbox");
+    }
+
+    [Fact]
+    public async Task A_channel_post_does_not_depend_on_each_members_access_only_on_the_creator_posting_there()
+    {
+        var channel = new ScheduledAiTaskDoc { Key = "k1", CompanyId = Co, CreatedById = Me, DestKind = "channel", ChannelId = Guid.NewGuid().ToString() };
+        // no database behind it: the channel's members are not looked up
+        (await new LookupDelivery(new(), true).AudienceAsync(channel, default)).Should().BeEmpty();
+        var ex = await Assert.ThrowsAsync<CollabDeliveryException>(() => new LookupDelivery(new(), false).AudienceAsync(channel, default));
+        ex.Message.Should().Contain("no longer post");
+        // a direct message or mail still names its one reader, whose access is checked before sending
+        (await new LookupDelivery(new(), true).AudienceAsync(Mail(21), default)).Should().Equal(21);
+    }
+
+    [Theory]
+    [InlineData(null, "/?scheduled=k1")]
+    [InlineData("", "/?scheduled=k1")]
+    [InlineData("https://vp.example.com/", "https://vp.example.com/?scheduled=k1")]
+    public void The_link_back_uses_the_app_address_or_stays_inside_the_app_never_localhost(string? appUrl, string expected) =>
+        ScheduledAiRules.TaskUrl(appUrl, "k1").Should().Be(expected);
 }
 
 static class RunnerTestExtensions

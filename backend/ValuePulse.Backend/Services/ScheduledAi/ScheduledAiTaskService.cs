@@ -67,6 +67,8 @@ public sealed class ScheduledAiTaskService
 
     public async Task<ScheduledAiTaskDoc> SaveAsync(long companyId, long userId, string? key, ScheduledAiTaskInput input, CancellationToken ct)
     {
+        // an edit waits for a run that is posting, so the run's record can't overwrite the edit (and the edit applies next run)
+        await using var held = key == null ? null : await ScheduledAiTaskLocks.EnterAsync(key, ct);
         ScheduledAiTaskDoc t;
         if (key == null)
         {
@@ -108,10 +110,9 @@ public sealed class ScheduledAiTaskService
         {
             var op = (input.ConditionOp ?? "").Trim();
             if (!ScheduledAiRules.Ops.Contains(op)) throw new ScheduledAiException(400, "Choose a comparison: >, >=, <, <= or =.");
-            var number = input.ConditionValue is { } v
-                ? v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : ScheduledAiRules.ParseNumber(v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null)
-                : null;
-            if (number == null) throw new ScheduledAiException(400, "Enter the number to compare the answer with, for example 2.");
+            var number = ScheduledAiRules.ConditionNumber(input.ConditionValue);
+            if (number == null)
+                throw new ScheduledAiException(400, "Enter the number to compare the answer with, for example 2. It must be a plain number between -1,000,000,000,000,000 and 1,000,000,000,000,000.");
             if (input.CheckEvery is not ("hourly" or "daily")) throw new ScheduledAiException(400, "Choose how often to check: every hour or every day.");
             if (t.ConditionOp != op || t.ConditionValue != number) t.ConditionMet = false; // a new condition starts fresh
             t.ConditionOp = op; t.ConditionValue = number; t.CheckEvery = input.CheckEvery;
@@ -133,6 +134,8 @@ public sealed class ScheduledAiTaskService
 
     public async Task<ScheduledAiTaskDoc> SetPausedAsync(long companyId, long userId, string key, bool paused)
     {
+        // waits for a run that is posting: the pause then lands after it, and every later run sees it before posting
+        await using var held = await ScheduledAiTaskLocks.EnterAsync(key);
         var t = await GetAsync(companyId, userId, key);
         t.Paused = paused;
         t.PausedReason = paused ? "Paused by you." : null;
@@ -147,6 +150,8 @@ public sealed class ScheduledAiTaskService
     /// <summary>Removes the task, its recurring job and its history; messages already sent stay in CollabIQ.</summary>
     public async Task DeleteAsync(long companyId, long userId, string key)
     {
+        // waits for a run that is posting; once removed, a run still asking finds no task and posts nothing
+        await using var held = await ScheduledAiTaskLocks.EnterAsync(key);
         var t = await GetAsync(companyId, userId, key);
         _jobs.Remove(t.Key);
         await _store.DeleteAsync(t.Key);
@@ -207,12 +212,26 @@ public sealed class ScheduledAiTaskRunner
             t.Paused = true; t.PausedReason = "Paused: no access. " + ex.Message;
             _jobs.Remove(t.Key);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Run now whose request went away: the run is still recorded (A7), with the reason
+            run.Status = "failed"; run.Error = "The run was cancelled before PulseIQ answered.";
+        }
+        catch (Exception ex)
         {
             _log.LogWarning(ex, "Scheduled AI task {Key} could not ask its question", t.Key);
             run.Status = "failed";
             run.Error = ex is ScheduledAiException ? ex.Message : "PulseIQ could not answer the question this time.";
         }
+
+        // From the re-read to the stored record, an edit, pause or delete of this task waits (ScheduledAiTaskLocks): it lands
+        // either before the re-read, and this run sees it and posts nothing, or after the run is recorded. A second run of
+        // the same task also waits, and then sees the condition state the first one left (no duplicate alert).
+        await using var held = await ScheduledAiTaskLocks.EnterAsync(t.Key, CancellationToken.None);
+        var fresh = await _store.GetAsync(t.Key);
+        // deleted while this run was asking: post nothing and store nothing for it
+        if (fresh == null) { _jobs.Remove(t.Key); return run; }
+        var sameCondition = fresh.ConditionOp == t.ConditionOp && fresh.ConditionValue == t.ConditionValue;
 
         if (answer != null)
         {
@@ -227,25 +246,23 @@ public sealed class ScheduledAiTaskRunner
                 else
                 {
                     run.Met = BoardDeliveryService.Compare(answer.Value.Value, t.ConditionOp ?? ">", t.ConditionValue ?? 0);
-                    send = ScheduledAiRules.ShouldSend(run.Met.Value, t.ConditionMet, trigger);
+                    send = ScheduledAiRules.ShouldSend(run.Met.Value, sameCondition && fresh.ConditionMet, trigger);
                     // remembered only once the alert went out (or none was due), so a failed delivery is tried again next check
                     if (!send) newConditionMet = run.Met.Value;
                     if (!send) { run.Status = "checked"; run.Delivery = run.Met.Value ? "Condition still met; already sent." : "Condition not met."; }
                 }
             }
-            // a task deleted or paused while this run was asking must not post (run-now is the person's own explicit request)
-            var latest = send && run.Status != "failed" ? await _store.GetAsync(t.Key) : null;
-            if (send && run.Status != "failed" && latest == null) return run;
-            if (latest is { Paused: true } && trigger != "run-now")
+            // a task paused while this run was asking must not post (run-now is the person's own explicit request)
+            if (send && fresh.Paused && trigger != "run-now")
             {
                 send = false;
                 run.Status = "checked"; run.Delivery = "Paused before sending; nothing was sent.";
             }
-            if (send && run.Status != "failed")
+            if (send)
             {
                 try
                 {
-                    // the answer must not reach people who can't use PulseIQ on this data product
+                    // the answer must not reach a named person who can't use PulseIQ on this data product
                     foreach (var person in (await _delivery.AudienceAsync(t, ct)).Where(p => p != t.CreatedById).Distinct())
                         if (!await _answerer.CanAskAsync(t.ProductId, person, t.CompanyId, ct))
                             throw new ScheduledAiException(403, $"Not sent: someone in {t.DestName} can't use PulseIQ on {t.ProductName ?? "this data product"}. Choose a destination only people with access can read.");
@@ -253,7 +270,12 @@ public sealed class ScheduledAiTaskRunner
                     run.Delivered = true; run.Status = "delivered";
                     if (run.Met != null) newConditionMet = run.Met.Value;
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    run.Status = "delivery-failed";
+                    run.Error = run.Delivery = "Delivery was cancelled before it finished.";
+                }
+                catch (Exception ex)
                 {
                     // the answer stays stored; the reason is on the run
                     run.Status = "delivery-failed";
@@ -264,24 +286,42 @@ public sealed class ScheduledAiTaskRunner
         }
 
         run.DurationMs = clock.ElapsedMilliseconds;
-        // re-read: if the task was deleted while this run was going, store nothing for it
-        var fresh = await _store.GetAsync(t.Key);
-        if (fresh == null) { _jobs.Remove(t.Key); return run; }
-        if (!ReferenceEquals(fresh, t))
-        {
-            // carry only this run's outcome onto the current copy, so edits made meanwhile are kept
-            var sameCondition = fresh.ConditionOp == t.ConditionOp && fresh.ConditionValue == t.ConditionValue;
-            if (t.Paused && !fresh.Paused) { fresh.Paused = true; fresh.PausedReason = t.PausedReason; }
-            if (newConditionMet != null && sameCondition) fresh.ConditionMet = newConditionMet.Value;
-            t = fresh;
-        }
-        else if (newConditionMet != null) t.ConditionMet = newConditionMet.Value;
-        t.LastRunAt = at; t.LastStatus = run.Status; t.LastError = run.Status is "failed" or "delivery-failed" or "no-access" ? run.Error : null;
+        // carry only this run's outcome onto the current copy, so edits made meanwhile are kept
+        if (t.Paused && !fresh.Paused) { fresh.Paused = true; fresh.PausedReason = t.PausedReason; }
+        if (newConditionMet != null && sameCondition) fresh.ConditionMet = newConditionMet.Value;
+        fresh.LastRunAt = at; fresh.LastStatus = run.Status; fresh.LastError = run.Status is "failed" or "delivery-failed" or "no-access" ? run.Error : null;
         // the next time moves forward after every run, also after a failure (no retry storm; the next scheduled run still happens)
-        t.NextAt = ScheduledAiRules.NextRun(t, at);
+        fresh.NextAt = ScheduledAiRules.NextRun(fresh, at);
         await _store.AddRunAsync(run);
-        await _store.SaveAsync(t);
+        await _store.SaveAsync(fresh);
         return run;
+    }
+}
+
+/// <summary>
+/// One lock per task. A run holds it from its last read of the task to its stored record (the posting in between), and
+/// edit, pause and delete take it too, so a pause or delete is never overtaken by a post that started after it.
+/// In-process: the backend runs one instance, with its Hangfire server inside it.
+/// </summary>
+public static class ScheduledAiTaskLocks
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+
+    public static async Task<IAsyncDisposable> EnterAsync(string key, CancellationToken ct = default)
+    {
+        var gate = Locks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        return new Held(gate);
+    }
+
+    private sealed class Held(SemaphoreSlim gate) : IAsyncDisposable
+    {
+        private int _done;
+        public ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0) gate.Release();
+            return ValueTask.CompletedTask;
+        }
     }
 }
 

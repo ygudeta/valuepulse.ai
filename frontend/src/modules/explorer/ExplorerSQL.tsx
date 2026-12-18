@@ -11,6 +11,7 @@ import { ResizePanels } from "@elements/ResizePanels";
 import { SQLWorkspace } from "@elements/SQLWorkspace";
 import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
+import { openAsLinkedSheet } from "@modules/workiq/WorkIqLinked";
 import { AddToDashboard } from "@modules/aichats/AddToDashboard";
 import type { ChartSpec } from "@elements/DataGrid/AutoChart";
 
@@ -1138,6 +1139,26 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 query.name || query.repository?.name || query.repository?.path?.split(".").at(-1) || "Query result",
                 query.source?.from == "product" ? (query.source.entity as any)?.id : undefined,
             );
+            // Open as linked sheet: a spreadsheet whose range holds this statement's rows and refreshes from the source
+            const linked = async () => {
+                // a saved query keeps its own name; an unsaved tab ("Untitled 1") is named after the table it reads
+                const savedQuery = !!query.id && !!query.name && !/^Untitled\b/i.test(query.name);
+                const sql = sourceSql.replace(/;\s*$/, "");
+                const plain = /^\s*select\s+\*\s+from\s+[\w."`\[\]]+(\s+limit\s+\d+)?\s*$/i.test(sql);
+                let name = (savedQuery && query.name) || query.repository?.name || query.repository?.path?.split(".").at(-1) || "";
+                if (!name) {
+                    const t = await fetch(`${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}`, { credentials: "include" })
+                        .then((r) => r.json())
+                        .catch(() => null);
+                    name = t?.data?.friendlyName || t?.data?.name || t?.friendlyName || t?.name || "";
+                }
+                openAsLinkedSheet({
+                    tableId: currentRepositoryID!,
+                    sql,
+                    name: (savedQuery || plain ? name : "") || query.name || "Query result",
+                    kind: plain && !savedQuery ? "table" : "query",
+                });
+            };
             historyItem.input = runSql;
             // the editor's text is what the tab saves; the statement that ran is what history and the grid use
             query.input = editor.model.getValue().trim() || runSql;
@@ -1155,6 +1176,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         onSave: save,
                         onToSql: toSql,
                         onSaveWorkbook: workbook,
+                        onLinkSheet: linked,
                         ask: asked,
                         onChart,
                         columnMeta,
@@ -1174,6 +1196,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         onSave: save,
                         onToSql: toSql,
                         onSaveWorkbook: workbook,
+                        onLinkSheet: linked,
                         ask: asked,
                         onChart,
                         columnMeta,

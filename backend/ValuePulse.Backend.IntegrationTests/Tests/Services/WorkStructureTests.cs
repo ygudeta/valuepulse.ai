@@ -266,4 +266,119 @@ public class WorkStructureTests
         Assert.Equal(0, Json(await w.Work.ListAsync(await w.As(Owner), new ItemFilter(Project: second))).GetProperty("total").GetInt32());
         Assert.Equal(1, Json(await w.Work.ListAsync(await w.As(Owner), new ItemFilter(Project: w.Project))).GetProperty("total").GetInt32());
     }
+
+    private static async Task<string> RefusedAsync(Func<Task> call)
+    {
+        var e = await Assert.ThrowsAsync<WorkTrackerException>(call);
+        Assert.Equal(403, e.Status);
+        return e.Message;
+    }
+
+    [Fact]
+    public async Task An_agent_changes_only_its_own_items_on_every_new_route_REST_and_MCP_alike()
+    {
+        var w = await World.NewAsync();
+        var second = Id(await w.Work.CreateProjectAsync(await w.As(Owner, "read write admin"), new ProjectInput("Second", "sc", null, null)));
+        var owners = await w.ItemAsync(input: new ItemInput(DueDate: Day(3)));
+        var agents = await w.ItemAsync(Atlas, new ItemInput(DueDate: Day(9)));
+        var atlas = await w.As(Atlas);
+        const string own = "Agents can change only items they created or are assigned.";
+
+        Assert.Equal(own, await RefusedAsync(() => w.Work.AddBlockerAsync(atlas, owners, agents.ToString())));
+        Assert.Equal(own, await RefusedAsync(() => w.Work.AddProjectAsync(atlas, owners, second)));
+        Assert.Equal(own, await RefusedAsync(() => w.ItemAsync(Atlas, new ItemInput(ParentId: owners)))); // a subtask changes its parent
+        Assert.Equal(own, await RefusedAsync(() => w.UpdateAsync(Atlas, owners, new ItemInput(StartDate: Day(1), EffortHours: 2))));
+
+        // its own item it may link, home and date
+        await w.Work.AddBlockerAsync(atlas, agents, owners.ToString());
+        await w.Work.AddProjectAsync(atlas, agents, second);
+        await w.ItemAsync(Atlas, new ItemInput(ParentId: agents));
+        await w.Work.RemoveBlockerAsync(atlas, agents, owners);
+
+        // a reader changes nothing
+        var reader = await w.As(Bea, "read");
+        Assert.Equal(403, await StatusOf(() => w.Work.AddBlockerAsync(reader, owners, agents.ToString())));
+        Assert.Equal(403, await StatusOf(() => w.Work.AddProjectAsync(reader, owners, second)));
+        Assert.Equal(403, await StatusOf(() => w.Work.RemoveProjectAsync(reader, agents, second)));
+
+        // the MCP tools carry the same fields and the same rules
+        Task<object> Mcp(string tool, object args) => WorkMcpTools.CallAsync(w.Work, atlas, tool, Json(args), default);
+        await Mcp("update_work_item", new { item = agents.ToString(), start_date = Day(2), effort_hours = "4", repeat = "Weekly" });
+        var saved = (await w.GetAsync(agents)).GetProperty("item");
+        Assert.Equal((Day(2), 4m, "Weekly"), (Text(saved, "startDate"), saved.GetProperty("effortHours").GetDecimal(), Text(saved, "repeat")));
+        Assert.Equal("Start date must be on or before the due date.",
+            (await Assert.ThrowsAsync<WorkTrackerException>(() => Mcp("update_work_item", new { item = agents.ToString(), start_date = Day(20) }))).Message);
+        Assert.Equal(own, await RefusedAsync(() => Mcp("update_work_item", new { item = owners.ToString(), effort_hours = "3" })));
+        Assert.Equal(own, await RefusedAsync(() => Mcp("create_work_item", new { project = w.Project.ToString(), title = "factory-test sub", parent = owners.ToString() })));
+    }
+
+    [Fact]
+    public async Task Only_the_assigned_person_decides_an_approval_and_the_requester_hears_who_decided()
+    {
+        var w = await World.NewAsync();
+        var requested = await w.ItemAsync(Ana, new ItemInput(Type: "Approval", AssigneeId: Owner));
+        var byAgent = await w.ItemAsync(Atlas, new ItemInput(Type: "Approval", AssigneeId: Owner)); // an agent may ask
+
+        Assert.Equal("Only a person can decide an approval.", await RefusedAsync(async () => await w.Work.DecideAsync(await w.As(Atlas), byAgent, "approve")));
+        Assert.Equal(403, await StatusOf(async () => await w.Work.DecideAsync(await w.As(Bea), requested, "approve")));
+
+        await w.Work.DecideAsync(await w.As(Owner), requested, "approve");
+        var view = await w.GetAsync(requested, Ana);
+        Assert.Equal("Approved", Text(view.GetProperty("item"), "decision"));
+        Assert.Equal("Olive Owner", view.GetProperty("decided").GetProperty("by").GetProperty("name").GetString());
+        Assert.Contains("decision", await w.KindsAsync(Ana));
+
+        await w.Work.DecideAsync(await w.As(Owner), byAgent, "changes");
+        Assert.Equal("Changes requested", Text((await w.GetAsync(byAgent)).GetProperty("item"), "decision"));
+    }
+
+    [Fact]
+    public async Task A_monthly_repeat_keeps_the_day_or_takes_the_last_day_and_copies_neither_comments_nor_dependencies()
+    {
+        var w = await World.NewAsync();
+        var jan31 = new DateTime(DateTime.UtcNow.Year + 1, 1, 31);
+        var item = await w.ItemAsync(input: new ItemInput(DueDate: jan31.ToString("yyyy-MM-dd"), Repeat: "Monthly", Labels: new() { "routine" }, EffortHours: 3));
+        var blocker = await w.ItemAsync(input: new ItemInput(Title: "factory-test blocker"));
+        await w.Work.AddBlockerAsync(await w.As(Owner), item, blocker.ToString());
+        await w.Work.CommentAsync(await w.As(Owner), item, "last month's talk");
+        await w.Work.RemoveBlockerAsync(await w.As(Owner), item, blocker);
+
+        await w.UpdateAsync(Owner, item, new ItemInput(Status: "Done"));
+        var nextId = (await w.ScheduleAsync(item))!.RepeatedAsId!.Value;
+        var next = w.Db.WorkItems.Single(i => i.Id == nextId);
+        Assert.Equal(new DateTime(jan31.Year, 2, DateTime.DaysInMonth(jan31.Year, 2)), next.DueDate);
+        Assert.Equal(new[] { "routine" }, next.Labels);
+        Assert.Equal(3m, (await w.ScheduleAsync(nextId))!.EffortHours);
+        Assert.Empty(w.Db.WorkItemComments.Where(c => c.ItemId == nextId));
+        Assert.Empty(w.Db.WorkDependencies.Where(d => d.ItemId == nextId));
+
+        // both histories point at each other
+        var source = await w.Db.WorkItemEvents.SingleAsync(e => e.ItemId == item && e.Type == "repeat");
+        var copy = await w.Db.WorkItemEvents.SingleAsync(e => e.ItemId == nextId && e.Type == "repeat");
+        Assert.Equal(("next", "previous"), (source.Field, copy.Field));
+        Assert.StartsWith("FT-", source.NewValue);
+        Assert.StartsWith("FT-", copy.NewValue);
+    }
+
+    [Fact]
+    public async Task A_shift_that_touches_an_item_the_caller_may_not_change_is_refused_by_name()
+    {
+        var w = await World.NewAsync();
+        var blocker = await w.ItemAsync(Atlas, new ItemInput(DueDate: Day(8)));
+        var dependent = await w.ItemAsync(input: new ItemInput(StartDate: Day(5), DueDate: Day(6)));
+        await w.Work.AddBlockerAsync(await w.As(Owner), dependent, blocker.ToString());
+
+        var preview = Json(await w.Work.ShiftPreviewAsync(await w.As(Atlas), blocker)).GetProperty("items");
+        Assert.False(preview[0].GetProperty("canChange").GetBoolean());
+        var key = preview[0].GetProperty("key").GetString()!;
+        var lines = preview.EnumerateArray().Select(l => new ShiftLine(l.GetProperty("id").GetString()!, Text(l, "oldStart"), Text(l, "oldDue"), Text(l, "newStart"), Text(l, "newDue"))).ToList();
+        Assert.Equal($"You can't change {key}, so nothing was moved.", await RefusedAsync(async () => await w.Work.ShiftAsync(await w.As(Atlas), blocker, new ShiftInput(lines))));
+        Assert.Equal(Day(5), Day((await w.ScheduleAsync(dependent))!.StartDate));
+
+        // dates that changed since the preview are named too
+        await w.UpdateAsync(Owner, dependent, new ItemInput(StartDate: Day(4)));
+        var stale = await Assert.ThrowsAsync<WorkTrackerException>(async () => await w.Work.ShiftAsync(await w.As(Owner), blocker, new ShiftInput(lines)));
+        Assert.Equal(409, stale.Status);
+        Assert.Contains(key, stale.Message);
+    }
 }

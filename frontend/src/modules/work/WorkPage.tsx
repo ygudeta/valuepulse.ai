@@ -6,7 +6,8 @@ import { MyWork } from "./MyWork";
 import { Inbox } from "./Inbox";
 import { changed, openShortcuts, remember } from "./global";
 import {
-    CHIPS, describeEvent, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, PRIORITIES, rankBetween, REACTIONS, REPEATS, STATUSES, TYPES,
+    canConfirmShift, CHIPS, clashText, describeEvent, effortChange, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, parentChoices, PRIORITIES, rankBetween,
+    REACTIONS, REPEATS, shiftDates, shiftPayload, STATUSES, TYPES,
     type Comment, type Detail, type Event, type Item, type Project, type ShiftLine, type Who,
 } from "./model";
 
@@ -21,7 +22,10 @@ const emptyLink = () => ({ kind: "PullRequest", url: "", title: "", targetId: ""
 const splitLabels = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const PARAMS = ["project", "view", "item", "q", "group", "assignee", ...CHIPS.map(([k]) => k)];
 const VIEWS: Array<[string, string]> = [["board", "Board"], ["list", "List"], ["table", "Table"], ["calendar", "Calendar"]];
-const COLUMNS: Array<[string, string]> = [["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"], ["due", "Due"], ["updated", "Updated"]];
+const COLUMNS: Array<[string, string]> = [
+    ["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"],
+    ["start", "Start"], ["due", "Due"], ["effort", "Effort (h)"], ["updated", "Updated"],
+];
 const COLLAPSED = "vp_work_collapsed";
 const stored = (): Array<string> => {
     try {
@@ -584,8 +588,17 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             {items.map((i) => (
                 <li key={i.id} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
                     {check(i)}
-                    <span data-key>{i.key}</span>
+                    <span data-key>
+                        {kindMark(i)}
+                        {i.key}
+                    </span>
                     {link(i)}
+                    {i.subtasks && (
+                        <span data-chip data-subtasks>
+                            {i.subtasks.done}/{i.subtasks.total}
+                            <span data-sr> subtasks done</span>
+                        </span>
+                    )}
                     <span data-chip data-status={i.status}>
                         {label(i.status)}
                     </span>
@@ -605,6 +618,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         if (sort.by === "priority") return PRIORITIES.indexOf(i.priority);
         if (sort.by === "assignee") return i.assignee?.name ?? "￿";
         if (sort.by === "due") return i.dueDate ?? "￿";
+        if (sort.by === "start") return i.startDate ?? "￿";
+        if (sort.by === "effort") return i.effortHours ?? Number.MAX_VALUE;
         return i.updatedAt ?? "";
     };
     const table = () => (
@@ -633,12 +648,18 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         .map((i) => (
                             <tr key={i.id} data-row={i.key}>
                                 {canWrite && <td>{check(i)}</td>}
-                                <td>{i.key}</td>
-                                <td>{link(i)}</td>
+                                <td>
+                                    {kindMark(i)} {i.key}
+                                </td>
+                                <td>
+                                    {link(i)} {waitingNote(i)}
+                                </td>
                                 <td>{label(i.status)}</td>
                                 <td>{priorityChip(i.priority)}</td>
                                 <td>{person(i.assignee)}</td>
+                                <td>{i.startDate && shortDay(i.startDate)}</td>
                                 <td>{i.dueDate && shortDay(i.dueDate)}</td>
+                                <td>{i.effortHours ?? ""}</td>
                                 <td>{i.updatedAt && moment(i.updatedAt)}</td>
                             </tr>
                         ))}
@@ -675,7 +696,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                                         .filter((i) => i.dueDate === day)
                                         .map((i) => (
                                             <button type="button" data-due-item={i.key} data-overdue={overdue(i) ? "true" : undefined} onclick={() => openItem(i)}>
-                                                {i.key} {i.title}
+                                                {kindMark(i)} {i.key} {i.title}
                                             </button>
                                         ))}
                             </div>
@@ -929,9 +950,6 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         );
     };
 
-    const clashText = (c: { blockerKey: string; blockerDue: string; dependentKey: string; dependentStart: string }) =>
-        `${c.dependentKey} starts ${shortDay(c.dependentStart)}, but ${c.blockerKey} is due ${shortDay(c.blockerDue)}.`;
-
     const previewShift = (i: Item) =>
         run(async () => {
             shifting = (await api<{ items: Array<ShiftLine> }>(`/work-tracker/items/${i.id}/shift`)).items;
@@ -939,8 +957,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         });
     const confirmShift = (i: Item) =>
         run(async () => {
-            const lines = shifting!.map(({ id, oldStart, oldDue, newStart, newDue }) => ({ id, oldStart, oldDue, newStart, newDue }));
-            const r = await api<{ moved: number; undoBatch?: string }>(`/work-tracker/items/${i.id}/shift`, "POST", { items: lines });
+            const r = await api<{ moved: number; undoBatch?: string }>(`/work-tracker/items/${i.id}/shift`, "POST", shiftPayload(shifting!));
             shifting = null;
             remember([r.undoBatch], `${r.moved} items moved`);
             status = `${r.moved} items moved`;
@@ -956,15 +973,13 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                     {shifting.map((l) => (
                         <li key={l.id}>
                             <b>{l.key}</b> {l.title} <small>({l.owner?.name ?? "Unassigned"})</small>
-                            <span data-dates>
-                                {l.newStart ? `start ${shortDay(l.oldStart!)} to ${shortDay(l.newStart)}, ` : ""}due {l.oldDue ? shortDay(l.oldDue) : "none"} to {l.newDue ? shortDay(l.newDue) : "none"}
-                            </span>
+                            <span data-dates>{shiftDates(l, shortDay)}</span>
                             {!l.canChange && <small data-refused> You can't change this item, so nothing can move.</small>}
                         </li>
                     ))}
                 </ul>
-                {button("Confirm", () => confirmShift(d.item), { class: "vp:btn-primary", disabled: shifting.some((l) => !l.canChange) })}
-                {button("Cancel", () => (shifting = null))}
+                {button("Confirm", () => confirmShift(d.item), { class: "vp:btn-primary", disabled: !canConfirmShift(shifting), "data-shift-confirm": true })}
+                {button("Cancel", () => (shifting = null), { "data-shift-cancel": true })}
             </div>
         ) : null;
 
@@ -987,7 +1002,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                 {(d.clashes ?? []).map((c) => (
                     <p data-clash role="alert">
                         <i class="vp:i-[solar--danger-triangle-linear]" aria-hidden="true" />
-                        <b>Date clash</b> {clashText(c)}
+                        <b>Date clash</b> {clashText(c, shortDay)}
                     </p>
                 ))}
                 <h4>Blocked by</h4>
@@ -1346,13 +1361,13 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                             {i.type !== "Milestone" && field("Start date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("start", i.startDate ?? "", (v) => patch(i, { startDate: v }), true)} />)}
                             {field(i.type === "Milestone" ? "Date" : "Due date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("due", i.dueDate ?? "", (v) => patch(i, { dueDate: v }), true)} />)}
                             {i.type !== "Milestone" &&
-                                field("Effort (hours)", <input class="vp:input vp:input-sm" type="number" min="0" max="1000" step="0.25" disabled={off} {...edit("effort", i.effortHours == null ? "" : String(i.effortHours), (v) => patch(i, v === "" ? { clearEffort: true } : { effortHours: Number(v) }), true)} />)}
+                                field("Effort (hours)", <input class="vp:input vp:input-sm" type="number" min="0" max="1000" step="0.25" disabled={off} {...edit("effort", i.effortHours == null ? "" : String(i.effortHours), (v) => patch(i, effortChange(v)), true)} />)}
                             {field("Repeat", m("select.vp:select.vp:select-sm", { ...edit("repeat", i.repeat ?? "None", (v) => patch(i, { repeat: v })), disabled: off }, options(REPEATS)))}
                             {field(
                                 "Parent",
                                 m("select.vp:select.vp:select-sm", { ...edit("parent", i.parent?.id ?? "0", (v) => patch(i, { parentId: Number(v) })), disabled: off }, [
                                     <option value="0">No parent</option>,
-                                    items.filter((x) => x.projectId === i.projectId && x.id !== i.id).map((x) => <option value={x.id}>{x.key} {x.title}</option>),
+                                    parentChoices(items, i).map((x) => <option value={x.id}>{x.key} {x.title}</option>),
                                 ]),
                             )}
                             {field("Labels", <input class="vp:input vp:input-sm" disabled={off} {...edit("labels", i.labels.join(", "), (v) => patch(i, { labels: splitLabels(v) }), true)} />)}

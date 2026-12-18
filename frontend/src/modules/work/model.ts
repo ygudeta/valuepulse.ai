@@ -198,11 +198,58 @@ export const describeEvent = (e: Event): string => {
             return e.newValue === "Approved" ? "approved it" : e.newValue === "Rejected" ? "rejected it" : "requested changes";
         case "denied":
             return `was refused (${e.field ?? "access"})`;
+        case "dependency.added":
+            return e.field === "blocking" ? `made ${e.newValue ?? ""} wait on it` : `made it wait on ${e.newValue ?? ""}`;
+        case "dependency.removed":
+            return e.field === "blocking" ? `stopped ${e.oldValue ?? ""} waiting on it` : `stopped it waiting on ${e.oldValue ?? ""}`;
+        case "project.added":
+            return `added it to the project ${e.newValue ?? ""}`;
+        case "project.removed":
+            return `removed it from the project ${e.oldValue ?? ""}`;
+        case "repeat":
+            return e.field === "previous" ? `made it as the next repeat of ${e.newValue ?? ""}` : `made the next repeat, ${e.newValue ?? ""}`;
         default:
+            if (e.field === "subtask") return `added the subtask “${e.newValue ?? ""}”`;
             if (e.field === "deleted") return "deleted the item";
             if (e.field === "none") return "saved it with no changes";
             if (e.field === "description") return "edited the description";
             if (e.field === "rank") return "changed its place in the list";
+            if (e.oldValue == null && e.newValue != null) return `set ${e.field ?? "a field"} to “${label(e.newValue)}”`;
+            if (e.newValue == null && e.oldValue != null) return `cleared ${e.field ?? "a field"} (was “${label(e.oldValue)}”)`;
             return `changed ${e.field ?? "a field"} from “${label(e.oldValue)}” to “${label(e.newValue)}”`;
     }
+};
+
+// ---------------------------------------------------------------- phase 2: dates, effort, shifting
+
+/** What an effort box sends: empty clears it, anything else is hours. */
+export const effortChange = (typed: string): Record<string, unknown> => (typed.trim() === "" ? { clearEffort: true } : { effortHours: Number(typed) });
+
+/** The warning when what an item waits on ends after it starts. */
+export const clashText = (c: Clash, day: (d: string) => string = (d) => d) =>
+    `${c.dependentKey} starts ${day(c.dependentStart)}, but ${c.blockerKey} is due ${day(c.blockerDue)}.`;
+
+/** One line of the shift list: the old and new dates of one item. */
+export const shiftDates = (l: ShiftLine, day: (d: string) => string = (d) => d) =>
+    `${l.newStart ? `start ${l.oldStart ? day(l.oldStart) : "none"} to ${day(l.newStart)}, ` : ""}due ${l.oldDue ? day(l.oldDue) : "none"} to ${l.newDue ? day(l.newDue) : "none"}`;
+
+/** Confirm is offered only when every listed item may be changed: all or none. */
+export const canConfirmShift = (lines: Array<ShiftLine> | null) => !!lines && lines.length > 0 && lines.every((l) => l.canChange);
+
+/** What Confirm sends back: exactly the dates that were shown. */
+export const shiftPayload = (lines: Array<ShiftLine>) => ({
+    items: lines.map(({ id, oldStart, oldDue, newStart, newDue }) => ({ id, oldStart: oldStart ?? null, oldDue: oldDue ?? null, newStart: newStart ?? null, newDue: newDue ?? null })),
+});
+
+/** Items that may be a parent: same project, not itself and not one of its own subtasks (the server checks again). */
+export const parentChoices = <T extends Pick<Item, "id" | "projectId" | "parent">>(all: Array<T>, item: T): Array<T> => {
+    const byId = new Map(all.map((x) => [x.id, x]));
+    const below = (x: T) => {
+        for (let at: T | undefined = x, n = 0; at && n < 10; n++) {
+            if (at.id === item.id) return true;
+            at = at.parent ? byId.get(at.parent.id) : undefined;
+        }
+        return false;
+    };
+    return all.filter((x) => x.projectId === item.projectId && !below(x));
 };

@@ -144,6 +144,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemLinkDb> WorkItemLinks { get; set; }
         public DbSet<WorkItemCommentDb> WorkItemComments { get; set; }
         public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
+        public DbSet<VaultSecretDb> VaultSecrets { get; set; }
+        public DbSet<VaultGrantDb> VaultGrants { get; set; }
+        public DbSet<VaultRequestDb> VaultRequests { get; set; }
         public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
         public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
         public DbSet<WorkFollowDb> WorkFollows { get; set; }
@@ -507,6 +510,19 @@ namespace ValuePulse.Backend.Repository
             });
 
             modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
+
+            modelBuilder.Entity<VaultSecretDb>(entity =>
+            {
+                entity.Property(e => e.Version).IsConcurrencyToken();
+                entity.Property(e => e.RevokedAt).IsConcurrencyToken(); // a rotation must not put a value back on a revoked secret
+                entity.HasIndex(e => new { e.CompanyId, e.Name }).IsUnique();
+            });
+            modelBuilder.Entity<VaultGrantDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.SecretId, e.UserId });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+            });
+            modelBuilder.Entity<VaultRequestDb>(entity => entity.HasIndex(e => new { e.SecretId, e.UserId }));
 
             modelBuilder.Entity<WorkProjectDb>(entity =>
             {

@@ -166,7 +166,8 @@
     }
     & a {
         @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-3 vp:px-4 vp:py-2 vp:whitespace-nowrap;
-        &:hover {
+        &:hover,
+        &:focus-visible {
             @apply vp:bg-base-200;
         }
         & > i:first-child {
@@ -2372,6 +2373,134 @@
     }
 }
 
+/** A drawing's own screen */
+[data-workiq-drawing] {
+    @apply vp:flex vp:min-h-0 vp:grow vp:flex-col;
+    & > header {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:border-b vp:border-base-300 vp:px-3 vp:py-2;
+        & h1 {
+            @apply vp:min-w-0 vp:truncate vp:text-lg;
+        }
+    }
+    & [data-export] {
+        @apply vp:relative;
+        & > div {
+            @apply vp:absolute vp:right-0 vp:z-20 vp:mt-1 vp:grid vp:min-w-28 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-1 vp:shadow-lg;
+        }
+        & button {
+            @apply vp:cursor-pointer vp:rounded-md vp:px-3 vp:py-1.5 vp:text-left vp:text-sm;
+            &:hover,
+            &:focus-visible {
+                @apply vp:bg-base-200;
+            }
+        }
+    }
+    & [data-body] {
+        @apply vp:flex vp:min-h-0 vp:grow;
+    }
+    & main {
+        @apply vp:flex vp:min-h-0 vp:min-w-0 vp:grow vp:flex-col vp:gap-2 vp:p-2;
+    }
+    & [data-canvas] {
+        @apply vp:flex vp:min-h-96 vp:grow vp:flex-col;
+    }
+    & [data-canvas-bar] {
+        @apply vp:flex vp:min-h-6 vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm;
+        & [role="alert"] {
+            @apply vp:text-error;
+        }
+    }
+    & [data-excalidraw] {
+        /* the editor sizes itself from its box; isolate keeps its popups under the app's dialogs */
+        @apply vp:relative vp:isolate vp:min-h-0 vp:grow vp:overflow-hidden vp:rounded-lg vp:border vp:border-base-300;
+        /* the public library, outside links, web embeds and the built-in Mermaid dialog aren't offered here */
+        & .default-sidebar-trigger,
+        & .sidebar-trigger,
+        & .help-icon,
+        & [data-testid="toolbar-embeddable"],
+        & [data-testid="toolbar-mermaid"],
+        & [role="tab"][id$="-trigger-library"],
+        /* right-click Paste downloads the pictures in web content itself; Ctrl/Cmd+V is guarded (drawingEngine.ts) */
+        & [data-testid="paste"],
+        & [data-testid="addToLibrary"],
+        & .library-menu-browse-button {
+            display: none !important;
+        }
+    }
+    & [data-drawing-words] {
+        @apply vp:max-h-48 vp:shrink-0 vp:overflow-auto vp:text-sm;
+        & summary {
+            @apply vp:cursor-pointer vp:font-semibold;
+        }
+        & h2 {
+            @apply vp:mt-2 vp:font-semibold;
+        }
+        & pre {
+            @apply vp:overflow-x-auto vp:rounded-lg vp:bg-base-200 vp:p-3;
+        }
+    }
+    & [data-side] {
+        @apply vp:w-80 vp:shrink-0 vp:overflow-y-auto vp:border-l vp:border-base-300;
+        /* comments bring their own width, wider than this column: fit it, or their buttons are cut off */
+        & > aside {
+            @apply vp:w-full;
+        }
+    }
+    @media (max-width: 700px) {
+        & [data-body] {
+            @apply vp:flex-col vp:overflow-auto;
+        }
+        & [data-side] {
+            @apply vp:w-full vp:border-l-0 vp:border-t;
+        }
+    }
+}
+[data-workiq-doc-drawings] {
+    @apply vp:grid vp:content-start vp:gap-3 vp:p-3 vp:text-sm;
+    & > header {
+        @apply vp:flex vp:items-center vp:gap-2;
+    }
+    & li {
+        @apply vp:grid vp:gap-1 vp:border-t vp:border-base-300 vp:py-2;
+    }
+    & [data-drawing-state="old"] {
+        @apply vp:font-semibold;
+    }
+    & [data-actions] {
+        @apply vp:flex vp:flex-wrap vp:gap-2;
+    }
+}
+[data-workiq-new-drawing],
+[data-workiq-review-drawing] {
+    @apply vp:grid vp:gap-4 vp:p-6;
+    & h3 {
+        @apply vp:text-xl;
+    }
+    & label {
+        @apply vp:grid vp:gap-1 vp:text-sm;
+    }
+    & input {
+        @apply vp:input vp:w-full;
+    }
+    & textarea {
+        @apply vp:textarea vp:w-full vp:font-mono;
+    }
+    & [role="alert"] {
+        @apply vp:text-sm vp:text-error;
+    }
+    & [data-compare] {
+        @apply vp:grid vp:gap-3 vp:sm:grid-cols-2;
+        & figure {
+            @apply vp:rounded-lg vp:border vp:border-base-300 vp:bg-white vp:p-2 vp:text-black;
+        }
+        & img {
+            @apply vp:max-w-full;
+        }
+    }
+    & [data-actions] {
+        @apply vp:flex vp:justify-end vp:gap-2;
+    }
+}
 /* media: a video's first frame as its thumbnail, and the viewer for pictures, video and audio */
 [data-workiq-poster] {
     @apply vp:h-5 vp:w-8 vp:shrink-0 vp:rounded vp:bg-base-300 vp:object-cover;

@@ -94,7 +94,8 @@ export const NextSteps: m.Component<{ chunks: Array<any>; action?: VPTypeAIChats
                     <div data-next-row data-next-related>
                         <span data-next-label>
                             <i class="vp:i-[hugeicons--bubble-chat-question]" />
-                            {$L.l2844}
+                            {/* a list that names itself (for example "Did you mean this verified question?") keeps its own words */}
+                            {lists.find((l) => typeof l?.title == "string" && l.title.trim())?.title ?? $L.l2844}
                         </span>
                         {related.map((r: any) => (
                             <button type="button" data-next-question onclick={() => action?.(r.action ?? {})}>

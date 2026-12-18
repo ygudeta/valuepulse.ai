@@ -44,6 +44,9 @@ public class McpApprovalRecoveryTests
             return Task.CompletedTask;
         }
 
+        // the item shows the change once it has been applied
+        protected override Task<bool> IsAppliedAsync(McpPendingDoc d, CancellationToken ct) => Task.FromResult(Applied > 0);
+
         protected override Task AuditDecisionAsync(McpPendingDoc d, string action, string detail, CancellationToken ct)
         {
             Audit.Add(action);

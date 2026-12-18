@@ -36,9 +36,17 @@ public sealed class McpPendingDoc : ArangoVertex
     [JsonPropertyName("note")] public string? Note { get; set; }
     /// <summary>A fingerprint of the item when it was asked for: approval applies only while it is the same.</summary>
     [JsonPropertyName("snapshot")] public string? Snapshot { get; set; }
+    /// <summary>While 'deciding': the decision being carried out (approve | reject), so a crashed one can be reconciled.</summary>
+    [JsonPropertyName("decision")] public string? Decision { get; set; }
+    /// <summary>While 'deciding' (and after): the person whose decision it is.</summary>
+    [JsonPropertyName("decidedBy")] public long? DecidedBy { get; set; }
+    /// <summary>The id of the current 'deciding' claim; taking over a stale claim needs the one that was read.</summary>
+    [JsonPropertyName("claim")] public string? Claim { get; set; }
     /// <summary>Not stored: the status this record must still have in storage for a save to go through (a decision's guard).</summary>
     [JsonIgnore] public string? ExpectedStatus { get; set; }
-    /// <summary>Not stored: this decision took over a claim a crashed one left, so the change may already be applied.</summary>
+    /// <summary>Not stored: with ExpectedStatus, the claim id storage must still hold (null: any).</summary>
+    [JsonIgnore] public string? ExpectedClaim { get; set; }
+    /// <summary>Not stored: this decision took over a claim a crashed one left (the item was checked: the change is not in place).</summary>
     [JsonIgnore] public bool Recovering { get; set; }
 }
 
@@ -143,10 +151,12 @@ public class McpApprovalService
     {
         if (d.ExpectedStatus == null) { await _arango.UpsertVertexAsync(Collection, d.Key, d); return; }
         var done = await _arango.QueryAsync<string>(
-            "FOR x IN @@c FILTER x._key == @k AND x.status == @from UPDATE x WITH { status: @to, decidedAt: @at, note: @note } IN @@c RETURN NEW._key",
+            "FOR x IN @@c FILTER x._key == @k AND x.status == @from AND (@claimWas == null OR x.claim == @claimWas) " +
+            "UPDATE x WITH { status: @to, decidedAt: @at, note: @note, decision: @decision, decidedBy: @by, claim: @claim } IN @@c RETURN NEW._key",
             new Dictionary<string, object?>
             {
-                { "@c", Collection }, { "k", d.Key }, { "from", d.ExpectedStatus }, { "to", d.Status }, { "at", d.DecidedAt }, { "note", d.Note },
+                { "@c", Collection }, { "k", d.Key }, { "from", d.ExpectedStatus }, { "claimWas", d.ExpectedClaim }, { "to", d.Status }, { "at", d.DecidedAt },
+                { "note", d.Note }, { "decision", d.Decision }, { "by", d.DecidedBy }, { "claim", d.Claim },
             }!);
         if (done.Count == 0) throw new McpApprovalException(409, "This request was decided meanwhile; nothing was changed.");
     }
@@ -181,33 +191,107 @@ public class McpApprovalService
                 await ExpireAsync(d, ct);
                 throw new McpApprovalException(410, "This request expired after 7 days. Nothing was shared; ask for it again.");
             }
-            // claim it first (pending -> deciding, conditional in storage), then apply, then record the outcome
-            var from = d.Status;
-            d.Status = "deciding"; d.ExpectedStatus = from; d.DecidedAt = DateTime.UtcNow; d.Recovering = recovering;
+            // claim it first (pending -> deciding, conditional in storage) with the decision, who and when; then apply;
+            // then record the outcome. Taking over a stale claim needs the claim id that was read, so two can't both.
+            var (from, claimWas, decisionWas) = (d.Status, d.Claim, d.Decision);
+            d.Status = "deciding"; d.Decision = approve ? "approve" : "reject"; d.DecidedBy = _user.UserId; d.DecidedAt = DateTime.UtcNow;
+            d.Claim = Guid.NewGuid().ToString("N"); d.ExpectedStatus = from; d.ExpectedClaim = recovering ? claimWas : null; d.Recovering = recovering;
             try { await SaveAsync(d); }
-            catch { d.Status = from; throw; }
-            finally { d.ExpectedStatus = null; }
+            catch { (d.Status, d.Claim, d.Decision) = (from, claimWas, decisionWas); throw; }
+            finally { d.ExpectedStatus = null; d.ExpectedClaim = null; }
+
+            if (recovering)
+            {
+                // the crashed decision may have applied the change before it stopped: look at the item itself
+                bool applied;
+                try { applied = await IsAppliedAsync(d, ct); }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // can't tell: record nothing; the claim (with this decision) can be taken over again later
+                    throw new McpApprovalException(503, "Couldn't check whether this was already shared, so nothing was recorded. Try again in a few minutes.");
+                }
+                if (applied)
+                {
+                    // the share exists, so the request was approved: never record a rejection over it
+                    d.Decision = "approve";
+                    await FinishAsync(d, "approved", approve ? note : d.Note, ct);
+                    if (!approve)
+                        throw new McpApprovalException(409, "An earlier approval of this request had already shared it before it stopped, so it is recorded as approved, not rejected. Change the item's sharing to stop sharing it.");
+                    return d;
+                }
+                // absent: nothing was applied, so the decision made now is carried out (approve applies, reject applies nothing)
+            }
+
             if (approve)
             {
                 try { await ApplyAsync(d, ct); }
+                catch (McpApprovalException)
+                {
+                    // refused before changing anything (ApplyAsync's contract): pending again, to reject or retry
+                    await ReleaseAsync(d);
+                    throw;
+                }
                 catch (Exception e)
                 {
-                    // nothing was applied: the request is pending again and can be rejected or retried
-                    d.Status = "pending"; d.ExpectedStatus = "deciding";
-                    try { await SaveAsync(d); } catch (McpApprovalException) { } finally { d.ExpectedStatus = null; }
+                    // it may have failed after the change was made: settle against the item, never guess
+                    bool? applied = null;
+                    try { applied = await IsAppliedAsync(d, ct); } catch { /* unknown */ }
+                    if (applied == true)
+                    {
+                        await FinishAsync(d, "approved", note, ct);
+                        return d;
+                    }
+                    if (applied == false) await ReleaseAsync(d);
+                    // unknown: the 'deciding' claim (decision approve) stays; after ClaimTimeout it's reconciled as above
                     if (e is WorkIqException w) throw new McpApprovalException(w.Status, w.Message);
                     throw;
                 }
             }
-            d.Status = approve ? "approved" : "rejected";
-            d.DecidedAt = DateTime.UtcNow;
-            d.Note = note;
-            d.ExpectedStatus = "deciding";
-            try { await SaveAsync(d); } finally { d.ExpectedStatus = null; }
-            await AuditDecisionAsync(d, approve ? "approved" : "rejected", Detail(d), ct);
+            await FinishAsync(d, approve ? "approved" : "rejected", note, ct);
             return d;
         }
         finally { Deciding.TryRemove(key, out _); }
+    }
+
+    /// <summary>Records the outcome of the current claim (only while storage still holds this claim) and audits it.</summary>
+    private async Task FinishAsync(McpPendingDoc d, string status, string? note, CancellationToken ct)
+    {
+        var claim = d.Claim;
+        d.Status = status; d.DecidedAt = DateTime.UtcNow; d.Note = note;
+        d.ExpectedStatus = "deciding"; d.ExpectedClaim = claim;
+        try { await SaveAsync(d); } finally { d.ExpectedStatus = null; d.ExpectedClaim = null; }
+        await AuditDecisionAsync(d, status, Detail(d), ct);
+    }
+
+    /// <summary>Back to pending after an approval that changed nothing (only while storage still holds this claim).</summary>
+    private async Task ReleaseAsync(McpPendingDoc d)
+    {
+        var claim = d.Claim;
+        d.Status = "pending"; d.Decision = null; d.Claim = null;
+        d.ExpectedStatus = "deciding"; d.ExpectedClaim = claim;
+        try { await SaveAsync(d); } catch (McpApprovalException) { } finally { d.ExpectedStatus = null; d.ExpectedClaim = null; }
+    }
+
+    /// <summary>
+    /// Whether exactly the recorded change is in place on the item now: the dashboard's general access is the recorded
+    /// level, or the file has the recorded person/team share with the recorded role.
+    /// </summary>
+    protected virtual async Task<bool> IsAppliedAsync(McpPendingDoc d, CancellationToken ct)
+    {
+        if (d.Kind == "dashboard_share")
+        {
+            var level = d.Change.GetValueOrDefault("level");
+            return level != null && await _boards.LevelAsync(d.CompanyId, d.ResourceId) == level;
+        }
+        if (d.Kind == "document_share" && Guid.TryParse(d.ResourceId, out var id))
+        {
+            var role = d.Change.GetValueOrDefault("role");
+            var team = d.Change.GetValueOrDefault("team");
+            long? person = long.TryParse(d.Change.GetValueOrDefault("person"), out var p) ? p : null;
+            if (role == null || (team == null && person == null)) return false;
+            return await _workiq.DirectShareRoleAsync(d.CompanyId, id, person, team, ct) == role;
+        }
+        return false;
     }
 
     /// <summary>
@@ -261,10 +345,11 @@ public class McpApprovalService
 
     protected virtual async Task ApplyAsync(McpPendingDoc d, CancellationToken ct)
     {
-        // only the item as it was asked for: any change since (content, sharing, owner) needs a new request.
-        // When finishing a crashed decision the share may already be in place (which changes the fingerprint), so the
-        // fingerprint is skipped and the change, which only sets the same level or role again, is simply repeated.
-        if (!d.Recovering) await EnsureUnchangedAsync(d, ct);
+        // idempotent: when exactly the recorded change is already in place (a crashed decision applied it) there is
+        // nothing to do. Otherwise only the item as it was asked for: any change since (content, sharing, owner) needs
+        // a new request. Every refusal below is an McpApprovalException thrown before anything is changed.
+        if (await IsAppliedAsync(d, ct)) return;
+        await EnsureUnchangedAsync(d, ct);
         if (d.Kind == "dashboard_share")
         {
             var owner = await _boards.OwnerAsync(d.CompanyId, d.ResourceId);
@@ -273,7 +358,6 @@ public class McpApprovalService
             var level = d.Change.GetValueOrDefault("level");
             if (level is not ("view" or "ai")) throw new McpApprovalException(400, "The recorded change is not valid.");
             var current = await _boards.LevelAsync(d.CompanyId, d.ResourceId);
-            if (d.Recovering && current == level) return; // already applied before the crash
             if (current != "restricted") throw new McpApprovalException(409, "The dashboard's access changed since it was requested; nothing was changed.");
             await _boards.SetAsync(d.CompanyId, d.ResourceId, level, "approved:" + d.Key);
         }

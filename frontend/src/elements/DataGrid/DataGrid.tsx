@@ -70,6 +70,8 @@ export interface DataGrid {
      * for results larger than what was loaded into the browser.
      */
     remote?: (transform: string, limit: number) => Promise<Array<Row>>;
+    /** the source's own SQL for one of the grid's statements (translated and read-only checked, not run) */
+    sourceSql?: (transform: string) => Promise<string>;
     /** the grid's steps saved with the query, applied once its rows are in */
     steps?: GridSteps | null;
     /** told the grid's steps each time they change (Explorer saves them with the query) */
@@ -143,6 +145,8 @@ export interface GridSteps {
     casts: Record<string, string>;
     highlights: Record<string, Highlight>;
     group: { by: Array<string>; aggs: Record<string, Agg>; collapsed: Array<string> };
+    /** the Pivot tab's layout (rows, columns, values, sort, collapsed groups); older saved queries have none */
+    pivot?: import("@elements/DataGrid/pivotModel").PivotLayout;
 }
 type LookupAgg = "value" | "sum" | "avg" | "min" | "max" | "count" | "countDistinct";
 /** a column brought in from another table, matched on a key (Sigma's Lookup / Rollup) */

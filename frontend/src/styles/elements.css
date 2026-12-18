@@ -1311,6 +1311,45 @@
     [data-result-pane] { @apply vp:absolute vp:inset-0; }
     [data-result-pane][hidden] { display: none; }
 }
+/* Pivot over the result: field list, Rows / Columns / Values zones, nested table with totals, cell drawer */
+[data-pivot] {
+    @apply vp:relative vp:flex vp:h-full vp:min-h-0 vp:bg-base-100 vp:text-sm;
+    [data-pivot-side] { @apply vp:w-52 vp:shrink-0 vp:overflow-auto vp:border-r vp:border-base-300 vp:p-2; }
+    [data-pivot-main] { @apply vp:flex vp:min-w-0 vp:flex-1 vp:flex-col vp:gap-2 vp:overflow-auto vp:p-2; }
+    h3 { @apply vp:text-xs vp:font-semibold vp:uppercase vp:tracking-wide vp:text-base-content/70; }
+    [data-pivot-fields] li { @apply vp:flex vp:cursor-grab vp:items-center vp:gap-1 vp:rounded vp:px-1 vp:py-0.5 vp:hover:bg-base-200; }
+    [data-pivot-fields] li span { @apply vp:min-w-0 vp:flex-1 vp:truncate; }
+    [data-pivot-fields] li button { @apply vp:rounded vp:border vp:border-base-300 vp:px-1.5 vp:text-xs vp:text-base-content/80 vp:hover:bg-primary vp:hover:text-primary-content; }
+    [data-pivot-zones] { @apply vp:grid vp:grid-cols-3 vp:gap-2; }
+    [data-pivot-zone] { @apply vp:min-h-16 vp:rounded-box vp:border vp:border-dashed vp:border-base-300 vp:p-2; }
+    [data-pivot-zone] ul { @apply vp:flex vp:flex-wrap vp:gap-1; }
+    [data-pivot-zone] li { @apply vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5; }
+    [data-pivot-zone] li button { @apply vp:px-1 vp:text-base-content/70 vp:hover:text-error; }
+    [data-pivot-zone] select { @apply vp:rounded vp:border vp:border-base-300 vp:bg-base-100 vp:text-xs; }
+    [data-pivot-zone] small { @apply vp:text-base-content/60; }
+    [data-pivot-bar] { @apply vp:flex vp:flex-wrap vp:items-center vp:gap-1; }
+    [data-pivot-scope] { @apply vp:mr-auto vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5 vp:text-xs; }
+    [data-pivot-sql] { @apply vp:max-h-40 vp:shrink-0 vp:overflow-auto vp:whitespace-pre-wrap vp:rounded vp:bg-base-200 vp:p-2 vp:text-xs; }
+    [data-pivot-cap] { @apply vp:rounded-box vp:border vp:border-warning vp:bg-warning/10 vp:p-3; }
+    [data-pivot-cap] div { @apply vp:mt-2 vp:flex vp:flex-wrap vp:gap-2; }
+    [data-pivot-error] { @apply vp:text-error; }
+    [data-pivot-empty], [data-pivot-notice] { @apply vp:text-base-content/70; }
+    [data-pivot-scroll] { @apply vp:max-h-full vp:overflow-auto; }
+    table { @apply vp:border-collapse vp:text-xs; }
+    caption { @apply vp:sr-only; }
+    th, td { @apply vp:border vp:border-base-300 vp:px-2 vp:py-1 vp:text-left vp:whitespace-nowrap; }
+    thead th { @apply vp:sticky vp:top-0 vp:bg-base-200 vp:font-semibold; }
+    td[data-num="true"] { @apply vp:text-right vp:tabular-nums; }
+    tbody th { @apply vp:bg-base-100 vp:font-normal; }
+    tr[data-kind="group"] > *, tr[data-kind="grand"] > * { @apply vp:bg-base-200/60 vp:font-semibold; }
+    td[data-kind="sub"], td[data-kind="grand"] { @apply vp:bg-base-200/60 vp:font-semibold; }
+    td button, th button { @apply vp:cursor-pointer vp:rounded vp:px-1 vp:hover:bg-primary/10 vp:focus-visible:outline-2 vp:focus-visible:outline-primary; }
+    [data-pivot-history] { @apply vp:text-xs; }
+    [data-pivot-history] ol { @apply vp:ml-4 vp:list-decimal; }
+    [data-pivot-drill], [data-pivot-filter] { @apply vp:absolute vp:right-0 vp:top-0 vp:z-10 vp:flex vp:h-full vp:w-[28rem] vp:max-w-full vp:flex-col vp:gap-2 vp:overflow-auto vp:border-l vp:border-base-300 vp:bg-base-100 vp:p-3 vp:shadow-xl; }
+    [data-pivot-drill] header { @apply vp:flex vp:items-center vp:justify-between; }
+    [data-pivot-drill] button { @apply vp:rounded vp:border vp:border-base-300 vp:px-2 vp:py-0.5; }
+}
 [data-auto-chart] {
     @apply vp:flex vp:h-full vp:min-h-0 vp:bg-base-100;
     [data-chart-canvas] { @apply vp:flex vp:min-w-0 vp:flex-1 vp:flex-col vp:gap-4 vp:overflow-auto vp:p-3; }

@@ -442,6 +442,21 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
              * Warehouse mode: one of the grid's queries run in the source on all rows (the steps are translated to
              * its dialect by the backend), its rows back as Arrow.
              */
+            /** the source's own SQL for one of the grid's statements (translated and read-only checked, not run) */
+            sourceSql: async (transform: string) => {
+                const res = await fetch(
+                    `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid/sql`,
+                    {
+                        method: "POST",
+                        credentials: "include",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ sourceSql: withoutLeadingComments(shown.sql || getQueryInput()), transform }),
+                    },
+                );
+                const out = await res.json().catch(() => null);
+                if (!res.ok || !out?.sql) throw new Error(out?.message ?? res.statusText);
+                return String(out.sql);
+            },
             remote: async (transform: string, limit: number) => {
                 const res = await fetch(
                     `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid`,

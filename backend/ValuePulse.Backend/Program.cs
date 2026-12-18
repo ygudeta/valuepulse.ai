@@ -703,6 +703,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IAgentRecordings, ValuePulse.Backend.API.Services.WorkTracker.AgentRecordings>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.AgentWorkService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Vault.VaultService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>();

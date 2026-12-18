@@ -44,13 +44,16 @@ public static class WorkIqDocDrawings
             var paragraph = new XElement(W + "p", new XElement(W + "r", new XElement(W + "drawing",
                 new XElement(WP + "inline", new XAttribute("distT", 0), new XAttribute("distB", 0), new XAttribute("distL", 0), new XAttribute("distR", 0),
                     new XElement(WP + "extent", new XAttribute("cx", cx), new XAttribute("cy", cy)),
+                    // the link goes on the picture's own properties (pic:cNvPr), where Word looks for a picture's link,
+                    // and on the frame's (wp:docPr) as Word itself writes it
                     new XElement(WP + "docPr", new XAttribute("id", next), new XAttribute("name", $"Drawing: {name}"),
                         new XAttribute("descr", Description(name, description, drawingId, version)),
                         new XElement(A + "hlinkClick", new XAttribute(R + "id", link))),
                     new XElement(A + "graphic", new XElement(A + "graphicData", new XAttribute("uri", PIC.NamespaceName),
                         new XElement(PIC + "pic",
                             new XElement(PIC + "nvPicPr",
-                                new XElement(PIC + "cNvPr", new XAttribute("id", 0), new XAttribute("name", "drawing.png")),
+                                new XElement(PIC + "cNvPr", new XAttribute("id", 0), new XAttribute("name", "drawing.png"),
+                                    new XElement(A + "hlinkClick", new XAttribute(R + "id", link))),
                                 new XElement(PIC + "cNvPicPr")),
                             new XElement(PIC + "blipFill", new XElement(A + "blip", new XAttribute(R + "embed", image)),
                                 new XElement(A + "stretch", new XElement(A + "fillRect"))),
@@ -73,6 +76,7 @@ public static class WorkIqDocDrawings
             var (cx, cy) = Size(body, png);
             var image = AddImage(zip, rels, png);
             var old = new HashSet<string>();
+            var oldLinks = new HashSet<string>();
             foreach (var (frame, _) in found)
             {
                 foreach (var blip in frame.Descendants(A + "blip"))
@@ -88,15 +92,21 @@ public static class WorkIqDocDrawings
                 var pr = frame.Element(WP + "docPr")!;
                 pr.SetAttributeValue("name", $"Drawing: {name}");
                 pr.SetAttributeValue("descr", Description(name, description, drawingId, version));
-                var click = pr.Element(A + "hlinkClick");
-                var target = click == null ? null : Relationship(rels, (string?)click.Attribute(R + "id"));
-                if (target != null) target.SetAttributeValue("Target", url);
-                else
+                // one link to the new version, on the frame and on every picture in it, whatever an editor left there
+                var link = AddRel(rels, LinkType, url, external: true);
+                foreach (var props in new[] { pr }.Concat(frame.Descendants(PIC + "cNvPr")))
                 {
-                    click?.Remove();
-                    pr.AddFirst(new XElement(A + "hlinkClick", new XAttribute(R + "id", AddRel(rels, LinkType, url, external: true))));
+                    foreach (var click in props.Elements(A + "hlinkClick").ToList())
+                    {
+                        if ((string?)click.Attribute(R + "id") is { } was) oldLinks.Add(was);
+                        click.Remove();
+                    }
+                    props.AddFirst(new XElement(A + "hlinkClick", new XAttribute(R + "id", link)));
                 }
             }
+            // links nothing points at any more
+            foreach (var id in oldLinks.Where(id => !doc.Descendants().Attributes().Any(a => a.Name.Namespace == R && a.Value == id)))
+                if (Relationship(rels, id) is { } rel && (string?)rel.Attribute("Type") == LinkType) rel.Remove();
             // drop the replaced picture when nothing else (body, header, footer) points at it
             foreach (var id in old.Where(id => !doc.Descendants().Attributes().Any(a => a.Name.Namespace == R && a.Value == id)))
             {
@@ -131,17 +141,25 @@ public static class WorkIqDocDrawings
         return m.ToArray();
     }
 
-    // the link says which drawing and version; an editor that drops picture links still keeps the alternative text
+    /// <summary>
+    /// The drawings in a document. The link says which drawing and version, so it decides: a picture whose link was
+    /// changed to point elsewhere is not a drawing any more. Only a picture with no link at all (an editor that drops
+    /// picture links) is recognised from its alternative text; refreshing it puts the link back.
+    /// </summary>
     private static List<(XElement Frame, Embed Embed)> Find(XDocument doc, XDocument rels)
     {
         var found = new List<(XElement, Embed)>();
         foreach (var pr in doc.Descendants(WP + "docPr"))
         {
-            var target = (string?)Relationship(rels, (string?)pr.Element(A + "hlinkClick")?.Attribute(R + "id"))?.Attribute("Target");
-            var m = InDescription.Match((string?)pr.Attribute("descr") ?? "");
-            if (!m.Success) m = Link.Match(target ?? "");
-            if (m.Success && Guid.TryParse(m.Groups[1].Value, out var id) && int.TryParse(m.Groups[2].Value, out var v))
-                found.Add((pr.Parent!, new Embed(id, v)));
+            var frame = pr.Parent!;
+            var targets = new[] { pr }.Concat(frame.Descendants(PIC + "cNvPr"))
+                .SelectMany(p => p.Elements(A + "hlinkClick"))
+                .Select(c => (string?)Relationship(rels, (string?)c.Attribute(R + "id"))?.Attribute("Target"))
+                .Where(t => !string.IsNullOrEmpty(t)).ToList();
+            var m = targets.Select(t => Link.Match(t!)).FirstOrDefault(x => x.Success);
+            if (m == null && targets.Count == 0) m = InDescription.Match((string?)pr.Attribute("descr") ?? "");
+            if (m is { Success: true } && Guid.TryParse(m.Groups[1].Value, out var id) && int.TryParse(m.Groups[2].Value, out var v))
+                found.Add((frame, new Embed(id, v)));
         }
         return found;
     }

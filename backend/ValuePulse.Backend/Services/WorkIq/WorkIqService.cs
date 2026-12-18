@@ -880,7 +880,8 @@ public partial class WorkIqService
         {
             await SaveVersionAsync(f, content, expectedVersion, async body =>
             {
-                await WriteAsync(f, body, ct, userId); f.UpdatedBy = userId;
+                // a key of its own: a writer on another server working from the same version can't overwrite these bytes
+                await WriteAsync(f, body, ct, userId, ownKey: true); f.UpdatedBy = userId;
                 await TouchAsync(f.Id, userId, false, true, ct);
                 await _db.SaveChangesAsync(ct);
             }, ct);

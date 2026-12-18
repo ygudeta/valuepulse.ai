@@ -35,6 +35,17 @@ describe("what is pasted onto a drawing", () => {
         expect(fetchesPictures("")).toBe(false);
     });
 
+    it("scans pasted HTML as text and counts any picture that isn't embedded data as one that would be fetched", () => {
+        expect(fetchesPictures("<IMG SRC='//outside.invalid/x.png'>")).toBe(true);
+        expect(fetchesPictures("<img/src=https://outside.invalid/x.png>")).toBe(true);
+        expect(fetchesPictures('<img src="data:image/png;base64,AA==" srcset="https://outside.invalid/2x.png 2x">')).toBe(true);
+        expect(fetchesPictures('<picture><source srcset="https://outside.invalid/x.webp"></picture>')).toBe(true);
+        expect(fetchesPictures('<img src="&#104;ttps://outside.invalid/x.png">')).toBe(true);
+        expect(fetchesPictures("<p>no pictures, just <b>text</b> about an img tag</p>")).toBe(false);
+        // the HTML is never turned into a document: a script in it is just text to the scan
+        expect(fetchesPictures('<script>document.title="ran"</script><img src="x" onerror="document.title=1">')).toBe(true);
+    });
+
     it("accepts dropped photos, not files that can carry a drawing", () => {
         expect(droppable([{ type: "image/jpeg" }, { type: "image/webp" }])).toBe(true);
         for (const type of ["", "application/json", "image/png", "image/svg+xml"])

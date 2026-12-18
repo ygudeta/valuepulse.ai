@@ -35,8 +35,14 @@ public partial class WorkIqService
 
     /// <summary>
     /// Runs <paramref name="save"/>, which writes the file's next version. A drawing has one writer at a time, on this
-    /// server and (through a lock on its database row) across servers: the storage key comes from the version number, so
-    /// a writer working from an old number would overwrite the other one's content before the database could refuse it.
+    /// server and (through a lock on its database row) across servers. Three things keep a save on another server from
+    /// silently replacing this one:
+    /// <list type="bullet">
+    /// <item>the row lock is taken with the version check in it, so the check is made again once the lock is held
+    /// (a save that waited for another server's commit finds the row moved on and gets 409);</item>
+    /// <item>each version's bytes go under a key of their own, so a losing writer can never overwrite a winner's content;</item>
+    /// <item>one row per file and version: a commit the database refuses is a 409, and its bytes are dropped.</item>
+    /// </list>
     /// </summary>
     /// <param name="from">The version the content was made from: refused with 409 if the file moved on since.</param>
     private async Task SaveVersionAsync(WorkIqFileDb f, Stream content, int? from, Func<Stream, Task> save, CancellationToken ct)
@@ -46,6 +52,7 @@ public partial class WorkIqService
         var body = new MemoryStream();
         await CopyLimitedAsync(content, body, ct);
         var gate = DrawingWriters[(f.Id.GetHashCode() & int.MaxValue) % DrawingWriters.Length];
+        (string Key, string? Provider)? refused = null;
         await gate.WaitAsync(ct);
         try
         {
@@ -53,11 +60,23 @@ public partial class WorkIqService
             await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
                 await using var transaction = await _db.Database.BeginTransactionAsync(ct);
-                // changes nothing, but holds the row until the commit: another server's save waits here
-                await _db.WorkIqFiles.Where(x => x.Id == f.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Version, x => x.Version), ct);
+                // holds the row until the commit (another server's save waits here) and, once it is held, checks the
+                // version again: a save that waited for another commit matches no row and is refused
+                var held = await _db.WorkIqFiles.Where(x => x.Id == f.Id && (from == null || x.Version == from))
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Version, x => x.Version), ct);
+                if (held == 0) throw Changed(await _db.WorkIqFiles.AsNoTracking().Where(x => x.Id == f.Id).Select(x => x.Version).FirstOrDefaultAsync(ct));
                 await Next();
                 await transaction.CommitAsync(ct);
             });
+        }
+        catch (DbUpdateException) when (refused != null)
+        {
+            // another server committed this version number first (one row per file and version): its content stays,
+            // this save's bytes go. Done after the rollback, outside the transaction the refusal ended.
+            _db.ChangeTracker.Clear();
+            var now = await _db.WorkIqFiles.AsNoTracking().Where(x => x.Id == f.Id).Select(x => x.Version).FirstOrDefaultAsync(ct);
+            await DropUnusedAsync(f.CompanyId, refused.Value.Provider, refused.Value.Key, ct);
+            throw Changed(now);
         }
         finally { gate.Release(); }
 
@@ -68,10 +87,18 @@ public partial class WorkIqService
                 left.State = EntityState.Detached;
             // the row read by the access check may be old by now
             await _db.Entry(f).ReloadAsync(ct);
-            if (from != null && f.Version != from)
-                throw new WorkIqException(409, $"The drawing changed (it is now version {f.Version}). Reload it, or save your work as a copy.");
+            if (from != null && f.Version != from) throw Changed(f.Version);
             body.Position = 0;
-            await save(body);
+            var before = f.StorageKey;
+            try { await save(body); }
+            catch (DbUpdateException)
+            {
+                if (f.StorageKey != null && f.StorageKey != before) refused = (f.StorageKey, f.StorageProvider);
+                throw;
+            }
         }
     }
+
+    private static WorkIqException Changed(int now) =>
+        new(409, $"The drawing changed (it is now version {now}). Reload it, or save your work as a copy.");
 }

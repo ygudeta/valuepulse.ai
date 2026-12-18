@@ -132,6 +132,13 @@ public static class WorkIqDrawingFile
     private static readonly System.Text.RegularExpressions.Regex OutsideUrl = new(
         @"url\(\s*(?![\s""']*(#|data:))", System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
 
+    /// <summary>
+    /// CSS that can fetch without url(): image-set(), image(), cross-fade() and @import take a plain string address.
+    /// None of them is needed for a drawing, so they are refused whatever they point at.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex FetchingCss = new(
+        @"@import|(?<![\w-])(-[a-z]+-)?(image-set|image|cross-fade)\s*\(", System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
+
     /// <summary>An SVG is a document that can run script: refuse anything that could, whoever saved it.</summary>
     public static void CheckSvg(string svg)
     {
@@ -149,12 +156,14 @@ public static class WorkIqDrawingFile
         if (x.DescendantNodes().OfType<XProcessingInstruction>().Any()) throw new WorkIqException(400, Bad);
         foreach (var e in x.Descendants())
         {
-            // styles may only use what's inside the file (the editor embeds its fonts): no imports, no fetched url()
-            var css = e.Name.LocalName == "style" ? e.Value : "";
-            foreach (var a in e.Attributes()) css += " " + a.Value;
-            if (css.Contains('\\') && e.Name.LocalName == "style" || css.Contains("@import", StringComparison.OrdinalIgnoreCase)
-                || OutsideUrl.IsMatch(css)) throw new WorkIqException(400, Bad);
-            if (e.Name.LocalName.ToLowerInvariant() is "script" or "foreignobject" or "iframe" or "embed" or "object" or "set" or "animate")
+            // styles may only use what's inside the file (the editor embeds its fonts): no imports, no fetched url().
+            // Fail closed: a CSS escape (u\72l(, url(https\://...) hides an address from these checks, so a backslash
+            // is refused in a <style> element and in every attribute (style="..." and presentation attributes alike).
+            var css = e.Name.LocalName.Equals("style", StringComparison.OrdinalIgnoreCase) ? e.Value : "";
+            foreach (var a in e.Attributes().Where(a => !a.IsNamespaceDeclaration)) css += " " + a.Value;
+            if (css.Contains('\\') || FetchingCss.IsMatch(css) || OutsideUrl.IsMatch(css)) throw new WorkIqException(400, Bad);
+            if (e.Name.LocalName.ToLowerInvariant() is "script" or "foreignobject" or "iframe" or "embed" or "object" or "set" or "animate"
+                or "animatemotion" or "animatetransform" or "discard" or "handler" or "listener" or "link" or "audio" or "video" or "base")
                 throw new WorkIqException(400, Bad);
             foreach (var a in e.Attributes())
             {

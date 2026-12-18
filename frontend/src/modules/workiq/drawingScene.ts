@@ -39,12 +39,31 @@ export const pasteAsText = (data: { text?: string; elements?: readonly Element[]
     return data.text || null;
 };
 
-/** The editor downloads the pictures that pasted web content points at, without asking onPaste first. */
+/**
+ * The editor downloads the pictures that pasted web content points at, without asking onPaste first. The pasted HTML is
+ * only scanned as text, never parsed into a document, and the scan fails closed: any picture whose address isn't
+ * embedded data (or that offers a srcset) counts as one that would be fetched.
+ */
 export const fetchesPictures = (html: string): boolean =>
     !!html &&
-    [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("img")].some((i) =>
-        i.getAttribute("src")?.startsWith("http"),
-    );
+    [...html.matchAll(/<(?:img|source|image)\b[^>]*>/gi)].some(([tag]) => {
+        if (/[\s/](?:srcset|href|xlink:href)\s*=/i.test(tag)) return true;
+        const src = /[\s/]src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+        const value = (src?.[1] ?? src?.[2] ?? src?.[3] ?? "").trim().toLowerCase();
+        return value != "" && !value.startsWith("data:");
+    });
+
+/** Tags that could show or fetch something, removed until none is left (a removal can join the halves of another). */
+const UNSAFE_TAG =
+    /<\/?(?:a|img|image|iframe|frame|video|audio|source|track|picture|link|style|script|object|embed|svg|use|input|body|table|td|div|span)\b[^>]*>?/gi;
+const withoutTags = (text: string): string => {
+    let before: string;
+    do {
+        before = text;
+        text = text.replace(UNSAFE_TAG, "");
+    } while (text !== before);
+    return text;
+};
 
 /**
  * Only plain photo formats may be dropped on the canvas. A scene, library, PNG or SVG file can carry a whole drawing
@@ -64,11 +83,12 @@ export const svgText = (svg: Node): string => new XMLSerializer().serializeToStr
  * not the protection: text patterns can be worked around, so rendering happens in mermaid-frame.html (mermaidSandbox.ts).
  */
 export const safeMermaid = (text: string): string =>
-    text
-        .replace(/\r/g, "")
-        .replace(/^\s*---\n[\s\S]*?\n---[ \t]*\n/, "")
-        .replace(/%%\{[\s\S]*?\}%%/g, "")
-        .replace(/<\/?(?:a|img|image|iframe|frame|video|audio|source|track|picture|link|style|script|object|embed|svg|use|input|body|table|td|div|span)\b[^>]*>?/gi, "")
+    withoutTags(
+        text
+            .replace(/\r/g, "")
+            .replace(/^\s*---\n[\s\S]*?\n---[ \t]*\n/, "")
+            .replace(/%%\{[\s\S]*?\}%%/g, ""),
+    )
         .replace(/!\[/g, "[")
         .replace(/\burl\s*\(/gi, "url_(")
         .replace(/@import/gi, "import")

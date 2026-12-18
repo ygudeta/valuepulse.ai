@@ -92,6 +92,13 @@ describe("nothing in a drawing reaches another host", () => {
         expect(safeMermaid("classDiagram\n  Animal <|-- Duck\n  class Shape\n  <<interface>> Shape")).toContain("<<interface>>");
     });
 
+    it("removes media tags until none is left, also when removing one joins the halves of another", () => {
+        const text = safeMermaid('flowchart LR\n  A["<scr<script>ipt>x</scr</script>ipt> <im<a>g src=https://x/p.png> <<i<img>mg>"] --> B');
+        expect(text).not.toMatch(/<\/?(script|img|a)\b/i);
+        expect(text).toContain("flowchart LR");
+        expect(text).toContain("--> B");
+    });
+
     it("closes the editor's help and other dialogs, which link to outside sites", () => {
         for (const name of ["help", "ttd", "imageExport", "jsonExport", "commandPalette"])
             expect(blockedDialog({ openDialog: { name } })).toBe(true);

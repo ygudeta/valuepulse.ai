@@ -80,7 +80,11 @@ public sealed partial class OntologyMcpController
                 case "comment_drawing":
                 {
                     var id = Id();
-                    await drawings.GetAsync(company, user, id, ct);   // drawings only
+                    // drawings only, and the caller's role on this drawing is checked here, at the entry point:
+                    // viewing is not commenting
+                    var drawing = await drawings.GetAsync(company, user, id, ct);
+                    if (WorkIqService.Rank(drawing.Role) < WorkIqService.Commenter)
+                        throw new WorkIqException(403, "You need comment access on this drawing to comment on it.");
                     var input = new WorkIqComments.CreateInput { Text = Text("text") ?? "", ParentId = Guid.TryParse(Text("reply_to"), out var p) ? p : null };
                     var made = await services.GetRequiredService<WorkIqComments>().CreateAsync(company, user, id, input, ct);
                     return Result(made.Thread);

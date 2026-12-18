@@ -431,6 +431,159 @@ public sealed class WorkIqDrawingTests : IDisposable
         Text(await Tool(Owner, "get_drawing", new { drawing_id = id }, "other")).Should().Contain("role doesn");
     }
 
+    [Fact]
+    public async Task Each_drawing_version_is_stored_under_a_key_no_other_writer_can_use()
+    {
+        var d = await Create();
+        await _drawings.UpdateAsync(Company, Owner, d.Id, new() { Excalidraw = Scene("First"), BaseVersion = 1 }, _ct);
+        await _drawings.UpdateAsync(Company, Owner, d.Id, new() { Excalidraw = Scene("Second"), BaseVersion = 2 }, _ct);
+
+        var keys = await _db.WorkIqFileVersions.Where(v => v.FileId == d.Id).OrderBy(v => v.Version).Select(v => new { v.Version, v.StorageKey }).ToListAsync();
+        keys.Should().HaveCount(3);
+        // a writer on another server working from the same version number would get the same plain key: saves don't use it
+        keys.Where(k => k.Version > 1).Should().OnlyContain(k => k.StorageKey != WorkIqStorageKeys.For(Company, d.Id, k.Version)
+            && k.StorageKey.StartsWith(WorkIqStorageKeys.For(Company, d.Id, k.Version) + "-"));
+        var (first, _, _) = await _files.ReadVersionAsync(Company, Owner, d.Id, 2, _ct);
+        await using (first) (await new StreamReader(first).ReadToEndAsync()).Should().Contain("First").And.NotContain("Second");
+    }
+
+    [Fact]
+    public async Task A_save_the_database_refuses_because_another_server_saved_that_version_is_a_conflict_and_leaves_no_bytes()
+    {
+        var d = await Create();
+        var blobs = Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Length;
+        var refusing = new RefuseVersion(d.Id, 2);
+        var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>(_options).AddInterceptors(refusing).Options);
+        var indexer = new WorkIqIndexer(_services.GetRequiredService<IServiceScopeFactory>(), NullLogger<WorkIqIndexer>.Instance);
+        var server = new WorkIqDrawings(new WorkIqService(db, _config, new Env(), indexer, _services), db, _config);
+
+        (await FluentActions.Awaiting(() => server.UpdateAsync(Company, Owner, d.Id, new() { Excalidraw = Scene("Lost"), BaseVersion = 1 }, _ct))
+            .Should().ThrowAsync<WorkIqException>()).Which.Status.Should().Be(409);
+
+        refusing.Refused.Should().BeTrue();
+        var now = await OtherRequest().Drawings.GetAsync(Company, Owner, d.Id, _ct);
+        now.Version.Should().Be(1);
+        now.Description.Should().NotContain("Lost");
+        Directory.GetFiles(_root, "*", SearchOption.AllDirectories).Length.Should().Be(blobs, "the refused save's bytes are removed");
+    }
+
+    /// <summary>The unique (file, version) index of a relational database, refusing one commit as if another server had made it first.</summary>
+    private sealed class RefuseVersion(Guid file, int version) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        public bool Refused { get; private set; }
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+            Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData data, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result,
+            CancellationToken ct = default)
+        {
+            if (!Refused && data.Context!.ChangeTracker.Entries<WorkIqFileVersionDb>()
+                    .Any(e => e.State == EntityState.Added && e.Entity.FileId == file && e.Entity.Version == version))
+            {
+                Refused = true;
+                throw new DbUpdateException("duplicate key value violates unique constraint \"IX_WorkIqFileVersions_FileId_Version\"");
+            }
+            return base.SavingChangesAsync(data, result, ct);
+        }
+    }
+
+    private static byte[] Blank()
+    {
+        using var s = WorkIqTemplates.Open(".docx");
+        var m = new MemoryStream();
+        s.CopyTo(m);
+        return m.ToArray();
+    }
+
+    private static string DocumentXml(byte[] docx)
+    {
+        using var zip = new ZipArchive(new MemoryStream(docx), ZipArchiveMode.Read);
+        using var r = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+        return r.ReadToEnd();
+    }
+
+    private static byte[] ChangeDocumentXml(byte[] docx, Func<System.Xml.Linq.XDocument, bool> change)
+    {
+        var buffer = new MemoryStream();
+        buffer.Write(docx);
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var entry = zip.GetEntry("word/document.xml")!;
+            System.Xml.Linq.XDocument x;
+            using (var s = entry.Open()) x = System.Xml.Linq.XDocument.Load(s);
+            change(x).Should().BeTrue();
+            entry.Delete();
+            using var w = zip.CreateEntry("word/document.xml").Open();
+            x.Save(w);
+        }
+        return buffer.ToArray();
+    }
+
+    private static readonly System.Xml.Linq.XNamespace DmlA = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static readonly System.Xml.Linq.XNamespace DmlPic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+    private static readonly System.Xml.Linq.XNamespace DmlWp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+
+    [Fact]
+    public void An_inserted_picture_carries_its_link_on_the_picture_itself_as_well_as_on_its_frame()
+    {
+        var id = Guid.NewGuid();
+        var docx = WorkIqDocDrawings.Insert(Blank(), id, 1, "Org chart", "CEO to Agent registry.", $"https://app.example.test/workiq/file/{id}?v=1", PngBytes(200, 100));
+
+        var x = System.Xml.Linq.XDocument.Parse(DocumentXml(docx));
+        var picture = x.Descendants(DmlPic + "cNvPr").Single().Element(DmlA + "hlinkClick");
+        var frame = x.Descendants(DmlWp + "docPr").Single().Element(DmlA + "hlinkClick");
+        picture.Should().NotBeNull("Word reads a picture's link from pic:cNvPr");
+        frame.Should().NotBeNull();
+        System.Xml.Linq.XNamespace rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        ((string?)picture!.Attribute(rel + "id")).Should().NotBeNullOrEmpty().And.Be((string?)frame!.Attribute(rel + "id"));
+        WorkIqDocDrawings.List(docx).Should().Equal(new WorkIqDocDrawings.Embed(id, 1));
+    }
+
+    [Fact]
+    public void A_picture_whose_link_was_changed_to_point_elsewhere_is_not_taken_for_the_drawing()
+    {
+        var id = Guid.NewGuid();
+        var docx = WorkIqDocDrawings.Insert(Blank(), id, 1, "Org chart", "CEO.", $"https://app.example.test/workiq/file/{id}?v=1", PngBytes(200, 100));
+        // someone points the picture's link at another page: the alternative text still names the drawing
+        var rewired = WorkIqDocDrawings.Refresh(docx, id, 1, "Org chart", "CEO.", "https://elsewhere.example/page", PngBytes(200, 100));
+
+        WorkIqDocDrawings.List(rewired).Should().BeEmpty();
+        FluentActions.Invoking(() => WorkIqDocDrawings.Refresh(rewired, id, 2, "Org chart", "CEO.", $"https://app.example.test/workiq/file/{id}?v=2", PngBytes(200, 100)))
+            .Should().Throw<WorkIqException>().Where(e => e.Status == 404);
+    }
+
+    [Fact]
+    public void A_picture_an_editor_stripped_of_links_is_found_from_its_text_and_refreshing_puts_the_link_back_on_the_picture()
+    {
+        var id = Guid.NewGuid();
+        var docx = WorkIqDocDrawings.Insert(Blank(), id, 1, "Org chart", "CEO.", $"https://app.example.test/workiq/file/{id}?v=1", PngBytes(200, 100));
+        var stripped = ChangeDocumentXml(docx, x =>
+        {
+            var links = x.Descendants(DmlA + "hlinkClick").ToList();
+            links.ForEach(l => l.Remove());
+            return links.Count == 2;
+        });
+        WorkIqDocDrawings.List(stripped).Should().Equal(new WorkIqDocDrawings.Embed(id, 1));
+
+        var refreshed = WorkIqDocDrawings.Refresh(stripped, id, 2, "Org chart", "CEO.", $"https://app.example.test/workiq/file/{id}?v=2", PngBytes(400, 100));
+
+        var x = System.Xml.Linq.XDocument.Parse(DocumentXml(refreshed));
+        x.Descendants(DmlPic + "cNvPr").Single().Element(DmlA + "hlinkClick").Should().NotBeNull();
+        x.Descendants(DmlWp + "docPr").Single().Element(DmlA + "hlinkClick").Should().NotBeNull();
+        WorkIqDocDrawings.List(refreshed).Should().Equal(new WorkIqDocDrawings.Embed(id, 2));
+    }
+
+    [Fact]
+    public async Task Mcp_comment_drawing_refuses_a_viewer_at_the_entry_point()
+    {
+        var d = await Create();
+        await Share(d.Id, Viewer, "viewer");
+
+        var reply = await Tool(Viewer, "comment_drawing", new { drawing_id = d.Id, text = "Looks wrong" });
+
+        reply.GetProperty("isError").GetBoolean().Should().BeTrue();
+        Text(reply).Should().Contain("comment access on this drawing");
+        (await _db.WorkIqComments.CountAsync(c => c.FileId == d.Id)).Should().Be(0);
+    }
+
     private sealed class Me(long user) : ICurrentUserContext
     {
         public long UserId => user;

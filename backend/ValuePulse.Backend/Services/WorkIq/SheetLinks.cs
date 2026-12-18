@@ -332,6 +332,18 @@ public sealed class SheetLinkService
             if (origin == "schedule") { l.NextRunAt = NextRun(l.Schedule, DateTime.UtcNow); await SaveAsync(l); }
             throw;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // any other failure (database down, storage error) is a failed run too: logged, and a schedule moves on to its next slot
+            var msg = "The refresh could not finish: " + ex.Message;
+            try
+            {
+                await AddRunAsync(l, byId, by, runAsId, runAs, origin, l.Rows, l.TotalRows, "failed", msg);
+                if (origin == "schedule") { l.NextRunAt = NextRun(l.Schedule, DateTime.UtcNow); await SaveAsync(l); }
+            }
+            catch (Exception) { /* the store itself is down: the caller still gets the failure below */ }
+            throw new SheetLinkException(500, msg);
+        }
     }
 
     /// <summary>The rows stored by the latest run (a scheduled refresh stores them for the next person who opens the sheet).</summary>
@@ -480,6 +492,7 @@ public sealed class SheetLinkWorker : BackgroundService
                         await scope.ServiceProvider.GetRequiredService<SheetLinkService>().RunScheduledAsync(key, stoppingToken);
                     }
                     catch (SheetLinkException ex) { _log.LogInformation("Sheet link {Key}: scheduled run did not finish: {Message}", key, ex.Message); }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning("Sheet link {Key}: scheduled run failed: {Message}", key, ex.Message); }
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }

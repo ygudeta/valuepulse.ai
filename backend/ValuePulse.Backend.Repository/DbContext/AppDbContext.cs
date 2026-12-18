@@ -136,6 +136,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
         public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
         public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
+        public DbSet<CollabFollowUpDb> CollabFollowUps { get; set; }
+        public DbSet<CollabScheduledMessageDb> CollabScheduledMessages { get; set; }
+        public DbSet<CollabDraftDb> CollabDrafts { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -241,6 +244,9 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
             modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
             modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
+            modelBuilder.Entity<CollabFollowUpDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.UserId, x.MessageId, x.Kind }); });
+            modelBuilder.Entity<CollabScheduledMessageDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.Status, x.SendAt }); });
+            modelBuilder.Entity<CollabDraftDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); });
             modelBuilder.Entity<CollabMeetingDb>(entity =>
             {
                 entity.HasKey(e => e.Id);

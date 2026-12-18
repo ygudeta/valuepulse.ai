@@ -431,8 +431,14 @@
                 @apply vp:bg-base-200/60;
                 & [data-side],
                 & [data-msg-tools] {
-                    @apply vp:visible;
+                    @apply vp:visible vp:opacity-100;
                 }
+            }
+            &:focus-within [data-msg-tools] {
+                @apply vp:opacity-100;
+            }
+            & [data-saved-mark] {
+                @apply vp:mb-0.5 vp:flex vp:items-center vp:gap-1 vp:text-xs vp:text-primary;
             }
             & [data-side] {
                 @apply vp:invisible vp:w-9 vp:shrink-0 vp:pt-0.5 vp:text-right vp:text-[10px] vp:text-base-content/70;
@@ -471,7 +477,7 @@
                 @apply vp:rounded-xl vp:bg-primary/6 vp:px-3 vp:py-2;
             }
             & [data-msg-tools] {
-                @apply vp:invisible vp:absolute vp:-top-3 vp:right-4 vp:flex vp:gap-0.5 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-0.5 vp:shadow-sm;
+                @apply vp:absolute vp:-top-3 vp:right-4 vp:flex vp:opacity-0 vp:gap-0.5 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-0.5 vp:shadow-sm;
                 & button {
                     @apply vp:border-0 vp:px-1.5 vp:py-1;
                 }

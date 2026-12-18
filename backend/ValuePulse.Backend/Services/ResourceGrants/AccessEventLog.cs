@@ -132,6 +132,22 @@ public class AccessEventLog
     }
 
     /// <summary>
+    /// For events that must be on record before anything else happens (a secret being read): written at once, never
+    /// collapsed, suppressed or held for an agent's action, and unlike <see cref="WriteAsync"/> a failure is thrown.
+    /// The detail is stored as given, so the caller must put nothing secret in it.
+    /// </summary>
+    public virtual async Task RecordNowAsync(long companyId, string kind, string resourceId, long userId, string action, bool allowed,
+        string? via, Guid? grantId, string? detail, CancellationToken ct)
+    {
+        var row = Row(companyId, userId, await ResolveActorAsync(_http.HttpContext, userId));
+        (row.ResourceKind, row.ResourceId, row.Action, row.Allowed, row.Via, row.GrantId, row.Detail) =
+            (kind, resourceId, action, allowed, via, grantId, detail);
+        await InsertAsync(row, ct);
+        // this row is the action's record
+        if (AgentActionScope.Current is { } scope && scope.UserId == userId) scope.Skip = true;
+    }
+
+    /// <summary>
     /// A row that must be on record before something happens (a command in a sandbox): written at once, never held,
     /// collapsed or dropped. Unlike <see cref="WriteAsync"/> it throws, so the caller does not go ahead without it.
     /// </summary>

@@ -496,7 +496,12 @@ export const WorkIqComments: m.ClosureComponent<Attrs> = ({ attrs }) => {
                         >
                             <i class="vp:i-[solar--add-circle-linear]" /> {$L.l4512}
                         </button>
-                        <button type="button" class="vp:btn vp:btn-square vp:btn-ghost vp:btn-sm" onclick={attrs.close}>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-square vp:btn-ghost vp:btn-sm"
+                            aria-label={$L.l029}
+                            onclick={attrs.close}
+                        >
                             <i class="vp:i-[solar--close-circle-linear]" />
                         </button>
                     </header>

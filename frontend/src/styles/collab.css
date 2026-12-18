@@ -476,6 +476,9 @@
             &[data-system]:not([data-system="false"]) > div {
                 @apply vp:rounded-xl vp:bg-primary/6 vp:px-3 vp:py-2;
             }
+            & [data-msg-tools] [data-menu] button {
+                @apply vp:block vp:w-full vp:min-w-0 vp:rounded vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:whitespace-nowrap vp:hover:bg-base-200;
+            }
             & [data-msg-tools] {
                 @apply vp:absolute vp:-top-3 vp:right-4 vp:flex vp:opacity-0 vp:gap-0.5 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-0.5 vp:shadow-sm;
                 & button {
@@ -713,6 +716,9 @@
         }
         & [data-plain] {
             @apply vp:h-9 vp:w-9 vp:border-0 vp:bg-transparent vp:p-0 vp:text-lg vp:text-base-content/75;
+        }
+        & [data-menu] button {
+            @apply vp:block vp:h-auto vp:w-full vp:min-w-0 vp:rounded vp:border-0 vp:bg-transparent vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:font-normal vp:whitespace-nowrap vp:text-base-content vp:hover:bg-base-200;
         }
         & [data-emoji-wrap] {
             @apply vp:relative;

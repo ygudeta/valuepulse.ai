@@ -1053,7 +1053,7 @@ export const CollabChat: m.ClosureComponent = () => {
         s.newBelow = 0;
         if (!keepThread) ((s.thread = null), (s.threadId = 0));
         setUrl();
-        await follow.refresh(); // drafts, saved marks and anything that came due
+        void follow.refresh(); // drafts, saved marks and anything that came due (never holds up the conversation)
         try {
             s.convo = (await collabApi.chat(id)) as Convo;
             if (s.focus) {
@@ -1445,7 +1445,6 @@ export const CollabChat: m.ClosureComponent = () => {
                         )}
                         {msg.userId != 0 &&
                             m(MoreActions, {
-                                key: `more${msg.id}`,
                                 msg,
                                 onUnread: (r: { channelId: string; unread: number; lastReadAt: string }) => {
                                     const c = s.channels?.find((x) => x.id == r.channelId);

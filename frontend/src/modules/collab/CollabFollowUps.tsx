@@ -151,6 +151,7 @@ interface MoreAttrs {
 export const MoreActions: m.ClosureComponent<MoreAttrs> = () => {
     let open = false;
     let reminding = false;
+    let up = false;
     let button: HTMLElement | null = null;
     const close = (refocus = true) => {
         open = reminding = false;
@@ -171,15 +172,21 @@ export const MoreActions: m.ClosureComponent<MoreAttrs> = () => {
                         aria-haspopup="menu"
                         aria-expanded={open}
                         oncreate={({ dom }) => (button = dom as HTMLElement)}
-                        onclick={() => ((open = !open), (reminding = false))}
+                        onclick={() => {
+                            open = !open;
+                            reminding = false;
+                            // near the bottom of the list the menu opens upward so it is not cut off
+                            up = (button?.getBoundingClientRect().top ?? 0) > window.innerHeight / 2;
+                        }}
                     >
                         <i class="vp:i-[solar--menu-dots-bold]" />
                     </button>
                     {open && (
                         <div
                             role="menu"
+                            data-menu
                             aria-label={tx("Message actions")}
-                            class="vp:absolute vp:right-0 vp:top-full vp:z-40 vp:mt-1 vp:w-56 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-1 vp:shadow-lg"
+                            class={`vp:absolute vp:right-0 ${up ? "vp:bottom-full vp:mb-1" : "vp:top-full vp:mt-1"} vp:z-40 vp:w-56 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-1 vp:shadow-lg`}
                             oncreate={({ dom }) => (dom.querySelector("button") as HTMLElement | null)?.focus()}
                         >
                             {!reminding ? (
@@ -287,6 +294,7 @@ export const SendLater: m.ClosureComponent<SendLaterAttrs> = () => {
                 {open && (
                     <div
                         role="menu"
+                        data-menu
                         aria-label={tx("Send later")}
                         class="vp:absolute vp:bottom-full vp:right-0 vp:z-40 vp:mb-1 vp:w-60 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:p-1 vp:shadow-lg"
                         oncreate={({ dom }) => (dom.querySelector("button") as HTMLElement | null)?.focus()}

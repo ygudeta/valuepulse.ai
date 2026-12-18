@@ -16,11 +16,12 @@ public static class ReadOnlySqlGuard
 
     private readonly record struct Tok(Kind Kind, string Text);
 
-    private sealed record Rules(bool Backslash, bool Dollar, bool Nested, bool Brackets);
+    private sealed record Rules(bool Backslash, bool Dollar, bool Nested, bool Brackets, bool MySqlDash);
 
     private static readonly Rules[] AllRules =
         (from b in new[] { false, true } from d in new[] { false, true } from n in new[] { false, true } from k in new[] { false, true }
-         select new Rules(b, d, n, k)).ToArray();
+         from m in new[] { false, true }
+         select new Rules(b, d, n, k, m)).ToArray();
 
     /// <summary>Keywords that write, lock or change session state; a plain read never needs them (bare words only).</summary>
     private static readonly HashSet<string> WriteKeywords = new(StringComparer.Ordinal)
@@ -123,7 +124,10 @@ public static class ReadOnlySqlGuard
             var next = i + 1 < s.Length ? s[i + 1] : '\0';
             if (char.IsWhiteSpace(c)) { i++; continue; }
 
-            if (c == '-' && next == '-')
+            // MySQL: '--' starts a comment only when followed by whitespace/control char (or the end); 'SELECT 1--1 INTO ...' is not a comment there
+            var dashComment = c == '-' && next == '-'
+                && (!rules.MySqlDash || i + 2 >= s.Length || char.IsWhiteSpace(s[i + 2]) || char.IsControl(s[i + 2]));
+            if (dashComment)
             {
                 while (i < s.Length && s[i] != '\n') i++;
                 continue;

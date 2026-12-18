@@ -14,6 +14,8 @@ public class ReadOnlySqlGuardTests
     [InlineData("SELECT 1; /**/DELETE/**/ FROM x")]
     [InlineData("SELECT 1 -- \n; drop table t")]
     [InlineData("SELECT 1; SELECT 2")]
+    [InlineData("SELECT 1--1 INTO OUTFILE '/tmp/x'")]
+    [InlineData("SELECT 1--1 INTO DUMPFILE '/tmp/x'")]
     [InlineData("SELECT 1;;DELETE FROM t;")]
     [InlineData("select pg_/**/sleep(5)")]
     [InlineData("select sleep/**/(5)")]

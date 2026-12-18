@@ -108,6 +108,8 @@ export const BIBoardView: m.ClosureComponent = () => {
     const filterPayload = {} as Record<string, any>,
         /** filter id -> the widget (and column) a mark was clicked in; that widget is not filtered by it */
         marks = {} as Record<string, MarkSource>,
+        /** widget id -> "Column: value" of a click the board has no filter for (shown as a note on that widget) */
+        unmapped = {} as Record<string, string>,
         // view mode: the saved board only (the editor's AI session is seconds of work the viewer never uses)
         biboardState = $U.http.document<VPTypeBI.BoardFull>({
             path: $V.api.endpoints.bi.document,
@@ -213,18 +215,21 @@ export const BIBoardView: m.ClosureComponent = () => {
             if (!board) return;
             busy = true;
             // the widget a mark was clicked in keeps the data it had (unfiltered by its own selection)
-            const kept = new Map<string, any>(
-                (board.widgets ?? [])
-                    .filter((w: any) => skippedFor(marks, String(w.id)).length)
-                    .map((w: any) => [String(w.id), w]),
-            );
+            const sources = (board.widgets ?? []).filter((w: any) => skippedFor(marks, String(w.id)).length);
             applyBoardFilters(board, filterPayload)
-                .then((filtered) => {
+                .then(async (filtered) => {
                     if (seq != run.seq) return;
-                    (filtered.widgets ?? []).forEach((w: any) => {
-                        const before = kept.get(String(w.id));
-                        if (before) ((w.option = before.option), (w.view = before.view));
-                    });
+                    // each source widget is refiltered without its own selection but with every other active filter
+                    for (const src of sources) {
+                        const own = skippedFor(marks, String(src.id)),
+                            payload = { ...filterPayload };
+                        own.forEach((id) => (payload[id] = Array.isArray(payload[id]) ? [] : { min: null, max: null }));
+                        const again = await applyBoardFilters(board, payload),
+                            fresh = (again.widgets ?? []).find((w: any) => String(w.id) == String(src.id)),
+                            target = (filtered.widgets ?? []).find((w: any) => String(w.id) == String(src.id));
+                        if (fresh && target) ((target.option = fresh.option), (target.view = fresh.view));
+                    }
+                    if (seq != run.seq) return;
                     patchBoard(filtered);
                 })
                 .catch(() => seq == run.seq && $U.toast.open({ type: "error", message: $L.l104 }))
@@ -237,6 +242,7 @@ export const BIBoardView: m.ClosureComponent = () => {
         /** Unfiltered board again: refetch the saved one rather than re-running every query. */
         resetFilters = () => {
             Object.keys(marks).forEach((id) => delete marks[id]);
+            Object.keys(unmapped).forEach((id) => delete unmapped[id]);
             run.seq++;
             busy = false;
             getFreshView();
@@ -254,6 +260,8 @@ export const BIBoardView: m.ClosureComponent = () => {
             // a table row has many columns: the ones with no board filter are simply not part of the selection
             if (!found.length) {
                 const miss = results.find((r) => !isResolved(r)) as { missing: string; name: string };
+                unmapped[String(widget.id)] = `${miss?.name ?? list[0]!.dimension}: ${list[0]!.value}`;
+                m.redraw();
                 return $U.toast.open({
                     type: "info",
                     message:
@@ -262,6 +270,7 @@ export const BIBoardView: m.ClosureComponent = () => {
                             : $L.l1083.replace("%name%", miss?.name ?? list[0]!.dimension),
                 });
             }
+            delete unmapped[String(widget.id)];
             // plain click on the value already selected clears it; Ctrl/Cmd adds or removes; chips show in the filter bar
             applyPicks(filterPayload, found, additive).forEach((id) => {
                 if (widget.type == "map") return; // a region pick filters the whole board, the map included
@@ -485,7 +494,10 @@ export const BIBoardView: m.ClosureComponent = () => {
                                         onPick: pick,
                                         onClear: clearWidgetSelection,
                                         selection: (w) => selectionOf(board, marks, filterPayload, String(w.id)),
-                                        notes: (w) => notFilteredBy(board, marks, filterPayload, w),
+                                        notes: (w) => [
+                                            ...(unmapped[String(w.id)] ? [unmapped[String(w.id)]!] : []),
+                                            ...notFilteredBy(board, marks, filterPayload, w),
+                                        ],
                                         filters: filterPayload,
                                         oncreate: ({ dom }) => (gridWrapper = dom as HTMLElement),
                                     })}

@@ -14,6 +14,7 @@ import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
 import { CodeMapBanner } from "@modules/workiq/AgentKnowledge";
 import { stripTags } from "@core/html";
 import { WikiComments, type WikiAnchor, type WikiThread } from "@modules/workiq/WikiComments";
+import { DataBlockNode, insertDataBlock, mountDataBlocks } from "@modules/workiq/WikiDataBlock";
 
 type WikiNote = {
     id: number;
@@ -1148,6 +1149,8 @@ export const WikiPage: m.ClosureComponent = () => {
                                 });
                             },
                             onUnmount: () => (editor = null),
+                            extensions: [DataBlockNode],
+                            inserts: [{ label: "Data block", icon: "vp:i-[solar--database-linear]", run: insertDataBlock }],
                             className: "WikiEditor",
                             controls: () => (
                                 <div>
@@ -1277,8 +1280,8 @@ export const WikiPage: m.ClosureComponent = () => {
                         <div
                             class="vp:sh-prose"
                             data-wiki-content
-                            oncreate={({ dom }) => ((state.cm.sig = ""), applyMarks(dom as HTMLElement))}
-                            onupdate={({ dom }) => applyMarks(dom as HTMLElement)}
+                            oncreate={({ dom }) => (mountDataBlocks(dom as HTMLElement), (state.cm.sig = ""), applyMarks(dom as HTMLElement))}
+                            onupdate={({ dom }) => (mountDataBlocks(dom as HTMLElement), applyMarks(dom as HTMLElement))}
                             onclick={(e: MouseEvent) => {
                                 // a highlighted passage opens its thread
                                 const mark = (e.target as HTMLElement).closest("mark[data-wiki-cm-mark]");

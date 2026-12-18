@@ -1,0 +1,44 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/approvals/sharing",
+  "/bi/50866482",
+  "/workiq/file/2bd88c96-2d53-4799-863a-2cc139308c21",
+  "/decisioniq/214/1e23d9d723aa4e79",
+  "/bi/50869763"
+ ],
+ "a11y": [
+  {
+   "name": "approvals",
+   "selector": "[data-mcp-approvals]",
+   "violations": [],
+   "passes": 9
+  }
+ ],
+ "seconds": 32.1,
+ "steps": [
+  "Open the app, signed in",
+  "An MCP client creates a dashboard from a question; open it in the app",
+  "The client turns an answer into a Word document; open it in WorkIQ",
+  "The client saves a DecisionIQ scenario and runs it",
+  "The client asks to share: both requests only wait for the owner",
+  "The owner approves the dashboard share",
+  "The owner rejects the document share",
+  "The approved dashboard is now shared with the company"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-dashboard-open.png",
+  "03-document-open.png",
+  "04-scenario.png",
+  "05-approvals-pending.png",
+  "06-approved.png",
+  "07-rejected.png",
+  "08-shared-access.png",
+  "failure.png"
+ ]
+}

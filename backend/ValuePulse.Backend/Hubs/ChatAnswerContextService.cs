@@ -205,12 +205,19 @@ public sealed class ChatAnswerContextService
         var certifiedTables = answer.Assets.Where(a => IsCertified(a.Id) && !string.IsNullOrWhiteSpace(a.Table))
             .Select(a => Last(a.Table!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var outside = readSet.Where(t => !certifiedTables.Contains(t)).ToList();
+        // the tables a certified formula may come from: a certified asset of this product whose table the SQL reads.
+        // A KPI or glossary metric certified for another product's table, or with no table at all, never counts
+        var scopedKeys = answer.Assets.Where(a => IsCertified(a.Id) && a.TableKey != null && !string.IsNullOrWhiteSpace(a.Table)
+                && readSet.Contains(Last(a.Table!)))
+            .Select(a => Key(a.TableKey)).Where(t => t.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool InScope(string? tableId) => !string.IsNullOrWhiteSpace(tableId) && scopedKeys.Contains(Key(tableId));
+        var scopedKpis = (k?.SavedKpis ?? new()).Where(x => x.Certified && InScope(x.TableId)).ToList();
         // the glossary's sign-off belongs to the chat's own certified product (not to any asset that happens to have one):
         // an unsigned or stale glossary never certifies a term, whatever else is attached
         var glossaryCertified = rows.Any(r => r.Id == productId && !uncertified.Contains(r)
             && CertifiedSourcesPolicy.IsCertifiedGlossaryJson(r.GlossaryGovernanceJson));
 
-        var certifiedKpis = (k?.SavedKpis ?? new()).Where(x => x.Certified).Select(x => Normalize(x.Expression)).Where(x => x.Length > 0).ToHashSet();
+        var certifiedKpis = scopedKpis.Select(x => Normalize(x.Expression)).Where(x => x.Length > 0).ToHashSet();
         var semanticSource = (context.SemanticViews ?? new()).SelectMany(v => v.Measures ?? new())
             .Where(m => !string.IsNullOrWhiteSpace(m.Expression))
             .GroupBy(m => Normalize(m.Expression)).ToDictionary(g => g.Key, g => g.First().BusinessSource);
@@ -252,12 +259,12 @@ public sealed class ChatAnswerContextService
         else
         {
             // the definitions above only name what they recognise: everything the query computes must be certified too
-            var used = answer.Assets.Where(a => a.Used && a.TableKey != null).Select(a => a.TableKey!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var formulas = (k?.SavedKpis ?? new()).Where(x => x.Certified).Select(x => x.Expression)
-                .Concat((context.SemanticViews ?? new()).Where(v => used.Contains(Key(v.TableId))).SelectMany(v => v.Measures ?? new())
+            // only formulas certified for the tables it reads: one certified for another product's data is not certified here
+            var formulas = scopedKpis.Select(x => x.Expression)
+                .Concat((context.SemanticViews ?? new()).Where(v => InScope(v.TableId)).SelectMany(v => v.Measures ?? new())
                     .Where(m => CertifiedSourcesPolicy.IsCertifiedMetric("semantic", false, m.BusinessSource)).Select(m => m.Expression))
                 .Concat((k?.Metrics ?? new()).Where(b => glossaryCertified && (b.Source ?? "").Contains("glossary", StringComparison.OrdinalIgnoreCase)
-                    && (b.TableKey == null || used.Contains(Key(b.TableKey)))).Select(b => b.Formula));
+                    && InScope(b.TableKey)).Select(b => b.Formula));
             if (!CertifiedSqlCheck.ComputesOnlyCertified(sql, formulas))
             {
                 info.Refused = true;

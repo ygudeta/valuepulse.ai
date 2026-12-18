@@ -3,6 +3,7 @@
 Screen recordings and screenshots for pull requests made by the AI factory. Open a folder to see its before/after recordings; each links to its pull request.
 
 - [Certified-sources-only mode for PulseIQ answers](feat-eng-ai-agents-certified-sources-only/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/59)
+- [Scheduled questions that send their answer](feat-eng-ai-agents-scheduled-ai-tasks/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/60)
 - [Every number in an answer or dashboard shows where it came from](feat-eng-ai-agents-traceable-numbers/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/23)
 - [Dashboards of the work agents and people completed](feat-eng-bi-viz-agent-work-dashboards/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/51)
 - [Answer quality insights: what people ask and where answers fall short](feat-eng-bi-viz-answer-quality-insights/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/53)

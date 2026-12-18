@@ -1338,6 +1338,50 @@
     }
 }
 
+/* Click-to-filter: tables dim unselected rows, the keyboard strip lists a chart's marks, notes say what is not filtered */
+tr[data-pickable] {
+    @apply vp:cursor-pointer;
+
+    &:focus-visible {
+        @apply vp:outline-2 vp:-outline-offset-2 vp:outline-primary;
+    }
+}
+
+tr[data-mark="dim"] {
+    @apply vp:opacity-45;
+}
+
+tr[data-mark="selected"] > * {
+    @apply vp:bg-primary/10 vp:font-semibold;
+}
+
+tr[data-mark="selected"] > th:first-child {
+    @apply vp:shadow-[inset_3px_0_0_var(--color-primary)];
+}
+
+/* visually hidden until a mark button takes focus, then a strip under the chart */
+[data-mark-strip] {
+    @apply vp:absolute vp:size-px vp:overflow-hidden vp:p-0;
+    clip-path: inset(50%);
+
+    &:focus-within {
+        @apply vp:static vp:mt-1 vp:flex vp:size-auto vp:max-h-24 vp:flex-wrap vp:gap-1 vp:overflow-auto vp:p-1;
+        clip-path: none;
+    }
+
+    & > button {
+        @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-2 vp:py-0.5 vp:text-xs vp:focus-visible:outline-2 vp:focus-visible:outline-primary;
+
+        &[aria-pressed="true"] {
+            @apply vp:border-primary vp:bg-primary/12 vp:font-semibold;
+        }
+    }
+}
+
+[data-widget-note] {
+    @apply vp:mt-1 vp:flex vp:items-center vp:gap-1 vp:text-xs vp:text-base-content/66;
+}
+
 .BIFilterPanel {
     @apply vp:flex vp:w-72 vp:flex-col vp:gap-2 vp:p-3 vp:text-sm;
 

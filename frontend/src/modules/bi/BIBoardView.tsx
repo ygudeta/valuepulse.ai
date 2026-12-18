@@ -13,8 +13,19 @@ import { BIBoardDeliveries } from "@modules/bi/BIBoardDeliveries";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { BIFilterBar, applyBoardFilters, filterKind } from "./BIWidgetsFilter";
 import { BIBoardAnalysis } from "./BIBoardAnalysis";
-import { analysisOnPage, BIPageTabs, filtersOnPage, resolvePage } from "./BIBoardPages";
+import { analysisOnPage, BIPageTabs, resolvePage } from "./BIBoardPages";
 import type { ChartPick } from "./BIWidgetsGrid";
+import {
+    applyPicks,
+    hasValues,
+    isResolved,
+    liveMarks,
+    notFilteredBy,
+    resolvePick,
+    selectionOf,
+    skippedFor,
+    type MarkSource,
+} from "./biSelection";
 import { BoardTrust } from "@modules/bi/BICertify";
 import { isLive, loadBoard } from "@modules/bi/biLive";
 import { BIStory } from "@modules/bi/BIStory";
@@ -95,6 +106,8 @@ export const BIBoardView: m.ClosureComponent = () => {
         /** Page (tab) shown; kept in the address (?page=) so a shared link opens the same tab. */
         activePage = (m.route.param("page") as string | undefined) || undefined;
     const filterPayload = {} as Record<string, any>,
+        /** filter id -> the widget (and column) a mark was clicked in; that widget is not filtered by it */
+        marks = {} as Record<string, MarkSource>,
         // view mode: the saved board only (the editor's AI session is seconds of work the viewer never uses)
         biboardState = $U.http.document<VPTypeBI.BoardFull>({
             path: $V.api.endpoints.bi.document,
@@ -156,10 +169,6 @@ export const BIBoardView: m.ClosureComponent = () => {
         },
         /** Only the latest run may update the board (filters can change while one is in flight). */
         run = { seq: 0 },
-        normalize = (v?: string) =>
-            String(v ?? "")
-                .toLowerCase()
-                .replace(/[^a-z0-9]/g, ""),
         /**
          * Live data: every chart, KPI and table queried at once, each streamed as Arrow into DuckDB-WASM and redrawn as it
          * lands (the board's saved data shows until then). Resolves to whether every data widget came back live.
@@ -169,7 +178,7 @@ export const BIBoardView: m.ClosureComponent = () => {
             if (!board) return Promise.resolve(false);
             live = { widgets: 0, live: 0, ms: 0, rows: 0, bytes: 0, loading: true };
             m.redraw();
-            return loadBoard(board, filterPayload)
+            return loadBoard(board, filterPayload, undefined, (w) => skippedFor(marks, String(w.id)))
                 .then((s) => {
                     if (seq != run.seq) return false;
                     live = { ...s, loading: false };
@@ -184,6 +193,7 @@ export const BIBoardView: m.ClosureComponent = () => {
         runFilters = () => {
             const board = biboardState.data;
             if (!board) return;
+            liveMarks(marks, filterPayload); // a chip removed or cleared: its widget is no longer the source of a selection
             const seq = ++run.seq;
             busy = true;
             if (allLive(board)) {
@@ -202,8 +212,21 @@ export const BIBoardView: m.ClosureComponent = () => {
             const board = biboardState.data;
             if (!board) return;
             busy = true;
+            // the widget a mark was clicked in keeps the data it had (unfiltered by its own selection)
+            const kept = new Map<string, any>(
+                (board.widgets ?? [])
+                    .filter((w: any) => skippedFor(marks, String(w.id)).length)
+                    .map((w: any) => [String(w.id), w]),
+            );
             applyBoardFilters(board, filterPayload)
-                .then((filtered) => seq == run.seq && patchBoard(filtered))
+                .then((filtered) => {
+                    if (seq != run.seq) return;
+                    (filtered.widgets ?? []).forEach((w: any) => {
+                        const before = kept.get(String(w.id));
+                        if (before) ((w.option = before.option), (w.view = before.view));
+                    });
+                    patchBoard(filtered);
+                })
                 .catch(() => seq == run.seq && $U.toast.open({ type: "error", message: $L.l104 }))
                 .finally(() => {
                     if (seq != run.seq) return;
@@ -213,6 +236,7 @@ export const BIBoardView: m.ClosureComponent = () => {
         },
         /** Unfiltered board again: refetch the saved one rather than re-running every query. */
         resetFilters = () => {
+            Object.keys(marks).forEach((id) => delete marks[id]);
             run.seq++;
             busy = false;
             getFreshView();
@@ -221,37 +245,37 @@ export const BIBoardView: m.ClosureComponent = () => {
          * Click a bar, slice or cell -> filter the whole board by that value, through the board's own filter for that
          * column (same endpoint as the Filters menu). A board filter is matched by its column, else by its label.
          */
-        pick = (_widget: VPTypeBI.WidgetCompound, p: ChartPick) => {
+        pick = (widget: VPTypeBI.WidgetCompound, clicked: ChartPick | Array<ChartPick>, additive = false) => {
             const board = biboardState.data as any;
             if (!board || busy) return;
-            const candidate = (board.globalFilterCandidates ?? []).find(
-                    (c: any) => normalize(c?.semanticTarget?.columnName) == normalize(p.dimension),
-                ),
-                // only a filter that applies on this page (all-pages filters and this page's own)
-                filter = (filtersOnPage(board, activePage) as Array<any>).find(
-                    (f: any) =>
-                        f.type == "select" &&
-                        filterKind(f) == "list" &&
-                        (f.id == candidate?.id ||
-                            normalize(f.label) == normalize(p.displayName) ||
-                            normalize(f.label) == normalize(p.dimension)),
-                ),
-                name = p.displayName || p.dimension;
-            if (!filter) return $U.toast.open({ type: "info", message: $L.l1083.replace("%name%", name) });
-            const option = (filter.options ?? []).find(
-                (o: any) => String(o.id) == p.value || String(o.label) == p.value,
-            );
-            if (!option)
+            const list = Array.isArray(clicked) ? clicked : [clicked],
+                results = list.map((p) => resolvePick(board, activePage, p, widget)),
+                found = results.filter(isResolved);
+            // a table row has many columns: the ones with no board filter are simply not part of the selection
+            if (!found.length) {
+                const miss = results.find((r) => !isResolved(r)) as { missing: string; name: string };
                 return $U.toast.open({
                     type: "info",
-                    message: $L.l1088.replace("%value%", p.value).replace("%name%", filter.label),
+                    message:
+                        miss?.missing == "value"
+                            ? $L.l1088.replace("%value%", list[0]!.value).replace("%name%", miss.name)
+                            : $L.l1083.replace("%name%", miss?.name ?? list[0]!.dimension),
                 });
-            // clicking the value the board is already filtered to clears it; it shows as a chip in the filter bar
-            const current: Array<string> = filterPayload[filter.id] ?? [];
-            filterPayload[filter.id] =
-                current.length == 1 && String(current[0]) == String(option.id) ? [] : [option.id];
+            }
+            // plain click on the value already selected clears it; Ctrl/Cmd adds or removes; chips show in the filter bar
+            applyPicks(filterPayload, found, additive).forEach((id) => {
+                if (widget.type == "map") return; // a region pick filters the whole board, the map included
+                const r = found.find((f) => f.filter.id == id)!;
+                marks[id] = { widgetId: String(widget.id), dimension: r.pick.dimension };
+            });
             runFilters();
             return true;
+        },
+        clearWidgetSelection = (widget: VPTypeBI.WidgetCompound) => {
+            const ids = skippedFor(marks, String(widget.id)).filter((id) => hasValues(filterPayload[id]));
+            if (!ids.length || busy) return;
+            ids.forEach((id) => (filterPayload[id] = []));
+            runFilters();
         },
         bootFilterPayload = () =>
             biboardState.data?.filters?.forEach(
@@ -459,6 +483,9 @@ export const BIBoardView: m.ClosureComponent = () => {
                                         onPage: (id: string) => (showPage(id), (viewID = $U.random.id()), m.redraw()),
                                         page: resolvePage(board, activePage),
                                         onPick: pick,
+                                        onClear: clearWidgetSelection,
+                                        selection: (w) => selectionOf(board, marks, filterPayload, String(w.id)),
+                                        notes: (w) => notFilteredBy(board, marks, filterPayload, w),
                                         filters: filterPayload,
                                         oncreate: ({ dom }) => (gridWrapper = dom as HTMLElement),
                                     })}

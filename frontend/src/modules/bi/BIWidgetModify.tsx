@@ -1294,7 +1294,7 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                 </div>,
                             ]}
                             {/** On click: filter the board (default), open a page, or a link with the clicked value */}
-                            {isChart && !isPolar && (
+                            {(isTable || (isChart && type != "gauge" && type != "sunburst")) && (
                                 <div data-field data-action>
                                     <span>{$L.l3074}</span>
                                     <div>

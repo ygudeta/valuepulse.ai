@@ -1084,7 +1084,13 @@ export const WikiPage: m.ClosureComponent = () => {
                     </div>
                 )}
                 {state.editing && state.conflicts ? (
-                    <div data-wiki-conflicts>
+                    <div
+                        data-wiki-conflicts
+                        role="region"
+                        aria-label={$L.l14150}
+                        tabindex={-1}
+                        oncreate={({ dom }) => (dom as HTMLElement).focus()}
+                    >
                         <p>{$L.l14150}</p>
                         {state.conflicts.map((c, i) => (
                             <fieldset data-conflict key={c.id}>
@@ -1530,6 +1536,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                     <button
                                         type="button"
                                         class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                                        data-wiki-edit
                                         onclick={startEdit}
                                     >
                                         <i class="vp:i-[solar--pen-new-square-linear]" /> {$L.l2227}

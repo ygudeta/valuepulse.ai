@@ -39,6 +39,7 @@ public sealed class WikiComments
         public string? Quote { get; set; }
         public string? Prefix { get; set; }
         public string? Suffix { get; set; }
+        public int? Offset { get; set; }
         /// <summary>The quoted passage is no longer on the page. The thread stays open.</summary>
         public bool AnchorLost { get; set; }
         public bool Resolved { get; set; }
@@ -56,6 +57,8 @@ public sealed class WikiComments
         public string? Quote { get; set; }
         public string? Prefix { get; set; }
         public string? Suffix { get; set; }
+        /// <summary>Start of the passage in the whitespace-free page text.</summary>
+        public int? Offset { get; set; }
     }
 
     private static string Squash(string? s) => Regex.Replace(s ?? "", @"\s+", "");
@@ -89,7 +92,7 @@ public sealed class WikiComments
             var all = new[] { t }.Concat(rows.Where(r => r.ParentId == t.Id)).ToList();
             threads.Add(new ThreadDto
             {
-                Id = t.Id, Quote = t.Quote, Prefix = t.Prefix, Suffix = t.Suffix, Resolved = t.Resolved, ResolvedAt = t.ResolvedAt,
+                Id = t.Id, Quote = t.Quote, Prefix = t.Prefix, Suffix = t.Suffix, Offset = t.Offset, Resolved = t.Resolved, ResolvedAt = t.ResolvedAt,
                 ResolvedBy = t.ResolvedBy == null ? null : P(t.ResolvedBy.Value),
                 // the passage was edited away: the thread stays, it is only labelled
                 AnchorLost = !string.IsNullOrEmpty(t.Quote) && !pageText.Contains(Squash(t.Quote), StringComparison.Ordinal),
@@ -143,6 +146,7 @@ public sealed class WikiComments
             Quote = string.IsNullOrEmpty(quote) ? null : Cut(quote, 600),
             Prefix = thread == null && !string.IsNullOrEmpty(quote) ? Cut(input.Prefix ?? "", 80) : null,
             Suffix = thread == null && !string.IsNullOrEmpty(quote) ? Cut(input.Suffix ?? "", 80) : null,
+            Offset = thread == null && !string.IsNullOrEmpty(quote) && input.Offset is >= 0 ? input.Offset : null,
         };
         _db.WikiComments.Add(row);
         var threadId = thread?.Id ?? row.Id;

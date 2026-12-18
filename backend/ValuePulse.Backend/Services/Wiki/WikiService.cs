@@ -388,6 +388,7 @@ public sealed class WikiService
         var (p, _, _) = await PageAsync(companyId, userId, admin, pageId, Editor, ct);
         if (expectedVersion != null && p.Version != expectedVersion) throw new WorkIqException(409, "The page changed.");
         var changed = false;
+        var versionBefore = p.Version;
         if (title != null && title.Trim() != p.Title && title.Trim().Length > 0) { p.Title = title.Trim()[..Math.Min(200, title.Trim().Length)]; changed = true; }
         if (html != null)
         {
@@ -414,6 +415,8 @@ public sealed class WikiService
             throw new WorkIqException(409, "The page changed.");
         }
         QueueIndex(p.Id);
+        // every save path (editor, restore, agents, code maps) ends here: followers hear about a new version once; it can never fail the save
+        if (p.Version != versionBefore) await new WikiComments(_db, this).PageSavedAsync(companyId, userId, p.Id, versionBefore, ct);
         return await GetPageAsync(companyId, userId, admin, p.Id, ct);
     }
 

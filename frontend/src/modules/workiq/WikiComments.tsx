@@ -3,7 +3,7 @@ import { $U } from "@core/utilities";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { Body, Composer, type Person } from "@modules/workiq/WorkIqComments";
 
-export type WikiAnchor = { quote: string; prefix?: string; suffix?: string };
+export type WikiAnchor = { quote: string; prefix?: string; suffix?: string; offset?: number };
 type Reaction = { emoji: string; count: number; mine: boolean };
 export type WikiComment = {
     id: string;
@@ -21,6 +21,7 @@ export type WikiThread = {
     quote?: string | null;
     prefix?: string | null;
     suffix?: string | null;
+    offset?: number | null;
     anchorLost: boolean;
     resolved: boolean;
     resolvedBy?: Person | null;

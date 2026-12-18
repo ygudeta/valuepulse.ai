@@ -109,6 +109,30 @@ public class WikiCommentsTests
     }
 
     [Fact]
+    public async Task Every_save_path_of_the_wiki_service_tells_followers_once_and_not_the_saver()
+    {
+        var wiki = new WikiService(_db, null!, NullLogger<WikiService>.Instance);
+        // an editor saving (the same call the editor route, restore, agents and code maps all make)
+        await wiki.SavePageAsync(Co, Tom, false, _page, null, "<p>New policy text.</p>", null, null, null, null, false, default);
+        var n = Assert.Single(await Notes(Owner));   // the owner follows their page by default
+        Assert.Equal("update", n.Kind);
+        Assert.Empty(await Notes(Tom));
+        // a save that changes nothing makes no version and no entry
+        await wiki.SavePageAsync(Co, Tom, false, _page, null, "<p>New policy text.</p>", null, null, null, null, false, default);
+        Assert.Equal(1, Assert.Single(await Notes(Owner)).Count);
+    }
+
+    [Fact]
+    public async Task The_anchor_offset_is_stored_and_returned_so_a_repeated_quote_can_be_told_apart()
+    {
+        var r = await _svc.CreateAsync(Co, Owner, false, _page, new WikiComments.CreateInput { Text = "second one", Quote = Quote, Prefix = "again", Suffix = "ok", Offset = 42 }, default);
+        Assert.Equal(42, r.Threads[0].Offset);
+        Assert.Equal("again", r.Threads[0].Prefix);
+        var reply = await _svc.CreateAsync(Co, Ana, false, _page, new WikiComments.CreateInput { Text = "reply", ParentId = r.Threads[0].Id, Offset = 7 }, default);
+        Assert.Equal(42, reply.Threads[0].Offset);   // replies never move the anchor
+    }
+
+    [Fact]
     public async Task Resolve_and_reopen_move_the_thread_between_the_lists()
     {
         var thread = (await Post(Owner, "done?")).Threads[0].Id;

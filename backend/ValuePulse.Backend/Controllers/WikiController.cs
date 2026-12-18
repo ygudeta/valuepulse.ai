@@ -63,9 +63,7 @@ public class WikiController : ControllerBase
     [HttpGet("pages/{id:long}")] public Task<ActionResult> Page(long id, CancellationToken ct) => Run(() => _svc.GetPageAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
     [HttpPut("pages/{id:long}")] public Task<ActionResult> Save(long id, [FromBody] WikiSavePayload p, CancellationToken ct) => Run(async () =>
     {
-        var was = _discussion == null ? 0 : await _discussion.VersionOfAsync(id, ct);
-        var page = await _svc.SavePageAsync(_user.CompanyId, _user.UserId, Admin, id, p.Title, p.Html, p.Type, p.Category, p.Summary, p.ReviewBy, p.ClearReview, ct);
-        if (_discussion != null) await _discussion.PageSavedAsync(_user.CompanyId, _user.UserId, id, was, ct);   // followers hear about the new version
+        var page = await _svc.SavePageAsync(_user.CompanyId, _user.UserId, Admin, id, p.Title, p.Html, p.Type, p.Category, p.Summary, p.ReviewBy, p.ClearReview, ct);   // followers are told inside the service, for every save path
         // links to data products and tables in the page become its lineage ("built on this")
         await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, page.Id, page.ContentHtml, ct);
         return page;
@@ -80,13 +78,7 @@ public class WikiController : ControllerBase
     [HttpPut("pages/{id:long}/verify")] public Task<ActionResult> Verify(long id, [FromBody] WikiVerifyPayload p, CancellationToken ct) => Run(() => _svc.VerifyAsync(_user.CompanyId, _user.UserId, Admin, id, p.On, ct));
     [HttpDelete("pages/{id:long}")] public Task<ActionResult> Delete(long id, CancellationToken ct) => Run(async () => { await _svc.DeletePageAsync(_user.CompanyId, _user.UserId, Admin, id, ct); await _links.ForgetTargetAsync(_user.CompanyId, "wiki_page", id.ToString(), ct); return new { deleted = true }; });
     [HttpGet("pages/{id:long}/versions")] public Task<ActionResult> Versions(long id, CancellationToken ct) => Run(() => _svc.VersionsAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
-    [HttpPost("pages/{id:long}/versions/{v:int}/restore")] public Task<ActionResult> Restore(long id, int v, CancellationToken ct) => Run(async () =>
-    {
-        var was = _discussion == null ? 0 : await _discussion.VersionOfAsync(id, ct);
-        var page = await _svc.RestoreAsync(_user.CompanyId, _user.UserId, Admin, id, v, ct);
-        if (_discussion != null) await _discussion.PageSavedAsync(_user.CompanyId, _user.UserId, id, was, ct);
-        return page;
-    });
+    [HttpPost("pages/{id:long}/versions/{v:int}/restore")] public Task<ActionResult> Restore(long id, int v, CancellationToken ct) => Run(() => _svc.RestoreAsync(_user.CompanyId, _user.UserId, Admin, id, v, ct));
 
     // ---- comments, following and notifications (reading the page's space is the one gate) ----
     [HttpGet("pages/{id:long}/comments")] public Task<ActionResult> Comments(long id, CancellationToken ct) => Run(() => _comments.ListAsync(_user.CompanyId, _user.UserId, Admin, id, ct));

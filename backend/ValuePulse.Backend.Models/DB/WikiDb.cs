@@ -91,6 +91,8 @@ public class WikiCommentDb
     [MaxLength(600)] public string? Quote { get; set; }
     [MaxLength(80)] public string? Prefix { get; set; }
     [MaxLength(80)] public string? Suffix { get; set; }
+    /// <summary>Where the passage starts, counted in characters of the page text with whitespace dropped. Picks the right match when the quote repeats.</summary>
+    public int? Offset { get; set; }
     public bool Resolved { get; set; }
     public long? ResolvedBy { get; set; }
     public DateTime? ResolvedAt { get; set; }

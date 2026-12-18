@@ -299,7 +299,7 @@ export const WikiPage: m.ClosureComponent = () => {
     };
     /** Wraps every open thread's quoted passage in <mark> (the dashed underline is the non-colour marker); runs only when threads change. */
     const applyMarks = (root: HTMLElement) => {
-        const sig = JSON.stringify([state.page?.id, state.page?.version, state.cm.active, state.cm.threads.map((t) => [t.id, t.quote, t.resolved])]);
+        const sig = JSON.stringify([state.page?.id, state.page?.version, state.cm.active, state.cm.threads.map((t) => [t.id, t.quote, t.resolved, t.offset])]);
         if (sig == state.cm.sig) return;
         state.cm.sig = sig;
         root.querySelectorAll("mark[data-wiki-cm-mark]").forEach((el) => {
@@ -312,8 +312,21 @@ export const WikiPage: m.ClosureComponent = () => {
             if (t.resolved || !t.quote) continue;
             const { text, where } = squashed(root);
             const needle = t.quote.replace(/\s+/g, "");
-            const at = text.indexOf(needle);
-            if (!needle || at < 0) continue;
+            if (!needle) continue;
+            // a repeated phrase: take the match whose surrounding text agrees with the saved context, nearest the saved offset
+            const pre = (t.prefix ?? "").replace(/\s+/g, "");
+            const suf = (t.suffix ?? "").replace(/\s+/g, "");
+            let at = -1;
+            let best = -1;
+            for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+                const score =
+                    (pre && text.slice(Math.max(0, i - pre.length), i) == pre ? 2 : 0) +
+                    (suf && text.slice(i + needle.length, i + needle.length + suf.length) == suf ? 2 : 0) +
+                    (t.offset != null && t.offset == i ? 1 : 0);
+                const nearer = t.offset != null && at >= 0 && score == best && Math.abs(i - t.offset) < Math.abs(at - t.offset);
+                if (score > best || nearer) ((best = score), (at = i));
+            }
+            if (at < 0) continue;
             const spans = new Map<Text, [number, number]>();
             for (let i = at; i < at + needle.length; i++) {
                 const [node, off] = where[i]!;
@@ -361,6 +374,7 @@ export const WikiPage: m.ClosureComponent = () => {
             quote,
             prefix: before.toString().replace(/\s+/g, " ").slice(-40),
             suffix: after.toString().replace(/\s+/g, " ").slice(0, 40),
+            offset: before.toString().replace(/\s+/g, "").length,
         };
     };
     const startComment = () => {

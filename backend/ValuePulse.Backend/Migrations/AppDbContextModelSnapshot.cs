@@ -2816,6 +2816,9 @@ namespace ValuePulse.Backend.API.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
 
+                    b.Property<int?>("Offset")
+                        .HasColumnType("integer");
+
                     b.Property<long>("PageId")
                         .HasColumnType("bigint");
 

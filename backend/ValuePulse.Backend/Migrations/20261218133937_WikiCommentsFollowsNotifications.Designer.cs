@@ -13,7 +13,7 @@ using ValuePulse.Backend.Repository;
 namespace ValuePulse.Backend.API.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261218131202_WikiCommentsFollowsNotifications")]
+    [Migration("20261218133937_WikiCommentsFollowsNotifications")]
     partial class WikiCommentsFollowsNotifications
     {
         /// <inheritdoc />
@@ -2818,6 +2818,9 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Property<string>("Mentions")
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
+
+                    b.Property<int?>("Offset")
+                        .HasColumnType("integer");
 
                     b.Property<long>("PageId")
                         .HasColumnType("bigint");

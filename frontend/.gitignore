@@ -6,3 +6,5 @@ test-results*
 public/workiq
 # the user guide, copied from ../guide by guide.plugin.ts at dev/build time
 public/guide
+# the drawing editor's fonts, copied from the installed package by excalidraw-assets.plugin.ts
+public/excalidraw

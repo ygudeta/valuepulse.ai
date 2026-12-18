@@ -38,6 +38,7 @@ import { AgentWorkPage } from "@modules/work/AgentWorkPage";
 import { AgentProfilePage } from "@modules/work/AgentProfilePage";
 import { CollabPage } from "@modules/collab/CollabPage";
 import { WorkIqEditor } from "@modules/workiq/WorkIqEditor";
+import { workIqFileRoute } from "@modules/workiq/workiqRoute";
 import { WorkIqPublic } from "@modules/workiq/WorkIqPublic";
 import { WikiPage } from "@modules/workiq/WikiPage";
 import { AgentMemoryPage, CodeDrawingPage, CodeMapsPage } from "@modules/workiq/AgentKnowledge";
@@ -109,7 +110,7 @@ m.route(document.body, routes.home, {
     // Work moved into WorkIQ: an old address keeps its project and item
     [routes.workold]: { onmatch: (args: Record<string, string>) => void m.route.set(routes.work, args, { replace: true }) },
     [routes.workiq]: resolve(WorkIqPage, $L.l1947),
-    [routes.workiqfile]: resolve(WorkIqEditor, $L.l1947),
+    [routes.workiqfile]: workIqFileRoute(WorkIqEditor, $L.l1947),
     [routes.wiki]: resolve(WikiPage, $L.l2322),
     [routes.wikipage]: resolve(WikiPage, $L.l2322),
     [routes.workiqmemory]: resolve(AgentMemoryPage, "Agent memory"),

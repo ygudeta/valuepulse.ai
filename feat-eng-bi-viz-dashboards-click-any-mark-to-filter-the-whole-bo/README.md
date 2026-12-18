@@ -1,4 +1,6 @@
-# feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo
+# Dashboards: click any mark to filter the whole board
+
+Pull request: https://github.com/ygudeta/valuepulse.ai/pull/72
 
 ## After (on the branch)
 

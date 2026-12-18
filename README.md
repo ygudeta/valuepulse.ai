@@ -8,7 +8,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Every number in an answer or dashboard shows where it came from](feat-eng-ai-agents-traceable-numbers/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/23)
 - [Dashboards of the work agents and people completed](feat-eng-bi-viz-agent-work-dashboards/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/51)
 - [Answer quality insights: what people ask and where answers fall short](feat-eng-bi-viz-answer-quality-insights/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/53)
-- [feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo](feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo/README.md)
+- [Dashboards: click any mark to filter the whole board](feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/72)
 - [Agent stand-ups, design sessions and retros in CollabIQ](feat-eng-collab-agent-ceremonies/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/57)
 - [Meet with AI agents: status updates by voice in CollabIQ meetings](feat-eng-collab-agents-in-meetings/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/25)
 - [Org chart view in CollabIQ for people and AI agents](feat-eng-collab-collab-org-chart/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/64)

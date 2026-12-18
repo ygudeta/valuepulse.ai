@@ -1,0 +1,54 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/wiki/page/143"
+ ],
+ "a11y": [
+  {
+   "name": "wiki page with data blocks",
+   "selector": "[data-wiki-content]",
+   "violations": [],
+   "passes": 15
+  }
+ ],
+ "seconds": 67.5,
+ "steps": [
+  "Find a sample data product",
+  "Open the wiki page in the editor",
+  "Insert a KPI tile",
+  "Insert a Chart",
+  "Insert a Compact table",
+  "Save the page and reload it",
+  "Each block shows as-of, certification, Refresh and Open in Explorer",
+  "Refresh moves the as-of time forward",
+  "The chart is described in text and passes the accessibility scan",
+  "Open the page's lineage",
+  "While the queries run, each block shows a loading state",
+  "A failing query shows an error and Try again",
+  "Light and dark",
+  "A block whose source was deleted says so",
+  "Version history keeps the blocks; removing them clears the lineage"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-editor.png",
+  "03-preview-kpi.png",
+  "04-preview-chart.png",
+  "05-blocks-in-editor.png",
+  "05-preview-table.png",
+  "06-blocks-after-reload.png",
+  "08-refreshed.png",
+  "10-lineage.png",
+  "11-loading.png",
+  "12-error.png",
+  "13-dark.png",
+  "13-light.png",
+  "14-deleted.png",
+  "15-restored-blocks.png",
+  "15-versions.png"
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "ok": false,
+ "failure": "Leave was not refused clearly (status 200)",
+ "appScreens": [
+  "/collab/meetings",
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 16.5,
+ "steps": [
+  "Open Meetings",
+  "Open the meeting chat from the meeting",
+  "Organizer tries to leave their own meeting chat (leave call, no button exists)",
+  "Open the meeting chat again from the meeting",
+  "FAILED: Leave was not refused clearly (status 200)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-meeting-listed.png",
+  "02-meeting-chat-open.png",
+  "03-leave-answer.png",
+  "04-meeting-chat-after.png",
+  "failure.png"
+ ]
+}

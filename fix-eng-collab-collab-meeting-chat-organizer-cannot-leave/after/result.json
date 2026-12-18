@@ -1,0 +1,31 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab/meetings",
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 20.1,
+ "steps": [
+  "Open Meetings",
+  "Open the meeting chat from the meeting",
+  "The meeting chat header has no Leave button",
+  "Organizer tries to leave their own meeting chat (leave call, no button exists)",
+  "Open the meeting chat again from the meeting",
+  "A normal private channel still shows Leave and can be left"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-meeting-listed.png",
+  "02-meeting-chat-open.png",
+  "03-meeting-chat-no-leave.png",
+  "04-leave-answer.png",
+  "05-meeting-chat-after.png",
+  "06-channel-has-leave.png",
+  "06-channel-left.png"
+ ]
+}

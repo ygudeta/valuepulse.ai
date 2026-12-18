@@ -163,7 +163,7 @@ export const MoreActions: m.ClosureComponent<MoreAttrs> = () => {
             const saved = follow.later.find((x) => x.messageId == msg.id && x.kind == "saved");
             const item = "vp:block vp:w-full vp:rounded vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:hover:bg-base-200";
             return (
-                <span class="vp:relative" onkeydown={(e: KeyboardEvent) => e.key == "Escape" && open && (e.stopPropagation(), close())}>
+                <span class="vp:relative" onkeydown={(e: KeyboardEvent) => void (e.key == "Escape" && open && (e.stopPropagation(), close()))}>
                     <button
                         type="button"
                         data-more
@@ -276,7 +276,7 @@ export const SendLater: m.ClosureComponent<SendLaterAttrs> = () => {
     const close = () => ((open = false), button?.focus(), m.redraw());
     return {
         view: ({ attrs: a }) => (
-            <span class="vp:relative" onkeydown={(e: KeyboardEvent) => e.key == "Escape" && open && (e.stopPropagation(), close())}>
+            <span class="vp:relative" onkeydown={(e: KeyboardEvent) => void (e.key == "Escape" && open && (e.stopPropagation(), close()))}>
                 <button
                     type="button"
                     data-plain

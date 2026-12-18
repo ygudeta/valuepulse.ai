@@ -350,6 +350,13 @@ public class CollabChatService
         return b;
     }
 
+    public static string CleanBodyPublic(string? body) => CleanBody(body);
+
+    /// <summary>Throws 404/403 unless the person may read (and so post in) the conversation.</summary>
+    public async Task EnsureVisibleAsync(long companyId, long userId, Guid channelId, CancellationToken ct) => await VisibleAsync(companyId, userId, channelId, ct);
+
+    public Task<List<object>> MessageDtosAsync(List<CollabMessageDb> rows, long me, CancellationToken ct) => DtosAsync(rows, me, ct);
+
     private static string? CleanTopic(string? topic)
     {
         var t = string.IsNullOrWhiteSpace(topic) ? null : topic.Trim();

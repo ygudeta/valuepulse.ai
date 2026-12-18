@@ -24,7 +24,7 @@
    "passes": 10
   }
  ],
- "seconds": 289.6,
+ "seconds": 282.4,
  "steps": [
   "Open Chat and create the factory-test channels this journey uses",
   "Post a factory-test message to work with",
@@ -92,6 +92,10 @@
   "20-owner-due-message-posted.png",
   "21-ana-received-due-message.png",
   "21-ana-removed-draft-with-reason.png",
-  "22-owner-scheduled-clean.png"
+  "22-owner-scheduled-clean.png",
+  "30-remind-tomorrow-auckland.png",
+  "31-later-auckland.png",
+  "32-draft-in-second-session.png",
+  "33-draft-gone-second-session.png"
  ]
 }

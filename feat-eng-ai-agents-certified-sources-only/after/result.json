@@ -1,0 +1,41 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products",
+  "/access/data"
+ ],
+ "a11y": [],
+ "seconds": 91.1,
+ "steps": [
+  "Setup: certify one test data product (the other stays a draft)",
+  "Admin: set Certified sources only to Let people choose",
+  "Open the draft product's chat: the toggle is shown, off",
+  "Turn Certified sources only on",
+  "Ask a question only the uncertified product can answer",
+  "Ask a question a certified product can answer: its sources are listed",
+  "Toggle off: the draft product's question is answered as before",
+  "Admin sets On: a new chat shows the mode on and locked"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-integrations.png",
+  "01-setup-certified.png",
+  "02-admin-setting.png",
+  "02-detail.png",
+  "03-picture-on-row.png",
+  "03-toggle-off.png",
+  "04-channel.png",
+  "04-toggle-on.png",
+  "05-picture-in-collabiq.png",
+  "05-refusal.png",
+  "06-certified-answer.png",
+  "06-removed.png",
+  "07-mode-off.png",
+  "08-locked.png",
+  "failure.png"
+ ]
+}

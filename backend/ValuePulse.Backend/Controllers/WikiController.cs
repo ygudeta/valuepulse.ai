@@ -14,6 +14,8 @@ public sealed class WikiSavePayload
     public string? Title { get; set; } public string? Html { get; set; } public string? Type { get; set; } public string? Category { get; set; }
     public string? Summary { get; set; } public DateTime? ReviewBy { get; set; } public bool ClearReview { get; set; }
 }
+public sealed class WikiDraftPayload { public string? Title { get; set; } public string? Html { get; set; } public string? Settings { get; set; } public int? BaseVersion { get; set; } }
+public sealed class WikiPublishPayload { public Dictionary<string, string>? Resolutions { get; set; } }
 public sealed class WikiMovePayload { public long? ParentId { get; set; } public int Position { get; set; } }
 public sealed class WikiVerifyPayload { public bool On { get; set; } = true; }
 public sealed class WikiAssistPayload { public string Prompt { get; set; } = ""; public string? Html { get; set; } }
@@ -60,6 +62,19 @@ public class WikiController : ControllerBase
         await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, page.Id, page.ContentHtml, ct);
         return page;
     });
+    // ---- private drafts, who is editing, publish with merge (drafts are only ever returned to their own author)
+    [HttpGet("pages/{id:long}/draft")] public Task<ActionResult> Draft(long id, CancellationToken ct) => Run(() => _svc.GetDraftAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
+    [HttpPut("pages/{id:long}/draft")] public Task<ActionResult> SaveDraft(long id, [FromBody] WikiDraftPayload p, CancellationToken ct) => Run(() => _svc.SaveDraftAsync(_user.CompanyId, _user.UserId, Admin, id, p.Title, p.Html, p.Settings, p.BaseVersion, ct));
+    [HttpDelete("pages/{id:long}/draft")] public Task<ActionResult> DiscardDraft(long id, CancellationToken ct) => Run(async () => { await _svc.DiscardDraftAsync(_user.CompanyId, _user.UserId, Admin, id, ct); return new { discarded = true }; });
+    [HttpPost("pages/{id:long}/editing")] public Task<ActionResult> Editing(long id, CancellationToken ct) => Run(() => _svc.HeartbeatAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
+    [HttpDelete("pages/{id:long}/editing")] public Task<ActionResult> StopEditing(long id, CancellationToken ct) => Run(async () => { await _svc.LeaveAsync(_user.CompanyId, _user.UserId, Admin, id, ct); return new { left = true }; });
+    [HttpPost("pages/{id:long}/draft/publish")] public Task<ActionResult> PublishDraft(long id, [FromBody] WikiPublishPayload? p, CancellationToken ct) => Run(async () =>
+    {
+        var r = await _svc.PublishDraftAsync(_user.CompanyId, _user.UserId, Admin, id, p?.Resolutions, ct);
+        if (r.Page != null) await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, r.Page.Id, r.Page.ContentHtml, ct);
+        return r;
+    });
+
     /// <summary>What a page was built from (products the viewer may see).</summary>
     [HttpGet("pages/{id:long}/sources")] public Task<ActionResult> PageSources(long id, CancellationToken ct) => Run(async () =>
     {

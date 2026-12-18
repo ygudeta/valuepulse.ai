@@ -67,7 +67,7 @@ public sealed class WikiPageDto
 /// space owners and company admins manage. Pages keep every version, can be verified by their owner, and go into
 /// PulseIQ enterprise search (verified first).
 /// </summary>
-public sealed class WikiService
+public sealed partial class WikiService
 {
     public const int Viewer = 1, Editor = 3, Owner = 4;
     private static readonly HashSet<string> Types = new() { "overview", "guide", "reference", "troubleshooting" };
@@ -439,6 +439,11 @@ public sealed class WikiService
         var gone = new List<WikiPageDb> { p };
         for (var i = 0; i < gone.Count; i++) gone.AddRange(all.Where(x => x.ParentId == gone[i].Id));
         foreach (var g in gone) { g.TrashedAt = DateTime.UtcNow; QueueUnindex(g.Id); }
+        await _db.SaveChangesAsync(ct);
+        // nobody can edit a deleted page: its drafts and "is editing" rows go too
+        var goneIds = gone.Select(g => g.Id).ToList();
+        _db.WikiPageDrafts.RemoveRange(await _db.WikiPageDrafts.Where(x => goneIds.Contains(x.PageId)).ToListAsync(ct));
+        _db.WikiPageEditors.RemoveRange(await _db.WikiPageEditors.Where(x => goneIds.Contains(x.PageId)).ToListAsync(ct));
         await _db.SaveChangesAsync(ct);
     }
 

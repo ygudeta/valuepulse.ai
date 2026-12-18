@@ -1326,6 +1326,18 @@ public partial class WorkIqService
         }).OrderByDescending(t => t.Everyone).ThenBy(t => t.Name).ToList();
     }
 
+    /// <summary>
+    /// The role of the share stored on this file itself for one person or one team (not inherited from a folder),
+    /// or null when there is none. Used to see whether an approved change is already in place.
+    /// </summary>
+    public async Task<string?> DirectShareRoleAsync(long companyId, Guid fileId, long? personId, string? teamKey, CancellationToken ct)
+    {
+        var share = teamKey != null
+            ? await _db.WorkIqShares.AsNoTracking().FirstOrDefaultAsync(x => x.CompanyId == companyId && x.FileId == fileId && x.TeamKey == teamKey, ct)
+            : await _db.WorkIqShares.AsNoTracking().FirstOrDefaultAsync(x => x.CompanyId == companyId && x.FileId == fileId && x.TeamKey == null && x.UserId == personId, ct);
+        return string.IsNullOrEmpty(share?.Role) ? null : share.Role;
+    }
+
     /// <summary>Shares with a team (viewer/commenter/editor) or stops sharing (role null). Owners manage sharing.</summary>
     public async Task<List<AccessEntryDto>> SetTeamShareAsync(long companyId, long userId, Guid id, string teamKey, string? role, CancellationToken ct)
     {

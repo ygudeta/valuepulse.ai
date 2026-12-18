@@ -55,6 +55,7 @@ export const TYPE_ICON: Record<string, string> = {
     Chore: "vp:i-[solar--settings-linear]",
     Epic: "vp:i-[solar--layers-linear]",
     Approval: "vp:i-[solar--verified-check-linear]",
+    Milestone: "vp:i-[solar--flag-linear]",
 };
 const PRIORITY_ICON: Record<string, string> = {
     Urgent: "vp:i-[solar--double-alt-arrow-up-linear]",
@@ -98,6 +99,29 @@ export const blockedNote = (i: Item) =>
         </p>
     );
 
+/** What an item waits on: an icon and the word, never colour alone. */
+export const waitingNote = (i: Item) =>
+    i.waiting && (
+        <p data-waiting>
+            <i class="vp:i-[solar--hourglass-linear]" aria-hidden="true" />
+            <span>
+                <b>Waiting</b>
+                {i.waiting.on.length > 0 && ` on ${i.waiting.on.join(", ")}`}
+                {i.waiting.rejected.length > 0 && ` · ${i.waiting.rejected.join(", ")} was rejected`}
+            </span>
+        </p>
+    );
+
+/** The kind of an item in front of its key: a diamond for a milestone, else its icon. */
+export const kindMark = (i: Item) =>
+    i.type === "Milestone" ? (
+        <span data-diamond role="img" aria-label="Milestone">
+            ◆
+        </span>
+    ) : (
+        <i class={TYPE_ICON[i.type]} aria-label={i.type} role="img" />
+    );
+
 // covers are read with the person's own session; a file they may not open simply shows no picture
 const covers = new Map<string, string>();
 export const cover = (fileId: string) => {
@@ -131,7 +155,7 @@ export const cardBody = (i: Item) => [
         {i.epic?.title ?? i.projectName}
     </span>,
     <span data-key>
-        <i class={TYPE_ICON[i.type]} aria-label={i.type} role="img" />
+        {kindMark(i)}
         {i.key}
     </span>,
     // the card handles the click and the keys; this names the way in for pointers and assistive technology
@@ -152,8 +176,15 @@ export const cardBody = (i: Item) => [
                 {l}
             </span>
         ))}
+        {i.subtasks && (
+            <span data-chip data-subtasks title="Subtasks done">
+                {i.subtasks.done}/{i.subtasks.total}
+                <span data-sr> subtasks done</span>
+            </span>
+        )}
     </span>,
     blockedNote(i),
+    waitingNote(i),
     i.progress && progressBar(i.progress),
     <span data-foot>
         <span data-faces>
@@ -183,6 +214,7 @@ export const answerCard = (i: Item, onOpen?: (i: Item) => void) => (
                 {priorityChip(i.priority)}
             </span>
             {blockedNote(i)}
+            {waitingNote(i)}
             {i.progress && progressBar(i.progress)}
             <span data-foot>
                 <span data-faces>

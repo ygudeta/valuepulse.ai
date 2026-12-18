@@ -45,6 +45,7 @@ import { WikiPage } from "@modules/workiq/WikiPage";
 import { AgentMemoryPage, CodeDrawingPage, CodeMapsPage } from "@modules/workiq/AgentKnowledge";
 import { MfaPage } from "@modules/auth/MfaPage";
 import { HelpPage } from "@modules/help/HelpPage";
+import { McpApprovalsPage } from "@modules/access/McpApprovalsPage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -77,6 +78,8 @@ m.route(document.body, routes.home, {
     [routes.bi]: resolve(BIBoardsList, $L.l008),
     [routes.roles]: resolve(RolesList, $L.l036),
     [routes.approvals]: resolve(ApprovalsPage, "Approvals"),
+    /** Sharing that an outside AI client (MCP) asked for, waiting for its owner (before /approvals/:id, which would match it) */
+    "/approvals/sharing": resolve(McpApprovalsPage, "Sharing approvals"),
     [routes.approvalsitem]: resolve(ApprovalsPage, "Approvals"),
     [routes.notifications]: resolve(NotificationsPage, "Notifications"),
     [routes.access]: resolve(AccessManagementPage, $L.l4395),
@@ -105,6 +108,7 @@ m.route(document.body, routes.home, {
     [routes.repositories]: resolve(RepositoriesPage, $L.l613),
     [routes.collab]: resolve(CollabPage, "CollabIQ"),
     [routes.collabapp]: resolve(CollabPage, "CollabIQ"),
+    [routes.collabitem]: resolve(CollabPage, "CollabIQ"),
     [routes.work]: resolve(WorkPage, "Work"),
     [routes.workmy]: resolve(MyWorkPage, "My work"),
     [routes.workinbox]: resolve(InboxPage, "Inbox"),

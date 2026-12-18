@@ -187,7 +187,7 @@ public class CollabChatService
         if (name.Length > 80) name = name[..80];
         if (await _db.CollabChannels.AnyAsync(c => c.CompanyId == companyId && c.Kind == "channel" && c.Name == name, ct))
             throw new CollabException(409, $"#{name} already exists.");
-        var c = new CollabChannelDb { Id = Guid.NewGuid(), CompanyId = companyId, Kind = "channel", Name = name, Topic = input.Topic?.Trim(), Private = input.Private, CreatedBy = userId };
+        var c = new CollabChannelDb { Id = Guid.NewGuid(), CompanyId = companyId, Kind = "channel", Name = name, Topic = CleanTopic(input.Topic), Private = input.Private, CreatedBy = userId };
         _db.CollabChannels.Add(c);
         await AddMembersAsync(companyId, c.Id, input.Members.Append(userId), ct);
         await _db.SaveChangesAsync(ct);
@@ -199,8 +199,15 @@ public class CollabChatService
     {
         var c = await VisibleAsync(companyId, userId, channelId, ct);
         if (c.Kind == "dm") throw new CollabException(400, "You can't leave a direct message.");
+        if (c.Kind == "meeting" && c.CreatedBy == userId) throw new CollabException(400, "You can't leave the chat of a meeting you organize.");
         var me = await _db.CollabChannelMembers.FirstOrDefaultAsync(m => m.ChannelId == channelId && m.UserId == userId, ct);
-        if (me != null) { _db.CollabChannelMembers.Remove(me); await _db.SaveChangesAsync(ct); }
+        if (me != null)
+        {
+            _db.CollabChannelMembers.Remove(me);
+            // access that came with the channel goes in the same save
+            if (c.Kind == "channel" && c.Private) await CeremonyAccess.RevokeAsync(_db, companyId, channelId, userId, ct);
+            await _db.SaveChangesAsync(ct);
+        }
         return new { ok = true };
     }
 
@@ -208,7 +215,7 @@ public class CollabChatService
     {
         var c = await VisibleAsync(companyId, userId, channelId, ct);
         if (c.Kind != "channel") throw new CollabException(400, "Only channels have a topic.");
-        c.Topic = string.IsNullOrWhiteSpace(input.Topic) ? null : input.Topic.Trim();
+        c.Topic = CleanTopic(input.Topic);
         if (input.Members.Count > 0) await AddMembersAsync(companyId, c.Id, input.Members, ct);
         await _db.SaveChangesAsync(ct);
         return new { ok = true };
@@ -332,11 +339,28 @@ public class CollabChatService
         return new { parent = all[0], replies = all.Skip(1).ToList(), channelId = parent.ChannelId };
     }
 
+    private const int MaxBody = 8000;
+    private const int MaxTopic = 250;
+
+    /// <summary>The one message-length rule for posting, editing and file captions: trimmed text, at most 8,000 characters.</summary>
+    private static string CleanBody(string? body)
+    {
+        var b = (body ?? "").Trim();
+        if (b.Length > MaxBody) throw new CollabException(400, "Messages are limited to 8,000 characters.");
+        return b;
+    }
+
+    private static string? CleanTopic(string? topic)
+    {
+        var t = string.IsNullOrWhiteSpace(topic) ? null : topic.Trim();
+        if (t != null && t.Length > MaxTopic) throw new CollabException(400, "Topics are limited to 250 characters.");
+        return t;
+    }
+
     public async Task<object> PostAsync(long companyId, long userId, Guid channelId, CollabPostInput input, CancellationToken ct)
     {
-        var body = (input.Body ?? "").Trim();
+        var body = CleanBody(input.Body);
         if (body.Length == 0) throw new CollabException(400, "Write a message.");
-        if (body.Length > 8000) throw new CollabException(400, "Messages are limited to 8,000 characters.");
         var c = await VisibleAsync(companyId, userId, channelId, ct);
         await AddMembersAsync(companyId, channelId, new[] { userId }, ct); // posting in a public channel joins it
         return await AddAsync(c, userId, body, input.ParentId, null, ct);
@@ -347,6 +371,7 @@ public class CollabChatService
     {
         if (files.Count == 0) throw new CollabException(400, "Pick a file.");
         if (files.Count > 10) throw new CollabException(400, "Ten files at a time at most.");
+        var caption = CleanBody(body); // before anything is saved
         var c = await VisibleAsync(companyId, userId, channelId, ct);
         await AddMembersAsync(companyId, channelId, new[] { userId }, ct);
         var folder = await CollabFolders.GetAsync(_db, _files, companyId, userId, CollabFolders.Chat, ct);
@@ -359,7 +384,7 @@ public class CollabChatService
             var saved = await _files.CreateFileAsync(companyId, userId, folder, file.FileName, s, ct, MaxFileBytes, type);
             links.Add(new CollabLink("upload", saved.Id.ToString(), file.FileName, type, file.Length));
         }
-        return await AddAsync(c, userId, (body ?? "").Trim(), parentId, links, ct);
+        return await AddAsync(c, userId, caption, parentId, links, ct);
     }
 
     /// <summary>A file attached to a message, for anyone who can read the conversation.</summary>
@@ -511,7 +536,7 @@ public class CollabChatService
         }
         else
         {
-            var b = (body ?? "").Trim();
+            var b = CleanBody(body);
             if (b.Length == 0) throw new CollabException(400, "Write a message.");
             var channel = await _db.CollabChannels.FirstAsync(x => x.Id == msg.ChannelId, ct);
             if (await IsAgentInMeetingAsync(channel, userId, ct)) b = WithoutMentions(b);

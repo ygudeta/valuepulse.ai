@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="476" font-family="sans-serif" font-size="13">
+<rect y="0" width="620" height="238" fill="#ffffff"/>
+<text x="12" y="22" fill="#10151e" font-weight="bold">light card</text>
+<text x="12" y="51" fill="#10151e">pulse</text>
+<rect x="110" y="34" width="56" height="26" rx="5" fill="#334bcc"/>
+<rect x="172" y="34" width="56" height="26" rx="5" fill="#ff6917"/>
+<rect x="234" y="34" width="56" height="26" rx="5" fill="#3ebfc6"/>
+<rect x="296" y="34" width="56" height="26" rx="5" fill="#c9af5a"/>
+<rect x="358" y="34" width="56" height="26" rx="5" fill="#89497c"/>
+<rect x="420" y="34" width="56" height="26" rx="5" fill="#406113"/>
+<rect x="482" y="34" width="56" height="26" rx="5" fill="#7c74d3"/>
+<rect x="544" y="34" width="56" height="26" rx="5" fill="#cf2845"/>
+<text x="12" y="85" fill="#10151e">classic</text>
+<rect x="110" y="68" width="56" height="26" rx="5" fill="#3f73b5"/>
+<rect x="172" y="68" width="56" height="26" rx="5" fill="#e07b28"/>
+<rect x="234" y="68" width="56" height="26" rx="5" fill="#13a090"/>
+<rect x="296" y="68" width="56" height="26" rx="5" fill="#d9575b"/>
+<rect x="358" y="68" width="56" height="26" rx="5" fill="#c9a227"/>
+<rect x="420" y="68" width="56" height="26" rx="5" fill="#a86aa3"/>
+<rect x="482" y="68" width="56" height="26" rx="5" fill="#5a9e48"/>
+<text x="12" y="119" fill="#10151e">colorblind</text>
+<rect x="110" y="102" width="56" height="26" rx="5" fill="#0072B2"/>
+<rect x="172" y="102" width="56" height="26" rx="5" fill="#E69F00"/>
+<rect x="234" y="102" width="56" height="26" rx="5" fill="#009E73"/>
+<rect x="296" y="102" width="56" height="26" rx="5" fill="#D55E00"/>
+<rect x="358" y="102" width="56" height="26" rx="5" fill="#56B4E9"/>
+<rect x="420" y="102" width="56" height="26" rx="5" fill="#CC79A7"/>
+<text x="12" y="153" fill="#10151e">sequential</text>
+<rect x="110" y="136" width="56" height="26" rx="5" fill="#dbe7fb"/>
+<rect x="172" y="136" width="56" height="26" rx="5" fill="#86b6ef"/>
+<rect x="234" y="136" width="56" height="26" rx="5" fill="#5598e7"/>
+<rect x="296" y="136" width="56" height="26" rx="5" fill="#2a78d6"/>
+<rect x="358" y="136" width="56" height="26" rx="5" fill="#1c5cab"/>
+<rect x="420" y="136" width="56" height="26" rx="5" fill="#0d366b"/>
+<text x="12" y="187" fill="#10151e">diverging</text>
+<rect x="110" y="170" width="56" height="26" rx="5" fill="#c2410c"/>
+<rect x="172" y="170" width="56" height="26" rx="5" fill="#f59e5b"/>
+<rect x="234" y="170" width="56" height="26" rx="5" fill="#e6e7eb"/>
+<rect x="296" y="170" width="56" height="26" rx="5" fill="#7fb0e8"/>
+<rect x="358" y="170" width="56" height="26" rx="5" fill="#1d4fa8"/>
+<text x="12" y="221" fill="#10151e">other</text>
+<rect x="110" y="204" width="56" height="26" rx="5" fill="#9aa1ad"/>
+<rect y="238" width="620" height="238" fill="#181a1d"/>
+<text x="12" y="260" fill="#f1f3f5" font-weight="bold">dark card</text>
+<text x="12" y="289" fill="#f1f3f5">pulse</text>
+<rect x="110" y="272" width="56" height="26" rx="5" fill="#355edd"/>
+<rect x="172" y="272" width="56" height="26" rx="5" fill="#f25914"/>
+<rect x="234" y="272" width="56" height="26" rx="5" fill="#28a692"/>
+<rect x="296" y="272" width="56" height="26" rx="5" fill="#a0832a"/>
+<rect x="358" y="272" width="56" height="26" rx="5" fill="#c546b0"/>
+<rect x="420" y="272" width="56" height="26" rx="5" fill="#117e06"/>
+<rect x="482" y="272" width="56" height="26" rx="5" fill="#8d8ad4"/>
+<rect x="544" y="272" width="56" height="26" rx="5" fill="#a24f53"/>
+<text x="12" y="323" fill="#f1f3f5">classic</text>
+<rect x="110" y="306" width="56" height="26" rx="5" fill="#5b8fd6"/>
+<rect x="172" y="306" width="56" height="26" rx="5" fill="#d9731f"/>
+<rect x="234" y="306" width="56" height="26" rx="5" fill="#169e8e"/>
+<rect x="296" y="306" width="56" height="26" rx="5" fill="#de6669"/>
+<rect x="358" y="306" width="56" height="26" rx="5" fill="#b08a12"/>
+<rect x="420" y="306" width="56" height="26" rx="5" fill="#b46eaf"/>
+<rect x="482" y="306" width="56" height="26" rx="5" fill="#5fa64c"/>
+<text x="12" y="357" fill="#f1f3f5">colorblind</text>
+<rect x="110" y="340" width="56" height="26" rx="5" fill="#4a6fe0"/>
+<rect x="172" y="340" width="56" height="26" rx="5" fill="#c98500"/>
+<rect x="234" y="340" width="56" height="26" rx="5" fill="#009E73"/>
+<rect x="296" y="340" width="56" height="26" rx="5" fill="#D55E00"/>
+<rect x="358" y="340" width="56" height="26" rx="5" fill="#2aa3c9"/>
+<rect x="420" y="340" width="56" height="26" rx="5" fill="#b8609a"/>
+<text x="12" y="391" fill="#f1f3f5">sequential</text>
+<rect x="110" y="374" width="56" height="26" rx="5" fill="#1d2a44"/>
+<rect x="172" y="374" width="56" height="26" rx="5" fill="#184f95"/>
+<rect x="234" y="374" width="56" height="26" rx="5" fill="#256abf"/>
+<rect x="296" y="374" width="56" height="26" rx="5" fill="#3987e5"/>
+<rect x="358" y="374" width="56" height="26" rx="5" fill="#6da7ec"/>
+<rect x="420" y="374" width="56" height="26" rx="5" fill="#b7d3f6"/>
+<text x="12" y="425" fill="#f1f3f5">diverging</text>
+<rect x="110" y="408" width="56" height="26" rx="5" fill="#f97316"/>
+<rect x="172" y="408" width="56" height="26" rx="5" fill="#b45a22"/>
+<rect x="234" y="408" width="56" height="26" rx="5" fill="#4a505c"/>
+<rect x="296" y="408" width="56" height="26" rx="5" fill="#3b6fb8"/>
+<rect x="358" y="408" width="56" height="26" rx="5" fill="#8cc0ff"/>
+<text x="12" y="459" fill="#f1f3f5">other</text>
+<rect x="110" y="442" width="56" height="26" rx="5" fill="#6b7280"/>
+</svg>

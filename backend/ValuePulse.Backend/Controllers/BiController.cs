@@ -1017,7 +1017,8 @@ namespace ValuePulse.Backend.API.Controllers
             var type = (spec.ChartType ?? "table").ToLowerInvariant();
             WidgetCommon w = type switch
             {
-                "kpi" => new WidgetKpi { Option = new WidgetKpi.KpiOption { Value = "..." } },
+                // the answer's "vs previous 30 days" stays with the pinned card (an AI-built dashboard keeps its own the same way)
+                "kpi" => new WidgetKpi { Option = new WidgetKpi.KpiOption { Value = "...", Compare = Valuepulse.Backend.Agents.Agents.Dashboard.KpiComparison.Pinned(spec.Compare) } },
                 "map" => new WidgetMap { Option = new ViewMap() },
                 "table" => new WidgetTable { Option = new ViewTable() },
                 _ => new WidgetChart { Option = new EChartsInitOpts() },

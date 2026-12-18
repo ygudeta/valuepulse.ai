@@ -307,6 +307,7 @@ public class AgentResponseMapper : IAgentResponseMapper
                             Value = KpiValue(vizOptions?["value"]?.ToString(), vizOptions?["format"]?.ToString()) ?? FormatCell(vizOptions?["value"]?.ToString()),
                             Note = insight,
                             Trend = vizOptions?["trend"]?.ToString(),
+                            Compare = CompareOf(vizOptions),
                             Color = vizOptions?["color"]?.ToString(),
                             Symbol = vizOptions?["symbol"]?.ToString(),
                             Sign = vizOptions?["sign"]?.ToString()
@@ -438,13 +439,22 @@ public class AgentResponseMapper : IAgentResponseMapper
     /// </summary>
     /// <param name="cell">The cell data object, which can be a number, date, or string.</param>
     /// <returns>A formatted string ready for display.</returns>
+    /// <summary>The KPI option's comparison with the value's format, for the answer card's change line; null without one.</summary>
+    public static object? CompareOf(System.Text.Json.Nodes.JsonNode? option)
+    {
+        var node = option?["compare"] ?? option?["Compare"];
+        if (node == null) return null;
+        var c = node.Deserialize<Valuepulse.Backend.Agents.Agents.Dashboard.KpiComparison>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        if (c?.Current == null || c.Previous == null) return null;
+        return new { current = c.Current, previous = c.Previous, days = c.Days, betterWhen = c.BetterWhen, asOf = c.AsOf, format = option?["format"]?.ToString() };
+    }
+
     /// <summary>
-    /// A KPI value by its detected format: "percent" (a 0..1 share) → "80.5%", "percent100" (0..100) → "80.5%".
+    /// A KPI value by its detected format:"percent" (a 0..1 share) → "80.5%", "percent100" (0..100) → "80.5%".
     /// Null for other formats (the plain number formatting applies).
     /// </summary>
     public static string? KpiValue(string? value, string? format)
-    {
-        if (string.IsNullOrWhiteSpace(value) || !double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) || double.IsNaN(v)) return null;
+    {        if (string.IsNullOrWhiteSpace(value) || !double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) || double.IsNaN(v)) return null;
         return format switch
         {
             "percent" => (v * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%",
@@ -574,6 +584,7 @@ public class AgentResponseMapper : IAgentResponseMapper
                             Name = kpiDisplayName,
                             Value = KpiValue(jsonNode["option"]?["value"]?.ToString(), jsonNode["option"]?["format"]?.ToString()) ?? jsonNode["option"]?["value"]?.ToString() ?? jsonNode["value"]?.ToString(),
                             Trend = jsonNode["option"]?["trend"]?.ToString(),
+                            Compare = CompareOf(jsonNode["option"]),
                             Color = jsonNode["option"]?["color"]?.ToString(),
                             Symbol = jsonNode["option"]?["symbol"]?.ToString(),
                             Sign = jsonNode["option"]?["sign"]?.ToString()

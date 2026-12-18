@@ -1328,10 +1328,7 @@
     [data-chart-canvas] h5 { @apply vp:px-2 vp:text-xs vp:font-semibold vp:text-base-content/70; }
     [data-chart-panel] { @apply vp:w-full vp:shrink-0; }
     [data-chart-empty] { @apply vp:m-auto vp:max-w-sm vp:text-center vp:text-sm vp:text-base-content/60; }
-    [data-chart-kpis] { @apply vp:flex vp:flex-wrap vp:content-start vp:gap-3; }
-    [data-chart-kpis] > div { @apply vp:flex vp:min-w-40 vp:flex-col vp:gap-1 vp:rounded-box vp:border vp:border-base-300 vp:p-4; }
-    [data-chart-kpis] small { @apply vp:text-xs vp:text-base-content/60; }
-    [data-chart-kpis] b { @apply vp:text-2xl vp:font-semibold vp:tabular-nums; }
+    /* KPI tiles: styled by the shared tokens in styles/widgets.css */
     [data-chart-config] { @apply vp:flex vp:w-64 vp:shrink-0 vp:flex-col vp:gap-3 vp:overflow-auto vp:border-l vp:border-base-300 vp:p-3 vp:text-xs; }
     [data-chart-config] h4 { @apply vp:text-sm vp:font-semibold; }
     [data-chart-config] > label, [data-chart-config] fieldset { @apply vp:flex vp:flex-col vp:gap-1; }

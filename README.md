@@ -12,6 +12,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Dashboards: click any mark to filter the whole board](feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/72)
 - [Agent stand-ups, design sessions and retros in CollabIQ](feat-eng-collab-agent-ceremonies/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/57)
 - [Meet with AI agents: status updates by voice in CollabIQ meetings](feat-eng-collab-agents-in-meetings/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/25)
+- [Chat follow-ups: save for later, reminders, mark unread, scheduled send and synced drafts](feat-eng-collab-chat-follow-ups-save-for-later-reminders-mark-un/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/74)
 - [Org chart view in CollabIQ for people and AI agents](feat-eng-collab-collab-org-chart/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/64)
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
 - [Explorer: pivot tables over every row, computed in the source](feat-eng-data-platform-explorer-pivot-tables-over-every-row-computed-in/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/62)

@@ -16,7 +16,8 @@ public sealed class WikiComments
 {
     private readonly AppDbContext _db;
     private readonly WikiService _wiki;
-    public WikiComments(AppDbContext db, WikiService wiki) { _db = db; _wiki = wiki; }
+    private readonly Microsoft.Extensions.Logging.ILogger<WikiComments>? _log;
+    public WikiComments(AppDbContext db, WikiService wiki, Microsoft.Extensions.Logging.ILogger<WikiComments>? log = null) { _db = db; _wiki = wiki; _log = log; }
 
     public sealed class PersonDto { public long Id { get; set; } public string Name { get; set; } = ""; public string Email { get; set; } = ""; }
     public sealed class ReactionDto { public string Emoji { get; set; } = ""; public int Count { get; set; } public bool Mine { get; set; } }
@@ -267,6 +268,17 @@ public sealed class WikiComments
 
     /// <summary>After a save: when a new version was made, followers (not the saver) get one "page updated" entry.</summary>
     public async Task PageSavedAsync(long companyId, long actorId, long pageId, int versionBefore, CancellationToken ct)
+    {
+        // the page is already saved: a notification problem must never turn that into an error
+        try { await NotifyFollowersAsync(companyId, actorId, pageId, versionBefore, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _db.ChangeTracker.Clear();
+            _log?.LogWarning(ex, "Could not notify followers of wiki page {PageId}", pageId);
+        }
+    }
+
+    private async Task NotifyFollowersAsync(long companyId, long actorId, long pageId, int versionBefore, CancellationToken ct)
     {
         var page = await _db.WikiPages.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pageId, ct);
         if (page == null || page.Version == versionBefore) return;

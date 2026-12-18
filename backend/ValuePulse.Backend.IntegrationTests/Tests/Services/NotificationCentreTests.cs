@@ -339,7 +339,7 @@ public class NotificationCentreTests
         await FailedJobNotifier.ScanAsync(_db, emit, DateTime.UtcNow);
         var item = (await List()).Items.Single();
         Assert.Equal("job_failed", item.Type);
-        Assert.Equal($"/jobs/{job.Id}", item.Link);
+        Assert.Equal("/jobs", item.Link);
     }
 
     [Fact]

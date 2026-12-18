@@ -240,7 +240,7 @@ public sealed class NotificationCentre
         "message" => "/collab/chat",
         "work_item" => work?.GetValueOrDefault(r.SourceId) ?? "/workiq/work/inbox",
         "agent_event" => r.ActorId is long a ? $"/agents/{a}" : "/bi/agent-work",
-        "job" => $"/jobs/{r.SourceId}",
+        "job" => "/jobs",
         _ => "/notifications",
     };
 

@@ -400,6 +400,10 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                verified: "/pulseiq/verified",
+                verifiedItem: "/pulseiq/verified/:key",
+                verifiedPreview: "/pulseiq/verified/preview",
+                verifiedRecheck: "/pulseiq/verified/:key/recheck",
                 insights: "/pulseiq/insights",
             },
             enums: {
@@ -612,6 +616,10 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                verified: "/pulseiq/verified",
+                verifiedItem: "/pulseiq/verified/:key",
+                verifiedPreview: "/pulseiq/verified/preview",
+                verifiedRecheck: "/pulseiq/verified/:key/recheck",
                 insights: "/pulseiq/insights",
             },
             enums: {
@@ -851,6 +859,10 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                verified: "/pulseiq/verified",
+                verifiedItem: "/pulseiq/verified/:key",
+                verifiedPreview: "/pulseiq/verified/preview",
+                verifiedRecheck: "/pulseiq/verified/:key/recheck",
                 insights: "/pulseiq/insights",
             },
             enums: {

@@ -170,6 +170,48 @@ namespace ValuePulse.Backend.API.Hubs
 
             await JoinSessionGroupAndWireProgressAsync(context);
 
+            // Verified answers: an approved question runs its approved SQL fresh, as this person, with a badge naming who approved it.
+            VerifiedAnswerDoc? nearVerified = null;
+            var verifiedSvc = Context.GetHttpContext()?.RequestServices.GetService<VerifiedAnswerService>();
+            if (verifiedSvc != null && request.ProductId > 0 && string.IsNullOrWhiteSpace(request.Mode))
+            {
+                try
+                {
+                    var (hit, near) = await verifiedSvc.FindAsync(request.TenantId, request.ProductId, request.Message);
+                    nearVerified = near;
+                    if (hit != null)
+                    {
+                        var run = await verifiedSvc.RunAsync(hit.Sql, context);
+                        if (run.Ok)
+                        {
+                            context.Message = request.Message;
+                            context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
+                            context.PendingActionContext = null;
+                            context.ResolvedConceptLabels = new List<string>();
+                            context.AnswerBasis = null;
+                            var direct = await _sqlAgent.ExecuteDirectSqlAsync(hit.Question, hit.Sql, context);
+                            await _orchestrator.TryAttachLineageAsync(context, direct, null);
+                            var served = await _orchestrator.FinalizeOutput(direct, context);
+                            if (served.Output is Conversation sc)
+                            {
+                                var who = System.Net.WebUtility.HtmlEncode(hit.ApproverName);
+                                sc.Chunks.Insert(0, new FormatHtmlDto { Data = $"<p data-verified-badge role=\"status\"><b>✓ Verified</b> by {who} on {hit.ApprovedAt:d MMM yyyy}</p>" });
+                                await verifiedSvc.CountUseAsync(hit);
+                                await UpdateHistoryInContext(context, served);
+                                await _sessionManager.FinalizeRequestAsync(context, served, request);
+                                return sc;
+                            }
+                        }
+                        else if (!run.AccessDenied)
+                            await verifiedSvc.SetStatusAsync(hit.Key!, "needs_review", run.Error); // the asker is answered normally below
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Verified answer lookup failed; answering normally.");
+                }
+            }
+
             // 2. Update the context with the new user message. State from previous turns is already loaded.
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
@@ -181,6 +223,17 @@ namespace ValuePulse.Backend.API.Hubs
 
             // 3. Invoke the orchestrator, which will now handle the entire agentic workflow.
             var result = await _orchestrator.ProcessAsync(context);
+
+            // a near match to a verified question is offered, never treated as verified
+            if (nearVerified != null && result.Success && result.Output is Conversation answered)
+                answered.Chunks.Add(new FormatListDto
+                {
+                    Title = "Did you mean this verified question?",
+                    Data = new List<FormatListDto.ListItem>
+                    {
+                        new FormatListDto.ListItem { Html = System.Net.WebUtility.HtmlEncode(nearVerified.Question), Action = new ResponseActionDto { Type = "follow", Prompt = nearVerified.Question } },
+                    },
+                });
 
             // 4. Update the long-term history with the final assistant response.
             await UpdateHistoryInContext(context, result);

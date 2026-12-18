@@ -8,6 +8,7 @@ import { DialogControls } from "@elements/DialogControls";
 import { formatFigure, answerTitleText } from "@modules/aichats/AnswerContext";
 import { ResearchSlides } from "@modules/aichats/ResearchSlides";
 import { AddToDashboard, answerVisuals } from "@modules/aichats/AddToDashboard";
+import { VerifyPanel, VT } from "@modules/aichats/VerifyPanel";
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -238,6 +239,18 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                                 <span>{$L.l1904}</span>
                             </button>
                         )}
+                        {canManage() && parts.sql && (
+                            <button
+                                type="button"
+                                data-verify
+                                onclick={() =>
+                                    $U.dialog.open(VerifyPanel, { productId: attrs.context.productId!, question: attrs.question, sql: parts.sql, source: "answer" })
+                                }
+                            >
+                                <i class="vp:i-[hugeicons--checkmark-badge-01]" />
+                                <span>{VT.verify}</span>
+                            </button>
+                        )}
                         {canManage() && rating == "up" && (
                             <button type="button" data-benchmark disabled={benchmarked} onclick={() => addToBenchmark(attrs)}>
                                 <i class="vp:i-[hugeicons--target-02]" />
@@ -290,11 +303,24 @@ type Feedback = {
     inBenchmark?: boolean;
     createdAt: string;
 };
+type VerifiedItem = {
+    _key: string;
+    question: string;
+    phrasings: Array<string>;
+    sql: string;
+    status: "verified" | "needs_review";
+    statusNote?: string;
+    approverName: string;
+    approvedAt: string;
+    useCount: number;
+    source?: string;
+};
 type BenchmarkItem = {
     _key: string;
     question: string;
     metric?: string;
     expected?: any;
+    expectedSql?: string;
     lastStatus?: string;
     lastNote?: string;
     lastRunAt?: string;
@@ -317,7 +343,8 @@ const figuresLine = (f: any) =>
  * review. Benchmark: questions with the answer the team accepted, re-asked through the agent to check they still hold.
  */
 export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
-    let tab: "monitor" | "benchmark" = "monitor",
+    let tab: "monitor" | "benchmark" | "verified" = "monitor",
+        verified: Array<VerifiedItem> | undefined,
         filter: "" | "down" | "up" = "",
         feedback: Array<Feedback> | undefined,
         bench: Array<BenchmarkItem> | undefined,
@@ -342,6 +369,31 @@ export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
                 })
                 .catch(() => (bench = []))
                 .finally(() => m.redraw()),
+        loadVerified = () =>
+            $U.http
+                .query({ url: $V.api.endpoints.pulseiq.verified, params: { productId }, background: true } as any)
+                .then((r: any) => (verified = (r?.data ?? r) as any))
+                .catch(() => (verified = []))
+                .finally(() => m.redraw()),
+        recheck = (v: VerifiedItem) =>
+            $U.http
+                .query({ method: "POST", url: $V.api.endpoints.pulseiq.verifiedRecheck, params: { key: v._key, productId }, background: true } as any)
+                .then(loadVerified),
+        removeVerified = (v: VerifiedItem) =>
+            $U.http.query({ method: "DELETE", url: $V.api.endpoints.pulseiq.verifiedItem, params: { key: v._key, productId }, background: true } as any).then(loadVerified),
+        verify = (question: string, sql: string | undefined, source: string, entry?: VerifiedItem) =>
+            $U.dialog.open(VerifyPanel, {
+                productId,
+                question,
+                sql,
+                source,
+                phrasings: entry?.phrasings,
+                entryKey: entry?._key,
+                onsaved: () => {
+                    loadVerified();
+                    tab = "verified";
+                },
+            }),
         review = (f: Feedback) =>
             $U.http
                 .query({ method: "POST", url: $V.api.endpoints.pulseiq.feedbackReview, params: { key: f._key, productId, reviewed: f.status != "reviewed" }, background: true } as any)
@@ -365,6 +417,7 @@ export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
     dialog._screen.size = "large";
     loadFeedback();
     loadBench();
+    loadVerified();
     return {
         onremove: () => clearTimeout(poll),
         view: () => {
@@ -382,16 +435,56 @@ export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
                     </header>
                     <section>
                         <div class="vp:join" data-team-tabs>
-                            {(["monitor", "benchmark"] as const).map((t) => (
+                            {(["monitor", "benchmark", "verified"] as const).map((t) => (
                                 <button type="button" class="vp:join-item vp:btn vp:btn-sm" aria-pressed={tab == t ? "true" : "false"} onclick={() => (tab = t)}>
-                                    <i class={t == "monitor" ? "vp:i-[hugeicons--view]" : "vp:i-[hugeicons--target-02]"} />
-                                    {t == "monitor" ? $L.l1819 : $L.l1820}
-                                    <small>{t == "monitor" ? (feedback?.length ?? "…") : (bench?.length ?? "…")}</small>
+                                    <i
+                                        class={
+                                            t == "monitor" ? "vp:i-[hugeicons--view]" : t == "benchmark" ? "vp:i-[hugeicons--target-02]" : "vp:i-[hugeicons--checkmark-badge-01]"
+                                        }
+                                    />
+                                    {t == "monitor" ? $L.l1819 : t == "benchmark" ? $L.l1820 : VT.verifiedTab}
+                                    <small>{t == "monitor" ? (feedback?.length ?? "…") : t == "benchmark" ? (bench?.length ?? "…") : (verified?.length ?? "…")}</small>
                                 </button>
                             ))}
                         </div>
 
-                        {tab == "monitor" ? (
+                        {tab == "verified" ? (
+                            <div data-team-panel data-verified-list>
+                                <p data-team-intro>{VT.listIntro}</p>
+                                {!verified ? (
+                                    <div class="vp:skeleton vp:h-32" />
+                                ) : !verified.length ? (
+                                    <p data-team-empty>{VT.empty}</p>
+                                ) : (
+                                    <ul data-team-list>
+                                        {verified.map((v) => (
+                                            <li data-status={v.status}>
+                                                <div data-row>
+                                                    <span data-status-chip>{v.status == "verified" ? "✓" : "!"}</span>
+                                                    <span>
+                                                        <b>{v.question}</b>
+                                                        <small>
+                                                            <b data-verified-status>{v.status == "verified" ? VT.statusVerified : VT.statusReview}</b> · {VT.by} {v.approverName} ·{" "}
+                                                            {new Date(v.approvedAt).toLocaleDateString()} · {VT.used} {v.useCount}
+                                                        </small>
+                                                        {v.statusNote && <small data-note>{v.statusNote}</small>}
+                                                    </span>
+                                                    <button type="button" class="vp:btn vp:btn-xs" onclick={() => verify(v.question, v.sql, v.source ?? "answer", v)}>
+                                                        {VT.edit}
+                                                    </button>
+                                                    <button type="button" class="vp:btn vp:btn-xs" onclick={() => recheck(v)}>
+                                                        {VT.recheck}
+                                                    </button>
+                                                    <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={VT.remove} aria-label={VT.remove} onclick={() => removeVerified(v)}>
+                                                        <i class="vp:i-[hugeicons--delete-02]" />
+                                                    </button>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        ) : tab == "monitor" ? (
                             <div data-team-panel>
                                 <p data-team-intro>{$L.l1821}</p>
                                 <div data-team-filters>
@@ -432,6 +525,11 @@ export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
                                                             <button type="button" class="vp:btn vp:btn-xs" onclick={() => review(f)}>
                                                                 {f.status == "reviewed" ? $L.l1825 : $L.l1826}
                                                             </button>
+                                                            {f.sql && (
+                                                                <button type="button" class="vp:btn vp:btn-xs" data-verify onclick={() => verify(f.question, f.sql, "feedback")}>
+                                                                    {VT.verify}
+                                                                </button>
+                                                            )}
                                                             {!f.inBenchmark && (
                                                                 <button type="button" class="vp:btn vp:btn-xs vp:btn-primary" onclick={() => toBenchmark(f)}>
                                                                     {$L.l1815}
@@ -475,6 +573,11 @@ export const PulseIqTeam: m.ClosureComponent<PulseIqTeam> = ({ attrs }) => {
                                                         {b.lastNote && <small data-note>{b.lastNote}</small>}
                                                         {b.lastRunAt && <small>{new Date(b.lastRunAt).toLocaleString()}</small>}
                                                     </span>
+                                                    {b.expectedSql && (
+                                                        <button type="button" class="vp:btn vp:btn-xs" data-verify onclick={() => verify(b.question, b.expectedSql, "benchmark")}>
+                                                            {VT.verify}
+                                                        </button>
+                                                    )}
                                                     <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title={$L.l1833} onclick={() => remove(b)}>
                                                         <i class="vp:i-[hugeicons--delete-02]" />
                                                     </button>

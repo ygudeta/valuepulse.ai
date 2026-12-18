@@ -206,6 +206,8 @@ public sealed class AgentActionScope
             return string.Join(" · ", parts.TakeWhile((p, i) => i == 0 || p.StartsWith("table ") || p.StartsWith("product ")));
         }
         if (action == "chat.sources") return SourcesOnly(detail);
+        // the cross-module agent tools write "code=ok · product 7 · rows 200": fixed words, ids and counts, never values
+        if (action.StartsWith("mcp.") && Regex.IsMatch(detail, @"^code=[a-z_]+(?: · [a-z_]+ [A-Za-z0-9_.:\-]+)*$")) return detail;
         if (action.StartsWith("request."))
         {
             // the request's number, days and end date stay; the reason and the rejection note are free text

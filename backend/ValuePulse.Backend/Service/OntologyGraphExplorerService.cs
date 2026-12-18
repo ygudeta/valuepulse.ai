@@ -2229,6 +2229,19 @@ namespace ValuePulse.Backend.API.Service
         /// <summary>"Local Trino (trino)" when an engine reads the data, else null (the source runs it).</summary>
         private string EngineLabel => string.IsNullOrEmpty(EngineKey) ? null : _enginePlan?.Label;
 
+        /// <summary>
+        /// Runs one statement the caller has already checked as read-only (see McpWidgetSql) on the product's connection,
+        /// fetching at most <paramref name="maxRows"/> rows. Used by the agent tool run_query.
+        /// </summary>
+        public async Task<(List<string> Columns, List<List<object>> Rows)> RunReadOnlyAsync(string productId, string sql, int maxRows)
+        {
+            var connection = await GetProductConnectionAsync(productId) ?? throw new InvalidOperationException("The product has no data connection.");
+            var res = await ExecuteRawSqlAsync(connection, sql, GetDialect(connection), maxRows, 0);
+            var columns = res?.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new List<string>();
+            var rows = res?.Output?.Rows?.Data?.Take(maxRows).Select(r => r.ToList()).ToList() ?? new List<List<object>>();
+            return (columns, rows);
+        }
+
         private async Task<QueryModel> ExecuteRawSqlAsync(ConnectionDB connection, string sql, string dialect, int? limit = null, int skip = 0)
         {
             if (!string.IsNullOrEmpty(EngineKey))

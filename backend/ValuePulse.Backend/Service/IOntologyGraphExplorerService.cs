@@ -22,6 +22,8 @@ namespace ValuePulse.Backend.API.Service
         Task<GraphTraverseResponseDto> TraverseAsync(string productId, GraphTraverseRequest request);
         Task<GraphQueryResponseDto> QueryAsync(string productId, string query, int limit = 50);
         Task<ConceptDetailDto> GetConceptDetailAsync(string productId, string conceptKey);
+        /// <summary>One already-checked read-only statement on the product's data, at most maxRows rows (agent tool run_query).</summary>
+        Task<(List<string> Columns, List<List<object>> Rows)> RunReadOnlyAsync(string productId, string sql, int maxRows);
         Task<InvestigationResult> InvestigateAsync(string productId, InvestigationRequest request, CancellationToken ct = default);
 
         /// <summary>Ontology-grounded SQL answer: entities the question needs, several candidate queries, the result most agree on.</summary>

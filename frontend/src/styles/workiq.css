@@ -1901,6 +1901,55 @@
 [data-cm-reply] {
     @apply vp:rounded-full vp:border vp:border-base-300 vp:px-3 vp:py-1.5 vp:text-left vp:text-sm vp:text-base-content/50 vp:hover:border-primary/50;
 }
+/* wiki page comments: a panel in the wiki's third column, reactions, "passage changed" label, highlighted passages */
+[data-wiki-comments] {
+    @apply vp:w-full;
+    & [data-cm-reply] {
+        @apply vp:text-base-content/80 vp:cursor-pointer;
+    }
+    & [data-cm-actions] {
+        @apply vp:flex vp:gap-2;
+    }
+    & [data-cm-reactions] {
+        @apply vp:flex vp:flex-wrap vp:gap-1;
+    }
+    & [data-cm-react] {
+        @apply vp:flex vp:items-center vp:gap-1 vp:rounded-full vp:border vp:border-base-300 vp:px-2 vp:py-0.5 vp:text-xs vp:cursor-pointer vp:hover:border-primary/50;
+        &[data-mine="true"] {
+            @apply vp:border-primary vp:bg-primary/12;
+        }
+        &[data-add] {
+            @apply vp:opacity-70;
+        }
+    }
+    & [data-cm-lost] {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:text-xs vp:font-medium vp:text-warning-content vp:bg-warning/30 vp:rounded vp:px-2 vp:py-1;
+    }
+    & [data-cm-thread]:focus-visible {
+        @apply vp:outline-2 vp:outline-offset-2 vp:outline-primary;
+    }
+}
+[data-wiki-actions] [data-count] {
+    @apply vp:absolute vp:-top-0.5 vp:-right-0.5 vp:min-w-4 vp:rounded-full vp:bg-warning vp:px-1 vp:text-[10px] vp:leading-4 vp:text-warning-content;
+}
+[data-wiki-cm-mark] {
+    @apply vp:rounded-sm vp:bg-warning/30 vp:border-b-2 vp:border-dashed vp:border-warning vp:cursor-pointer;
+    &[data-active="true"] {
+        @apply vp:bg-warning/60 vp:border-solid;
+    }
+}
+[data-wiki-notify] {
+    @apply vp:grid vp:w-80 vp:max-h-96 vp:gap-1 vp:overflow-auto vp:p-2;
+    & button[data-entry] {
+        @apply vp:grid vp:gap-0.5 vp:rounded-lg vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:cursor-pointer vp:hover:bg-base-200;
+        &[data-unread="true"] {
+            @apply vp:bg-primary/10 vp:font-medium;
+        }
+        & small {
+            @apply vp:text-base-content/70;
+        }
+    }
+}
 [data-cm-composer] {
     @apply vp:relative vp:grid vp:gap-2;
     & textarea {

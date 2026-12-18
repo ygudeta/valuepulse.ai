@@ -147,6 +147,28 @@ public sealed class WikiService
         return (p, s, r);
     }
 
+    /// <summary>The one gate for comments, follows and notifications: the person must be able to read the page's space (404 when not). Returns their rank.</summary>
+    public async Task<(WikiPageDb Page, WikiSpaceDb Space, int Rank)> ReadablePageAsync(long companyId, long userId, bool admin, long pageId, CancellationToken ct) =>
+        await PageAsync(companyId, userId, admin, pageId, Viewer, ct);
+
+    /// <summary>Whether another person (not the caller) can read the space (company-wide: company people; restricted: members and role groups).</summary>
+    public async Task<bool> CanReadSpaceAsync(WikiSpaceDb space, long userId, CancellationToken ct) =>
+        await _db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.CompanyId == space.CompanyId && u.Status == "active", ct)
+        && await RankAsync(space, userId, false, ct) > 0;
+
+    public static bool IsOwnerRank(int rank) => rank >= Owner;
+
+    /// <summary>People who can read the space, matching the typed name (for the @ picker).</summary>
+    public async Task<List<(long Id, string Name, string Email)>> ReadersAsync(WikiSpaceDb space, string? q, CancellationToken ct)
+    {
+        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == space.CompanyId && u.Kind != "service" && u.Status == "active");
+        if (!string.IsNullOrWhiteSpace(q)) { var t = q.Trim().ToLower(); users = users.Where(u => u.Name.ToLower().Contains(t) || u.Email.ToLower().Contains(t)); }
+        var list = await users.OrderBy(u => u.Name).Take(60).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
+        var ok = new List<(long, string, string)>();
+        foreach (var u in list) { if (await RankAsync(space, u.Id, false, ct) > 0) ok.Add((u.Id, u.Name, u.Email)); if (ok.Count == 8) break; }
+        return ok;
+    }
+
     // ---------------- spaces ----------------
 
     public async Task<List<WikiSpaceDto>> SpacesAsync(long companyId, long userId, bool admin, CancellationToken ct)

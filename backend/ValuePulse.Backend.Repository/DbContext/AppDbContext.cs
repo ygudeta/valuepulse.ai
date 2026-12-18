@@ -112,6 +112,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiCommentDb> WikiComments { get; set; }
+        public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
+        public DbSet<WikiFollowDb> WikiFollows { get; set; }
+        public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
         public DbSet<AgentMemoryDb> AgentMemories { get; set; }
         public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
         public DbSet<CodeMapDb> CodeMaps { get; set; }
@@ -291,6 +295,23 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiCommentDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.ParentId });
+            });
+            modelBuilder.Entity<WikiCommentReactionDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<WikiFollowDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiNotificationDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.UserId, e.ReadAt });
             });
             modelBuilder.Entity<WorkIqUserFileDb>(entity =>
             {

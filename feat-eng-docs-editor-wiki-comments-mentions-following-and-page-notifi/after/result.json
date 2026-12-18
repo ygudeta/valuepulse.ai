@@ -1,0 +1,48 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/wiki",
+  "/workiq/wiki/page/107"
+ ],
+ "a11y": [
+  {
+   "name": "wiki-comments",
+   "selector": "[data-wiki-comments]",
+   "violations": [],
+   "passes": 14
+  }
+ ],
+ "seconds": 19.2,
+ "steps": [
+  "Set up a restricted space where Ana can read (setup only, not shown)",
+  "Open the wiki page",
+  "Select a passage and choose Comment",
+  "Type @ and pick Ana from the people who can read this space",
+  "A comment on the whole page, from the panel",
+  "Reply to the thread, react, and click the reaction again to remove it",
+  "Edit my own reply, then delete it",
+  "Resolve the thread, then reopen it from the Resolved tab",
+  "Keyboard only: Tab reaches the panel controls",
+  "Check the page with the panel open for accessibility",
+  "Unfollow and follow again"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-page.png",
+  "03-composer.png",
+  "04-picker.png",
+  "04-posted.png",
+  "05-page-comment.png",
+  "06-reply-reaction.png",
+  "07-deleted.png",
+  "07-edited.png",
+  "08-reopened.png",
+  "08-resolved-tab.png",
+  "09-keyboard.png",
+  "11-unfollowed.png"
+ ]
+}

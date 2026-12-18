@@ -6,6 +6,8 @@ import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";
+import { WorkHits } from "@modules/work/WorkHits";
+import { workQuestion } from "@modules/work/cards";
 import { WorkIqRequests } from "@modules/workiq/WorkIqRequests";
 import { WorkIqAsk, WorkIqBuildPage, workiqAsk } from "@modules/workiq/WorkIqAsk";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
@@ -14,6 +16,13 @@ import { WorkIqMove } from "@modules/workiq/WorkIqMove";
 import { WorkIqComputers } from "@modules/workiq/WorkIqComputers";
 import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
 import { WorkIqMenu, chord, isMac, type WorkIqMenuItem } from "@modules/workiq/WorkIqMenu";
+import { VideoPoster, WorkIqMedia } from "@modules/workiq/WorkIqMedia";
+
+/** a file's icon, or for a video its first frame as a thumbnail */
+const glyph = (f: WorkIq.File) =>
+    f.kind == "other" && WorkIqMedia.kind(f.name) == "video" && !f.trashed
+        ? m(VideoPoster, { file: f, icon: "vp:i-[solar--videocamera-record-bold-duotone] vp:opacity-60" })
+        : m("i", { class: WorkIq.kindIcon[f.kind] });
 
 type View = string; // home | files | recent | starred | shared | trash | label:<id>
 type SortBy = "name" | "modified" | "size";
@@ -140,6 +149,11 @@ export const WorkIqPage: m.ClosureComponent = () => {
         state.asking = q;
         state.answer = null;
         m.redraw();
+        // "what is blocked?" and the like are answered from the work tracker, shown as cards above the files
+        if (await workQuestion(q)) {
+            state.asking = "";
+            return m.redraw();
+        }
         try {
             state.answer = await WorkIq.api.ask(q);
         } catch (e: any) {
@@ -795,7 +809,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                         >
                                             <td>
                                                 <span data-workiq-name>
-                                                    <i class={WorkIq.kindIcon[f.kind]} />
+                                                    {glyph(f)}
                                                     <span class="vp:truncate">{f.name}</span>
                                                     {badges(f)}
                                                 </span>
@@ -1198,6 +1212,25 @@ export const WorkIqPage: m.ClosureComponent = () => {
                             <span class="vp:grow">{$L.l2322}</span>
                             <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
                         </a>
+                        {/** Work: the work tracker of people and agents (projects, items, who is doing what) */}
+                        <a data-rail-wiki data-rail-work onclick={() => m.route.set($V.routes.list.work)}>
+                            <i class="vp:i-[solar--checklist-minimalistic-linear]" />
+                            <span class="vp:grow">{$L.l2920}</span>
+                            <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
+                        </a>
+                        {/** What agents remember, and maps of connected repositories */}
+                        {(
+                            [
+                                ["memory", $V.routes.list.workiqmemory, "vp:i-[solar--notes-linear]", "Agent memory"],
+                                ["codemaps", $V.routes.list.workiqcodemaps, "vp:i-[solar--code-square-linear]", "Code maps"],
+                            ] as const
+                        ).map(([key, to, icon, label]) => (
+                            <a data-rail-knowledge={key} onclick={() => m.route.set(to)}>
+                                <i class={icon} />
+                                <span class="vp:grow">{label}</span>
+                                <i class="vp:i-[solar--alt-arrow-right-linear] vp:opacity-50" />
+                            </a>
+                        ))}
                         {/** Labels (Gmail style) */}
                         <div data-rail-labels>
                             <header>
@@ -1314,6 +1347,9 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                 {$L.l2283}
                             </button>
                         </div>
+                        {/** work in the search: a question gets answer cards, other words the matching work items */}
+                        {/* its own array: a keyed component among unkeyed siblings is an error in Mithril */}
+                        {q ? [m(WorkHits, { key: q, q })] : null}
                         {/** Ask PulseIQ (in WorkIQ) answer (from files you can open, cited) */}
                         {(state.asking || state.answer) && (
                             <div data-workiq-answer onclick={(e: Event) => e.stopPropagation()}>
@@ -1632,7 +1668,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                         ondblclick={() => open(f)}
                                         oncontextmenu={(e: MouseEvent) => openCtx(e, f)}
                                     >
-                                        <i class={WorkIq.kindIcon[f.kind]} />
+                                        {glyph(f)}
                                         <footer>
                                             {nameCell(f)}
                                             {badges(f)}
@@ -1712,7 +1748,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                             </td>
                                             <td>
                                                 <span data-workiq-name>
-                                                    <i class={WorkIq.kindIcon[f.kind]} />
+                                                    {glyph(f)}
                                                     {nameCell(f)}
                                                     {badges(f)}
                                                 </span>

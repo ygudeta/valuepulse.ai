@@ -99,7 +99,7 @@ namespace ValuePulse.Backend.API.Hubs
             catch { /* auditing never blocks a question */ }
             // PulseIQ itself; web search and personal apps each have their own permission; product data stays per product
             if (!Can("pulseiqAccess"))
-                return CreateErrorResponse("You don't have access to PulseIQ yet. Ask an admin to add it to your role or team.");
+                return Refused(CreateErrorResponse("You don't have access to PulseIQ yet. Ask an admin to add it to your role or team."));
             if (request.Mode == SearchMode.Web && !Can("pulseiqWeb"))
                 request.Mode = SearchMode.Enterprise;
             if (!Can("pulseiqConnectors")) request.Connectors = null;
@@ -111,6 +111,9 @@ namespace ValuePulse.Backend.API.Hubs
                 // Work: a researched deck or report instead of a chat answer
                 if (!string.IsNullOrEmpty(request.Work))
                     return await ExecuteWorkAsync(request);
+                // a question about the work of people and agents is answered from the work tracker
+                if (request.Source == null && request.Mode is SearchMode.Auto or SearchMode.Enterprise && await WorkTrackerAnswerAsync(request) is { } tracked)
+                    return await KeepAsync(request, tracked, "work-tracker");
                 switch (request.Mode)
                 {
                     case SearchMode.Auto:
@@ -134,6 +137,21 @@ namespace ValuePulse.Backend.API.Hubs
                 Console.Error.WriteLine(ex);
                 return CreateErrorResponse($"An unexpected error occurred: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// The answer carries only the question: the cards are read when shown, as whoever is looking, so a saved or
+        /// shared chat never holds work items its reader may not see.
+        /// </summary>
+        private async Task<Conversation?> WorkTrackerAnswerAsync(HubSearchRequest request)
+        {
+            if (ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.ParseQuestion(request.Query) == null) return null;
+            using var scope = _scopes.CreateScope();
+            var work = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
+            var actor = await work.ActorAsync(Context.User!, _currentUser.CompanyId, _currentUser.UserId, false, Context.ConnectionAborted);
+            if (!await work.IsWorkQuestionAsync(actor, request.Query, Context.ConnectionAborted)) return null;
+            await SendReasoningStep("Looking at the work tracker...");
+            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = request.Query.Trim() } } };
         }
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)
@@ -321,7 +339,8 @@ namespace ValuePulse.Backend.API.Hubs
         }
 
         /// <param name="persist">false when the answer is one part of a broadcast (the merged answer is saved instead)</param>
-        private async Task<Conversation> ExecuteSourceAgent(HubSearchRequest request, bool persist = true)
+        /// <param name="restoredQuestion">the chat's previous question, for an analyst whose context is new (page reload)</param>
+        private async Task<Conversation> ExecuteSourceAgent(HubSearchRequest request, bool persist = true, string? restoredQuestion = null)
         {
             if (request.Source == null)
             {
@@ -341,18 +360,18 @@ namespace ValuePulse.Backend.API.Hubs
                                    || await guardAccess.HasProductPermissionAsync(guardedProduct, "productsList", Context.User!);
                     var name = findable ? await _context.Products.AsNoTracking().Where(p => p.Id == guardedProduct && p.CompanyId == _currentUser.CompanyId).Select(p => p.Name).FirstOrDefaultAsync() : null;
                     var note = await NoAccessNoteAsync(guardScope.ServiceProvider, _currentUser.CompanyId, _currentUser.UserId, findable && name != null ? guardedProduct : null, name, Context.ConnectionAborted);
-                    return new Conversation
+                    return Refused(new Conversation
                     {
                         Type = "response",
                         Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = note } },
-                    };
+                    });
                 }
             }
             else if (string.Equals(request.Source.From, "repository", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(request.Source.Entity))
             {
                 using var guardScope = _scopes.CreateScope();
                 var tables = guardScope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
-                if (await tables.DenyReasonAsync(request.Source.Entity, "repositoryQuery", Context.User!) is { } why) return CreateErrorResponse(why);
+                if (await tables.DenyReasonAsync(request.Source.Entity, "repositoryQuery", Context.User!) is { } why) return Refused(CreateErrorResponse(why));
             }
 
             long introProductId = 0;
@@ -513,6 +532,9 @@ namespace ValuePulse.Backend.API.Hubs
             }
 
             context.Message = request.Query;
+            // "and by month" after a reload must still follow the question before it
+            if (restoredQuestion != null && !context.ConversationHistory.Any(h => h.Role == "user"))
+                context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = restoredQuestion });
             if (!context.ConversationHistory.Any() || context.ConversationHistory.Last().Content != request.Query)
             {
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Query });
@@ -691,7 +713,12 @@ namespace ValuePulse.Backend.API.Hubs
             if (!plan.Broadcast && plan.Targets[0] == PulseSupervisor.Product)
             {
                 // the product's own analyst; it saves the turn to the chat's thread itself
-                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId, productCoverageNote)) ?? CreateErrorResponse("The data product did not answer.");
+                var last = session.Turns.LastOrDefault();
+                var restored = followUp && plan.ProductId is long productId
+                    ? ValuePulse.Backend.API.Service.FollowUpContext.RestoredQuestion(last.Question, last.Route, productId, plan.ProductName)
+                    : null;
+                answer = await ExecuteSourceAgent(ProductRequest(request, plan, session.ThreadId, productCoverageNote), restoredQuestion: restored)
+                         ?? CreateErrorResponse("The data product did not answer.");
                 lock (_steps) route.Steps = _steps.ToList();
                 answer.Route = route;
                 // its data doesn't reach the asked day: say so above its figures
@@ -1418,7 +1445,7 @@ namespace ValuePulse.Backend.API.Hubs
                     {
                         var r = c.Route?.Targets?.Count > 0
                             ? PulseSupervisor.HistoryRoute(c.Route.Targets, c.Route.Product?.Id, c.Route.Product?.Name)
-                            : "earlier answer";
+                            : ValuePulse.Backend.API.Service.FollowUpContext.UnroutedTurn;
                         session.Turns.Add((q, r));
                         q = null;
                     }
@@ -1763,6 +1790,12 @@ namespace ValuePulse.Backend.API.Hubs
             };
 
             await Clients.Caller.SendAsync("ReceiveReasoningStep", thought);
+        }
+
+        private static Conversation Refused(Conversation answer)
+        {
+            answer.AuditResult = "denied";
+            return answer;
         }
 
         private Conversation CreateErrorResponse(string message)

@@ -36,6 +36,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatMapDto), "map")]
     [JsonDerivedType(typeof(FormatIntroductionDto), "introduction")]
     [JsonDerivedType(typeof(FormatDocumentDto), "document")]
+    [JsonDerivedType(typeof(FormatWorkDto), "work")]
     [JsonDerivedType(typeof(FormatInvestigationDto), "investigation")]
     public abstract class FormatCompoundBaseDto
     {
@@ -87,6 +88,13 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     {
         [JsonPropertyName("data")]
         public string Data { get; set; } = "{}";
+    }
+
+    /// <summary>A work answer: the question only; the client shows the cards the reader may see.</summary>
+    public class FormatWorkDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("data")]
+        public string Data { get; set; } = "";
     }
 
     public class FormatMarkdownDto : FormatCompoundBaseDto
@@ -529,8 +537,53 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("concepts")] public List<string> Concepts { get; set; } = new();
         /// <summary>What the answer measures and assumes, and how much of the entity it covers.</summary>
         [JsonPropertyName("basis")] public AnswerBasisDto? Basis { get; set; }
+        /// <summary>Source, filters, definition and row count behind the answer's numbers (the number popover reads this).</summary>
+        [JsonPropertyName("provenance")] public AnswerProvenanceDto? Provenance { get; set; }
         /// <summary>Trace stages, each {title, stage}; stage carries the PulseBI trace fields (stage, summary, ...).</summary>
         [JsonPropertyName("stages")] public List<AnswerStage> Stages { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Where the answer's numbers came from, built once per answer from its SQL, tables, basis and definitions (no model call).
+    /// A null field or empty list means "not known": the popover shows "Not available", never a guess.
+    /// </summary>
+    public class AnswerProvenanceDto
+    {
+        [JsonPropertyName("product")] public string? Product { get; set; }
+        /// <summary>Tables the SQL read that the reader may see (hidden ones are left out).</summary>
+        [JsonPropertyName("tables")] public List<string> Tables { get; set; } = new();
+        /// <summary>The WHERE conditions of the SQL, one per condition ("year = 2025").</summary>
+        [JsonPropertyName("filters")] public List<string> Filters { get; set; } = new();
+        /// <summary>True when the filters could be read from the SQL (an empty list then means "no filter").</summary>
+        [JsonPropertyName("filtersKnown")] public bool FiltersKnown { get; set; }
+        [JsonPropertyName("metrics")] public List<ProvenanceMetricDto> Metrics { get; set; } = new();
+        /// <summary>Rows behind the number; null when not known.</summary>
+        [JsonPropertyName("rowCount")] public long? RowCount { get; set; }
+        /// <summary>What the row count counts: "rows aggregated" or "rows in the result".</summary>
+        [JsonPropertyName("rowCountLabel")] public string? RowCountLabel { get; set; }
+        [JsonPropertyName("sql")] public string? Sql { get; set; }
+        /// <summary>Result columns that hold the answer's measure: only their cells get a popover (dimensions, ids and dates do not).</summary>
+        [JsonPropertyName("measureColumns")] public List<string> MeasureColumns { get; set; } = new();
+        /// <summary>Every cell of those columns (of the result the reader already sees), column by column: a number in the summary text that reads as one of them gets the popover, naming the cell.</summary>
+        [JsonPropertyName("measureCells")] public List<ProvenanceColumnDto> MeasureCells { get; set; } = new();    }
+
+    public class ProvenanceColumnDto
+    {
+        [JsonPropertyName("column")] public string Column { get; set; } = "";
+        /// <summary>number | currency | percent (a 0-1 ratio) | percent100</summary>
+        [JsonPropertyName("format")] public string Format { get; set; } = "number";
+        [JsonPropertyName("values")] public List<double?> Values { get; set; } = new();
+    }
+
+    public class ProvenanceMetricDto
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        /// <summary>business | semantic | composed</summary>
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "composed";
+        [JsonPropertyName("formula")] public string? Formula { get; set; }
+        [JsonPropertyName("meaning")] public string? Meaning { get; set; }
+        /// <summary>"Certified" / "Not certified" exactly as stored for the saved KPI; null when no KPI record backs the metric.</summary>
+        [JsonPropertyName("certification")] public string? Certification { get; set; }
     }
 
     public class AnswerBasisDto

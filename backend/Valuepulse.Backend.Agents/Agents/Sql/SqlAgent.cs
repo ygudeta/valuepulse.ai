@@ -414,6 +414,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             }
 
             // 2. UPGRADED Visualization & Intelligence Flow
+            context.NoteResult(queryModel.Output?.Columns?.Data?.Select(c => c.Name).ToList(), queryModel.Output?.Rows?.Data);
             await FillCoverageAsync(context, queryModel);
 
             // A. Suggestions (Preserved from original agent)
@@ -850,6 +851,11 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
             var rows = queryModel.Output?.Rows?.Data?.Count ?? 0;
             basis.Shown = rows;
             basis.Truncated = rows >= 1000;
+            // a KPI answer (one row, one numeric cell): its number lets the source popover say how many rows a COUNT(*) counted
+            basis.SingleValue = null;
+            if (rows == 1 && queryModel.Output?.Rows?.Data?[0] is { Count: 1 } only && only[0] != null
+                && double.TryParse(only[0]!.ToString()!.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var single))
+                basis.SingleValue = single;
             // a row limit that cut nothing is noise, and "top 10 shown" is false when all 305 came back: keep only
             // assumptions that describe what actually ran
             if (!basis.Truncated)

@@ -21,6 +21,11 @@ public interface IWorkIqBlobStore
     Task PutAsync(string key, Stream content, string? contentType, IReadOnlyDictionary<string, string>? metadata, CancellationToken ct) =>
         PutAsync(key, content, contentType, ct);
     Task<Stream> GetAsync(string key, CancellationToken ct);
+    /// <summary>
+    /// The object as a stream that can seek, so HTTP range requests work. Local files and GCS (buffered) already can;
+    /// stores whose network stream cannot override this with ranged reads.
+    /// </summary>
+    Task<Stream> OpenSeekableAsync(string key, CancellationToken ct) => GetAsync(key, ct);
     Task DeleteAsync(string key, CancellationToken ct);
     Task CopyAsync(string fromKey, string toKey, CancellationToken ct);
     /// <summary>Writes, reads back and deletes a small probe object; throws with the provider's message on failure.</summary>
@@ -93,6 +98,13 @@ public sealed class AzureWorkIqBlobStore : IWorkIqBlobStore
         }, ct);
     public async Task<Stream> GetAsync(string key, CancellationToken ct) =>
         (await _container.GetBlobClient(_prefix + key).DownloadStreamingAsync(cancellationToken: ct)).Value.Content;
+    public async Task<Stream> OpenSeekableAsync(string key, CancellationToken ct)
+    {
+        var blob = _container.GetBlobClient(_prefix + key);
+        var length = (await blob.GetPropertiesAsync(cancellationToken: ct)).Value.ContentLength;
+        return new WorkIqRangeStream(length, async (from, count, token) =>
+            (await blob.DownloadStreamingAsync(new BlobDownloadOptions { Range = new Azure.HttpRange(from, count) }, token)).Value.Content);
+    }
     public async Task DeleteAsync(string key, CancellationToken ct) =>
         await _container.GetBlobClient(_prefix + key).DeleteIfExistsAsync(cancellationToken: ct);
     public async Task CopyAsync(string fromKey, string toKey, CancellationToken ct)
@@ -135,6 +147,13 @@ public sealed class S3WorkIqBlobStore : IWorkIqBlobStore, IDisposable
     }
     public async Task<Stream> GetAsync(string key, CancellationToken ct) =>
         (await _client.GetObjectAsync(_bucket, _prefix + key, ct)).ResponseStream;
+    public async Task<Stream> OpenSeekableAsync(string key, CancellationToken ct)
+    {
+        var length = (await _client.GetObjectMetadataAsync(_bucket, _prefix + key, ct)).ContentLength;
+        return new WorkIqRangeStream(length, async (from, count, token) =>
+            (await _client.GetObjectAsync(new GetObjectRequest
+            { BucketName = _bucket, Key = _prefix + key, ByteRange = new ByteRange(from, from + count - 1) }, token)).ResponseStream);
+    }
     public async Task DeleteAsync(string key, CancellationToken ct) =>
         await _client.DeleteObjectAsync(_bucket, _prefix + key, ct);
     public async Task CopyAsync(string fromKey, string toKey, CancellationToken ct) =>
@@ -192,8 +211,12 @@ public sealed class GcsWorkIqBlobStore : IWorkIqBlobStore, IDisposable
         ms.Position = 0;
         return ms;
     }
-    public async Task DeleteAsync(string key, CancellationToken ct) =>
-        await _client.DeleteObjectAsync(_bucket, _prefix + key, cancellationToken: ct);
+    public async Task DeleteAsync(string key, CancellationToken ct)
+    {
+        // already gone is done, as with the other stores (Google alone answers 404)
+        try { await _client.DeleteObjectAsync(_bucket, _prefix + key, cancellationToken: ct); }
+        catch (Google.GoogleApiException e) when (e.HttpStatusCode == System.Net.HttpStatusCode.NotFound) { }
+    }
     public async Task CopyAsync(string fromKey, string toKey, CancellationToken ct) =>
         await _client.CopyObjectAsync(_bucket, _prefix + fromKey, _bucket, _prefix + toKey, cancellationToken: ct);
     public void Dispose() => _client.Dispose();

@@ -138,6 +138,7 @@ public sealed class ServicePrincipalService
             : secret.RevokedAt != null ? "secret revoked"
             : secret.ExpiresAt <= now ? "secret expired"
             : user == null || !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase) ? "integration disabled"
+            : await AgentRules.LacksResponsibleAsync(_db, user) ? "responsible person inactive"
             : null;
         if (why != null)
         {

@@ -570,6 +570,16 @@ public class AgentOrchestrator
         public CancellationTokenSource Cts { get; init; } = null!;
         public System.Diagnostics.Stopwatch Clock { get; init; } = null!;
         public long ProductId { get; init; }
+        /// <summary>The previous turn's query the run was given (null when none is carried).</summary>
+        public string? PreviousSql { get; init; }
+    }
+
+    /// <summary>The last executed SQL, only if it was produced for <paramref name="previousUserMessage"/> (the immediately
+    /// preceding user turn); otherwise null so unrelated filters are never carried.</summary>
+    public static string? PreviousTurnSql(SqlContext? state, string? previousUserMessage)
+    {
+        if (state == null || string.IsNullOrWhiteSpace(state.LastExecutedSql) || string.IsNullOrWhiteSpace(previousUserMessage)) return null;
+        return string.Equals(state.LastExecutedSqlQuestion?.Trim(), previousUserMessage.Trim(), StringComparison.Ordinal) ? state.LastExecutedSql : null;
     }
 
     /// <summary>Starts the SQL engine on this chat's product (without its summary: that is written alongside the chart).
@@ -583,12 +593,26 @@ public class AgentOrchestrator
         var previous = context.ConversationHistory?
             .Where(h => string.Equals(h.Role, "user", StringComparison.OrdinalIgnoreCase) && !string.Equals(h.Content, context.Message, StringComparison.Ordinal))
             .Select(h => h.Content).LastOrDefault();
+        // only carry the previous SQL when it answered the immediately preceding user turn (not an older data answer
+        // followed by general chat)
+        // (the current message matches when a refused follow-up is asked again)
+        var previousSql = PreviousTurnSql(context.SqlState, previous) ?? PreviousTurnSql(context.SqlState, context.Message);
         var scope = _scopes.CreateScope();
         var engine = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>();
         var cts = new CancellationTokenSource();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false, showMeasure: true));
-        return new EngineStart { Task = task, Scope = scope, Engine = engine, Cts = cts, Clock = clock, ProductId = productId.Value };
+        var task = Task.Run(() => engine.AnswerWithSqlAsync(productId.Value.ToString(), context.Message, previous, cts.Token, summarize: false, showMeasure: true, previousSql: previousSql));
+        return new EngineStart { Task = task, Scope = scope, Engine = engine, Cts = cts, Clock = clock, ProductId = productId.Value, PreviousSql = previousSql };
+    }
+
+    /// <summary>The answer to a follow-up that carries filters when the engine has none. The trace and the SQL agent are
+    /// not tried: they don't see the previous query, so they could answer without its filters. The query stays with this
+    /// turn, so the next follow-up still carries it.</summary>
+    private static OrchestrationResult RefusedFollowUp(OrchestrationContext context)
+    {
+        if (context.SqlState != null) context.SqlState.LastExecutedSqlQuestion = context.Message;
+        var chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = HtmlText(ValuePulse.Backend.API.Service.FollowUpContext.FiltersNotKept) } };
+        return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
     }
 
     private static readonly System.Text.RegularExpressions.Regex IdColumn = new(@"(^id$|_id$|(?<=[a-z])Id$|^ID$|_ID$)", System.Text.RegularExpressions.RegexOptions.Compiled);
@@ -611,12 +635,14 @@ public class AgentOrchestrator
     /// <summary>
     /// The ontology-grounded SQL engine's answer (IOntologyGraphExplorerService.AnswerWithSqlAsync): the table and the query
     /// are shown as soon as they are ready (ReceivePartialAnswer), then the summary and the chart, written at the same time,
-    /// complete the answer. Null when the chat isn't about a product, the engine is switched off or it failed.
+    /// complete the answer. Null when the chat isn't about a product, the engine is switched off or it failed, except
+    /// for a follow-up that carries filters: that one gets <see cref="RefusedFollowUp"/>.
     /// </summary>
     private async Task<OrchestrationResult?> EngineAnswerAsync(OrchestrationContext context, EngineStart? started = null)
     {
         var run = started ?? StartEngine(context);
         if (run == null) return null;
+        var mustKeepFilters = ValuePulse.Backend.API.Service.FollowUpContext.CarriesFilters(context.Message, run.PreviousSql);
         try
         {
             ValuePulse.Backend.API.Service.SqlEngineAnswer a;
@@ -634,12 +660,12 @@ public class AgentOrchestrator
             {
                 if (ProviderUnavailable(ex)) throw;
                 _logger.LogInformation(ex, "SQL engine skipped for product {Product}", run.ProductId);
-                return null;
+                return mustKeepFilters ? RefusedFollowUp(context) : null;
             }
             if (a == null || !a.Success)
             {
                 _logger.LogInformation("SQL engine had no answer for product {Product}: {Error}", run.ProductId, a?.Error);
-                return null;
+                return mustKeepFilters ? RefusedFollowUp(context) : null;
             }
             // the entities and joins the answer reads, as a small graph in the thinking panel (as the ontology trace shows)
             if (a.Preview != null) await ReportOntologyPathAsync(context, a.Preview);
@@ -651,6 +677,9 @@ public class AgentOrchestrator
                 IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
                 _ => v.ToString() ?? "",
             };
+            // what the number popover needs from the result itself: the one number of a KPI answer, and the measure columns with their values
+            var resultCells = a.Rows.Select(r => r.Select(x => (object?)Cell(x)).ToList()).ToList();
+            context.NoteResult(a.Columns, resultCells);
             var table = new FormatTableDto
             {
                 Data = new FormatTableDto.ViewTableDto
@@ -718,7 +747,7 @@ public class AgentOrchestrator
             tabs ??= TableTabs();
             // the same Ontology, Lineage and Data Quality tabs as every PulseIQ answer (after the chart: the lookups share
             // the request's database context, which isn't safe to use from two tasks at once)
-            if (context.SqlState != null) context.SqlState.LastExecutedSql = a.Sql;
+            if (context.SqlState != null) { context.SqlState.LastExecutedSql = a.Sql; context.SqlState.LastExecutedSqlQuestion = context.Message; }
             try
             {
                 var extrasClock = System.Diagnostics.Stopwatch.StartNew();
@@ -1001,8 +1030,21 @@ public class AgentOrchestrator
             var assistantConversation = result.Output as Conversation ??
                                         new Conversation { Type = "response", Chunks = _responseMapper.MapToResponseChunks(result.Output) };
 
+            // what the owners' Insights view reads: the product, when, and whether the answer had data / was a confident one
+            var savedAt = DateTime.UtcNow;
+            var savedProduct = ProductOf(context);
+            if (savedProduct != null)
+            {
+                var (quality, reason) = AnswerQuality.Classify(context.AnswerBasis, context.IntentInfo?.Confidence ?? 0, assistantConversation.Chunks);
+                assistantConversation.ProductId = savedProduct;
+                assistantConversation.Quality = quality;
+                assistantConversation.QualityReason = reason;
+            }
+            assistantConversation.Created ??= savedAt;
+
             var userConversation = new Conversation
             {
+                Created = savedAt,
                 Type = "prompt",
                 Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = context.Message } }
             };

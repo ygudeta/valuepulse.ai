@@ -14,7 +14,7 @@ export namespace Collab {
         symbol?: string | null;
         color?: string | null;
     };
-    export type Attendee = { email: string; name?: string | null; status: string };
+    export type Attendee = { email: string; name?: string | null; status: string; agent?: boolean; joinedAt?: string | null };
     export type Meeting = {
         id: string;
         title: string;
@@ -119,7 +119,18 @@ export namespace Collab {
         questions?: Array<string>;
         context?: Array<{ kind: string; title: string; detail?: string }>;
     };
+    /** An AI agent offered in the meeting guest picker. */
+    export type GuestAgent = { id: number; name: string; shortName: string; email: string; agent: true };
     export type Person = { id: number; name: string; email: string; mailbox?: string | null; online?: boolean };
+    /** An active AI agent, offered when starting a new message. */
+    export type Agent = {
+        id: number;
+        name: string;
+        team?: string | null;
+        title: string;
+        responsibilities: string;
+        responsible?: { id: number; name: string } | null;
+    };
     export type Channel = {
         id: string;
         kind: "channel" | "dm" | "meeting";
@@ -145,6 +156,7 @@ export namespace Collab {
         id: number;
         userId: number;
         author: string;
+        image?: string | null;
         body: string;
         parentId?: number | null;
         createdAt: string;
@@ -305,6 +317,19 @@ export const collabApi = {
         `${root()}/collab/mail/attachment?folder=${encodeURIComponent(folder)}&uid=${uid}&index=${index}`,
     // chat
     people: () => bg<Array<Collab.Person>>("/collab/chat/people"),
+    /** AI agents for the guest picker; empty (canInvite false) when the caller may not invite them */
+    guestAgents: (meetingId?: string) =>
+        bg<{ canInvite: boolean; agents: Array<Collab.GuestAgent> }>("/collab/agents", meetingId ? { meetingId } : undefined),
+    agentsJoin: (id: string) =>
+        q<{ channelId?: string | null; joined: number; agents: Array<{ id: number; name: string; shortName: string }> }>(
+            "POST",
+            `/collab/meetings/${id}/agents/join`,
+        ),
+    agentsAsk: (id: string, body: string) =>
+        q<{ ok: boolean; channelId: string; answered: Array<string> }>("POST", `/collab/meetings/${id}/agents/ask`, {
+            body: { body },
+        }),
+    agents: () => bg<Array<Collab.Agent>>("/collab/chat/agents"),
     channels: () => bg<Array<Collab.Channel>>("/collab/chat/channels"),
     newChannel: (body: object) => q<{ id: string }>("POST", "/collab/chat/channels", { body }),
     direct: (people: Array<number>) => q<{ id: string }>("POST", "/collab/chat/direct", { body: { people } }),
@@ -319,7 +344,7 @@ export const collabApi = {
                 private: boolean;
                 meetingId?: string | null;
             };
-            members: Array<{ id: number; name: string }>;
+            members: Array<{ id: number; name: string; image?: string | null }>;
             items: Array<Collab.ChatMessage>;
             more: boolean;
         }>(`/collab/chat/channels/${id}/messages`, before ? { before } : undefined),
@@ -467,10 +492,24 @@ export const duration = (s: number) => {
         ss = Math.floor(s % 60);
     return h ? `${h}:${pad(mm)}:${pad(ss)}` : `${mm}:${pad(ss)}`;
 };
+/** An avatar's content: the picture when there is one (initials stay underneath if it fails to load), else the initials. */
+export const face = (name?: string | null, image?: string | null): m.Children => [
+    initials(name),
+    image
+        ? m("img", {
+              src: image,
+              alt: "",
+              loading: "lazy",
+              onerror: (e: Event) => ((e.target as HTMLElement).style.display = "none"),
+          })
+        : null,
+];
+
 export const initials = (name?: string | null) =>
     (name ?? "?")
+        .replace(/\(AI agent\)\s*$/i, "")
         .split(/[\s@.]+/)
-        .filter(Boolean)
+        .filter((w) => w && !/^[·()\-–—|]/.test(w))
         .slice(0, 2)
         .map((w) => w[0]!.toUpperCase())
         .join("");

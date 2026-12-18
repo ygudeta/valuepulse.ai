@@ -62,9 +62,9 @@ interface ScheduledTasks extends VPTypeApp.DialogAttributes {
 const weekdays = () => Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: "long" }));
 const pad = (n: number) => String(n).padStart(2, "0");
 const when = (iso?: string) => (iso ? new Date(iso.endsWith("Z") ? iso : iso + "Z").toLocaleString() : "–");
-const triggerName = (t: Run["trigger"]) => (t == "run-now" ? $L.l6814 : t == "condition" ? $L.l6836 : $L.l6835);
+const triggerName = (t: Run["trigger"]) => (t == "run-now" ? $L.l14114 : t == "condition" ? $L.l14136 : $L.l14135);
 const unwrap = (res: any) => res?.data ?? res;
-const errorOf = (e: any) => e?.response?.message ?? e?.message ?? $L.l6837;
+const errorOf = (e: any) => e?.response?.message ?? e?.message ?? $L.l14137;
 
 /**
  * PulseIQ questions that run on their own and send the answer to CollabIQ. One dialog: the list of the person's tasks
@@ -185,7 +185,7 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                 .then(() => {
                     view = "list";
                     editing = undefined;
-                    say($L.l6833);
+                    say($L.l14133);
                     return load();
                 })
                 .catch(fail)
@@ -193,7 +193,7 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
         },
         act = (t: Task, what: "run" | "pause" | "resume" | "delete") => {
             if (busy) return;
-            if (what == "delete" && !confirm($L.l6831)) return;
+            if (what == "delete" && !confirm($L.l14131)) return;
             busy = t.key + what;
             error = notice = "";
             const ep = $V.api.endpoints.pulseiq;
@@ -238,7 +238,7 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
         <div data-run-answer>
             {r.value != undefined && (
                 <p>
-                    {$L.l6830}: <b>{r.value}</b>
+                    {$L.l14130}: <b>{r.value}</b>
                     {r.met != undefined && <> · {r.met ? "✓" : "✗"}</>}
                 </p>
             )}
@@ -257,7 +257,7 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
             ) : null}
             {r.sql && (
                 <details>
-                    <summary>{$L.l6828}</summary>
+                    <summary>{$L.l14128}</summary>
                     <pre>{r.sql}</pre>
                 </details>
             )}
@@ -268,9 +268,9 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
     const listView = () => (
         <section>
             {!tasks ? (
-                <div class="vp:skeleton vp:h-24" role="status" aria-label={$L.l6838} />
+                <div class="vp:skeleton vp:h-24" role="status" aria-label={$L.l14138} />
             ) : !tasks.length ? (
-                <p data-empty>{$L.l6822}</p>
+                <p data-empty>{$L.l14122}</p>
             ) : (
                 <ul data-task-list>
                     {tasks.map((t) => (
@@ -284,15 +284,15 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                             <p data-question>{t.question}</p>
                             <dl>
                                 <div>
-                                    <dt>{$L.l6791}</dt>
+                                    <dt>{$L.l14091}</dt>
                                     <dd>{t.cadence}</dd>
                                 </div>
                                 <div>
-                                    <dt>{$L.l6820}</dt>
+                                    <dt>{$L.l14120}</dt>
                                     <dd>{t.paused ? "–" : when(t.nextAt)}</dd>
                                 </div>
                                 <div>
-                                    <dt>{$L.l6839}</dt>
+                                    <dt>{$L.l14139}</dt>
                                     <dd>{t.destName}</dd>
                                 </div>
                             </dl>
@@ -300,19 +300,19 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                             <div data-task-actions>
                                 <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={!!busy} onclick={() => act(t, "run")}>
                                     <i class={busy == t.key + "run" ? "vp:loading vp:loading-spinner vp:loading-xs" : "vp:i-[hugeicons--play]"} />
-                                    {busy == t.key + "run" ? $L.l6832 : $L.l6814}
+                                    {busy == t.key + "run" ? $L.l14132 : $L.l14114}
                                 </button>
                                 <button type="button" class="vp:btn vp:btn-sm" disabled={!!busy} onclick={() => act(t, t.paused ? "resume" : "pause")}>
-                                    {t.paused ? $L.l6816 : $L.l6815}
+                                    {t.paused ? $L.l14116 : $L.l14115}
                                 </button>
                                 <button type="button" class="vp:btn vp:btn-sm" disabled={!!busy} onclick={() => openForm(t)}>
-                                    {$L.l6817}
+                                    {$L.l14117}
                                 </button>
                                 <button type="button" class="vp:btn vp:btn-sm" onclick={() => openHistory(t)}>
-                                    {$L.l6819}
+                                    {$L.l14119}
                                 </button>
                                 <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" disabled={!!busy} onclick={() => act(t, "delete")}>
-                                    {$L.l6818}
+                                    {$L.l14118}
                                 </button>
                             </div>
                         </li>
@@ -325,17 +325,17 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
     const formView = () => (
         <form onsubmit={save} novalidate>
             <fieldset disabled={!!busy}>
-                {field($L.l6789, <input class="vp:input vp:w-full" value={form.name} maxlength={80} oninput={(e: InputEvent) => (form.name = (e.target as HTMLInputElement).value)} />)}
+                {field($L.l14089, <input class="vp:input vp:w-full" value={form.name} maxlength={80} oninput={(e: InputEvent) => (form.name = (e.target as HTMLInputElement).value)} />)}
                 {field(
-                    $L.l6790,
+                    $L.l14090,
                     <textarea class="vp:textarea vp:w-full" rows={2} required value={form.question} maxlength={1000} oninput={(e: InputEvent) => (form.question = (e.target as HTMLTextAreaElement).value)} />,
                 )}
 
-                <div role="radiogroup" aria-label={$L.l6791} data-choice>
+                <div role="radiogroup" aria-label={$L.l14091} data-choice>
                     {(["schedule", "condition"] as const).map((k) => (
                         <label>
                             <input type="radio" name="kind" class="vp:radio vp:radio-sm" checked={form.kind == k} onchange={() => (form.kind = k)} />
-                            <span>{k == "schedule" ? $L.l6792 : $L.l6793}</span>
+                            <span>{k == "schedule" ? $L.l14092 : $L.l14093}</span>
                         </label>
                     ))}
                 </div>
@@ -343,16 +343,16 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                 {form.kind == "schedule" ? (
                     <div data-row>
                         {field(
-                            $L.l6791,
+                            $L.l14091,
                             <select class="vp:select" value={form.frequency} onchange={(e: Event) => (form.frequency = (e.target as HTMLSelectElement).value as Task["frequency"])}>
-                                <option value="daily" selected={form.frequency == "daily"}>{$L.l6794}</option>
-                                <option value="weekly" selected={form.frequency == "weekly"}>{$L.l6795}</option>
-                                <option value="monthly" selected={form.frequency == "monthly"}>{$L.l6796}</option>
+                                <option value="daily" selected={form.frequency == "daily"}>{$L.l14094}</option>
+                                <option value="weekly" selected={form.frequency == "weekly"}>{$L.l14095}</option>
+                                <option value="monthly" selected={form.frequency == "monthly"}>{$L.l14096}</option>
                             </select>,
                         )}
                         {form.frequency == "weekly" &&
                             field(
-                                $L.l6797,
+                                $L.l14097,
                                 <select class="vp:select" onchange={(e: Event) => (form.weekday = Number((e.target as HTMLSelectElement).value))}>
                                     {weekdays().map((d, i) => (
                                         <option value={i} selected={form.weekday == i}>{d}</option>
@@ -361,14 +361,14 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                             )}
                         {form.frequency == "monthly" &&
                             field(
-                                $L.l6798,
+                                $L.l14098,
                                 <input type="number" class="vp:input" min="1" max="28" value={form.day} oninput={(e: InputEvent) => (form.day = Number((e.target as HTMLInputElement).value))} />,
                             )}
                     </div>
                 ) : (
                     <div data-row>
                         {field(
-                            $L.l6801,
+                            $L.l14101,
                             <select class="vp:select" onchange={(e: Event) => (form.conditionOp = (e.target as HTMLSelectElement).value)}>
                                 {[">", ">=", "<", "<=", "="].map((o) => (
                                     <option value={o} selected={form.conditionOp == o}>{o}</option>
@@ -376,48 +376,48 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                             </select>,
                         )}
                         {field(
-                            $L.l6802,
+                            $L.l14102,
                             <input class="vp:input" inputmode="decimal" value={form.conditionValue} oninput={(e: InputEvent) => (form.conditionValue = (e.target as HTMLInputElement).value)} />,
                         )}
                         {field(
-                            $L.l6803,
+                            $L.l14103,
                             <select class="vp:select" onchange={(e: Event) => (form.checkEvery = (e.target as HTMLSelectElement).value as Task["checkEvery"])}>
-                                <option value="hourly" selected={form.checkEvery == "hourly"}>{$L.l6804}</option>
-                                <option value="daily" selected={form.checkEvery == "daily"}>{$L.l6805}</option>
+                                <option value="hourly" selected={form.checkEvery == "hourly"}>{$L.l14104}</option>
+                                <option value="daily" selected={form.checkEvery == "daily"}>{$L.l14105}</option>
                             </select>,
                         )}
                     </div>
                 )}
                 {(form.kind == "schedule" || form.checkEvery == "daily") && (
                     <div data-row>
-                        {field($L.l6799, <input type="time" class="vp:input" required value={form.time} oninput={(e: InputEvent) => (form.time = (e.target as HTMLInputElement).value)} />)}
-                        {field($L.l6800, <input class="vp:input" value={form.timeZone} oninput={(e: InputEvent) => (form.timeZone = (e.target as HTMLInputElement).value)} />)}
+                        {field($L.l14099, <input type="time" class="vp:input" required value={form.time} oninput={(e: InputEvent) => (form.time = (e.target as HTMLInputElement).value)} />)}
+                        {field($L.l14100, <input class="vp:input" value={form.timeZone} oninput={(e: InputEvent) => (form.timeZone = (e.target as HTMLInputElement).value)} />)}
                     </div>
                 )}
 
                 <div data-row>
                     {field(
-                        $L.l6806,
+                        $L.l14106,
                         <select class="vp:select" onchange={(e: Event) => (form.destKind = (e.target as HTMLSelectElement).value as Task["destKind"])}>
-                            <option value="channel" selected={form.destKind == "channel"}>{$L.l6807}</option>
-                            <option value="dm" selected={form.destKind == "dm"}>{$L.l6808}</option>
-                            <option value="email" selected={form.destKind == "email"}>{$L.l6809}</option>
+                            <option value="channel" selected={form.destKind == "channel"}>{$L.l14107}</option>
+                            <option value="dm" selected={form.destKind == "dm"}>{$L.l14108}</option>
+                            <option value="email" selected={form.destKind == "email"}>{$L.l14109}</option>
                         </select>,
                     )}
                     {form.destKind == "channel"
                         ? field(
-                              $L.l6810,
+                              $L.l14110,
                               <select class="vp:select" onchange={(e: Event) => (form.channelId = (e.target as HTMLSelectElement).value)}>
-                                  <option value="">{$L.l6812}</option>
+                                  <option value="">{$L.l14112}</option>
                                   {channels.map((c) => (
                                       <option value={c.id} selected={form.channelId == c.id}>#{c.name}</option>
                                   ))}
                               </select>,
                           )
                         : field(
-                              $L.l6811,
+                              $L.l14111,
                               <select class="vp:select" onchange={(e: Event) => (form.personId = (e.target as HTMLSelectElement).value)}>
-                                  <option value="">{$L.l6812}</option>
+                                  <option value="">{$L.l14112}</option>
                                   {people.map((p) => (
                                       <option value={String(p.id)} selected={form.personId == String(p.id)}>{p.name}</option>
                                   ))}
@@ -427,11 +427,11 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
             </fieldset>
             <footer>
                 <button type="button" class="vp:btn vp:btn-ghost" onclick={() => (attrs.draft && !tasks?.length ? $U.dialog.close(attrs) : ((view = "list"), (error = "")))}>
-                    {$L.l6823}
+                    {$L.l14123}
                 </button>
                 <button type="submit" class="vp:btn vp:btn-primary" disabled={!!busy}>
                     <i class={busy == "save" ? "vp:loading vp:loading-spinner vp:loading-xs" : "vp:i-[hugeicons--calendar-02]"} />
-                    {$L.l6813}
+                    {$L.l14113}
                 </button>
             </footer>
         </form>
@@ -442,16 +442,16 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
         return (
             <section>
                 <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={() => ((view = "list"), load())}>
-                    <i class="vp:i-[hugeicons--arrow-left-02]" /> {$L.l6823}
+                    <i class="vp:i-[hugeicons--arrow-left-02]" /> {$L.l14123}
                 </button>
                 <h4>{current?.name}</h4>
                 {!runs ? (
-                    <div class="vp:skeleton vp:h-24" role="status" aria-label={$L.l6838} />
+                    <div class="vp:skeleton vp:h-24" role="status" aria-label={$L.l14138} />
                 ) : !runs.length ? (
-                    <p data-empty>{$L.l6826}</p>
+                    <p data-empty>{$L.l14126}</p>
                 ) : (
                     <>
-                        <p data-hint>{$L.l6825}</p>
+                        <p data-hint>{$L.l14125}</p>
                         <ul data-run-list>
                             {runs.map((r, i) => (
                                 <li data-run={r._key} data-status={r.status}>
@@ -459,7 +459,7 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                                         <input
                                             type="checkbox"
                                             class="vp:checkbox vp:checkbox-sm"
-                                            aria-label={$L.l6841.replace("%n%", String(runs!.length - i))}
+                                            aria-label={$L.l14141.replace("%n%", String(runs!.length - i))}
                                             checked={picked.includes(r._key)}
                                             onchange={() => pick(r._key)}
                                         />
@@ -467,13 +467,13 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
                                     </label>
                                     <span data-trigger>{triggerName(r.trigger)}</span>
                                     <span data-run-status>{r.status}</span>
-                                    {r.delivery && <small data-delivery>{$L.l6829}: {r.delivery}</small>}
+                                    {r.delivery && <small data-delivery>{$L.l14129}: {r.delivery}</small>}
                                     {picked.length < 2 && answerCell(r)}
                                 </li>
                             ))}
                         </ul>
                         {a && b && (
-                            <div data-compare aria-label={$L.l6824}>
+                            <div data-compare aria-label={$L.l14124}>
                                 {[a, b].map((r) => (
                                     <article>
                                         <h5>{when(r.at)}</h5>
@@ -493,7 +493,7 @@ export const ScheduledTasks: m.ClosureComponent<ScheduledTasks> = ({ attrs }) =>
             <article class="ScheduledTasks">
                 <header>
                     <div>
-                        <h3 class="vp:sh-text-gradient-linear vp:text-xl">{view == "form" ? (editing ? $L.l6817 : $L.l6788) : $L.l6787}</h3>
+                        <h3 class="vp:sh-text-gradient-linear vp:text-xl">{view == "form" ? (editing ? $L.l14117 : $L.l14088) : $L.l14087}</h3>
                     </div>
                     {m(DialogControls, { dialog: attrs })}
                 </header>

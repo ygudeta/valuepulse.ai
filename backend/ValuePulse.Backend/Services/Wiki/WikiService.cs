@@ -76,7 +76,9 @@ public sealed class WikiService
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<WikiService> _log;
 
-    public WikiService(AppDbContext db, IServiceScopeFactory scopes, ILogger<WikiService> log) { _db = db; _scopes = scopes; _log = log; }
+    private readonly ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService? _teams;
+    public WikiService(AppDbContext db, IServiceScopeFactory scopes, ILogger<WikiService> log, ValuePulse.Backend.API.Services.ResourceGrants.AccessTeamService? teams = null)
+    { _db = db; _scopes = scopes; _log = log; _teams = teams; }
 
     private static HtmlSanitizer MakeSanitizer()
     {
@@ -102,6 +104,10 @@ public sealed class WikiService
     /// <summary>A person's rank in a space: owner / company admin, their own membership, their role's (group), or company-wide read.</summary>
     private async Task<int> RankAsync(WikiSpaceDb s, long userId, bool admin, CancellationToken ct)
     {
+        // a code map's space follows the map's access list only: no admin override, no company-wide read, no members
+        var map = await _db.CodeMaps.AsNoTracking().FirstOrDefaultAsync(m => m.WikiSpaceId == s.Id, ct);
+        if (map != null)
+            return await ValuePulse.Backend.API.Services.CodeMaps.CodeMapAccess.RankAsync(_db, _teams, map, userId, ct) switch { 2 => Editor, 1 => Viewer, _ => 0 };
         if (s.OwnerUserId == userId || admin) return Owner;
         var role = await RoleOfAsync(userId, ct);
         var roles = await _db.WikiSpaceMembers.AsNoTracking()
@@ -351,12 +357,14 @@ public sealed class WikiService
     /// <summary>
     /// Saves a page (any field left null stays). Content changes add a version; editing a verified page's content (by
     /// anyone, its verifier too) clears verification and marks it due for review, so a reader never sees "Verified" on
-    /// text nobody has checked. The verified version stays in the history.
+    /// text nobody has checked. The verified version stays in the history. With <paramref name="expectedVersion"/> (the
+    /// version the change was made from) a page that has moved on, even while this save is under way, is 409 and unchanged.
     /// </summary>
     public async Task<WikiPageDto> SavePageAsync(long companyId, long userId, bool admin, long pageId, string? title, string? html, string? type,
-        string? category, string? summary, DateTime? reviewBy, bool clearReview, CancellationToken ct)
+        string? category, string? summary, DateTime? reviewBy, bool clearReview, CancellationToken ct, int? expectedVersion = null)
     {
         var (p, _, _) = await PageAsync(companyId, userId, admin, pageId, Editor, ct);
+        if (expectedVersion != null && p.Version != expectedVersion) throw new WorkIqException(409, "The page changed.");
         var changed = false;
         if (title != null && title.Trim() != p.Title && title.Trim().Length > 0) { p.Title = title.Trim()[..Math.Min(200, title.Trim().Length)]; changed = true; }
         if (html != null)
@@ -376,7 +384,13 @@ public sealed class WikiService
             if (p.Verified) VerificationResetOnEdit(p);
         }
         p.UpdatedBy = userId; p.UpdatedDate = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        try { await _db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) when (expectedVersion != null)
+        {
+            _db.ChangeTracker.Clear();
+            if (await _db.WikiPages.AsNoTracking().Where(x => x.Id == pageId).Select(x => x.Version).FirstAsync(ct) == expectedVersion) throw;
+            throw new WorkIqException(409, "The page changed.");
+        }
         QueueIndex(p.Id);
         return await GetPageAsync(companyId, userId, admin, p.Id, ct);
     }

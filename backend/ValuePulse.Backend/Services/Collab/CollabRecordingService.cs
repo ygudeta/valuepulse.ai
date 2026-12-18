@@ -245,7 +245,7 @@ public sealed class CollabRecordingService
             if (_cfg["Collab:AppUrl"] is { Length: > 0 } app)
                 html.Append($"<p><a href=\"{app.TrimEnd('/')}/collab/recordings?r={r.Id}\">Open the recording, transcript and full notes in CollabIQ</a></p>");
             var mail = _scopes.CreateScope().ServiceProvider.GetRequiredService<CollabMailService>();
-            await mail.SendAsync(r.CompanyId, r.UserId, new CollabSendInput { To = to, Subject = $"Notes: {meeting.Title}", Html = html.ToString() }, ct);
+            await mail.SendAsync(r.CompanyId, r.UserId, new CollabSendInput { Automated = true,To = to, Subject = $"Notes: {meeting.Title}", Html = html.ToString() }, ct);
         }
         catch (Exception ex) { _log.LogWarning("CollabIQ: notes for {Id} not emailed: {Message}", r.Id, ex.Message); }
     }
@@ -255,6 +255,10 @@ public sealed class CollabRecordingService
         var key = _cfg["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? _cfg["OpenAi:Key"];
         if (string.IsNullOrWhiteSpace(key)) throw new CollabException(503, "Transcripts need a speech-to-text key (OpenAI) on the server.");
         var fileId = r.AudioFileId ?? r.VideoFileId ?? throw new CollabException(400, "Nothing to transcribe.");
+        // runs in the background with nobody signed in: an agent's own recording counts against its budget
+        using (var budget = _scopes.CreateScope())
+            if (budget.ServiceProvider.GetService<ValuePulse.Backend.API.Services.Auth.AgentSpend>() is { } spend)
+                await spend.EnsureWithinBudgetAsync(r.UserId);
         var (content, _, _) = await _files.ReadAsync(r.CompanyId, r.UserId, fileId, ct);
         using var buffer = new MemoryStream();
         await using (content) await content.CopyToAsync(buffer, ct);

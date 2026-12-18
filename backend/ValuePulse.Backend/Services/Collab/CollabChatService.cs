@@ -81,11 +81,13 @@ public sealed record CollabLink(string Kind, string Id, string Title, string? Co
 /// have threads, emoji reactions, @mentions (people, @channel, data products) and file attachments (saved in WorkIQ).
 /// Mentions are written in the body as @[Name](user:ID) / @[Name](product:ID); @channel and @here notify everyone.
 /// </summary>
-public sealed class CollabChatService
+public class CollabChatService
 {
     public const long MaxFileBytes = 100L * 1024 * 1024;
     private static readonly Regex MentionRx = new(@"@\[([^\]]+)\]\((user|product):(\d+)\)", RegexOptions.Compiled);
     private static readonly Regex AllRx = new(@"(^|\s)@(channel|here|everyone)\b", RegexOptions.Compiled);
+    // every "@" that could still start a mention (a whole run of them, so removing one can't leave another behind)
+    private static readonly Regex LiveAtRx = new(@"@+(?=\[|(?:channel|here|everyone)\b)", RegexOptions.Compiled);
     private readonly AppDbContext _db;
     private readonly IHubContext<CollabHub> _hub;
     private readonly WorkIqService _files;
@@ -99,9 +101,38 @@ public sealed class CollabChatService
     public async Task<List<object>> PeopleAsync(long companyId, CancellationToken ct)
     {
         // the provider's support account is not a colleague: never offered in pickers or mentions
-        var users = await _db.Users.Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Kind != "support").OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
+        // AI agents are colleagues too; other integrations are not offered
+        var agents = await _db.AgentProfiles.Where(a => a.CompanyId == companyId && a.Enabled).Select(a => a.UserId).ToListAsync(ct);
+        var users = await _db.Users.Where(u => u.CompanyId == companyId && u.Kind != "support" && (u.Kind != "service" || (agents.Contains(u.Id) && u.Status == "active"))).OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
         var boxes = await _db.CollabMailboxes.Where(b => b.CompanyId == companyId).ToDictionaryAsync(b => b.UserId, b => b.Address, ct);
         return users.Select(u => (object)new { id = u.Id, name = u.Name ?? u.Email, email = u.Email, mailbox = boxes.GetValueOrDefault(u.Id), online = CollabHub.IsOnline(u.Id) }).ToList();
+    }
+
+    /// <summary>
+    /// Active AI agents, offered only when starting a new message (never added to channels or "everyone" for you),
+    /// with what they are for and who answers for them.
+    /// </summary>
+    public async Task<List<object>> AgentsAsync(long companyId, CancellationToken ct)
+    {
+        var agents = await Auth.AgentRules.Agents(_db, companyId).AsNoTracking().Where(u => u.Status == "active").OrderBy(u => u.Name).ToListAsync(ct);
+        var ids = agents.Select(a => a.Id).ToList();
+        var profiles = await _services.GetRequiredService<Auth.IAgentProfileStore>().ForCompanyAsync(companyId);
+        var owners = await _db.ServicePrincipals.AsNoTracking().Where(p => p.CompanyId == companyId && ids.Contains(p.UserId)).ToDictionaryAsync(p => p.UserId, p => p.OwnerUserId, ct);
+        var ownerIds = owners.Values.OfType<long>().Distinct().ToList();
+        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && ownerIds.Contains(u.Id) && u.Kind != "service" && u.Kind != "support" && u.Status == "active")
+            .ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        var roles = await _db.Roles.AsNoTracking().Where(r => r.CompanyId == companyId).ToDictionaryAsync(r => r.Id, r => r.Name, ct);
+        return agents.Select(a =>
+        {
+            var profile = profiles.GetValueOrDefault(a.Id);
+            var owner = owners.GetValueOrDefault(a.Id);
+            return (object)new
+            {
+                id = a.Id, name = a.Name, team = roles.GetValueOrDefault(a.RoleId), title = profile?.Title ?? "",
+                responsibilities = profile?.Responsibilities ?? "",
+                responsible = owner is long o && people.TryGetValue(o, out var n) ? new { id = o, name = n } : null,
+            };
+        }).ToList();
     }
 
     /// <summary>Channels the user can see (public ones, and ones they belong to), with unread and mention counts.</summary>
@@ -279,11 +310,12 @@ public sealed class CollabChatService
         rows.Reverse();
         var members = await _db.CollabChannelMembers.Where(m => m.ChannelId == channelId).Select(m => m.UserId).ToListAsync(ct);
         var memberNames = await NamesAsync(members, ct);
+        var memberImages = await ImagesAsync(members, ct);
         var lastRead = await _db.CollabChannelMembers.Where(m => m.ChannelId == channelId && m.UserId == userId).Select(m => (DateTime?)m.LastReadAt).FirstOrDefaultAsync(ct);
         return new
         {
             channel = new { id = c.Id, kind = c.Kind, name = c.Name, topic = c.Topic, @private = c.Private, meetingId = c.MeetingId },
-            members = members.Select(u => new { id = u, name = memberNames.GetValueOrDefault(u), online = CollabHub.IsOnline(u) }).ToList(),
+            members = members.Select(u => new { id = u, name = memberNames.GetValueOrDefault(u), image = memberImages.GetValueOrDefault(u), online = CollabHub.IsOnline(u) }).ToList(),
             items = await DtosAsync(rows, userId, ct),
             more = rows.Count == 60,
             lastReadAt = lastRead == null ? (DateTime?)null : Utc(lastRead.Value),
@@ -349,7 +381,17 @@ public sealed class CollabChatService
         await AddAsync(c, 0, body, null, links, ct);
     }
 
-    private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct)
+    /// <summary>A message posted by an AI agent (its own account) into a conversation it was invited to (a meeting's chat).</summary>
+    /// <param name="saved">runs once the message is saved (with anything else pending on the context), before the live update</param>
+    public async Task<object> PostAsAgentAsync(long companyId, Guid channelId, long agentUserId, string body, CancellationToken ct, Func<Task>? saved = null)
+    {
+        var c = await _db.CollabChannels.FirstOrDefaultAsync(x => x.Id == channelId && x.CompanyId == companyId && x.Kind == "meeting", ct)
+            ?? throw new CollabException(404, "Meeting chat not found.");
+        await AddMembersAsync(companyId, channelId, new[] { agentUserId }, ct);
+        return await AddAsync(c, agentUserId, body.Length > 8000 ? body[..8000] : body, null, null, ct, saved);
+    }
+
+    private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct, Func<Task>? saved = null)
     {
         CollabMessageDb? parent = null;
         if (parentId is long pid)
@@ -358,6 +400,8 @@ public sealed class CollabChatService
                 ?? throw new CollabException(404, "The message you replied to is gone.");
             if (parent.ParentId != null) parent = await _db.CollabMessages.FirstAsync(m => m.Id == parent.ParentId, ct); // replies to replies go to the thread
         }
+        // an agent can't bring anyone into a meeting chat: what it writes there (often quoted text) mentions nobody
+        if (await IsAgentInMeetingAsync(c, userId, ct)) body = WithoutMentions(body);
         var (ids, all) = Mentions(body);
         var msg = new CollabMessageDb
         {
@@ -371,16 +415,75 @@ public sealed class CollabChatService
         var me = await _db.CollabChannelMembers.FirstOrDefaultAsync(m => m.ChannelId == c.Id && m.UserId == userId, ct);
         if (me != null && parent == null) me.LastReadAt = msg.CreatedAt;
         // people @mentioned in a channel they can see join it, so they get the message
-        if (ids.Count > 0 && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids, ct);
+        // agents are the exception: a mention never adds one, so it is only woken where someone put it
+        // and what an agent writes never changes who can read: its text may come from someone's injected instructions
+        var agentIds = ids.Count == 0 ? new List<long>() : await _db.AgentProfiles.Where(a => a.CompanyId == c.CompanyId).Select(a => a.UserId).ToListAsync(ct);
+        if (ids.Count > 0 && !agentIds.Contains(userId) && (c.Kind != "channel" || !c.Private)) await AddMembersAsync(c.CompanyId, c.Id, ids.Except(agentIds), ct);
         await _db.SaveChangesAsync(ct);
+        if (saved != null) await saved();
+        if (userId != 0 && _services?.GetService<Agents.AgentEventService>() is { } agentEvents) await agentEvents.OnChatAsync(c, msg);
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(c.Id, dto, false, parent == null ? null : (await DtosAsync(new List<CollabMessageDb> { parent }, userId, ct))[0], ct);
         _index.Queue(msg.Id);
         return dto;
     }
 
+    /// <summary>The message, if the user can see its conversation; otherwise 404 (its existence isn't revealed).</summary>
+    public async Task<CollabMessageDb> LinkTargetAsync(long companyId, long userId, long messageId, CancellationToken ct)
+    {
+        var msg = await _db.CollabMessages.FirstOrDefaultAsync(m => m.Id == messageId && !m.Deleted, ct);
+        if (msg == null || !(await VisibleChannelIdsAsync(companyId, userId, ct)).Contains(msg.ChannelId))
+            throw new CollabException(404, "Work item not found.");
+        return msg;
+    }
+
+    /// <summary>Adds a link card under a message (once per target); the message text is left as it is.</summary>
+    public async Task<bool> AddLinkAsync(long companyId, long userId, long messageId, CollabLink link, CancellationToken ct)
+    {
+        var msg = await LinkTargetAsync(companyId, userId, messageId, ct);
+        // All cards share one column, so calls that run together must not save over each other: read what is stored now
+        // (not the copy this request loaded earlier) and write only if it is still that, else read again. A failed
+        // attempt means another card got in, so the limit is only reached on a very busy message.
+        for (var attempt = 1; ; attempt++)
+        {
+            var stored = await _db.CollabMessages.AsNoTracking().Where(m => m.Id == messageId).Select(m => m.Links).FirstAsync(ct);
+            var links = stored == null ? new() : JsonSerializer.Deserialize<List<CollabLink>>(stored, Json) ?? new();
+            if (links.Any(l => l.Kind == link.Kind && l.Id == link.Id)) return false;
+            links.Add(link);
+            if (await ReplaceLinksAsync(messageId, stored, JsonSerializer.Serialize(links, Json), ct)) break;
+            if (attempt == 20) throw new CollabException(409, "The work item is busy. Try again.");
+        }
+        await _db.Entry(msg).ReloadAsync(ct);
+        var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
+        await BroadcastAsync(msg.ChannelId, dto, true, null, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a message's links only if they are still <paramref name="expected"/>, in one statement; false when another
+    /// save got there first. Virtual so a test can hold two writers here.
+    /// </summary>
+    protected virtual async Task<bool> ReplaceLinksAsync(long messageId, string? expected, string links, CancellationToken ct)
+    {
+        var message = _db.CollabMessages.Where(m => m.Id == messageId && m.Links == expected);
+        if (_db.Database.IsRelational())
+            return await message.ExecuteUpdateAsync(u => u.SetProperty(m => m.Links, links), ct) == 1;
+        // the in-memory database of the tests has no bulk update
+        if (!await message.AsNoTracking().AnyAsync(ct)) return false;
+        var row = await _db.CollabMessages.FirstAsync(m => m.Id == messageId, ct);
+        row.Links = links;
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private static (List<long> Ids, bool All) Mentions(string body) =>
         (MentionRx.Matches(body).Where(m => m.Groups[2].Value == "user").Select(m => long.Parse(m.Groups[3].Value)).Distinct().ToList(), AllRx.IsMatch(body));
+
+    private async Task<bool> IsAgentInMeetingAsync(CollabChannelDb c, long userId, CancellationToken ct) =>
+        c.Kind == "meeting" && await _db.Users.AnyAsync(u => u.Id == userId && u.Kind == "service" && u.Name != null && u.Name.EndsWith(CollabAgentService.Suffix), ct);
+
+    /// <summary>The text with its mentions as plain words: nobody is added, pinged or notified by it.</summary>
+    public static string WithoutMentions(string body) => LiveAtRx.Replace(PlainText(body), "");
 
     private async Task BroadcastAsync(Guid channelId, object dto, bool changed, object? parent, CancellationToken ct)
     {
@@ -403,12 +506,19 @@ public sealed class CollabChatService
         {
             var b = (body ?? "").Trim();
             if (b.Length == 0) throw new CollabException(400, "Write a message.");
+            var channel = await _db.CollabChannels.FirstAsync(x => x.Id == msg.ChannelId, ct);
+            if (await IsAgentInMeetingAsync(channel, userId, ct)) b = WithoutMentions(b);
             msg.Body = b; msg.EditedAt = DateTime.UtcNow;
             var (ids, all) = Mentions(b);
             msg.MentionIds = ids.Count == 0 ? null : "," + string.Join(",", ids) + ",";
             msg.MentionsAll = all;
         }
         await _db.SaveChangesAsync(ct);
+        if (_services?.GetService<Agents.AgentEventService>() is { } agentEvents)
+        {
+            if (delete) await agentEvents.OnSourceRemovedAsync(companyId, "chat", msg.Id.ToString());
+            else await agentEvents.OnSourceEditedAsync(companyId, "chat", msg.Id.ToString(), msg.Body);
+        }
         var dto = (await DtosAsync(new List<CollabMessageDb> { msg }, userId, ct))[0];
         await BroadcastAsync(msg.ChannelId, dto, true, null, ct);
         if (delete) _index.QueueRemove(msg.Id); else _index.Queue(msg.Id);
@@ -566,13 +676,14 @@ public sealed class CollabChatService
         var reactions = await _db.CollabReactions.Where(r => ids.Contains(r.MessageId)).OrderBy(r => r.Id).ToListAsync(ct);
         var mentioned = rows.SelectMany(r => MentionRx.Matches(r.Body).Where(m => m.Groups[2].Value == "user").Select(m => long.Parse(m.Groups[3].Value)));
         var names = await NamesAsync(rows.Select(r => r.UserId).Concat(reactions.Select(r => r.UserId)).Concat(mentioned), ct);
+        var images = await ImagesAsync(rows.Select(r => r.UserId), ct);
         var replyIds = rows.Where(r => r.ReplyCount > 0).Select(r => r.Id).ToList();
         var repliers = replyIds.Count == 0 ? new Dictionary<long, List<long>>()
             : (await _db.CollabMessages.Where(m => m.ParentId != null && replyIds.Contains(m.ParentId.Value) && !m.Deleted).Select(m => new { m.ParentId, m.UserId }).ToListAsync(ct))
                 .GroupBy(x => x.ParentId!.Value).ToDictionary(g => g.Key, g => g.Select(x => x.UserId).Distinct().Take(4).ToList());
         return rows.Select(m => (object)new
         {
-            id = m.Id, userId = m.UserId, author = names.GetValueOrDefault(m.UserId) ?? "Someone", body = m.Deleted ? "" : m.Body,
+            id = m.Id, userId = m.UserId, author = names.GetValueOrDefault(m.UserId) ?? "Someone", image = images.GetValueOrDefault(m.UserId), body = m.Deleted ? "" : m.Body,
             parentId = m.ParentId, createdAt = Utc(m.CreatedAt), editedAt = m.EditedAt == null ? (DateTime?)null : Utc(m.EditedAt.Value),
             deleted = m.Deleted, links = m.Links == null ? null : JsonSerializer.Deserialize<List<CollabLink>>(m.Links, Json),
             replyCount = m.ReplyCount, lastReplyAt = m.LastReplyAt == null ? (DateTime?)null : Utc(m.LastReplyAt.Value),
@@ -584,6 +695,15 @@ public sealed class CollabChatService
                 emoji = g.Key, count = g.Count(), mine = g.Any(r => r.UserId == me), names = g.Select(r => names.GetValueOrDefault(r.UserId) ?? "").ToList(),
             }).ToList(),
         }).ToList();
+    }
+
+    /// <summary>Profile picture addresses (people and integrations share Users.Image); users without one are left out.</summary>
+    private async Task<Dictionary<long, string?>> ImagesAsync(IEnumerable<long> ids, CancellationToken ct)
+    {
+        var set = ids.Distinct().ToList();
+        var files = await _db.Users.Where(u => set.Contains(u.Id) && u.Image != null && u.Image != "").Select(u => new { u.Id, u.Image }).ToListAsync(ct);
+        var blob = new ValuePulse.Backend.Shared.AzureBlobStorage(ValuePulse.Backend.Shared.ContainerNames.maincontainer);
+        return files.ToDictionary(f => f.Id, f => ValuePulse.Backend.API.Services.Auth.AvatarImage.Url(blob, f.Image));
     }
 
     private async Task<Dictionary<long, string>> NamesAsync(IEnumerable<long> ids, CancellationToken ct)

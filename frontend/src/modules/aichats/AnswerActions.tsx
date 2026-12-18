@@ -93,6 +93,9 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                         mode: parts.research ? "research" : "answer",
                         rating: r,
                         comment: withComment || undefined,
+                        // where the owners' Insights view links to
+                        threadId: attrs.conversation?.thread || undefined,
+                        answerId: attrs.conversation?.id || undefined,
                     },
                 } as any)
                 .then((res: any) => {
@@ -241,7 +244,7 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                             type="button"
                             data-labelled
                             data-schedule
-                            title={$L.l6788}
+                            title={$L.l14088}
                             onclick={() =>
                                 $U.dialog.open(ScheduledTasks, {
                                     draft: { question: attrs.question, productId: Number(attrs.context.productId), productName: attrs.context.productName },
@@ -249,11 +252,11 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                             }
                         >
                             <i class="vp:i-[hugeicons--calendar-02]" />
-                            <span>{$L.l6786}</span>
+                            <span>{$L.l14086}</span>
                         </button>
-                        <button type="button" data-labelled data-scheduled-tasks title={$L.l6787} onclick={() => $U.dialog.open(ScheduledTasks, {})}>
+                        <button type="button" data-labelled data-scheduled-tasks title={$L.l14087} onclick={() => $U.dialog.open(ScheduledTasks, {})}>
                             <i class="vp:i-[hugeicons--task-01]" />
-                            <span>{$L.l6787}</span>
+                            <span>{$L.l14087}</span>
                         </button>
                         {canManage() && rating == "up" && (
                             <button type="button" data-benchmark disabled={benchmarked} onclick={() => addToBenchmark(attrs)}>

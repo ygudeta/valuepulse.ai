@@ -123,7 +123,7 @@ public class VerifiedAnswerService
         if (await ReadOnlyErrorAsync(sql, context) is { } blocked) return new VerifiedRun { Error = blocked };
         try
         {
-            var rich = await _exec.ExecuteAsync(new Dictionary<string, object> { { "sql", sql } }, context) as RichAgentResult;
+            var rich = await _exec.ExecuteAsync(new Dictionary<string, object> { { "sql", sql }, { SqlExecutionTool.ReadOnlyParam, true } }, context) as RichAgentResult;
             var qm = (rich?.MainOutput as SqlGenerationResult)?.QueryResult;
             if (qm == null || !qm.Success)
             {
@@ -150,7 +150,7 @@ public class VerifiedAnswerService
     public async Task<string?> ReadOnlyErrorAsync(string sql, OrchestrationContext context)
     {
         if (string.IsNullOrWhiteSpace(sql)) return "Write the SQL first.";
-        if (WritesOrLocks(sql)) return "Only read-only SELECT queries can be verified.";
+        if (ReadOnlySqlGuard.Check(sql) is { } why) return why;
         var platform = context.Connection?.PlatformName ?? "";
         var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
         try
@@ -165,20 +165,12 @@ public class VerifiedAnswerService
         return null;
     }
 
-    private static readonly System.Text.RegularExpressions.Regex WriteTokens = new(
-        @"\b(into|create|alter|drop|truncate|insert|update|delete|merge|grant|revoke|call|exec|execute|copy|vacuum|lock|set|nextval|setval|pg_sleep|pg_terminate_backend|pg_cancel_backend|lo_import|lo_export|dblink\w*|pg_read_file|pg_write_file)\b|\bfor\s+(update|share|no\s+key\s+update|key\s+share)\b",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
-
     /// <summary>
-    /// True when the SQL (ignoring comments and quoted text) holds anything but a plain read: SELECT INTO, CREATE TABLE AS,
-    /// row locks (FOR UPDATE), or functions with side effects. Verified SQL is served verbatim as each asker, so it must never write.
+    /// True when the SQL is anything but one plain read: more than one statement, a write (DML/DDL, SELECT INTO, writable CTE),
+    /// a row lock (FOR UPDATE) or a function with side effects, wherever comments or quotes try to hide it (see
+    /// <see cref="ReadOnlySqlGuard"/>). Verified SQL is served verbatim as each asker, so it must never write.
     /// </summary>
-    public static bool WritesOrLocks(string sql)
-    {
-        var s = System.Text.RegularExpressions.Regex.Replace(sql, @"/\*.*?\*/|--[^\n]*", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
-        s = System.Text.RegularExpressions.Regex.Replace(s, @"'(?:[^']|'')*'|""(?:[^""]|"""")*""|`[^`]*`|\[[^\]]*\]", " ");
-        return WriteTokens.IsMatch(s);
-    }
+    public static bool WritesOrLocks(string sql) => ReadOnlySqlGuard.Check(sql) != null;
 
     public static bool LooksLikeAccess(string error) =>
         System.Text.RegularExpressions.Regex.IsMatch(error, @"permission denied|access denied|not authori[sz]ed|insufficient privilege|forbidden|unauthori[sz]ed", System.Text.RegularExpressions.RegexOptions.IgnoreCase);

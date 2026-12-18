@@ -333,7 +333,9 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 attempt++;
                 await context.ReportProgressAsync("Executing query...", "working", null);
 
-                var execResult = await _sqlExecutionTool.ExecuteAsync(new Dictionary<string, object> { { "sql", sqlToExecute } }, context) as RichAgentResult;
+                var execParams = new Dictionary<string, object> { { "sql", sqlToExecute } };
+                if (verbatim) execParams[SqlExecutionTool.ReadOnlyParam] = true; // approved SQL served to others: read-only transaction
+                var execResult = await _sqlExecutionTool.ExecuteAsync(execParams, context) as RichAgentResult;
                 queryModel = (execResult?.MainOutput as SqlGenerationResult)?.QueryResult;
 
                 if (queryModel != null && queryModel.Success)

@@ -18,6 +18,9 @@ namespace Valuepulse.Backend.Agents.Tools
     public class SqlExecutionTool : ITool
     {
         public string Name => "sql_execution_tool";
+
+        /// <summary>Parameter (bool) asking for a read-only transaction where the engine supports one (verified answers' stored SQL).</summary>
+        public const string ReadOnlyParam = "read_only";
         public string Description => "Executes a read-only SQL query against the connected database and returns the result in a structured format.";
         public string GetParametersSchema() => "{ \"sql\": \"The valid, read-only SQL query to execute.\" }";
 
@@ -58,7 +61,8 @@ namespace Valuepulse.Backend.Agents.Tools
 
             // Execute via Repository
             // NOTE: Requires Repositories to capture exceptions and return QueryModel with Success=false
-            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, CancellationToken.None);
+            var readOnly = parameters.TryGetValue(ReadOnlyParam, out var ro) && ro is true;
+            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, CancellationToken.None, readOnly);
 
             //  Fail Early Logic ---
             if (queryModel.Success == false)
@@ -156,11 +160,11 @@ namespace Valuepulse.Backend.Agents.Tools
             return cell;
         }
 
-        private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken)
+        private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken, bool readOnly = false)
         {
             // the same page size on every engine: without it each connector uses its own default (MySQL 20 rows,
             // Postgres / SQL Server / Oracle 100), and answers, charts and summaries see a cut result
-            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap };
+            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap, ReadOnlyTransaction = readOnly };
 
             return connection.PlatformName?.ToLowerInvariant() switch
             {

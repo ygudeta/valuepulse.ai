@@ -339,7 +339,16 @@ namespace ValuePulse.Backend.Repository.Repository
                 await using var connection = new NpgsqlConnection(builder.ConnectionString);
                 await connection.OpenAsync(cancellationToken);
 
-                await using var command = new NpgsqlCommand(finalSql, connection);
+                // stored SQL served to other people (verified answers) runs in a READ ONLY transaction that is rolled back,
+                // so the database itself refuses any write that got past the checks above
+                await using var readOnlyTx = request.ReadOnlyTransaction ? await connection.BeginTransactionAsync(cancellationToken) : null;
+                if (readOnlyTx != null)
+                {
+                    await using var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, readOnlyTx);
+                    await ro.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await using var command = new NpgsqlCommand(finalSql, connection, readOnlyTx);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
                 for (int i = 0; i < reader.FieldCount; i++)

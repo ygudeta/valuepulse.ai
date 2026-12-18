@@ -17,6 +17,9 @@ namespace ValuePulse.Backend.Models.API.Explorer
         [System.Text.Json.Serialization.JsonIgnore] public long? AuditConnectionId { get; set; }
         [System.Text.Json.Serialization.JsonIgnore] public long? AuditCompanyId { get; set; }
 
+        /// <summary>Run inside a read-only transaction where the engine supports it (set by the server, never from the API).</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public bool ReadOnlyTransaction { get; set; }
+
         public string ProductId { get; set; }
         public string DatabaseId { get; set; }
         public string SchemaName { get; set; }

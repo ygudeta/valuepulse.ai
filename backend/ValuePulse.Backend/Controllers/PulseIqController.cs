@@ -139,6 +139,8 @@ public class PulseIqController : ControllerBase
     {
         if (!await CanManage(body.ProductId)) return StatusCode(403, new { message = VerifiedDenied });
         if (!(await OwnProductAsync(db, body.ProductId)).Found) return NotFound(new { message = "This data product wasn't found." });
+        // refused before anything runs: one read-only SELECT/WITH statement, nothing hidden in comments or quotes
+        if (ReadOnlySqlGuard.Check(body.Sql) is { } notReadOnly) return BadRequest(new { message = notReadOnly });
         var ctx = await verified.ContextAsync(_current.CompanyId, body.ProductId, _current.UserId);
         var run = await verified.RunAsync(body.Sql ?? "", ctx);
         return Ok(new { data = run });
@@ -150,6 +152,8 @@ public class PulseIqController : ControllerBase
         var (platform, found) = await OwnProductAsync(db, body.ProductId);
         if (!found) return NotFound(new { message = "This data product wasn't found." });
         if (string.IsNullOrWhiteSpace(body.Question) || string.IsNullOrWhiteSpace(body.Sql)) return BadRequest(new { message = "A verified answer needs a question and its SQL." });
+        // stored SQL runs for every later asker, so it must be one read-only query before it is run or saved
+        if (ReadOnlySqlGuard.Check(body.Sql) is { } notReadOnly) return BadRequest(new { message = notReadOnly });
         var ctx = await verified.ContextAsync(_current.CompanyId, body.ProductId, _current.UserId);
         var run = await verified.RunAsync(body.Sql, ctx);
         if (!run.Ok) return BadRequest(new { message = run.Error ?? "The SQL could not be run, so it can't be verified." });
@@ -196,6 +200,12 @@ public class PulseIqController : ControllerBase
         if (!found) return NotFound(new { message = "This data product wasn't found." });
         var doc = await verified.GetAsync(_current.CompanyId, productId, key);
         if (doc == null) return NotFound(new { message = "This verified answer wasn't found." });
+        if (ReadOnlySqlGuard.Check(doc.Sql) is { } notReadOnly)
+        {
+            // stored before this check existed: never run it again, send it back to the owner
+            await verified.NeedsReviewAsync(doc, notReadOnly);
+            return BadRequest(new { message = notReadOnly });
+        }
         var run = await verified.RunAsync(doc.Sql, await verified.ContextAsync(_current.CompanyId, productId, _current.UserId));
         if (run.Ok)
         {

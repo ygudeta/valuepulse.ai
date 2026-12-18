@@ -15,6 +15,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Explorer: pivot tables over every row, computed in the source](feat-eng-data-platform-explorer-pivot-tables-over-every-row-computed-in/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/62)
 - [Agent memory and a live code map in WorkIQ](feat-eng-docs-editor-agent-memory-codemap/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/55)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)
+- [Wiki comments, mentions, following and page notifications](feat-eng-docs-editor-wiki-comments-mentions-following-and-page-notifi/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/68)
 - [Work tracker for people and agents](feat-eng-docs-editor-work-tracker/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/27)
 - [Work becomes full work management: my work, inbox, list/timeline/calendar views, subtasks, dependencies, custom fields, rules, templates, forms, portfolios, goals, workload, reporting](feat-eng-docs-editor-work-tracker-full-work-management/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/58)
 - [Work phase 2: subtasks, dependencies, dates, kinds, recurrence, attachments, multi-home](feat-eng-docs-editor-work-tracker-full-work-management-phase-2/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/63)

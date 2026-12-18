@@ -6,8 +6,8 @@
   "/bi/2868822",
   "/bi/2960122",
   "/bi",
-  "/bi/56026036",
-  "/bi/56070866"
+  "/bi/57651449",
+  "/bi/57699581"
  ],
  "a11y": [
   {
@@ -17,7 +17,7 @@
    "passes": 2
   }
  ],
- "seconds": 254,
+ "seconds": 230.3,
  "steps": [
   "Explorer: points and races of the 2016 season, straight from SQL",
   "Open the board: every widget unfiltered",

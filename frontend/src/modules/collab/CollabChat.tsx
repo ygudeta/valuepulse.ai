@@ -1044,8 +1044,12 @@ export const CollabChat: m.ClosureComponent = () => {
         replace(await collabApi.react(msg.id, emoji));
     };
     const saveEdit = async (msg: Collab.ChatMessage) => {
-        replace(await collabApi.editMessage(msg.id, s.editText));
-        s.editing = 0;
+        try {
+            replace(await collabApi.editMessage(msg.id, s.editText));
+            s.editing = 0;
+        } catch (e: any) {
+            if (e?.message) $U.toast.open({ type: "error", message: e.message }); // the edit box stays open with the text
+        }
     };
     const remove = async (msg: Collab.ChatMessage) => {
         if (!confirm($L.l3304)) return;
@@ -1830,8 +1834,12 @@ export const CollabChat: m.ClosureComponent = () => {
                                 onclick={async () => {
                                     const t = prompt($L.l3376, c.channel.topic ?? "");
                                     if (t == null) return;
-                                    await collabApi.setTopic(c.channel.id, t);
-                                    c.channel.topic = t;
+                                    try {
+                                        await collabApi.setTopic(c.channel.id, t);
+                                        c.channel.topic = t;
+                                    } catch (e: any) {
+                                        if (e?.message) $U.toast.open({ type: "error", message: e.message });
+                                    }
                                 }}
                             >
                                 {c.channel.topic || $L.l3377}

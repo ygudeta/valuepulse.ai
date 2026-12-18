@@ -79,6 +79,21 @@ export const unprefixIds = (svg: string, renderId: string): string => svg.split(
 export const svgText = (svg: Node): string => new XMLSerializer().serializeToString(svg);
 
 /**
+ * Gives the editor's own buttons the names a screen reader needs: the menu button has none, and the zoom button's
+ * name ("Reset zoom") does not contain the percentage it shows.
+ */
+export const nameControls = (root: ParentNode): void => {
+    root.querySelectorAll<HTMLElement>("button.main-menu-trigger").forEach((b) => {
+        if (!b.getAttribute("aria-label") && !b.textContent?.trim()) b.setAttribute("aria-label", "Canvas menu");
+    });
+    root.querySelectorAll<HTMLElement>("button.reset-zoom-button").forEach((b) => {
+        const shown = b.textContent?.trim() ?? "";
+        const name = shown ? `Reset zoom ${shown}` : "Reset zoom";
+        if (b.getAttribute("aria-label") !== name) b.setAttribute("aria-label", name);
+    });
+};
+
+/**
  * Takes config directives, front matter (theme CSS), media tags, images and url() out of Mermaid text. This is a tidy-up,
  * not the protection: text patterns can be worked around, so rendering happens in mermaid-frame.html (mermaidSandbox.ts).
  */

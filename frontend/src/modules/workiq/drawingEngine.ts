@@ -11,6 +11,7 @@ import {
     droppable,
     fetchesPictures,
     keepLayout,
+    nameControls,
     pasteAsText,
     safeMermaid,
     svgText,
@@ -188,6 +189,9 @@ export const mountEditor = async (
     };
     window.addEventListener("paste", paste, true);
     window.addEventListener("drop", drop, true);
+    nameControls(host);
+    const namer = new MutationObserver(() => nameControls(host));
+    namer.observe(host, { childList: true, subtree: true, characterData: true });
 
     return {
         scene,
@@ -232,6 +236,7 @@ export const mountEditor = async (
             closed = true;
             window.removeEventListener("paste", paste, true);
             window.removeEventListener("drop", drop, true);
+            namer.disconnect();
             root.unmount();
         },
     };

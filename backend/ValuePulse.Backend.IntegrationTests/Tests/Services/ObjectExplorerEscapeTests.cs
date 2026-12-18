@@ -15,6 +15,7 @@ public class ObjectExplorerEscapeTests
     [InlineData("mysql")]
     [InlineData("bigquery")]
     [InlineData("databricks")]
+    [InlineData("snowflake")]
     public void Backslash_is_doubled_where_it_escapes(string dialect)
     {
         Assert.Equal("a\\\\''; DROP", Escape("a\\'; DROP", dialect));

@@ -159,7 +159,7 @@ namespace ValuePulse.Backend.API.Service
         private static string EscapeSql(string v, string dialect)
         {
             v = v.Replace("\0", "");
-            if (dialect is "mysql" or "bigquery" or "databricks") v = v.Replace("\\", "\\\\");
+            if (dialect is "mysql" or "bigquery" or "databricks" or "snowflake") v = v.Replace("\\", "\\\\");
             return v.Replace("'", "''");
         }
 

@@ -38,6 +38,8 @@ public sealed class McpPendingDoc : ArangoVertex
     [JsonPropertyName("snapshot")] public string? Snapshot { get; set; }
     /// <summary>Not stored: the status this record must still have in storage for a save to go through (a decision's guard).</summary>
     [JsonIgnore] public string? ExpectedStatus { get; set; }
+    /// <summary>Not stored: this decision took over a claim a crashed one left, so the change may already be applied.</summary>
+    [JsonIgnore] public bool Recovering { get; set; }
 }
 
 public sealed class McpApprovalException(int status, string message) : Exception(message)
@@ -49,6 +51,8 @@ public class McpApprovalService
 {
     public const string Collection = "McpPendingItem";
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
+    /// <summary>A 'deciding' claim older than this is from a decision that did not finish and may be taken over.</summary>
+    public static readonly TimeSpan ClaimTimeout = TimeSpan.FromMinutes(2);
     private static bool _ready;
     // one decision at a time per request in this process; storage refuses a second one across processes (SaveAsync)
     private static readonly ConcurrentDictionary<string, byte> Deciding = new();
@@ -169,16 +173,19 @@ public class McpApprovalService
         try
         {
             var d = await GetAsync(key);
-            if (d.Status != "pending") throw new McpApprovalException(409, $"This request is already {d.Status}.");
-            if (d.ExpiresAt <= DateTime.UtcNow)
+            // a claim left behind by a crashed decision (no one is deciding it now) can be taken over and finished
+            var recovering = d.Status == "deciding" && (d.DecidedAt == null || d.DecidedAt <= DateTime.UtcNow - ClaimTimeout);
+            if (d.Status != "pending" && !recovering) throw new McpApprovalException(409, $"This request is already {d.Status}.");
+            if (!recovering && d.ExpiresAt <= DateTime.UtcNow)
             {
                 await ExpireAsync(d, ct);
                 throw new McpApprovalException(410, "This request expired after 7 days. Nothing was shared; ask for it again.");
             }
             // claim it first (pending -> deciding, conditional in storage), then apply, then record the outcome
-            d.Status = "deciding"; d.ExpectedStatus = "pending";
+            var from = d.Status;
+            d.Status = "deciding"; d.ExpectedStatus = from; d.DecidedAt = DateTime.UtcNow; d.Recovering = recovering;
             try { await SaveAsync(d); }
-            catch { d.Status = "pending"; throw; }
+            catch { d.Status = from; throw; }
             finally { d.ExpectedStatus = null; }
             if (approve)
             {
@@ -254,16 +261,20 @@ public class McpApprovalService
 
     protected virtual async Task ApplyAsync(McpPendingDoc d, CancellationToken ct)
     {
-        // only the item as it was asked for: any change since (content, sharing, owner) needs a new request
-        await EnsureUnchangedAsync(d, ct);
+        // only the item as it was asked for: any change since (content, sharing, owner) needs a new request.
+        // When finishing a crashed decision the share may already be in place (which changes the fingerprint), so the
+        // fingerprint is skipped and the change, which only sets the same level or role again, is simply repeated.
+        if (!d.Recovering) await EnsureUnchangedAsync(d, ct);
         if (d.Kind == "dashboard_share")
         {
             var owner = await _boards.OwnerAsync(d.CompanyId, d.ResourceId);
             if (owner == null) throw new McpApprovalException(409, "The dashboard no longer exists.");
             if (owner != d.OwnerId.ToString()) throw new McpApprovalException(409, "The dashboard changed owner since it was requested; nothing was shared.");
-            if (await _boards.LevelAsync(d.CompanyId, d.ResourceId) != "restricted") throw new McpApprovalException(409, "The dashboard's access changed since it was requested; nothing was changed.");
             var level = d.Change.GetValueOrDefault("level");
             if (level is not ("view" or "ai")) throw new McpApprovalException(400, "The recorded change is not valid.");
+            var current = await _boards.LevelAsync(d.CompanyId, d.ResourceId);
+            if (d.Recovering && current == level) return; // already applied before the crash
+            if (current != "restricted") throw new McpApprovalException(409, "The dashboard's access changed since it was requested; nothing was changed.");
             await _boards.SetAsync(d.CompanyId, d.ResourceId, level, "approved:" + d.Key);
         }
         else if (d.Kind == "document_share")

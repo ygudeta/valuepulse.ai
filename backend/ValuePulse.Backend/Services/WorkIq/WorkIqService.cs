@@ -290,11 +290,11 @@ public partial class WorkIqService
             {
                 for (var v = f.SyncedVersion + 1; v <= f.Version; v++)
                 {
-                    var key = WorkIqStorageKeys.For(companyId, f.Id, v);
+                    var row2 = await _db.WorkIqFileVersions.Where(x => x.FileId == f.Id && x.Version == v).Select(x => new { x.CreatedBy, x.StorageKey }).FirstOrDefaultAsync(ct);
+                    var key = row2?.StorageKey ?? WorkIqStorageKeys.For(companyId, f.Id, v);
                     Stream src;
                     try { src = await local.GetAsync(key, ct); } catch (FileNotFoundException) { continue; }
-                    var by = await _db.WorkIqFileVersions.Where(x => x.FileId == f.Id && x.Version == v).Select(x => x.CreatedBy).FirstOrDefaultAsync(ct);
-                    await using (src) await cloud.PutAsync(key, src, f.ContentType, await CreatorLabelsAsync(f, v, by, ct), ct);
+                    await using (src) await cloud.PutAsync(key, src, f.ContentType, await CreatorLabelsAsync(f, v, row2?.CreatedBy, ct), ct);
                     versions++;
                 }
                 f.SyncedVersion = f.Version; files++;
@@ -745,7 +745,12 @@ public partial class WorkIqService
         };
     }
 
-    private async Task WriteAsync(WorkIqFileDb f, Stream content, CancellationToken ct, long? by = null, string note = "saved", long? maxBytes = null)
+    /// <param name="ownKey">
+    /// Store the bytes under a key no other save can write to. Without it, two saves from the same version share a key
+    /// and the one the database refuses can replace the bytes of the one it accepted.
+    /// </param>
+    private async Task WriteAsync(WorkIqFileDb f, Stream content, CancellationToken ct, long? by = null, string note = "saved", long? maxBytes = null,
+        bool ownKey = false)
     {
         var buffered = new MemoryStream();
         await CopyLimitedAsync(content, buffered, ct, maxBytes ?? MaxUploadBytes);
@@ -754,7 +759,7 @@ public partial class WorkIqService
         try
         {
             var version = f.Version + 1;
-            var key = WorkIqStorageKeys.For(f.CompanyId, f.Id, version);
+            var key = WorkIqStorageKeys.For(f.CompanyId, f.Id, version) + (ownKey ? $"-{Guid.NewGuid():N}" : "");
             await store.PutAsync(key, buffered, f.ContentType, await CreatorLabelsAsync(f, version, by, ct), ct);
             f.Version = version; f.StorageKey = key; f.StorageProvider = store.Provider; f.Size = buffered.Length; f.UpdatedDate = DateTime.UtcNow;
             _db.WorkIqFileVersions.Add(new WorkIqFileVersionDb
@@ -836,10 +841,16 @@ public partial class WorkIqService
     /// Saves new content as a new version (earlier versions stay in the store). Commenters can save too, because the
     /// editors keep comments inside the file, but only comments: the file's content must stay the same.
     /// </summary>
-    public async Task<WorkIqFileDto> SaveContentAsync(long companyId, long userId, Guid id, Stream content, CancellationToken ct)
+    /// <param name="expectedVersion">
+    /// The version the new content was made from: 409 and no change when the file has moved on, also when another save
+    /// commits while this one is under way (one row per file and version is allowed). Null saves over whatever is there.
+    /// </param>
+    public async Task<WorkIqFileDto> SaveContentAsync(long companyId, long userId, Guid id, Stream content, CancellationToken ct,
+        int? expectedVersion = null)
     {
         var (f, rank) = await AccessAsync(companyId, userId, id, Commenter, ct);
         if (f.Kind == "folder") throw new WorkIqException(400, "Not a file.");
+        if (expectedVersion != null && f.Version != expectedVersion) throw new WorkIqException(409, "The file changed.");
         if (rank < Editor)
         {
             var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct);
@@ -860,12 +871,34 @@ public partial class WorkIqService
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { before = null; }
         }
-        await WriteAsync(f, content, ct, userId); f.UpdatedBy = userId;
-        if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
+        await WriteAsync(f, content, ct, userId, ownKey: expectedVersion != null); f.UpdatedBy = userId;
+        var key = f.StorageKey!;
         await TouchAsync(f.Id, userId, false, true, ct);
-        await _db.SaveChangesAsync(ct);
+        try { await _db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) when (expectedVersion != null)
+        {
+            _db.ChangeTracker.Clear(); // nothing of the refused save may go out with a later one (the audit entry)
+            var now = await _db.WorkIqFiles.AsNoTracking().Where(x => x.Id == id).Select(x => x.Version).FirstAsync(ct);
+            if (now == expectedVersion) throw;
+            await DropUnusedAsync(companyId, f.StorageProvider, key, ct);
+            throw new WorkIqException(409, "The file changed.");
+        }
+        if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save
+    }
+
+    /// <summary>Removes the bytes of a refused save. Best effort, and never a key that a saved version points to.</summary>
+    private async Task DropUnusedAsync(long companyId, string? provider, string key, CancellationToken ct)
+    {
+        if (await _db.WorkIqFileVersions.AnyAsync(v => v.StorageKey == key, ct)) return;
+        try
+        {
+            var store = await StoreAsync(companyId, provider, ct);
+            try { await store.DeleteAsync(key, ct); }
+            finally { (store as IDisposable)?.Dispose(); }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { } // an unused object is harmless; the 409 matters
     }
 
     /// <summary>The stored bytes of a file the person can comment on (the Comments panel reads in-file comments).</summary>
@@ -977,8 +1010,12 @@ public partial class WorkIqService
             throw new WorkIqException(409, "This folder holds files other people own. They can delete their own files, or move them out first.");
         foreach (var f in all.Where(x => x.StorageKey != null))
         {
+            // the key each version row holds; the plain key only for versions saved before history had rows
+            var rows = await _db.WorkIqFileVersions.AsNoTracking().Where(v => v.FileId == f.Id).Select(v => new { v.Version, v.StorageKey }).ToListAsync(ct);
+            var keys = Enumerable.Range(1, f.Version)
+                .Select(v => rows.FirstOrDefault(r => r.Version == v)?.StorageKey ?? WorkIqStorageKeys.For(companyId, f.Id, v));
             var store = await StoreAsync(companyId, f.StorageProvider, ct);
-            try { for (var v = 1; v <= f.Version; v++) await store.DeleteAsync(WorkIqStorageKeys.For(companyId, f.Id, v), ct); }
+            try { foreach (var key in keys) await store.DeleteAsync(key, ct); }
             finally { (store as IDisposable)?.Dispose(); }
         }
         var ids = all.Select(x => x.Id).ToList();
@@ -1199,8 +1236,9 @@ public partial class WorkIqService
     /// <summary>People in the company to share with (active users, excluding the caller).</summary>
     public async Task<List<PersonDto>> PeopleAsync(long companyId, long userId, string? q, CancellationToken ct)
     {
-        // the ValuePulse support account is never offered (sharing, "@" mentions)
-        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Kind != "service" && u.Kind != "support" && u.Id != userId && u.Status == "active");
+        // the ValuePulse support account is never offered (sharing, "@" mentions); of the integrations only AI agents are
+        var agents = await _db.AgentProfiles.AsNoTracking().Where(a => a.CompanyId == companyId && a.Enabled).Select(a => a.UserId).ToListAsync(ct);
+        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && (u.Kind != "service" || agents.Contains(u.Id)) && u.Kind != "support" && u.Id != userId && u.Status == "active");
         if (!string.IsNullOrWhiteSpace(q))
             users = users.Where(u => EF.Functions.ILike(u.Name, "%" + q.Trim() + "%") || EF.Functions.ILike(u.Email, "%" + q.Trim() + "%"));
         return await users.OrderBy(u => u.Name).Take(20).Select(u => new PersonDto { Id = u.Id, Name = u.Name, Email = u.Email, Image = u.Image }).ToListAsync(ct);

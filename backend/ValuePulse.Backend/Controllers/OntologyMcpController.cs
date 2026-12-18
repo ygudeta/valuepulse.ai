@@ -7,9 +7,9 @@ using ValuePulse.Backend.API.Service;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.DecisionIq;
 using ValuePulse.Backend.API.Services.Mcp;
-using ValuePulse.Backend.API.Services.WorkIq;
 using ValuePulse.Backend.API.Services.OntologyActions;
 using ValuePulse.Backend.API.Services.ResourceGrants;
+using ValuePulse.Backend.API.Services.WorkIq;
 using ValuePulse.Backend.API.Services.WorkTracker;
 using ValuePulse.Backend.Models.API.Semantic;
 using ValuePulse.Backend.Repository;
@@ -53,6 +53,9 @@ public sealed class OntologyMcpController : ControllerBase
         ["required"] = new JsonArray(props.Where(p => p.Required).Select(p => (JsonNode)JsonValue.Create(p.Name)!).ToArray()),
     };
 
+    // declared before Tools: static fields initialise in order
+    private static readonly (string, string, string, bool) WorkItemProp = ("work_item", "integer", "CollabIQ message id of the work item to link it to", false);
+
     private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
         .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props)))).ToArray();
 
@@ -78,16 +81,30 @@ public sealed class OntologyMcpController : ControllerBase
                 ("widgets", "array", "Widgets (1-20), each {title, sql, chart_type: table|bar|line|pie|area|scatter|kpi|map, x, y: [columns], series}. sql is one read-only SELECT on the product's data.", false),
                 ("share", "string", "'view' or 'ai' to ask for company-wide access. Needs the owner's approval in the app; the dashboard is created private meanwhile.", false)),
                 ("widgets", "items", WidgetItem()), ("share", "enum", Enum("view", "ai")))),
-        ("create_document", "Create a WorkIQ document in your own drive (PulseIQ / Documents, Spreadsheets or Presentations) from an answer. Returns its id and a link. Sharing (share_with) never happens here: the file stays private and a pending item is returned for you to approve in the app.",
-            With(Schema(("title", "string", "Document title (at most 150 characters)", true), ("answer", "string|object", "The answer: text, or the result of 'ask' (answer, highlights, ranking) or {columns, rows}", true),
-                ("format", "string", "docx (default), xlsx or pptx", false), ("product_id", "integer", "The product the answer came from (checked against your permissions and recorded as the file's source)", false),
-                ("share_with", "object", "Ask to share: {person_id: 12, role} or {team: '<team key>', role}; role is viewer, commenter or editor. Needs approval in the app.", false)),
+        ("create_document", "Create a WorkIQ document. From an answer: a file (docx, xlsx or pptx) in your own drive (PulseIQ / Documents, Spreadsheets or Presentations); sharing it (share_with) never happens here, the file stays private and a pending item is returned for you to approve in the app. AI agents can instead send markdown: the document is written in your team's folder. Give answer or markdown. Returns its id and a link.",
+            With(Schema(("title", "string", "Document title (at most 150 characters)", true), ("answer", "string|object", "The answer: text, or the result of 'ask' (answer, highlights, ranking) or {columns, rows}", false),
+                ("markdown", "string", "AI agents only: content in markdown (instead of answer)", false),
+                ("format", "string", "docx (default), xlsx or pptx (with answer)", false), ("product_id", "integer", "The product the answer came from (checked against your permissions and recorded as the file's source)", false),
+                ("share_with", "object", "Ask to share: {person_id: 12, role} or {team: '<team key>', role}; role is viewer, commenter or editor. Needs approval in the app.", false), WorkItemProp),
                 ("format", "enum", Enum("docx", "xlsx", "pptx")))),
+        ("create_deck", "AI agents only: write a slide deck from markdown, in your team's folder. A line containing only --- starts a new slide; the first heading of a part is its title.",
+            Schema(("title", "string", "Deck title", true), ("markdown", "string", "Slides in markdown", true), WorkItemProp)),
+        ("create_wiki_page", "AI agents only: write a wiki page from markdown, in your team's wiki space.",
+            Schema(("title", "string", "Page title", true), ("markdown", "string", "Content in markdown", true), ("parent_id", "integer", "Parent page in the team space", false), WorkItemProp)),
+        ("update_document", "AI agents only: replace the content of a document, deck or wiki page you can edit. Send the version you changed; an older one is refused.",
+            Schema(("kind", "string", "document, deck or wiki_page", true), ("id", "string", "Id from the create tool", true), ("version", "integer", "Current version", true),
+                ("markdown", "string", "The new content in markdown", true), ("title", "string", "New title", false), WorkItemProp)),
         ("create_scenario", "Save a DecisionIQ scenario (a draft only you see) on a product, like the app's Save. Returns its key; run it with run_scenario. Sharing or publishing a run is not possible through MCP.",
             Schema(("product_id", "integer", "Product id (you need permission to query it)", true), ("template", "string", "Template id from the product's DecisionIQ workspace", true),
                 ("name", "string", "Scenario name (at most 120 characters)", true), ("description", "string", "What it decides", false),
                 ("parameters", "object", "Template parameters by name", false))),
     };
+
+    private static readonly HashSet<string> ContentTools = new() { "create_document", "create_deck", "create_wiki_page", "update_document" };
+
+    /// <summary>create_document serves two callers: an answer becomes a file in your drive; markdown (AI agents) goes to the team folder.</summary>
+    public static bool IsAgentDocument(JsonElement args) =>
+        args.ValueKind == JsonValueKind.Object && args.TryGetProperty("markdown", out _) && !args.TryGetProperty("answer", out _);
 
     private static JsonArray Enum(params string[] values) => new(values.Select(v => (JsonNode)JsonValue.Create(v)!).ToArray());
 
@@ -113,6 +130,9 @@ public sealed class OntologyMcpController : ControllerBase
             if (schema["properties"]?[prop] is JsonObject o) o[key] = value;
         return schema;
     }
+
+    /// <summary>The app page where the owner approves or rejects sharing an MCP client asked for.</summary>
+    public const string ApprovalPath = "/approvals/sharing";
 
     /// <summary>The app's path to an item (the web app adds its own address).</summary>
     public static string UrlFor(string kind, string id, string? extra = null) => kind switch
@@ -246,12 +266,19 @@ public sealed class OntologyMcpController : ControllerBase
             of.SelectMany(e => e.MappedTableIds ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Split('/').Last());
         var keys = Keys(entities).Except(IsManager ? Enumerable.Empty<string>() : Keys(entities.Where(e => e.Access == "owners")));
         var tables = new List<string>();
+        var columns = new List<string>();
         foreach (var key in keys.Distinct())
         {
             var t = await _arango.GetVertexByKeyAsync<ValuePulse.Backend.Models.Graph.TableVertex>("Table", key);
-            if ((t?.FullName ?? t?.Name) is { Length: > 0 } name) tables.Add(name);
+            if ((t?.FullName ?? t?.Name) is not { Length: > 0 } name) continue;
+            tables.Add(name);
+            // the real columns: "table.name" must be one of them for a caller who may not see everything. A table
+            // whose columns can't be read adds none, which refuses table.name on it (fail closed)
+            if (!IsManager)
+                try { columns.AddRange((await _arango.GetColumnsForTable($"Table/{key}")).Select(c => c.Name).Where(c => !string.IsNullOrEmpty(c))); }
+                catch (Exception) { /* none known: refused */ }
         }
-        return new McpWidgetSql.Scope(tables, IsManager);
+        return new McpWidgetSql.Scope(tables, IsManager, columns);
     }
 
     private async Task<JsonObject> CreateDashboardAsync(JsonElement args, CancellationToken ct)
@@ -292,12 +319,43 @@ public sealed class OntologyMcpController : ControllerBase
         if (res is not OkObjectResult { Value: { } created }) throw new McpInputException(ErrorText(res) ?? "The dashboard could not be created.");
         var data = JsonSerializer.SerializeToNode(created, new JsonSerializerOptions(JsonSerializerDefaults.Web))?["data"];
         var id = data?["id"]?.GetValue<string>() ?? throw new McpInputException("The dashboard could not be created.");
+        // private to the caller: a dashboard nobody restricted is open to every role with dashboard access, so it gets
+        // a grant naming only its owner. If that fails the dashboard is removed: nothing half-private is left behind.
+        await RestrictToOwnerAsync(id, ct);
         await AuditAsync("bi_board", id, "mcp.create_dashboard.created", McpBuildInputs.AuditDetail(pid.ToString(), name, $"id={id}; widgets={widgets.Count}"), ct);
         var url = AppUrl(UrlFor("dashboard", id));
         var ignored = McpBuildInputs.Ignored("create_dashboard", args);
         return await CreatedOrPendingAsync("dashboard_share", id, name, pid, share == null ? null : new() { ["level"] = share },
-            new() { ["id"] = id, ["name"] = name, ["url"] = url, ["widgets"] = widgets.Count },
+            new() { ["id"] = id, ["name"] = name, ["url"] = url, ["widgets"] = WidgetSummary(widgets) },
             $"The dashboard was created and is private to you. Sharing it with the company ({share}) waits for your approval in the app (Approvals).", ignored, ct);
+    }
+
+    /// <summary>The widgets as created: title, chart and axes (the SQL stays in the app).</summary>
+    public static List<Dictionary<string, object?>> WidgetSummary(IEnumerable<ValuePulse.Backend.API.Hubs.Mapper.AnswerWidgetDto> widgets) =>
+        widgets.Select(w => new Dictionary<string, object?> { ["title"] = w.Title, ["chart_type"] = w.ChartType, ["x"] = w.X, ["y"] = w.Y, ["series"] = w.Series }).ToList();
+
+    /// <summary>The grant that keeps an MCP-made dashboard private: its owner only (the owner keeps every right anyway).</summary>
+    public static ValuePulse.Backend.Models.API.Governance.ResourceGrantWritePayload OwnerOnlyGrant(long userId) => new()
+    {
+        Name = "Private (made through MCP)",
+        Note = "Keeps the dashboard private to its owner until sharing is approved in the app.",
+        Permissions = new() { "biBoardDetailsRead" },
+        Principals = new() { new() { From = "user", Entity = userId.ToString() } },
+    };
+
+    private async Task RestrictToOwnerAsync(string boardId, CancellationToken ct)
+    {
+        try
+        {
+            var grants = HttpContext.RequestServices.GetService<IResourceGrantService>()
+                         ?? throw new InvalidOperationException("Dashboard access can't be set here.");
+            await grants.CreateAsync(ResourceGrantKinds.BiBoard, boardId, OwnerOnlyGrant(_user.UserId), User, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            try { await HttpContext.RequestServices.GetRequiredService<ArangoGraphService>().DeleteBoardAsync(boardId); } catch { /* reported below */ }
+            throw new McpInputException("The dashboard could not be made private to you, so it was not kept. Nothing was shared.");
+        }
     }
 
     /// <summary>
@@ -311,7 +369,10 @@ public sealed class OntologyMcpController : ControllerBase
         if (change == null) { fields["status"] = "created"; return Result(fields); }
         var approvals = HttpContext.RequestServices.GetRequiredService<McpApprovalService>();
         var pending = await approvals.CreateAsync(kind, id, name, pid > 0 ? pid.ToString() : null, change, ct);
-        fields["status"] = "pending"; fields["approvalId"] = pending.Key; fields["approvalUrl"] = AppUrl("/approvals");
+        // url: where the owner approves it (the contract's pending shape); the new item's own link stays as itemUrl
+        if (fields.TryGetValue("url", out var itemUrl)) fields["itemUrl"] = itemUrl;
+        fields["status"] = "pending"; fields["approvalId"] = pending.Key; fields["url"] = AppUrl(ApprovalPath);
+        fields["approvalUrl"] = AppUrl("/approvals");
         fields["expiresAt"] = pending.ExpiresAt; fields["message"] = message;
         return Result(fields);
     }
@@ -345,13 +406,40 @@ public sealed class OntologyMcpController : ControllerBase
             "The file was created in your own drive and is private. Sharing it waits for your approval in the app (Approvals).", ignored, ct);
     }
 
+    private async Task<JsonObject> CreateScenarioAsync(JsonElement args, CancellationToken ct)
+    {
+        // the app's checks: its workspace needs productOntologyRead, saving needs productQuery
+        var pid = ProductIdOf(args, true);
+        foreach (var perm in new[] { "productOntologyRead", "productQuery" })
+            if (!await _access.HasProductPermissionAsync(pid, perm, User, ct))
+                throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
+        var (template, sname, description, parameters) = McpBuildInputs.Scenario(args);
+        // the app's Save sends the bindings suggested from the ontology; without them a scenario can't run
+        var workspace = await _diq.GetWorkspaceAsync(pid, ct, IsManager);
+        var saved = await _diq.SaveScenarioAsync(pid, null, new ScenarioSaveRequest { Name = sname, Template = template, Description = description, Params = parameters, Bindings = McpBuildInputs.SuggestedBindings(workspace, template), PrivateDraft = true }, ct);
+        // DecisionIQ's own check on the saved scenario (the caller must be able to run it, as its owner);
+        // when it fails the scenario is removed again and nothing is left behind
+        try { await _diq.RequireAsync(pid, saved.Key, ScenarioAccess.Run, IsManager, ct); }
+        catch (DecisionIqException) { await _diq.DeleteScenarioAsync(pid, saved.Key, ct); throw; }
+        await AuditAsync("decisioniq_scenario", saved.Key, "mcp.create_scenario.created", McpBuildInputs.AuditDetail(pid.ToString(), sname, $"id={saved.Key}"), ct);
+        return Result(new
+        {
+            key = saved.Key, name = sname, template, status = "created", url = AppUrl(UrlFor("scenario", saved.Key, pid.ToString())),
+            ignoredArguments = McpBuildInputs.Ignored("create_scenario", args) is { Count: > 0 } ig ? ig : null,
+        });
+    }
+
     private async Task<JsonObject> CallAsync(JsonElement p, CancellationToken ct)
     {
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
         // every tool call is in the audit log, with its arguments in short (the reads it causes are recorded as well);
-        // the tools that write content keep ids and names only
+        // the tools that write content keep ids and names only: what agents write is never copied into the audit log
+        var agentContent = name != null && ContentTools.Contains(name) && args.ValueKind == JsonValueKind.Object
+                           && (name != "create_document" || IsAgentDocument(args));
         var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args)
+            : agentContent ? JsonSerializer.Serialize(args.EnumerateObject().Where(x => x.Name is "kind" or "id" or "title" or "version" or "parent_id" or "work_item")
+                .ToDictionary(x => x.Name, x => x.Value))
             : McpBuildInputs.Known.ContainsKey(name ?? "") ? McpBuildInputs.AuditArguments(args)
             : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
         await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
@@ -428,7 +516,7 @@ public sealed class OntologyMcpController : ControllerBase
                     {
                         answer = r.Headline, r.Highlights, r.Reading, notInData = r.NotInData, warnings = r.Warnings, error = r.Error,
                         ranking = r.Ranking == null ? null : new { r.Ranking.EntityName, r.Ranking.Label, top = r.Ranking.Rows.Select(x => new { x.Name, x.Value }) },
-                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.Filters, s.Count, s.Sql }),
+                        path = r.Steps.Select(s => new { s.EntityName, s.Via, s.MatchedOn, s.Filters, s.Count, s.Sql }),
                         source = r.Source,
                     });
                 }
@@ -457,21 +545,26 @@ public sealed class OntologyMcpController : ControllerBase
                     return Result(new { request = run.Key, run.Status, run.ActionName, run.KeyValue, run.Changes, run.Previous });
                 }
                 case "create_dashboard": return await CreateDashboardAsync(args, ct);
-                case "create_document": return await CreateDocumentAsync(args, ct);
-                case "create_scenario":
+                case "create_document" when !IsAgentDocument(args): return await CreateDocumentAsync(args, ct);
+                case "create_document" or "create_deck" or "create_wiki_page" or "update_document":
                 {
-                    var pid = Pid(); await Need(pid, "productQuery");
-                    var (template, sname, description, parameters) = McpBuildInputs.Scenario(args);
-                    // the app's Save sends the bindings suggested from the ontology; without them a scenario can't run
-                    var workspace = await _diq.GetWorkspaceAsync(pid, ct, IsManager);
-                    var saved = await _diq.SaveScenarioAsync(pid, null, new ScenarioSaveRequest { Name = sname, Template = template, Description = description, Params = parameters, Bindings = McpBuildInputs.SuggestedBindings(workspace, template), PrivateDraft = true }, ct);
-                    await AuditAsync("decisioniq_scenario", saved.Key, "mcp.create_scenario.created", McpBuildInputs.AuditDetail(pid.ToString(), sname, $"id={saved.Key}"), ct);
-                    return Result(new
+                    long? Num(string k) => S(k) is not { Length: > 0 } v ? null : long.TryParse(v, out var n) ? n : throw new McpError(-32602, $"{k} must be a number.");
+                    // a host without WorkIQ content answers with a tool error (audited as failed), not an unhandled exception
+                    var content = HttpContext.RequestServices.GetService<AgentContentService>()
+                                  ?? throw new McpError(-32603, "Document writing is not available.");
+                    var input = new AgentContentInput
                     {
-                        key = saved.Key, name = sname, template, status = "created", url = AppUrl(UrlFor("scenario", saved.Key, pid.ToString())),
-                        ignoredArguments = McpBuildInputs.Ignored("create_scenario", args) is { Count: > 0 } ig ? ig : null,
+                        Title = S("title"), Markdown = S("markdown"), WorkItem = Num("work_item"), ParentId = Num("parent_id"), Version = (int?)Num("version"),
+                    };
+                    return Result(name switch
+                    {
+                        "create_document" => await content.CreateAsync(AgentContentService.Document, input, User, ct),
+                        "create_deck" => await content.CreateAsync(AgentContentService.Deck, input, User, ct),
+                        "create_wiki_page" => await content.CreateAsync(AgentContentService.WikiPage, input, User, ct),
+                        _ => await content.UpdateAsync(S("kind") ?? "", S("id") ?? "", input, User, ct),
                     });
                 }
+                case "create_scenario": return await CreateScenarioAsync(args, ct);
                 case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
                 {
                     // a host without the tracker answers with a tool error (audited as failed), not an unhandled exception
@@ -494,6 +587,11 @@ public sealed class OntologyMcpController : ControllerBase
         {
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status }, true);
+        }
+        catch (AgentContentException e)
+        {
+            ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
+            return Result(new { error = e.Message, status = e.Status, version = e.Version }, true);
         }
     }
 

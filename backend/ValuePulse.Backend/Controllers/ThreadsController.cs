@@ -240,7 +240,8 @@ namespace ValuePulse.Backend.API.Controllers
                     }
                     else
                     {
-                        // Add responses without modification
+                        // answers name their thread, as when first given, so feedback on a reopened chat stays linked to it
+                        conv.ThreadId = threadVertex.Key;
                         mappedConversations.Add(conv);
                     }
                 }

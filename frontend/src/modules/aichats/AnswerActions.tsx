@@ -92,6 +92,9 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                         mode: parts.research ? "research" : "answer",
                         rating: r,
                         comment: withComment || undefined,
+                        // where the owners' Insights view links to
+                        threadId: attrs.conversation?.thread || undefined,
+                        answerId: attrs.conversation?.id || undefined,
                     },
                 } as any)
                 .then((res: any) => {

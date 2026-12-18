@@ -12,8 +12,11 @@ public sealed class AiUsageLogger : IAiUsageLogger
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<AiUsageLogger> _logger;
 
-    public AiUsageLogger(IServiceScopeFactory scopes, ILogger<AiUsageLogger> logger)
+    private readonly IAiCallerContext? _caller;
+
+    public AiUsageLogger(IServiceScopeFactory scopes, ILogger<AiUsageLogger> logger, IAiCallerContext? caller = null)
     {
+        _caller = caller;
         _scopes = scopes;
         _logger = logger;
     }
@@ -30,7 +33,8 @@ public sealed class AiUsageLogger : IAiUsageLogger
             db.AiUsageRecords.Add(new AiUsageRecordDb
             {
                 CompanyId = entry.Context.CompanyId.Value,
-                UserId = entry.Context.UserId,
+                // a call that doesn't say who it is for still counts against the signed-in account (agent budgets)
+                UserId = entry.Context.UserId ?? await AgentCallerAsync(db, _caller?.UserId),
                 SessionId = entry.Context.SessionId,
                 ThreadId = entry.Context.ThreadId,
                 ComponentId = entry.Context.ComponentId,
@@ -57,5 +61,13 @@ public sealed class AiUsageLogger : IAiUsageLogger
         {
             _logger.LogWarning(ex, "Failed to persist AI usage record.");
         }
+    }
+
+    /// <summary>A call that names nobody counts against the signed-in agent (its budget), never against a person.</summary>
+    private static async Task<long?> AgentCallerAsync(AppDbContext db, long? userId)
+    {
+        if (userId is not long id) return null;
+        var user = await db.Users.FindAsync(id);
+        return user != null && Services.Auth.AgentRules.IsAgent(user) ? id : null;
     }
 }

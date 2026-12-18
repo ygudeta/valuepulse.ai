@@ -15,6 +15,8 @@ type Integration = {
     status: string;
     role: { id: string; name?: string };
     owner?: string;
+    ownerId?: string;
+    supervisorId?: string;
     createdAt: string;
     lastUsedAt?: string;
     secrets: Array<Secret>;
@@ -45,6 +47,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
         canEdit = false,
         tokenUrl = "",
         roles: Array<Role> = [],
+        people: Array<{ id: string; name: string; status: string }> = [],
         loaded = false,
         error = "",
         busy = false,
@@ -59,6 +62,7 @@ export const IntegrationsSection: m.ClosureComponent = () => {
             canEdit = r.canEdit;
             tokenUrl = r.tokenUrl;
             if (canEdit && !roles.length) roles = await api<Array<Role>>("/access/roles");
+            if (canEdit && !people.length) people = (await api<typeof people>("/access/users")).filter((u) => u.status === "active");
         } catch (e: any) {
             error = e?.response?.message || $L.l104;
         } finally {
@@ -225,6 +229,35 @@ export const IntegrationsSection: m.ClosureComponent = () => {
                                 open == i.id && (
                                     <tr data-integration-detail>
                                         <td colspan="5">
+                                            {canEdit && (
+                                                <div class="vp:flex vp:flex-wrap vp:gap-3">
+                                                    {(
+                                                        [
+                                                            ["ownerUserId", "Owner", i.ownerId],
+                                                            ["supervisorUserId", "Supervisor", i.supervisorId],
+                                                        ] as const
+                                                    ).map(([key, label, value]) => (
+                                                        <label class="vp:grid vp:gap-1">
+                                                            <span>{label}</span>
+                                                            <select
+                                                                class="vp:select vp:select-sm"
+                                                                data-person={key}
+                                                                disabled={busy}
+                                                                value={value || "0"}
+                                                                onchange={(e: Event) => {
+                                                                    const id = Number((e.target as HTMLSelectElement).value);
+                                                                    act(async () => void (await api(`/access/integrations/${i.id}`, "PATCH", { [key]: id })));
+                                                                }}
+                                                            >
+                                                                <option value="0">Nobody</option>
+                                                                {people.map((p) => (
+                                                                    <option value={p.id}>{p.name}</option>
+                                                                ))}
+                                                            </select>
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            )}
                                             <h4>{$L.l5532}</h4>
                                             <ul data-secrets>
                                                 {i.secrets.map((s) => (

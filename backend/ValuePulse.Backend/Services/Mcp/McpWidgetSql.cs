@@ -9,8 +9,12 @@ namespace ValuePulse.Backend.API.Services.Mcp;
 /// </summary>
 public static class McpWidgetSql
 {
-    /// <summary>The tables the query may read (full names), and whether the caller may see every column of them.</summary>
-    public sealed record Scope(IReadOnlyCollection<string> Tables, bool SeesEverything);
+    /// <summary>
+    /// The tables the query may read (full names), and whether the caller may see every column of them. Columns: the
+    /// real column names of those tables. When known, "table.name" must name one of them for a caller who may not see
+    /// everything (PostgreSQL reads table.f as f(table), the whole row, when f is not a column).
+    /// </summary>
+    public sealed record Scope(IReadOnlyCollection<string> Tables, bool SeesEverything, IReadOnlyCollection<string>? Columns = null);
 
     private enum Kind { Word, Quoted, Text, Number, Punct }
 
@@ -37,16 +41,23 @@ public static class McpWidgetSql
         "select from join in exists as over filter group on and or not where case when then else by distinct all any some union " +
         "intersect except having values is between like ilike with using top");
 
-    private static readonly HashSet<string> Forbidden = Set("into table lateral procedure outfile dumpfile straight_join");
+    // "update" / "delete" ... also refuse a data-modifying WITH (WITH x AS (DELETE ... RETURNING ...)) on their own
+    private static readonly HashSet<string> Forbidden = Set(
+        "into table lateral procedure outfile dumpfile straight_join insert update delete merge drop alter create truncate " +
+        "grant revoke copy call exec execute returning");
 
     // reserved words: they end a list of tables, or cannot be a table's alias
     private static readonly HashSet<string> EndsFrom = Set("where group order having limit union intersect except");
     private static readonly HashSet<string> NotAlias = Set(
         "join left right inner outer full cross natural on using where group order having limit union intersect except offset window fetch for as");
 
-    // "alias.name" can mean name(alias) in PostgreSQL, which would return the whole row
+    // "alias.name" can mean name(alias) in PostgreSQL, which would return the whole row. Only used when the tables'
+    // columns are unknown; with them, "table.name" must be a real column (an allow-list).
     private static readonly HashSet<string> RowFunctions = Set(
-        "row_to_json to_json to_jsonb json_agg jsonb_agg array_agg string_agg text varchar bpchar cstring hstore quote_literal quote_nullable record_out record_send concat concat_ws format");
+        "row_to_json to_json to_jsonb json_agg jsonb_agg array_agg string_agg text varchar bpchar cstring hstore quote_literal quote_nullable record_out record_send concat concat_ws format " +
+        "json_build_array jsonb_build_array json_build_object jsonb_build_object json_object jsonb_object json_strip_nulls jsonb_strip_nulls jsonb_pretty " +
+        "any_value array row num_nulls num_nonnulls hstore_to_json hstore_to_jsonb to_char to_tsvector xmlforest xmlagg xmlelement table_to_xml query_to_xml " +
+        "cardinality array_to_string array_to_json json_populate_record jsonb_populate_record min max first_value last_value mode count");
 
     private static McpInputException Refuse(string why) => new(why + " Nothing was created.");
 
@@ -59,6 +70,10 @@ public static class McpWidgetSql
         {
             var c = s[i];
             if (c is ' ' or '\t' or '\r' or '\n') { i++; continue; }
+            // comments of any dialect (-- and /* everywhere, // on Snowflake, # on MySQL): text after them is not code
+            // to the database but would be to this reader, so none is allowed
+            if (c == '-' && CharAt(s, i + 1) == '-' || c == '/' && CharAt(s, i + 1) is '/' or '*')
+                throw Refuse("A widget's SQL must not contain comments.");
             if (c is '\'' or '"' or '`' or '[')
             {
                 var close = c == '[' ? ']' : c;
@@ -76,7 +91,9 @@ public static class McpWidgetSql
                 }
                 if (j >= s.Length) throw Refuse("A widget's SQL has a quote that is not closed.");
                 var value = text.ToString();
-                if (c == '[' && !(value.Length > 0 && char.IsLetter(value[0]) && value.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or ' ')))
+                // [ ] only around a plain name (no spaces): PostgreSQL and BigQuery read [x] as an array of x, so
+                // "[emp ]" would carry a whole row past a name check that compares "emp " with "emp"
+                if (c == '[' && !(value.Length > 0 && char.IsLetter(value[0]) && value.All(ch => char.IsLetterOrDigit(ch) || ch == '_')))
                     throw Refuse("A widget's SQL must not use [ ] except around a name.");
                 list.Add(new Token(c == '\'' ? Kind.Text : Kind.Quoted, value));
                 i = j + 1; continue;
@@ -105,6 +122,8 @@ public static class McpWidgetSql
         return list;
     }
 
+    private static char CharAt(string s, int i) => i < s.Length ? s[i] : '\0';
+
     private sealed class Frame
     {
         public bool InFrom;
@@ -128,8 +147,10 @@ public static class McpWidgetSql
 
         var frames = new Stack<Frame>();
         frames.Push(new Frame());
-        var ctes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // exact spelling: a reference written another way (other case, quoted) is checked as a real table, fail closed
+        var ctes = new HashSet<string>(StringComparer.Ordinal);
         var tableNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var realTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // real tables and their aliases (not WITH names)
         var declared = new HashSet<int>(); // tokens that name a table or its alias where it is declared
         var expectTable = false;
         var ctePrelude = n > 0 && t[0].Is("with");
@@ -142,6 +163,11 @@ public static class McpWidgetSql
             if (ctePrelude && frames.Count == 1)
             {
                 if (!tok.IsName || !At(i + 1).Is("as") || !At(i + 2).Punc('(')) throw Refuse("A widget's WITH must be 'name AS (SELECT …)'.");
+                // databases fold unquoted names (PostgreSQL to lower case, Snowflake to upper case) and keep quoted ones
+                // exact, so a quoted "Payroll" is not the table payroll. Only plain names are accepted, and later
+                // references match them only when spelled exactly the same (see below): anything else is read as a table.
+                if (tok.Kind != Kind.Word) throw Refuse("A widget's WITH name must be a plain name, not quoted.");
+                if (!At(i + 3).Is("select")) throw Refuse("A widget's WITH must be 'name AS (SELECT …)': only a SELECT may be named.");
                 frames.Push(new Frame { Cte = tok.Value });
                 declared.Add(i);
                 i += 2;
@@ -159,6 +185,7 @@ public static class McpWidgetSql
                 }
                 if (!tok.IsName) throw Refuse("A widget's FROM must name a table or a sub-query.");
                 var parts = new List<string>();
+                var first = i;
                 while (true)
                 {
                     var name = t[i];
@@ -170,15 +197,18 @@ public static class McpWidgetSql
                     i += 2;
                 }
                 if (At(i + 1).Punc('(') || At(i + 1).Punc('.')) throw Refuse("A widget must not read from a function.");
-                if (!(parts.Count == 1 && ctes.Contains(parts[0])))
+                var isCte = i == first && t[i].Kind == Kind.Word && ctes.Contains(t[i].Value);
+                if (!isCte)
                 {
                     if (scope != null && !Allowed(parts, scope.Tables)) throw Refuse($"A widget reads '{string.Join('.', parts)}', which is not one of the product's tables you may see.");
                     tableNames.Add(parts[^1]);
+                    realTables.Add(parts[^1]);
                 }
                 var a = At(i + 1).Is("as") ? i + 2 : i + 1;
                 if (At(a).Kind == Kind.Quoted || At(a).Kind == Kind.Word && !NotAlias.Contains(At(a).Value))
                 {
                     tableNames.Add(At(a).Value);
+                    if (!isCte) realTables.Add(At(a).Value);
                     declared.Add(a);
                     if (At(a + 1).Punc('(')) throw Refuse("A widget must not rename a table's columns.");
                     i = a;
@@ -233,11 +263,21 @@ public static class McpWidgetSql
         if (frames.Count != 1 || expectTable || ctePrelude) throw Refuse("A widget's SQL is not complete.");
 
         if (scope is not { SeesEverything: false }) return;
+        HashSet<string>? columns = scope.Columns == null ? null : new(scope.Columns.Where(c => !string.IsNullOrEmpty(c)), StringComparer.Ordinal);
+        bool IsColumn(Token name) => columns != null && (name.Kind == Kind.Word
+            ? columns.Any(c => string.Equals(c, name.Value, StringComparison.OrdinalIgnoreCase))
+            : columns.Contains(name.Value));
         for (var i = 0; i < n; i++)
         {
-            if (At(i - 1).Punc('.') && t[i].IsName && RowFunctions.Contains(t[i].Value))
-                throw Refuse($"A widget uses '.{t[i].Value}', which is not allowed here.");
-            if (t[i].IsName && !declared.Contains(i) && tableNames.Contains(t[i].Value) && !At(i + 1).Punc('.') && !At(i - 1).Punc('.') && !At(i - 1).Is("as"))
+            if (At(i - 1).Punc('.') && t[i].IsName && !declared.Contains(i))
+            {
+                // "table.name": with the columns known, only a real column of a real table (anything else could be a
+                // function applied to the whole row); without them, the known whole-row functions are refused
+                var onRealTable = At(i - 2).IsName && realTables.Contains(At(i - 2).Value.Trim());
+                if (columns != null ? onRealTable && !IsColumn(t[i]) : RowFunctions.Contains(t[i].Value))
+                    throw Refuse($"A widget uses '.{t[i].Value}', which is not a column it may read here.");
+            }
+            if (t[i].IsName && !declared.Contains(i) && tableNames.Contains(t[i].Value.Trim()) && !At(i + 1).Punc('.') && !At(i - 1).Punc('.') && !At(i - 1).Is("as"))
                 throw Refuse($"A widget uses '{t[i].Value}' as a whole row. Name the columns it needs (table.column).");
         }
     }

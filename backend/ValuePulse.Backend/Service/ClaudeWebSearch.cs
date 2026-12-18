@@ -25,10 +25,13 @@ namespace ValuePulse.Backend.API.Service
         private readonly IAiModelSelectionResolver? _resolver;
         private readonly IAiUsageLogger? _usage;
         private readonly IAiCallerContext? _caller;
+        private readonly ValuePulse.Backend.API.Services.Auth.AgentAiGate? _gate;
 
         public ClaudeWebSearch(IConfiguration configuration, ILogger<ClaudeWebSearch> logger,
-            IAiModelSelectionResolver? resolver = null, IAiUsageLogger? usage = null, IAiCallerContext? caller = null)
+            IAiModelSelectionResolver? resolver = null, IAiUsageLogger? usage = null, IAiCallerContext? caller = null,
+            ValuePulse.Backend.API.Services.Auth.AgentAiGate? gate = null)
         {
+            _gate = gate;
             _logger = logger;
             _resolver = resolver;
             _usage = usage;
@@ -65,6 +68,7 @@ namespace ValuePulse.Backend.API.Service
             if (string.IsNullOrWhiteSpace(_apiKey))
                 throw new InvalidOperationException("Anthropic API key is not configured (Anthropic:ApiKey or ANTHROPIC_API_KEY).");
 
+            if (_gate != null) await _gate.CheckAsync(_caller?.UserId);
             var client = Clients.GetOrAdd(_apiKey, k => new AnthropicClient { ApiKey = k });
 
             // "Web Search" on the AI Models page: the company can override the model (Claude only: the web search

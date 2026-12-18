@@ -320,6 +320,9 @@ namespace ValuePulse.Backend.API.Configuration;
 /// <summary>The signed-in person as they are now (user + role from the database), for bearer tokens; 30-second cache.</summary>
 public static class CurrentPrincipalCache
 {
+    // an agent paused because its responsible person was stopped loses its cached permissions at once
+    static CurrentPrincipalCache() => ValuePulse.Backend.Repository.AppDbContext.AgentPaused += Invalidate;
+
     /// <summary>A change to the person's permissions applies on their next request, not after the cache expires.</summary>
     public static void Invalidate(long userId)
     {
@@ -352,7 +355,8 @@ public static class CurrentPrincipalCache
         var db = services.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
         System.Security.Claims.ClaimsPrincipal? principal = null;
-        if (user != null && string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase))
+        if (user != null && string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase)
+            && !await ValuePulse.Backend.API.Services.Auth.AgentRules.LacksResponsibleAsync(db, user))
         {
             var role = await db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == user.RoleId && r.CompanyId == user.CompanyId);
             var extras = await ValuePulse.Backend.API.Services.ResourceGrants.UserPermissionExtrasService.LiveScopesAsync(services, user.Id);

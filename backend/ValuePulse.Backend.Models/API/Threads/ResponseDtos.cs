@@ -36,6 +36,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatMapDto), "map")]
     [JsonDerivedType(typeof(FormatIntroductionDto), "introduction")]
     [JsonDerivedType(typeof(FormatDocumentDto), "document")]
+    [JsonDerivedType(typeof(FormatWorkDto), "work")]
     [JsonDerivedType(typeof(FormatInvestigationDto), "investigation")]
     public abstract class FormatCompoundBaseDto
     {
@@ -87,6 +88,13 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     {
         [JsonPropertyName("data")]
         public string Data { get; set; } = "{}";
+    }
+
+    /// <summary>A work answer: the question only; the client shows the cards the reader may see.</summary>
+    public class FormatWorkDto : FormatCompoundBaseDto
+    {
+        [JsonPropertyName("data")]
+        public string Data { get; set; } = "";
     }
 
     public class FormatMarkdownDto : FormatCompoundBaseDto

@@ -68,7 +68,7 @@ const SaveToDatabaseDialog: m.ClosureComponent<Attrs> = ({ attrs }) => {
                             value={target}
                             placeholder="schema.table_name"
                             oninput={(e: InputEvent) => (target = (e.target as HTMLInputElement).value)}
-                            onkeydown={(e: KeyboardEvent) => e.key == "Enter" && ok()}
+                            onkeydown={(e: KeyboardEvent) => void (e.key == "Enter" && ok())}
                         />
                     </label>
                     <small>{$L.l2532}</small>

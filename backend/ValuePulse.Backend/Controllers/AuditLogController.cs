@@ -115,6 +115,13 @@ public sealed class AuditLogController : ControllerBase
         var queryIds = Ids(ResourceGrantKinds.Explorer);
         foreach (var x in await _db.Explorers.AsNoTracking().Where(x => queryIds.Contains(x.Id) && x.CompanyId == _me.CompanyId).Select(x => new { x.Id, x.Name }).ToListAsync(ct))
             names[(ResourceGrantKinds.Explorer, x.Id.ToString())] = x.Name;
+        // memory note titles are for company admins (they can read the memory itself), not every audit reader
+        if (JwtScopeClaims.HasScope(User, "company", "companyUpdate"))
+        {
+            var memoryIds = Ids("memory");
+            foreach (var x in await _db.AgentMemories.AsNoTracking().Where(x => memoryIds.Contains(x.Id) && x.CompanyId == _me.CompanyId).Select(x => new { x.Id, x.Title }).ToListAsync(ct))
+                names[("memory", x.Id.ToString())] = x.Title;
+        }
         // Access management changes are recorded as kind "access": a numeric id is a person, anything else a team
         foreach (var kind in new[] { "user", "serviceprincipal", ResourceGrantKinds.UserDelegate, "access" })
         {

@@ -1,24 +1,45 @@
 import m from "mithril";
-import { $U } from "@core/utilities";
-import { PageWrapper } from "@elements/PageWrapper";
-import { describeEvent, label, linkHref, LINK_KINDS, PRIORITIES, STATUSES, TYPES, type Comment, type Detail, type Event, type Item, type Project, type Who } from "./model";
+import { api, avatar, blockedNote, cardBody, moment, priorityChip, progressBar, shortDay, STATUS_ICON } from "./cards";
+import { WorkAnswer } from "./WorkAnswer";
+import { WorkShell } from "./WorkShell";
+import { MyWork } from "./MyWork";
+import { Inbox } from "./Inbox";
+import { changed, openShortcuts, remember } from "./global";
+import {
+    CHIPS, describeEvent, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, PRIORITIES, rankBetween, REACTIONS, STATUSES, TYPES,
+    type Comment, type Detail, type Event, type Item, type Project, type Who,
+} from "./model";
 
-/** Work (/work): projects and work items for people and AI agents, as a board or a list, with each item's history. */
+/** Work (/workiq/work): the work of people and AI agents as a board, list, table or calendar, with a panel per item. */
 
-const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
-    $U.http.query<any>({ url, method, ...(body !== undefined ? { body } : {}), background: true } as any) as Promise<T>;
 const value = (e: globalThis.Event) => (e.target as HTMLInputElement).value;
 const badge = (who?: Who | null) => (who?.kind === "agent" ? <span data-agent-badge>AI agent</span> : null);
 const person = (who?: Who | null) => (who ? [<span>{who.name}</span>, badge(who)] : <span data-muted>Unassigned</span>);
-const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const emptyItem = () => ({ title: "", type: "Task", priority: "Medium", assigneeId: "0", labels: "", dueDate: "", description: "" });
+const emptyItem = (status = "Backlog") => ({ title: "", type: "Task", status, priority: "Medium", assigneeId: "0", labels: "", dueDate: "", description: "", epicId: "0", projectId: "" });
 const emptyLink = () => ({ kind: "PullRequest", url: "", title: "", targetId: "" });
 const splitLabels = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+const PARAMS = ["project", "view", "item", "q", "group", "assignee", ...CHIPS.map(([k]) => k)];
+const VIEWS: Array<[string, string]> = [["board", "Board"], ["list", "List"], ["table", "Table"], ["calendar", "Calendar"]];
+const COLUMNS: Array<[string, string]> = [["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"], ["due", "Due"], ["updated", "Updated"]];
+const COLLAPSED = "vp_work_collapsed";
+const stored = (): Array<string> => {
+    try {
+        const list = JSON.parse(localStorage.getItem(COLLAPSED) || "[]");
+        return Array.isArray(list) ? list : [];
+    } catch {
+        return [];
+    }
+};
 
-export const WorkPage: m.ClosureComponent = () => {
+export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial) => {
+    // My work and Inbox are the same page with another body, so the item panel behaves the same everywhere
+    const page = initial.attrs?.page;
+    const base = page ? `/workiq/work/${page}` : "/workiq/work";
+    let caret = 0;
     let projects: Array<Project> = [],
         people: Array<Who> = [],
         items: Array<Item> = [],
+        epics: Array<Item> = [],
         activity: Array<Event> = [],
         history: Array<Event> = [],
         detail: Detail | null = null,
@@ -27,20 +48,47 @@ export const WorkPage: m.ClosureComponent = () => {
         loaded = false,
         error = "",
         status = "",
-        projectId = "",
-        view: "board" | "list" = "board",
-        agentsOnly = false,
+        agentLog = false,
         tab: "details" | "history" = "details",
         dialog: "" | "project" | "item" = "",
-        dragged = "",
         busy = false,
         comment = "",
-        opener: HTMLElement | null = null;
-    const filter = { status: "", assignee: "", type: "", label: "" };
+        opener = "",
+        dragged = "",
+        over = "",
+        picked: { id: string; status: string; index: number } | null = null,
+        menu = "",
+        asking = false,
+        question = "",
+        asked = "",
+        search = "",
+        total = 0,
+        searchTimer: any,
+        sort: { by: string; up: boolean } = { by: "key", up: true },
+        month = new Date().getMonth(),
+        year = new Date().getFullYear();
+    const collapsed = new Set(stored()),
+        closedLanes = new Set<string>(),
+        selected = new Set<string>();
     let projectForm = { name: "", key: "" },
         itemForm = emptyItem(),
         linkForm = emptyLink(),
+        blockForm = { reason: "", unblockerId: "0" },
         targets: Array<{ id: string; name: string }> = [];
+
+    // ---------------------------------------------------------------- the address holds what is shown
+    let params: Record<string, string> = {};
+    const readRoute = () => Object.fromEntries(PARAMS.map((k) => [k, String(m.route.param(k) ?? "")]).filter(([, v]) => v && v !== "undefined"));
+    const projectId = () => params.project || projects[0]?.id || "all";
+    const view = () => (VIEWS.some(([v]) => v === params.view) ? params.view : "board");
+    const norm = (p: Record<string, string>) => JSON.stringify(PARAMS.map((k) => p[k] ?? ""));
+    let seenRoute = ""; // the address as last read, so a later change to it (a link, Back) is noticed
+    const go = (change: Record<string, string>) => {
+        const next: Record<string, string> = { ...(page ? {} : { project: projectId() }), ...params, ...change };
+        for (const k of Object.keys(next)) if (!next[k] || (page && k !== "item")) delete next[k];
+        m.route.set(base, next, { replace: true });
+        apply(next);
+    };
 
     // only the server's own wording is shown: a failure with no body would otherwise read "null"
     const fail = (e: any) => (error = e?.response?.message || "Something went wrong. Try again.");
@@ -49,14 +97,15 @@ export const WorkPage: m.ClosureComponent = () => {
     let pending = 0,
         queue: Promise<unknown> = Promise.resolve(),
         focusKey = "";
-    const focusItem = (key: string, control: string) => document.querySelector<HTMLElement>(`[data-card="${key}"] ${control}, [data-row="${key}"] ${control}`)?.focus();
+    const focusCard = (key: string) =>
+        document.querySelector<HTMLElement>(`[data-card="${key}"], [data-row="${key}"] [data-link], [data-kb-key="${key}"]`);
     /** A redraw can remove the focused element (a card moves column, a link is removed): put focus back nearby. */
     const keepFocus = () => {
         const active = document.activeElement;
         if (active && active !== document.body && active.isConnected) return;
         const open = document.querySelector<HTMLElement>("[data-work] [data-panel]");
         if (open) open.focus();
-        else if (focusKey) focusItem(focusKey, "[data-status-menu]");
+        else if (focusKey) focusCard(focusKey)?.focus();
     };
     const run = (fn: () => Promise<void>): Promise<boolean> => {
         if (!pending++) error = "";
@@ -87,28 +136,77 @@ export const WorkPage: m.ClosureComponent = () => {
         run(fn).finally(() => ((saving = false), m.redraw()));
     };
 
-    const PAGE = 200;// the server's page of workspace history
+    // ---------------------------------------------------------------- loading
+    const PAGE = 200; // the server's page of workspace history
     let moreActivity = false;
     const loadActivity = async (before?: string) => {
         const page = await api<Array<Event>>(`/work-tracker/history?actorKind=agent${before ? `&before=${before}` : ""}`);
         activity = before ? [...activity, ...page] : page;
         moreActivity = page.length === PAGE;
     };
-    const loadItems = async () => {
-        if (agentsOnly) await loadActivity();
-        else if (projectId) {
-            const all: Array<Item> = [];
-            for (let page = 1; page <= 5; page++) {
-                const r = await api<{ total: number; items: Array<Item> }>(`/work-tracker/items?project=${projectId}&page=${page}`);
-                all.push(...r.items);
-                if (all.length >= r.total || !r.items.length) break;
-            }
-            items = all;
-        } else items = [];
+    const query = (filters: boolean) => {
+        const q = new URLSearchParams();
+        if (projectId() !== "all") q.set("project", projectId());
+        if (filters) for (const k of ["q", "assignee", ...CHIPS.map(([c]) => c)]) if (params[k]) q.set(k, k === "q" || k === "assignee" ? params[k] : "true");
+        return q.toString();
     };
-    const open = async (id: string) => {
-        detail = await api<Detail>(`/work-tracker/items/${id}`);
-        history = await api<Array<Event>>(`/work-tracker/items/${id}/history`);
+    const fetchAll = async (filters: boolean) => {
+        const all: Array<Item> = [];
+        let count = 0;
+        for (let page = 1; page <= 5; page++) {
+            const r = await api<{ total: number; items: Array<Item> }>(`/work-tracker/items?${query(filters)}&page=${page}`);
+            all.push(...r.items);
+            count = r.total;
+            if (all.length >= r.total || !r.items.length) break;
+        }
+        return { all, count };
+    };
+    const loadItems = async () => {
+        if (agentLog) return loadActivity();
+        const wanted = query(true),
+            r = await fetchAll(true);
+        if (wanted !== query(true)) return; // the filters moved on while this was loading
+        items = r.all;
+        total = r.count;
+        for (const id of [...selected]) if (!items.some((i) => i.id === id)) selected.delete(id);
+        // epics to pick from, whatever the filters hide
+        epics = (await fetchAll(false)).all.filter((i) => i.type === "Epic");
+    };
+    const openDetail = async (id: string) => {
+        detail = await api<Detail>(`/work-tracker/items/${encodeURIComponent(id)}`);
+        history = await api<Array<Event>>(`/work-tracker/items/${detail.item.id}/history`);
+    };
+    const isOpen = (ref: string) => !!detail && (detail.item.id === ref || detail.item.key === ref.toUpperCase());
+    const syncItem = () => {
+        const ref = params.item;
+        if (!ref) {
+            detail = null;
+            return;
+        }
+        if (isOpen(ref)) return;
+        tab = "details";
+        comment = "";
+        drafts = {};
+        linkForm = emptyLink();
+        blockForm = { reason: "", unblockerId: "0" };
+        run(async () => {
+            await openDetail(items.find((i) => i.key === ref)?.id ?? ref);
+            // an old address holds the id: show the key, which can be shared
+            if (params.item === ref && ref !== detail!.item.key) go({ item: detail!.item.key });
+        });
+    };
+    let listKey = "";
+    const apply = (next: Record<string, string>) => {
+        if (norm(next) === norm(params)) return;
+        params = next;
+        if (!loaded) return;
+        if (query(true) !== listKey) {
+            listKey = query(true);
+            run(loadItems);
+        }
+        if ((params.q ?? "") !== search.trim()) search = params.q ?? "";
+        syncItem();
+        m.redraw();
     };
     const load = () =>
         run(async () => {
@@ -117,46 +215,139 @@ export const WorkPage: m.ClosureComponent = () => {
             canWrite = r.canWrite;
             canAdmin = r.canAdmin;
             people = await api<Array<Who>>("/work-tracker/assignees");
-            projectId = projectId || m.route.param("project") || projects[0]?.id || "";
+            params = readRoute();
+            seenRoute = norm(params);
+            // without a project in the address, an item's own project is shown
+            if (params.item && !params.project && !page) {
+                await openDetail(params.item);
+                params.project = detail!.item.projectId;
+            }
+            search = params.q ?? "";
+            listKey = query(true);
             await loadItems();
-            const item = m.route.param("item");
-            if (item) await open(item);
-        }).finally(() => ((loaded = true), m.redraw()));
+        }).finally(() => ((loaded = true), syncItem(), m.redraw()));
 
-    const setRoute = (item?: string) => m.route.set("/work", { project: projectId, ...(item ? { item } : {}) }, { replace: true });
-    const openItem = (id: string) => {
-        opener = document.activeElement as HTMLElement | null;
-        tab = "details";
-        comment = "";
-        drafts = {};
-        linkForm = emptyLink();
-        run(async () => {
-            await open(id);
-            setRoute(id);
-        });
+    // ---------------------------------------------------------------- changing things
+    const openItem = (i: Item) => {
+        opener = i.key;
+        go({ item: i.key });
     };
     const close = () => {
-        const key = detail?.item.key;
-        detail = null;
+        const key = opener || detail?.item.key;
         dialog = "";
         drafts = {};
-        setRoute();
-        // the card that opened the panel may have been drawn again in another column
-        requestAnimationFrame(() => (opener?.isConnected ? opener.focus() : key && focusItem(key, "[data-card-open], [data-link]")));
+        if (detail) {
+            detail = null;
+            go({ item: "" });
+        }
+        requestAnimationFrame(() => key && focusCard(key)?.focus());
+        m.redraw();
+    };
+    const reload = async (id: string) => {
+        await loadItems();
+        if (detail?.item.id === id) await openDetail(id);
     };
     const patch = (item: Item, change: Record<string, unknown>) =>
         run(async () => {
-            await api(`/work-tracker/items/${item.id}`, "PATCH", change);
-            await loadItems();
-            if (detail?.item.id === item.id) await open(item.id);
+            let saved: { undoBatch?: string } | undefined;
+            try {
+                saved = await api(`/work-tracker/items/${item.id}`, "PATCH", change);
+            } catch (e) {
+                await loadItems(); // a refused move puts the card back
+                throw e;
+            }
+            remember([saved?.undoBatch], `${item.key} changed`);
+            await reload(item.id);
+            changed("page");
         });
-    const move = (item: Item, next: string) => {
-        if (item.status === next) return Promise.resolve(true);
+    // something changed elsewhere on the page (undo, quick add, the inbox)
+    const onChanged = (e: globalThis.Event) => {
+        if ((e as CustomEvent).detail === "page" || !loaded) return;
+        run(async () => {
+            await loadItems();
+            if (detail) await openDetail(detail.item.id);
+        });
+    };
+    const move = (item: Item, next: string, rank?: number) => {
+        if (item.status === next && (rank === undefined || rank === item.rank)) return Promise.resolve(true);
         status = `${item.key} moved to ${label(next)}`;
         focusKey = item.key;
-        return patch(item, { status: next });
+        const change: Record<string, unknown> = {};
+        if (item.status !== next) change.status = next;
+        if (rank !== undefined) change.rank = rank;
+        item.status = next; // shown at once; reloaded after the save
+        if (rank !== undefined) item.rank = rank;
+        items.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+        return patch(item, change);
+    };
+    const column = (s: string, without = "") => items.filter((i) => i.status === s && i.id !== without);
+    const moveTo = (item: Item, s: string, index: number) => {
+        const list = column(s, item.id);
+        const at = Math.max(0, Math.min(index, list.length));
+        return move(item, s, rankBetween(list[at - 1]?.rank, list[at]?.rank, item.rank));
     };
 
+    const bulk = (change: Record<string, unknown>) =>
+        run(async () => {
+            const chosen = items.filter((i) => selected.has(i.id)).slice(0, 100),
+                refused: Array<string> = [],
+                batches: Array<string | undefined> = []; // one Undo reverses the whole bulk change
+            for (const i of chosen) {
+                try {
+                    batches.push((await api<{ undoBatch?: string }>(`/work-tracker/items/${i.id}`, "PATCH", change))?.undoBatch);
+                    selected.delete(i.id);
+                } catch (e: any) {
+                    refused.push(`${i.key}: ${e?.response?.message || "not changed"}`);
+                }
+            }
+            await loadItems();
+            status = `${chosen.length - refused.length} of ${chosen.length} items changed`;
+            remember(batches, status);
+            if (refused.length) error = `Not changed. ${refused.join(" ")}`;
+        });
+    const toggle = (id: string) => (selected.has(id) ? selected.delete(id) : selected.add(id));
+
+    // ---------------------------------------------------------------- keyboard moves
+    const announce = (item: Item) => {
+        const size = column(picked!.status, item.id).length + 1;
+        status = `${item.key}: ${label(picked!.status)}, position ${picked!.index + 1} of ${size}`;
+    };
+    const cardKeys = (e: KeyboardEvent, i: Item) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") return void (e.preventDefault(), openItem(i));
+        if (!canWrite) return;
+        if (e.key.toLowerCase() === "x" && !e.metaKey && !e.ctrlKey) return void (e.preventDefault(), toggle(i.id));
+        if (e.key === " ") {
+            e.preventDefault();
+            if (picked?.id === i.id) {
+                const to = picked;
+                picked = null;
+                status = `${i.key} dropped in ${label(to.status)}`;
+                moveTo(i, to.status, to.index);
+            } else {
+                picked = { id: i.id, status: i.status, index: Math.max(0, column(i.status).findIndex((x) => x.id === i.id)) };
+                status = `${i.key} picked up. Arrows move it, Space drops it, Escape cancels.`;
+            }
+            return;
+        }
+        if (!picked || picked.id !== i.id) return;
+        if (e.key === "Escape") {
+            picked = null;
+            status = `${i.key} not moved`;
+            return void e.preventDefault();
+        }
+        const col = STATUSES.indexOf(picked.status);
+        if (e.key === "ArrowUp") picked.index = Math.max(0, picked.index - 1);
+        else if (e.key === "ArrowDown") picked.index = Math.min(column(picked.status, i.id).length, picked.index + 1);
+        else if (e.key === "ArrowLeft") picked.status = STATUSES[Math.max(0, col - 1)];
+        else if (e.key === "ArrowRight") picked.status = STATUSES[Math.min(STATUSES.length - 1, col + 1)];
+        else return;
+        e.preventDefault();
+        picked.index = Math.min(picked.index, column(picked.status, i.id).length);
+        announce(i);
+    };
+
+    // ---------------------------------------------------------------- forms
     // what the person picked or typed in the item panel, shown until the save lands so a redraw can't overwrite it
     let drafts: Record<string, string> = {};
     const edit = (name: string, saved: string, save: (v: string) => Promise<boolean>, keepOnFailure = false) => ({
@@ -178,8 +369,10 @@ export const WorkPage: m.ClosureComponent = () => {
         return run(async () => {
             let found: typeof targets = [];
             if (kind === "CollabThread") found = (await api<Array<{ id: string; name: string }>>("/collab/chat/channels")).map((c) => ({ id: c.id, name: c.name }));
-            if (kind === "WorkDocument")
-                found = (await api<{ items: Array<{ id: string; name: string; kind: string }> }>("/workiq/files?view=recent")).items.filter((f) => f.kind !== "folder");
+            if (kind === "WorkDocument" || kind === "Cover")
+                found = (await api<{ items: Array<{ id: string; name: string; kind: string }> }>("/workiq/files?view=recent")).items.filter(
+                    (f) => f.kind !== "folder" && (kind !== "Cover" || /\.(png|jpe?g|gif|webp)$/i.test(f.name)),
+                );
             if (linkForm.kind === kind) targets = found;
         });
     };
@@ -196,6 +389,10 @@ export const WorkPage: m.ClosureComponent = () => {
             ))}
         </optgroup>,
     ];
+    const epicOptions = (project: string, self = "") => [
+        <option value="0">No epic</option>,
+        ...epics.filter((e) => e.projectId === project && e.id !== self).map((e) => <option value={e.id}>{e.title}</option>),
+    ];
     const field = (name: string, control: m.Children) => (
         <label data-field>
             <span>{name}</span>
@@ -205,103 +402,279 @@ export const WorkPage: m.ClosureComponent = () => {
     const options = (values: Array<string>) => values.map((v) => <option value={v}>{label(v)}</option>);
     const select = (current: string, values: m.Children, onchange: (v: string) => void, attrs: Record<string, unknown> = {}) =>
         m("select.vp:select.vp:select-sm", { ...attrs, value: current, onchange: (e: globalThis.Event) => onchange(value(e)) }, values);
+    const button = (text: m.Children, onclick: () => void, attrs: Record<string, unknown> = {}) => m("button.vp:btn.vp:btn-sm", { type: "button", onclick, ...attrs }, text);
 
-    const shown = () =>
-        items.filter(
-            (i) =>
-                (!filter.status || i.status === filter.status) &&
-                (!filter.assignee || i.assignee?.id === filter.assignee) &&
-                (!filter.type || i.type === filter.type) &&
-                (!filter.label || i.labels.some((l) => l.toLowerCase().includes(filter.label.toLowerCase()))),
-        );
+    const addItem = (itemStatus = "Backlog") => {
+        opener = "";
+        error = "";
+        itemForm = { ...emptyItem(itemStatus), projectId: projectId() === "all" ? (projects[0]?.id ?? "") : projectId() };
+        dialog = "item";
+    };
 
-    const statusMenu = (item: Item) => select(item.status, options(STATUSES), (v) => move(item, v), { "aria-label": `Status of ${item.key}`, "data-status-menu": true, disabled: !canWrite });
-
+    // ---------------------------------------------------------------- board
     const card = (i: Item) => (
         <li
             key={i.id}
             data-card={i.key}
+            tabindex="0"
+            aria-label={`${i.key} ${i.title}${i.blocked ? ", blocked" : ""}`}
+            data-selected={selected.has(i.id) ? "true" : undefined}
+            data-picked={picked?.id === i.id ? "true" : undefined}
+            data-over={over === i.id ? "true" : undefined}
             // set as an attribute: Mithril would set the DOM property, where the string "false" counts as true
             oncreate={(v: m.VnodeDOM) => v.dom.setAttribute("draggable", String(canWrite))}
             onupdate={(v: m.VnodeDOM) => v.dom.setAttribute("draggable", String(canWrite))}
+            onclick={(e: MouseEvent) => {
+                if ((e.target as HTMLElement).closest("[data-card-tools]")) return;
+                if (canWrite && (e.metaKey || e.ctrlKey || e.shiftKey)) toggle(i.id);
+                else openItem(i);
+            }}
+            onkeydown={(e: KeyboardEvent) => cardKeys(e, i)}
             ondragstart={(e: DragEvent) => ((dragged = i.id), e.dataTransfer?.setData("text/plain", i.id))}
+            ondragover={(e: DragEvent) => {
+                if (!canWrite) return;
+                e.preventDefault();
+                over = i.id;
+            }}
+            ondragend={() => ((dragged = ""), (over = ""))}
+            ondrop={(e: DragEvent) => {
+                if (!canWrite) return;
+                e.preventDefault();
+                e.stopPropagation();
+                over = "";
+                const item = items.find((x) => x.id === dragged);
+                if (!item || item.id === i.id) return;
+                const box = (e.currentTarget as HTMLElement).getBoundingClientRect(),
+                    list = column(i.status, item.id),
+                    at = list.findIndex((x) => x.id === i.id);
+                moveTo(item, i.status, e.clientY > box.top + box.height / 2 ? at + 1 : at);
+            }}
         >
-            <button type="button" data-card-open onclick={() => openItem(i.id)}>
-                <small>
-                    {i.key} · {i.type}
-                </small>
-                <b>{i.title}</b>
-            </button>
-            <p data-meta>
-                <span data-priority={i.priority}>{i.priority}</span>
-                {i.labels.map((l) => (
-                    <span data-label>{l}</span>
-                ))}
-                {i.dueDate && <span>Due {i.dueDate}</span>}
-            </p>
-            <p data-meta>{person(i.assignee)}</p>
-            <p data-meta>
-                <span>{i.linkCount} links</span>
-                <span>{i.evidenceCount} evidence</span>
-                <span>{i.commentCount} comments</span>
-            </p>
-            {statusMenu(i)}
+            {canWrite && (
+                <span data-card-tools>
+                    <input type="checkbox" class="vp:checkbox vp:checkbox-xs" aria-label={`Select ${i.key}`} checked={selected.has(i.id)} onchange={() => toggle(i.id)} />
+                    <button type="button" aria-label={`Move ${i.key}`} aria-expanded={menu === i.id ? "true" : "false"} onclick={() => (menu = menu === i.id ? "" : i.id)}>
+                        <i class="vp:i-[solar--menu-dots-bold]" />
+                    </button>
+                    {menu === i.id && (
+                        <span data-move-menu role="group" aria-label={`Move ${i.key} to`}>
+                            <small>Move to…</small>
+                            {STATUSES.filter((s) => s !== i.status).map((s) => (
+                                <button type="button" onclick={() => ((menu = ""), moveTo(i, s, column(s).length))}>
+                                    {label(s)}
+                                </button>
+                            ))}
+                        </span>
+                    )}
+                </span>
+            )}
+            {cardBody(i)}
         </li>
     );
 
-    const board = () => (
+    const columns = (list: Array<Item>, lane = "") => (
         <div data-board>
             {STATUSES.map((s) => {
-                const column = shown().filter((i) => i.status === s);
+                const cards = list.filter((i) => i.status === s),
+                    shut = collapsed.has(s);
                 return (
                     <section
                         data-column={s}
-                        aria-label={`${label(s)}, ${column.length} items`}
+                        data-collapsed={shut ? "true" : undefined}
+                        aria-label={`${label(s)}, ${cards.length} items`}
                         ondragover={(e: DragEvent) => canWrite && e.preventDefault()}
                         ondrop={(e: DragEvent) => {
                             e.preventDefault();
+                            over = "";
                             const item = items.find((i) => i.id === dragged);
-                            if (item && canWrite) move(item, s);
+                            if (item && canWrite) moveTo(item, s, column(s).length);
                         }}
                     >
-                        <h2>
-                            {label(s)} <span>{column.length}</span>
-                        </h2>
-                        <ul>{column.map(card)}</ul>
+                        <header>
+                            <i class={STATUS_ICON[s]} aria-hidden="true" />
+                            <h2>{label(s)}</h2>
+                            <span data-column-count>{cards.length}</span>
+                            {canWrite && !shut && (
+                                <button type="button" aria-label={`Add item to ${label(s)}`} onclick={() => addItem(s)}>
+                                    <i class="vp:i-[solar--add-circle-linear]" />
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                data-collapse
+                                aria-label={`${shut ? "Expand" : "Collapse"} ${label(s)}`}
+                                aria-expanded={shut ? "false" : "true"}
+                                onclick={() => {
+                                    shut ? collapsed.delete(s) : collapsed.add(s);
+                                    try {
+                                        localStorage.setItem(COLLAPSED, JSON.stringify([...collapsed]));
+                                    } catch {}
+                                }}
+                            >
+                                <i class={shut ? "vp:i-[solar--alt-arrow-right-linear]" : "vp:i-[solar--alt-arrow-left-linear]"} />
+                            </button>
+                        </header>
+                        {!shut && <ul aria-label={`${label(s)} cards${lane ? ` of ${lane}` : ""}`}>{cards.map(card)}</ul>}
+                        {!shut && canWrite && (
+                            <button type="button" data-add-here onclick={() => addItem(s)}>
+                                + Add item
+                            </button>
+                        )}
                     </section>
                 );
             })}
         </div>
     );
 
-    const list = () => (
-        <table data-work-table>
-            <thead>
-                <tr>
-                    {["Key", "Title", "Status", "Priority", "Assignee", "Labels", "Due"].map((h) => (
-                        <th scope="col">{h}</th>
-                    ))}
-                </tr>
-            </thead>
-            <tbody>
-                {shown().map((i) => (
-                    <tr key={i.id} data-row={i.key}>
-                        <td>{i.key}</td>
-                        <td>
-                            <button type="button" data-link onclick={() => openItem(i.id)}>
-                                {i.title}
+    const lanes = () => {
+        const groups = new Map<string, { title: string; who?: Who | null; epic?: Item; items: Array<Item> }>();
+        for (const i of items) {
+            if (params.group === "epic") {
+                if (i.type === "Epic") continue;
+                const id = i.epic?.id ?? "";
+                if (!groups.has(id)) groups.set(id, { title: i.epic?.title ?? "No epic", epic: epics.find((e) => e.id === id), items: [] });
+                groups.get(id)!.items.push(i);
+            } else {
+                const id = i.assignee?.id ?? "";
+                if (!groups.has(id)) groups.set(id, { title: i.assignee?.name ?? "Unassigned", who: i.assignee, items: [] });
+                groups.get(id)!.items.push(i);
+            }
+        }
+        return [...groups.entries()]
+            .sort(([a, x], [b, y]) => (!a ? 1 : !b ? -1 : x.title.localeCompare(y.title)))
+            .map(([id, g]) => {
+                const shut = closedLanes.has(id);
+                return (
+                    <section data-lane={g.title} key={`lane-${id}`}>
+                        <h2>
+                            <button type="button" aria-expanded={shut ? "false" : "true"} onclick={() => (shut ? closedLanes.delete(id) : closedLanes.add(id))}>
+                                <i class={shut ? "vp:i-[solar--alt-arrow-right-linear]" : "vp:i-[solar--alt-arrow-down-linear]"} aria-hidden="true" />
+                                {params.group === "assignee" && avatar(g.who)}
+                                <span>{g.title}</span>
+                                <span data-column-count>{g.items.length}</span>
                             </button>
-                        </td>
-                        <td>{statusMenu(i)}</td>
-                        <td>{i.priority}</td>
-                        <td>{person(i.assignee)}</td>
-                        <td>{i.labels.join(", ")}</td>
-                        <td>{i.dueDate}</td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+                        </h2>
+                        {g.epic?.members?.length ? <span data-faces>{g.epic.members.map(avatar)}</span> : null}
+                        {g.epic?.progress && progressBar(g.epic.progress)}
+                        {!shut && columns(g.items, g.title)}
+                    </section>
+                );
+            });
+    };
+
+    // ---------------------------------------------------------------- list, table, calendar
+    const link = (i: Item) => (
+        <button type="button" data-link onclick={() => openItem(i)}>
+            {i.title}
+        </button>
     );
+    const check = (i: Item) =>
+        canWrite && <input type="checkbox" class="vp:checkbox vp:checkbox-xs" aria-label={`Select ${i.key}`} checked={selected.has(i.id)} onchange={() => toggle(i.id)} />;
+
+    const list = () => (
+        <ul data-work-list>
+            {items.map((i) => (
+                <li key={i.id} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
+                    {check(i)}
+                    <span data-key>{i.key}</span>
+                    {link(i)}
+                    <span data-chip data-status={i.status}>
+                        {label(i.status)}
+                    </span>
+                    {priorityChip(i.priority)}
+                    {avatar(i.assignee)}
+                    {blockedNote(i)}
+                </li>
+            ))}
+        </ul>
+    );
+
+    const sortValue = (i: Item): string | number => {
+        if (sort.by === "key") return Number(i.key.split("-").pop());
+        if (sort.by === "title") return i.title.toLowerCase();
+        if (sort.by === "status") return STATUSES.indexOf(i.status);
+        if (sort.by === "priority") return PRIORITIES.indexOf(i.priority);
+        if (sort.by === "assignee") return i.assignee?.name ?? "￿";
+        if (sort.by === "due") return i.dueDate ?? "￿";
+        return i.updatedAt ?? "";
+    };
+    const table = () => (
+        <div data-table-scroll tabindex="0" role="region" aria-label="Work items table">
+            <table data-work-table>
+                <thead>
+                    <tr>
+                        {canWrite && (
+                            <th scope="col">
+                                <span data-sr>Select</span>
+                            </th>
+                        )}
+                        {COLUMNS.map(([key, title]) => (
+                            <th scope="col" aria-sort={sort.by === key ? (sort.up ? "ascending" : "descending") : "none"}>
+                                <button type="button" onclick={() => (sort = { by: key, up: sort.by === key ? !sort.up : true })}>
+                                    {title}
+                                    {sort.by === key ? (sort.up ? " ↑" : " ↓") : ""}
+                                </button>
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>
+                    {[...items]
+                        .sort((a, b) => (sortValue(a) < sortValue(b) ? -1 : sortValue(a) > sortValue(b) ? 1 : 0) * (sort.up ? 1 : -1))
+                        .map((i) => (
+                            <tr key={i.id} data-row={i.key}>
+                                {canWrite && <td>{check(i)}</td>}
+                                <td>{i.key}</td>
+                                <td>{link(i)}</td>
+                                <td>{label(i.status)}</td>
+                                <td>{priorityChip(i.priority)}</td>
+                                <td>{person(i.assignee)}</td>
+                                <td>{i.dueDate && shortDay(i.dueDate)}</td>
+                                <td>{i.updatedAt && moment(i.updatedAt)}</td>
+                            </tr>
+                        ))}
+                </tbody>
+            </table>
+        </div>
+    );
+
+    const calendar = () => {
+        const undated = items.filter((i) => !i.dueDate).length;
+        const shift = (by: number) => {
+            const d = new Date(year, month + by, 1);
+            (month = d.getMonth()), (year = d.getFullYear());
+        };
+        return (
+            <section data-calendar aria-label="Calendar">
+                <header>
+                    {button("‹", () => shift(-1), { "aria-label": "Previous month" })}
+                    <h2>{new Date(year, month, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2>
+                    {button("›", () => shift(1), { "aria-label": "Next month" })}
+                    <p data-muted>{undated === 1 ? "1 item has no due date." : `${undated} items have no due date.`}</p>
+                </header>
+                <div data-month>
+                    {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+                        <b>{d}</b>
+                    ))}
+                    {monthGrid(year, month)
+                        .flat()
+                        .map((day) => (
+                            <div data-day={day ?? undefined}>
+                                {day && <small>{Number(day.slice(8))}</small>}
+                                {day &&
+                                    items
+                                        .filter((i) => i.dueDate === day)
+                                        .map((i) => (
+                                            <button type="button" data-due-item={i.key} data-overdue={overdue(i) ? "true" : undefined} onclick={() => openItem(i)}>
+                                                {i.key} {i.title}
+                                            </button>
+                                        ))}
+                            </div>
+                        ))}
+                </div>
+            </section>
+        );
+    };
 
     const eventList = (events: Array<Event>, withKey: boolean) => (
         <ol data-history>
@@ -312,14 +685,36 @@ export const WorkPage: m.ClosureComponent = () => {
                         <b>{e.actor.name}</b> {e.actor.kind === "agent" ? badge(e.actor) : <span data-kind>{e.actor.kind}</span>} {describeEvent(e)}
                     </p>
                     <small>
-                        {when(e.at)} · {label(e.credential)}
+                        {moment(e.at)} · {label(e.credential)}
                     </small>
+                    {e.undoChangeId &&
+                        button(
+                            "Undo",
+                            () =>
+                                run(async () => {
+                                    await api(`/work-tracker/changes/${e.undoChangeId}/undo`, "POST");
+                                    status = "Change undone";
+                                    await reload(e.itemId!);
+                                    changed("page");
+                                }),
+                            { "aria-label": `Undo: ${e.actor.name} ${describeEvent(e)}`, "data-undo-change": true },
+                        )}
                 </li>
             ))}
         </ol>
     );
 
-    const panel = (title: string, body: m.Children) => (
+    // ---------------------------------------------------------------- dialogs and the item panel
+    const escape = (e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        e.preventDefault();
+        const field = (e.target as HTMLElement).closest("input, textarea, select") as HTMLElement | null;
+        // the first press leaves a field being edited (what was typed is kept and saved), the next one closes
+        if (field) (e.currentTarget as HTMLElement).focus();
+        else close();
+    };
+    const panel = (title: string, body: m.Children, tools?: m.Children) => (
         // Braces matter: Mithril cancels the event when a handler returns false, which would block typing and submit.
         <div
             data-backdrop
@@ -335,16 +730,15 @@ export const WorkPage: m.ClosureComponent = () => {
                 tabindex={-1}
                 oncreate={(v: m.VnodeDOM) => (v.dom as HTMLElement).focus()}
                 onkeydown={(e: KeyboardEvent) => {
-                    if (e.key !== "Escape") return;
-                    e.stopPropagation();
-                    close();
+                    escape(e);
                 }}
             >
                 <header>
                     <h2>{title}</h2>
-                    <button type="button" class="vp:btn vp:btn-sm vp:btn-ghost" onclick={close}>
-                        Close
-                    </button>
+                    <span>
+                        {tools}
+                        {button("Close", close)}
+                    </span>
                 </header>
                 {error && (
                     <p data-error role="alert">
@@ -356,26 +750,32 @@ export const WorkPage: m.ClosureComponent = () => {
         </div>
     );
 
+    const input = (form: any, key: string, attrs: Record<string, unknown> = {}, tag = "input.vp:input.vp:input-sm") =>
+        m(tag, { name: key, value: form[key], oninput: (e: globalThis.Event) => (form[key] = value(e)), ...attrs });
+    const send = (label_: string) => (
+        <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" aria-disabled={saving ? "true" : "false"}>
+            {label_}
+        </button>
+    );
+    const onsubmit = (fn: () => Promise<void>) => (e: globalThis.Event) => {
+        e.preventDefault();
+        submit(fn);
+    };
+
     const projectDialog = () =>
         panel(
             "New project",
             <form
-                onsubmit={(e: globalThis.Event) => {
-                    e.preventDefault();
-                    submit(async () => {
-                        const p = await api<Project>("/work-tracker/projects", "POST", projectForm);
-                        projects = [...projects, p];
-                        projectId = p.id;
-                        await loadItems();
-                        close();
-                    });
-                }}
+                onsubmit={onsubmit(async () => {
+                    const p = await api<Project>("/work-tracker/projects", "POST", projectForm);
+                    projects = [...projects, p];
+                    dialog = "";
+                    go({ project: p.id });
+                })}
             >
-                {field("Name", <input class="vp:input vp:input-sm" required maxlength="120" value={projectForm.name} oninput={(e: globalThis.Event) => (projectForm.name = value(e))} />)}
+                {field("Name", input(projectForm, "name", { required: true, maxlength: 120 }))}
                 {field("Key", <input class="vp:input vp:input-sm" required maxlength="10" value={projectForm.key} oninput={(e: globalThis.Event) => (projectForm.key = value(e).toUpperCase())} />)}
-                <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" aria-disabled={saving ? "true" : "false"}>
-                    Create project
-                </button>
+                {send("Create project")}
             </form>,
         );
 
@@ -383,26 +783,26 @@ export const WorkPage: m.ClosureComponent = () => {
         panel(
             "New work item",
             <form
-                onsubmit={(e: globalThis.Event) => {
-                    e.preventDefault();
-                    submit(async () => {
-                        await api("/work-tracker/items", "POST", { ...itemForm, projectId: Number(projectId), assigneeId: Number(itemForm.assigneeId), labels: splitLabels(itemForm.labels) });
-                        await loadItems();
-                        close();
+                onsubmit={onsubmit(async () => {
+                    const { projectId: project, assigneeId, epicId, labels, ...rest } = itemForm;
+                    await api("/work-tracker/items", "POST", {
+                        ...rest, projectId: Number(project), assigneeId: Number(assigneeId), epicId: Number(epicId), labels: splitLabels(labels),
                     });
-                }}
+                    await loadItems();
+                    close();
+                })}
             >
-                {field("Title", <input class="vp:input vp:input-sm" name="title" required maxlength="200" value={itemForm.title} oninput={(e: globalThis.Event) => (itemForm.title = value(e))} />)}
+                {field("Title", input(itemForm, "title", { required: true, maxlength: 200 }))}
+                {field("Project", select(itemForm.projectId, projects.map((p) => <option value={p.id}>{p.name}</option>), (v) => ((itemForm.projectId = v), (itemForm.epicId = "0")), { name: "project" }))}
+                {field("Status", select(itemForm.status, options(STATUSES), (v) => (itemForm.status = v), { name: "status" }))}
                 {field("Type", select(itemForm.type, options(TYPES), (v) => (itemForm.type = v), { name: "type" }))}
                 {field("Priority", select(itemForm.priority, options(PRIORITIES), (v) => (itemForm.priority = v), { name: "priority" }))}
                 {field("Assignee", select(itemForm.assigneeId, [<option value="0">Unassigned</option>, assigneeOptions()], (v) => (itemForm.assigneeId = v), { name: "assignee" }))}
-                {badge(people.find((p) => p.id === itemForm.assigneeId))}
-                {field("Labels (comma separated)", <input class="vp:input vp:input-sm" name="labels" value={itemForm.labels} oninput={(e: globalThis.Event) => (itemForm.labels = value(e))} />)}
-                {field("Due date", <input class="vp:input vp:input-sm" type="date" name="due" value={itemForm.dueDate} oninput={(e: globalThis.Event) => (itemForm.dueDate = value(e))} />)}
-                {field("Description", <textarea class="vp:textarea vp:textarea-sm" name="description" rows="4" value={itemForm.description} oninput={(e: globalThis.Event) => (itemForm.description = value(e))} />)}
-                <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" aria-disabled={saving ? "true" : "false"}>
-                    Create work item
-                </button>
+                {itemForm.type !== "Epic" && field("Epic", select(itemForm.epicId, epicOptions(itemForm.projectId), (v) => (itemForm.epicId = v), { name: "epic" }))}
+                {field("Labels (comma separated)", input(itemForm, "labels"))}
+                {field("Due date", input(itemForm, "dueDate", { type: "date" }))}
+                {field("Description", input(itemForm, "description", { rows: 4 }, "textarea.vp:textarea.vp:textarea-sm"))}
+                {send("Create work item")}
             </form>,
         );
 
@@ -411,7 +811,7 @@ export const WorkPage: m.ClosureComponent = () => {
             <h3>Evidence and links</h3>
             <ul>
                 {d.links.map((l) => {
-                    const href = linkHref(l);
+                    const href = linkHref(l.kind === "Cover" ? { ...l, kind: "WorkDocument" } : l);
                     return (
                         <li key={l.id} data-item-link={l.kind}>
                             <span data-label>{label(l.kind)}</span>
@@ -424,22 +824,16 @@ export const WorkPage: m.ClosureComponent = () => {
                                     {l.title}
                                 </a>
                             )}
-                            {d.canEdit && (
-                                <button
-                                    type="button"
-                                    class="vp:btn vp:btn-xs vp:btn-ghost"
-                                    aria-label={`Remove link ${l.title}`}
-                                    onclick={() =>
+                            {d.canEdit &&
+                                button(
+                                    "Remove",
+                                    () =>
                                         run(async () => {
                                             await api(`/work-tracker/items/${d.item.id}/links/${l.id}`, "DELETE");
-                                            await open(d.item.id);
-                                            await loadItems();
-                                        })
-                                    }
-                                >
-                                    Remove
-                                </button>
-                            )}
+                                            await reload(d.item.id);
+                                        }),
+                                    { "aria-label": `Remove link ${l.title}` },
+                                )}
                         </li>
                     );
                 })}
@@ -447,21 +841,14 @@ export const WorkPage: m.ClosureComponent = () => {
             {d.canEdit && (
                 <form
                     data-add-link
-                    onsubmit={(e: globalThis.Event) => {
-                        e.preventDefault();
-                        submit(async () => {
-                            await api(`/work-tracker/items/${d.item.id}/links`, "POST", linkForm);
-                            linkForm = { ...emptyLink(), kind: linkForm.kind };
-                            await open(d.item.id);
-                            await loadItems();
-                        });
-                    }}
+                    onsubmit={onsubmit(async () => {
+                        await api(`/work-tracker/items/${d.item.id}/links`, "POST", linkForm);
+                        linkForm = { ...emptyLink(), kind: linkForm.kind };
+                        await reload(d.item.id);
+                    })}
                 >
-                    {field(
-                        "Kind",
-                        select(linkForm.kind, options(LINK_KINDS), (v) => ((linkForm = { ...emptyLink(), kind: v }), (error = ""), loadTargets(v)), { name: "kind" }),
-                    )}
-                    {linkForm.kind === "CollabThread" || linkForm.kind === "WorkDocument"
+                    {field("Kind", select(linkForm.kind, options(LINK_KINDS), (v) => ((linkForm = { ...emptyLink(), kind: v }), (error = ""), loadTargets(v)), { name: "kind" }))}
+                    {["CollabThread", "WorkDocument", "Cover"].includes(linkForm.kind)
                         ? field(
                               label(linkForm.kind),
                               select(linkForm.targetId, [<option value="">Choose…</option>, targets.map((t) => <option value={t.id}>{t.name}</option>)], (v) => (linkForm.targetId = v), {
@@ -470,8 +857,8 @@ export const WorkPage: m.ClosureComponent = () => {
                               }),
                           )
                         : [
-                              field("Web address (https)", <input class="vp:input vp:input-sm" name="url" required value={linkForm.url} oninput={(e: globalThis.Event) => (linkForm.url = value(e))} />),
-                              field("Title (optional)", <input class="vp:input vp:input-sm" name="title" value={linkForm.title} oninput={(e: globalThis.Event) => (linkForm.title = value(e))} />),
+                              field("Web address (https)", input(linkForm, "url", { required: true })),
+                              field("Title (optional)", input(linkForm, "title")),
                           ]}
                     <button type="submit" class="vp:btn vp:btn-sm" aria-disabled={saving ? "true" : "false"}>
                         Add link
@@ -481,6 +868,91 @@ export const WorkPage: m.ClosureComponent = () => {
         </section>
     );
 
+    const shortWho = (name: string) => name.replace(/\s*\(ai agent\)$/i, "");
+    const mentions = () => {
+        const typed = mentionAt(comment, caret);
+        if (typed === null) return [];
+        const t = typed.toLowerCase();
+        // a finished name (with its trailing space) is no longer a search
+        if (people.some((p) => `${shortWho(p.name).toLowerCase()} ` === t)) return [];
+        return people.filter((p) => shortWho(p.name).toLowerCase().startsWith(t)).slice(0, 6);
+    };
+    const mention = (p: Who) => {
+        const at = comment.lastIndexOf("@", caret - 1),
+            text = `@${shortWho(p.name)} `;
+        comment = comment.slice(0, at) + text + comment.slice(caret);
+        caret = at + text.length;
+        requestAnimationFrame(() => {
+            const box = document.querySelector<HTMLTextAreaElement>("[data-comments] textarea");
+            box?.focus();
+            box?.setSelectionRange(caret, caret);
+        });
+    };
+    const react = (c: Comment, emoji: string) =>
+        run(async () => {
+            const r = await api<{ reactions: Comment["reactions"] }>(`/work-tracker/comments/${c.id}/reactions`, "PUT", { emoji });
+            c.reactions = r.reactions;
+        });
+    const reactionsRow = (d: Detail, c: Comment) => (
+        <div data-reactions>
+            {(c.reactions ?? []).map((r) => (
+                <button
+                    type="button"
+                    data-reaction={r.emoji}
+                    aria-pressed={r.mine ? "true" : "false"}
+                    aria-label={`${r.emoji} ${r.count}: ${r.names.join(", ")}`}
+                    title={r.names.join(", ")}
+                    disabled={!d.canComment}
+                    onclick={() => react(c, r.emoji)}
+                >
+                    {r.emoji} {r.count}
+                </button>
+            ))}
+            {d.canComment && (
+                <select
+                    class="vp:select vp:select-xs"
+                    aria-label="Add reaction"
+                    value=""
+                    onchange={(e: globalThis.Event) => {
+                        const el = e.target as HTMLSelectElement,
+                            emoji = el.value;
+                        el.value = "";
+                        if (emoji) react(c, emoji);
+                    }}
+                >
+                    <option value="">React…</option>
+                    {REACTIONS.filter((x) => !c.reactions?.some((r) => r.emoji === x && r.mine)).map((x) => (
+                        <option value={x}>{x}</option>
+                    ))}
+                </select>
+            )}
+        </div>
+    );
+    const decisionSection = (d: Detail) => {
+        const i = d.item;
+        if (i.type !== "Approval") return null;
+        const decide = (decision: string) =>
+            run(async () => {
+                await api(`/work-tracker/items/${i.id}/decision`, "POST", { decision });
+                delete drafts.status;
+                await reload(i.id);
+                changed("page");
+            });
+        return (
+            <section data-decision aria-label="Approval">
+                <h3>Approval</h3>
+                <p>{i.decision ? <span data-chip>{i.decision}</span> : <span data-muted>Waiting for {i.assignee?.name ?? "someone to be assigned"}.</span>}</p>
+                {d.canDecide && (
+                    <span data-decisions>
+                        {button("Approve", () => decide("approve"), { class: "vp:btn-primary" })}
+                        {button("Request changes", () => decide("changes"))}
+                        {button("Reject", () => decide("reject"))}
+                    </span>
+                )}
+            </section>
+        );
+    };
+
     const commentsSection = (d: Detail) => (
         <section data-comments aria-label="Comments">
             <h3>Comments</h3>
@@ -488,160 +960,361 @@ export const WorkPage: m.ClosureComponent = () => {
                 {d.comments.map((c: Comment) => (
                     <li key={c.id}>
                         <p data-meta>
-                            {person(c.author)} <small>{when(c.createdAt)}</small>
+                            {person(c.author)} <small>{moment(c.createdAt)}</small>
                         </p>
                         <p data-text>{c.text}</p>
+                        {reactionsRow(d, c)}
                     </li>
                 ))}
             </ul>
             {d.canComment && (
                 <form
-                    onsubmit={(e: globalThis.Event) => {
-                        e.preventDefault();
+                    onsubmit={onsubmit(async () => {
                         const sent = comment;
-                        submit(async () => {
-                            await api(`/work-tracker/items/${d.item.id}/comments`, "POST", { text: sent });
-                            if (comment === sent) comment = ""; // keep anything typed while it was saving
-                            await open(d.item.id);
-                            await loadItems();
-                        });
-                    }}
+                        await api(`/work-tracker/items/${d.item.id}/comments`, "POST", { text: sent });
+                        if (comment === sent) comment = ""; // keep anything typed while it was saving
+                        await reload(d.item.id);
+                    })}
                 >
-                    {field("Add a comment", <textarea class="vp:textarea vp:textarea-sm" name="comment" rows="3" maxlength="4000" required value={comment} oninput={(e: globalThis.Event) => (comment = value(e))} />)}
-                    <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" aria-disabled={saving ? "true" : "false"}>
-                        Comment
-                    </button>
+                    {field(
+                        "Add a comment (type @ to mention)",
+                        <textarea
+                            class="vp:textarea vp:textarea-sm"
+                            name="comment"
+                            rows="3"
+                            maxlength="4000"
+                            required
+                            value={comment}
+                            oninput={(e: globalThis.Event) => {
+                                comment = value(e);
+                                caret = (e.target as HTMLTextAreaElement).selectionStart;
+                            }}
+                            onkeyup={(e: KeyboardEvent) => (caret = (e.target as HTMLTextAreaElement).selectionStart)}
+                            onclick={(e: MouseEvent) => (caret = (e.target as HTMLTextAreaElement).selectionStart)}
+                            onkeydown={(e: KeyboardEvent) => {
+                                const first = mentions()[0];
+                                // Enter or Tab takes the first name offered; the others are reached with Tab and picked with Enter
+                                if (e.key === "Enter" && first && !e.shiftKey) (e.preventDefault(), mention(first));
+                            }}
+                        />,
+                    )}
+                    {mentions().length > 0 && (
+                        <ul data-mentions aria-label="Mention">
+                            {mentions().map((p) => (
+                                <li key={p.id}>
+                                    <button type="button" onclick={() => mention(p)}>
+                                        {avatar(p)} {p.name}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {send("Comment")}
                 </form>
             )}
         </section>
     );
 
+    const blockSection = (d: Detail) => {
+        const i = d.item;
+        return (
+            <section data-block aria-label="Blocked">
+                <h3>Blocked</h3>
+                {i.blocked ? (
+                    [
+                        blockedNote(i),
+                        <p data-meta>Marked by {person(i.blocked.by)}</p>,
+                        d.canEdit &&
+                            button("Unblock", () =>
+                                run(async () => {
+                                    await api(`/work-tracker/items/${i.id}/blocked`, "DELETE");
+                                    await reload(i.id);
+                                }),
+                            ),
+                    ]
+                ) : d.canEdit && i.status !== "Done" ? (
+                    <form
+                        data-block-form
+                        onsubmit={onsubmit(async () => {
+                            await api(`/work-tracker/items/${i.id}/blocked`, "PUT", { reason: blockForm.reason, unblockerId: Number(blockForm.unblockerId) });
+                            blockForm = { reason: "", unblockerId: "0" };
+                            await reload(i.id);
+                        })}
+                    >
+                        {field("Reason", input(blockForm, "reason", { required: true, maxlength: 200 }))}
+                        {field("Who can unblock (optional)", select(blockForm.unblockerId, [<option value="0">Nobody named</option>, assigneeOptions()], (v) => (blockForm.unblockerId = v), { name: "unblocker" }))}
+                        <button type="submit" class="vp:btn vp:btn-sm" aria-disabled={saving ? "true" : "false"}>
+                            Mark blocked
+                        </button>
+                    </form>
+                ) : (
+                    <p data-muted>Not blocked.</p>
+                )}
+            </section>
+        );
+    };
+
     const itemPanel = (d: Detail) => {
         const i = d.item,
             off = !d.canEdit;
-        return panel(`${i.key} ${i.title}`, [
-            <div role="tablist" data-tabs>
-                {(["details", "history"] as const).map((t) => (
-                    <button type="button" role="tab" aria-selected={tab === t ? "true" : "false"} onclick={() => (tab = t)}>
-                        {t === "details" ? "Details" : "History"}
-                    </button>
-                ))}
-            </div>,
-            tab === "history" ? (
-                eventList(history, false)
-            ) : (
-                <div role="tabpanel" aria-busy={busy ? "true" : "false"}>
-                    <div data-fields>
-                        {field("Status", m("select.vp:select.vp:select-sm", { ...edit("status", i.status, (v) => move(i, v)), disabled: off }, options(STATUSES)))}
-                        {field("Priority", m("select.vp:select.vp:select-sm", { ...edit("priority", i.priority, (v) => patch(i, { priority: v })), disabled: off }, options(PRIORITIES)))}
-                        {field("Type", m("select.vp:select.vp:select-sm", { ...edit("type", i.type, (v) => patch(i, { type: v })), disabled: off }, options(TYPES)))}
-                        {field(
-                            "Assignee",
-                            m("select.vp:select.vp:select-sm", { ...edit("assignee", i.assignee?.id ?? "0", (v) => patch(i, { assigneeId: Number(v) })), disabled: off }, [
-                                <option value="0">Unassigned</option>,
-                                assigneeOptions(),
-                            ]),
-                        )}
-                        {field("Due date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("due", i.dueDate ?? "", (v) => patch(i, { dueDate: v }), true)} />)}
-                        {field("Labels", <input class="vp:input vp:input-sm" disabled={off} {...edit("labels", i.labels.join(", "), (v) => patch(i, { labels: splitLabels(v) }), true)} />)}
+        const copy = button("Copy link", () => {
+            const url = `${location.origin}/workiq/work?project=${i.projectId}&item=${i.key}`;
+            navigator.clipboard?.writeText(url).then(
+                () => ((status = "Link copied"), m.redraw()),
+                () => ((error = "The link couldn't be copied. It is in the address bar."), m.redraw()),
+            );
+        });
+        return panel(
+            `${i.key} ${i.title}`,
+            [
+                <div role="tablist" data-tabs>
+                    {(["details", "history"] as const).map((t) => (
+                        <button type="button" role="tab" aria-selected={tab === t ? "true" : "false"} onclick={() => (tab = t)}>
+                            {t === "details" ? "Details" : "History"}
+                        </button>
+                    ))}
+                </div>,
+                tab === "history" ? (
+                    eventList(history, false)
+                ) : (
+                    <div role="tabpanel" aria-busy={busy ? "true" : "false"}>
+                        {field("Title", <input class="vp:input vp:input-sm" maxlength="200" disabled={off} {...edit("title", i.title, (v) => patch(i, { title: v }), true)} />)}
+                        <div data-fields>
+                            {field("Status", m("select.vp:select.vp:select-sm", { ...edit("status", i.status, (v) => move(i, v)), disabled: off }, options(STATUSES)))}
+                            {field("Priority", m("select.vp:select.vp:select-sm", { ...edit("priority", i.priority, (v) => patch(i, { priority: v })), disabled: off }, options(PRIORITIES)))}
+                            {field("Type", m("select.vp:select.vp:select-sm", { ...edit("type", i.type, (v) => patch(i, { type: v })), disabled: off }, options(TYPES)))}
+                            {field(
+                                "Assignee",
+                                m("select.vp:select.vp:select-sm", { ...edit("assignee", i.assignee?.id ?? "0", (v) => patch(i, { assigneeId: Number(v) })), disabled: off }, [
+                                    <option value="0">Unassigned</option>,
+                                    assigneeOptions(),
+                                ]),
+                            )}
+                            {i.type !== "Epic" &&
+                                field("Epic", m("select.vp:select.vp:select-sm", { ...edit("epic", i.epic?.id ?? "0", (v) => patch(i, { epicId: Number(v) })), disabled: off }, epicOptions(i.projectId, i.id)))}
+                            {field("Due date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("due", i.dueDate ?? "", (v) => patch(i, { dueDate: v }), true)} />)}
+                            {field("Labels", <input class="vp:input vp:input-sm" disabled={off} {...edit("labels", i.labels.join(", "), (v) => patch(i, { labels: splitLabels(v) }), true)} />)}
+                        </div>
+                        <p data-meta>
+                            Assigned to {person(i.assignee)}
+                            {i.assignee && m(m.route.Link, { href: `/workiq/work/people/${i.assignee.id}`, "data-profile-link": true }, "Work profile")}
+                        </p>
+                        {i.progress && progressBar(i.progress)}
+                        {decisionSection(d)}
+                        {field("Description", <textarea class="vp:textarea vp:textarea-sm" rows="3" disabled={off} {...edit("description", i.description ?? "", (v) => patch(i, { description: v }), true)} />)}
+                        {blockSection(d)}
+                        {linksSection(d)}
+                        {commentsSection(d)}
                     </div>
-                    <p data-meta>Assigned to {person(i.assignee)}</p>
-                    {field("Description", <textarea class="vp:textarea vp:textarea-sm" rows="3" disabled={off} {...edit("description", i.description ?? "", (v) => patch(i, { description: v }), true)} />)}
-                    {linksSection(d)}
-                    {commentsSection(d)}
-                </div>
-            ),
-        ]);
+                ),
+            ],
+            [
+                d.following !== undefined &&
+                    button(
+                        d.following ? "Unfollow" : "Follow",
+                        () =>
+                            run(async () => {
+                                const r = await api<{ following: boolean }>(`/work-tracker/items/${i.id}/follow`, "PUT", { following: !d.following });
+                                d.following = r.following;
+                                status = r.following ? `Following ${i.key}` : `No longer following ${i.key}`;
+                            }),
+                        { "data-follow": true },
+                    ),
+                copy,
+            ],
+        );
     };
+
+    // ---------------------------------------------------------------- Ask PulseIQ beside the board
+    const askPanel = () => (
+        <aside data-ask-panel aria-label="Ask PulseIQ">
+            <header>
+                <h2>Ask PulseIQ</h2>
+                {button("Close", () => (asking = false), { "aria-label": "Close Ask PulseIQ" })}
+            </header>
+            <form
+                onsubmit={(e: globalThis.Event) => {
+                    e.preventDefault();
+                    asked = question.trim();
+                }}
+            >
+                {field("Ask about work", <input class="vp:input vp:input-sm" name="question" value={question} placeholder="Who is working on…?" oninput={(e: globalThis.Event) => (question = value(e))} />)}
+                <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary">
+                    Ask
+                </button>
+            </form>
+            <p data-suggestions>
+                {["What is blocked?", "Which items need me?"].map((q) => button(q, () => ((question = q), (asked = q))))}
+            </p>
+            {asked &&
+                m(WorkAnswer, {
+                    question: asked,
+                    onopen: (i: Item) => {
+                        opener = i.key;
+                        go({ project: i.projectId, item: i.key });
+                    },
+                    onanswer: (found: boolean) => {
+                        if (!found) window.location.assign(`/?ask=${encodeURIComponent(asked)}`);
+                    },
+                })}
+        </aside>
+    );
+
+    // ---------------------------------------------------------------- page
+    const head = () => {
+        const project = projects.find((p) => p.id === projectId());
+        return (
+            <header data-head>
+                <h1>{projectId() === "all" ? "All projects" : (project?.name ?? "Work")}</h1>
+                <div role="group" aria-label="View" data-views>
+                    {VIEWS.map(([v, name]) => (
+                        <button type="button" aria-pressed={view() === v ? "true" : "false"} onclick={() => go({ view: v === "board" ? "" : v })}>
+                            {name}
+                        </button>
+                    ))}
+                </div>
+                <span data-spacer />
+                <input
+                    type="search"
+                    class="vp:input vp:input-sm"
+                    name="search"
+                    aria-label="Search work items"
+                    placeholder="Search key, title, text, comments"
+                    value={search}
+                    oninput={(e: globalThis.Event) => {
+                        search = value(e);
+                        clearTimeout(searchTimer);
+                        searchTimer = setTimeout(() => go({ q: search.trim() }), 200);
+                    }}
+                />
+                {canAdmin && button("New project", () => ((opener = ""), (error = ""), (projectForm = { name: "", key: "" }), (dialog = "project")))}
+                {canWrite && button("New work item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
+                {button("Ask PulseIQ", () => (asking = !asking), { "aria-pressed": asking ? "true" : "false", "data-ask-work": true })}
+            </header>
+        );
+    };
+    const filtered = () => !!(params.q || params.assignee || CHIPS.some(([k]) => params[k]));
+    const filters = () => (
+        <div data-filters role="group" aria-label="Quick filters">
+            {CHIPS.map(([key, name]) => (
+                <button type="button" data-filter-chip={key} aria-pressed={params[key] ? "true" : "false"} onclick={() => go({ [key]: params[key] ? "" : "1" })}>
+                    {name}
+                </button>
+            ))}
+            {params.assignee &&
+                button(`Assignee: ${people.find((p) => p.id === params.assignee)?.name ?? params.assignee} ✕`, () => go({ assignee: "" }), { "data-filter-chip": "assignee" })}
+            {view() === "board" && (
+                <label data-group-by>
+                    <span>Group by</span>
+                    {select(params.group ?? "", [<option value="">None</option>, <option value="assignee">Assignee</option>, <option value="epic">Epic</option>], (v) => go({ group: v }), { name: "group" })}
+                </label>
+            )}
+            {canAdmin && (
+                <label data-check>
+                    <input type="checkbox" class="vp:checkbox vp:checkbox-sm" checked={agentLog} onchange={(e: globalThis.Event) => ((agentLog = (e.target as HTMLInputElement).checked), run(loadItems))} />
+                    <span>Agent actions only</span>
+                </label>
+            )}
+        </div>
+    );
+    // My work and Inbox: their own heading and body around the same panel
+    const personal = () => (
+        <div data-work-main>
+            <header data-head>
+                <h1>{page === "my" ? "My work" : "Inbox"}</h1>
+                <span data-spacer />
+                {canWrite && button("New work item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
+                {button("Shortcuts (?)", openShortcuts)}
+            </header>
+            <p role="status" data-live>
+                {status}
+            </p>
+            {error && !detail && !dialog && (
+                <p data-error role="alert">
+                    {error}
+                </p>
+            )}
+            {page === "my" ? m(MyWork, { onopen: openItem }) : m(Inbox, { onopen: openItem })}
+        </div>
+    );
+    const bulkBar = () =>
+        canWrite &&
+        selected.size > 0 && (
+            <div data-bulk role="group" aria-label="Change selected items">
+                <b>{selected.size} selected</b>
+                {select("", [<option value="">Set status…</option>, options(STATUSES)], (v) => v && bulk({ status: v }), { name: "bulk-status", "aria-label": "Set status of selected" })}
+                {select("", [<option value="">Set assignee…</option>, <option value="0">Unassigned</option>, assigneeOptions()], (v) => v && bulk({ assigneeId: Number(v) }), { name: "bulk-assignee", "aria-label": "Set assignee of selected" })}
+                {button("Clear selection", () => selected.clear())}
+            </div>
+        );
 
     return {
         oninit: () => {
-            document.title = "Work";
+            document.title = page === "my" ? "My work" : page === "inbox" ? "Inbox" : "Work";
+            window.addEventListener("work:changed", onChanged);
             load();
+        },
+        onremove: () => window.removeEventListener("work:changed", onChanged),
+        onupdate: () => {
+            const now = readRoute();
+            if (!loaded || norm(now) === seenRoute) return;
+            seenRoute = norm(now);
+            apply(now);
         },
         view: () =>
             m(
-                PageWrapper,
-                { className: "WorkPage" },
-                <section data-work>
-                    <header data-head>
-                        <h1>Work</h1>
-                        {field(
-                            "Project",
-                            select(
-                                projectId,
-                                projects.map((p) => (
-                                    <option value={p.id}>
-                                        {p.name} ({p.key})
-                                    </option>
-                                )),
-                                (v) => ((projectId = v), setRoute(), run(loadItems)),
-                                { name: "project" },
-                            ),
+                WorkShell,
+                { projects, current: page ?? (loaded ? projectId() : "") },
+                <section data-work data-asking={asking ? "true" : undefined}>
+                    {page ? (
+                        personal()
+                    ) : (
+                    <div data-work-main>
+                        {head()}
+                        {filters()}
+                        <p role="status" data-live>
+                            {status}
+                        </p>
+                        {error && !detail && !dialog && (
+                            <p data-error role="alert">
+                                {error}
+                            </p>
                         )}
-                        {canAdmin && (
-                            <button type="button" class="vp:btn vp:btn-sm" onclick={() => ((opener = document.activeElement as HTMLElement), (error = ""), (projectForm = { name: "", key: "" }), (dialog = "project"))}>
-                                New project
-                            </button>
-                        )}
-                        <span data-spacer />
-                        <div role="group" aria-label="View" data-views>
-                            {(["board", "list"] as const).map((v) => (
-                                <button type="button" class="vp:btn vp:btn-sm" aria-pressed={view === v ? "true" : "false"} onclick={() => (view = v)}>
-                                    {v === "board" ? "Board" : "List"}
-                                </button>
-                            ))}
-                        </div>
-                        {canWrite && (
-                            <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={!projectId} onclick={() => ((opener = document.activeElement as HTMLElement), (error = ""), (itemForm = emptyItem()), (dialog = "item"))}>
-                                New work item
-                            </button>
-                        )}
-                    </header>
-                    <div data-filters role="search" aria-label="Filter work items">
-                        {field("Status", select(filter.status, [<option value="">All</option>, options(STATUSES)], (v) => (filter.status = v), { name: "filter-status" }))}
-                        {field("Assignee", select(filter.assignee, [<option value="">Anyone</option>, assigneeOptions()], (v) => (filter.assignee = v), { name: "filter-assignee" }))}
-                        {field("Type", select(filter.type, [<option value="">All</option>, options(TYPES)], (v) => (filter.type = v), { name: "filter-type" }))}
-                        {field("Label", <input class="vp:input vp:input-sm" name="filter-label" value={filter.label} oninput={(e: globalThis.Event) => (filter.label = value(e))} />)}
-                        {canAdmin && (
-                            <label data-check>
-                                <input type="checkbox" class="vp:checkbox vp:checkbox-sm" checked={agentsOnly} onchange={(e: globalThis.Event) => ((agentsOnly = (e.target as HTMLInputElement).checked), run(loadItems))} />
-                                <span>Agent actions only</span>
-                            </label>
+                        {bulkBar()}
+                        {!loaded ? (
+                            <p class="vp:h-24 vp:skeleton" />
+                        ) : agentLog ? (
+                            activity.length ? (
+                                [
+                                    eventList(activity, true),
+                                    moreActivity && button("Show older activity", () => !busy && run(() => loadActivity(activity[activity.length - 1].id)), { "data-older": true }),
+                                ]
+                            ) : (
+                                <p data-muted>No agent actions yet.</p>
+                            )
+                        ) : !projects.length ? (
+                            !error && <p data-muted>{canAdmin ? "No projects yet. Create one to start tracking work." : "No projects yet."}</p>
+                        ) : !total && filtered() && !busy ? (
+                            <p data-empty>No work items match. Try other words or turn off a filter.</p>
+                        ) : view() === "list" ? (
+                            list()
+                        ) : view() === "table" ? (
+                            table()
+                        ) : view() === "calendar" ? (
+                            calendar()
+                        ) : params.group === "assignee" || params.group === "epic" ? (
+                            <div data-lanes>{lanes()}</div>
+                        ) : (
+                            columns(items)
                         )}
                     </div>
-                    <p role="status" data-live>
-                        {status}
-                    </p>
-                    {error && !detail && !dialog && (
-                        <p data-error role="alert">
-                            {error}
-                        </p>
                     )}
-                    {!loaded ? (
-                        <p class="vp:h-24 vp:skeleton" />
-                    ) : agentsOnly ? (
-                        activity.length ? (
-                            [
-                                eventList(activity, true),
-                                moreActivity && (
-                                    <button type="button" class="vp:btn vp:btn-sm" data-older aria-disabled={busy ? "true" : "false"} onclick={() => !busy && run(() => loadActivity(activity[activity.length - 1].id))}>
-                                        Show older activity
-                                    </button>
-                                ),
-                            ]
-                        ) : (
-                            <p data-muted>No agent actions yet.</p>
-                        )
-                    ) : !projects.length ? (
-                        !error && <p data-muted>{canAdmin ? "No projects yet. Create one to start tracking work." : "No projects yet."}</p>
-                    ) : view === "board" ? (
-                        board()
-                    ) : (
-                        list()
-                    )}
+                    {asking && askPanel()}
                     {dialog === "project" ? projectDialog() : dialog === "item" ? itemDialog() : detail ? itemPanel(detail) : null}
                 </section>,
             ),
     };
 };
+
+export const MyWorkPage: m.Component = { view: () => m(WorkPage, { page: "my", key: "my" } as any) };
+export const InboxPage: m.Component = { view: () => m(WorkPage, { page: "inbox", key: "inbox" } as any) };

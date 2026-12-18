@@ -1,0 +1,51 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 50.8,
+ "steps": [
+  "Open PulseIQ and an answer about Airline 360",
+  "Choose Schedule under the answer",
+  "Condition option: comparison, number, time zone",
+  "Saving without a destination shows a plain error and creates nothing",
+  "Keyboard and narrow screen",
+  "Pick Weekly, Monday at 8:00, to #airline-360",
+  "Save and see it under Scheduled tasks",
+  "Run now",
+  "The answer is posted in #airline-360",
+  "Open the task's History",
+  "Compare two runs side by side",
+  "Pause the task, then resume it",
+  "Clean up the test task"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-answer-with-schedule-button.png",
+  "02-schedule-dialog.png",
+  "03-condition-option.png",
+  "03-weekly-to-airline-360.png",
+  "04-save-error-announced.png",
+  "04-task-in-list.png",
+  "05-narrow-screen.png",
+  "05-run-now-result.png",
+  "06-answer-in-collabiq.png",
+  "06-weekly-to-airline-360.png",
+  "07-task-history.png",
+  "07-task-in-list.png",
+  "08-run-now-result.png",
+  "08-two-runs-compared.png",
+  "09-answer-in-collabiq.png",
+  "09-task-paused.png",
+  "10-task-history.png",
+  "11-two-runs-compared.png",
+  "12-task-paused.png",
+  "failure.png"
+ ]
+}

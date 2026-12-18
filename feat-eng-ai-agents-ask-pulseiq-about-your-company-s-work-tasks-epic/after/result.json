@@ -1,0 +1,46 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/workiq/work"
+ ],
+ "a11y": [],
+ "seconds": 34.5,
+ "steps": [
+  "Set up factory-test cards through the API",
+  "Ask: what is blocked in my team",
+  "A card in the answer opens the Work board",
+  "Follow-up: only mine",
+  "Follow-up: by person",
+  "Ask: what is overdue",
+  "Ask: which epics are at risk",
+  "Ask: what did agents do today and what did it cost",
+  "Ask: what did Ana finish last week",
+  "Ask about a name nobody has",
+  "Chat cannot create or change cards",
+  "Delete the factory-test cards"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-blocked-answer.png",
+  "02-no-answer.png",
+  "03-board-clean.png",
+  "03-card-on-board.png",
+  "04-only-mine.png",
+  "05-by-person.png",
+  "06-overdue.png",
+  "07-epics-at-risk.png",
+  "08-agents-and-cost.png",
+  "09-ana-last-week.png",
+  "10-chat-read-only.png",
+  "10-unknown-name.png",
+  "11-board-clean.png",
+  "11-chat-read-only.png",
+  "12-board-clean.png",
+  "failure.png"
+ ]
+}

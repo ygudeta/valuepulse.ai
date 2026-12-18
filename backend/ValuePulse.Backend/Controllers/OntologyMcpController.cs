@@ -25,7 +25,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// </summary>
 [ApiController]
 [Authorize]
-public sealed class OntologyMcpController : ControllerBase
+public sealed partial class OntologyMcpController : ControllerBase
 {
     private const string Protocol = "2025-06-18";
     private readonly IResourceAccessEvaluator _access;
@@ -57,7 +57,16 @@ public sealed class OntologyMcpController : ControllerBase
     private static readonly (string, string, string, bool) WorkItemProp = ("work_item", "integer", "CollabIQ message id of the work item to link it to", false);
 
     private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
-        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props)))).ToArray();
+        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props))))
+        .Concat(VaultTools()).ToArray();
+
+    // no tool returns a value, so a value never enters a model conversation through ValuePulse
+    private static (string Name, string Description, JsonObject Schema)[] VaultTools() => new (string, string, JsonObject)[]
+    {
+        ("list_secrets", "Vault secrets you have been granted: name, description, what for and until when. Values are never returned here; your code fetches them at run time with POST /vault/fetch and its API token.", Schema()),
+        ("request_secret_access", "Ask a vault secret's owner for access. It waits for their approval; a waiting request cannot be changed.",
+            Schema(("name", "string", "The secret's name", true), ("purpose", "string", "What it is for", true), ("hours", "integer", "For how many hours", true))),
+    };
 
     private static (string Name, string Description, JsonObject Schema)[] OntologyTools() => new (string, string, JsonObject)[]
     {
@@ -161,7 +170,7 @@ public sealed class OntologyMcpController : ControllerBase
 
     /// <summary>Plain GET: a description, so a person who opens the URL sees what it is.</summary>
     [HttpGet("/mcp")]
-    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Select(t => t.Name) });
+    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Concat(DrawingTools).Select(t => t.Name) });
 
     private async Task<JsonNode?> HandleAsync(JsonElement msg, CancellationToken ct)
     {
@@ -184,7 +193,7 @@ public sealed class OntologyMcpController : ControllerBase
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject
                 {
-                    ["tools"] = new JsonArray(Tools.Select(t => (JsonNode)new JsonObject
+                    ["tools"] = new JsonArray(Tools.Concat(DrawingTools).Select(t => (JsonNode)new JsonObject
                     {
                         ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Schema.DeepClone(),
                     }).ToArray()),
@@ -438,6 +447,7 @@ public sealed class OntologyMcpController : ControllerBase
         var agentContent = name != null && ContentTools.Contains(name) && args.ValueKind == JsonValueKind.Object
                            && (name != "create_document" || IsAgentDocument(args));
         var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args)
+            : DrawingTools.Any(t => t.Name == name) ? DrawingAuditArguments(args)
             : agentContent ? JsonSerializer.Serialize(args.EnumerateObject().Where(x => x.Name is "kind" or "id" or "title" or "version" or "parent_id" or "work_item")
                 .ToDictionary(x => x.Name, x => x.Value))
             : McpBuildInputs.Known.ContainsKey(name ?? "") ? McpBuildInputs.AuditArguments(args)
@@ -452,6 +462,7 @@ public sealed class OntologyMcpController : ControllerBase
             if (!await _access.HasProductPermissionAsync(pid, perm, User, ct))
                 throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
         }
+        if (DrawingTools.Any(t => t.Name == name)) return await CallDrawingAsync(name!, args, ct);
         try
         {
             switch (name)
@@ -546,6 +557,18 @@ public sealed class OntologyMcpController : ControllerBase
                 }
                 case "create_dashboard": return await CreateDashboardAsync(args, ct);
                 case "create_document" when !IsAgentDocument(args): return await CreateDocumentAsync(args, ct);
+                case "list_secrets" or "request_secret_access":
+                {
+                    var vault = HttpContext.RequestServices.GetService<ValuePulse.Backend.API.Services.Vault.VaultService>()
+                                ?? throw new McpError(-32603, "The vault is not available.");
+                    var support = ValuePulse.Backend.API.Services.Vault.VaultService.IsSupport(User);
+                    if (name == "list_secrets") return Result(await vault.MineAsync(_user.CompanyId, _user.UserId, support, ct));
+                    var problem = await vault.RequestAsync(_user.CompanyId, _user.UserId, support, S("name"), S("purpose"),
+                        int.TryParse(S("hours"), out var hours) ? hours : 0, ct);
+                    return problem != null
+                        ? Result(new { reason = problem.Reason, message = problem.Message }, isError: true)
+                        : Result(new { message = ValuePulse.Backend.API.Services.Vault.VaultService.RequestSent });
+                }
                 case "create_document" or "create_deck" or "create_wiki_page" or "update_document":
                 {
                     long? Num(string k) => S(k) is not { Length: > 0 } v ? null : long.TryParse(v, out var n) ? n : throw new McpError(-32602, $"{k} must be a number.");

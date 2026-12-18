@@ -30,6 +30,7 @@
     "dependencies": {
         "@dagrejs/dagre": "^3.0.0",
         "@duckdb/duckdb-wasm": "1.32.0",
+        "@excalidraw/excalidraw": "0.18.1",
         "@floating-ui/dom": "^1.8.0",
         "@microsoft/signalr": "^10.0.0",
         "@tiptap/core": "^3.35.1",
@@ -54,6 +55,8 @@
         "monaco-sql-languages": "^1.2.0",
         "pptxgenjs": "^3.12.0",
         "qrcode": "1.5.4",
+        "react": "18.3.1",
+        "react-dom": "18.3.1",
         "sql-formatter": "15.9.0"
     },
     "scripts": {

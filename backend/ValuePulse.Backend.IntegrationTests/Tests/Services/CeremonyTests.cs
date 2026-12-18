@@ -311,4 +311,52 @@ public class CeremonyTests
         (await rig.Row(id)).State.Messages.Should().HaveCount(2);
         rig.Audit.Entries.Where(e => e.Action == "ceremony.agent.report").Should().OnlyContain(e => e.Detail!.Contains("schedule"));
     }
+
+    [Fact]
+    public void Action_item_endpoints_use_work_tracker_permissions_and_the_rest_need_CollabIQ()
+    {
+        var controller = typeof(ValuePulse.Backend.API.Controllers.CeremonyController);
+        controller.GetCustomAttributes(typeof(ValuePulse.Backend.API.Controllers.CollabScopeAttribute), true).Should().BeEmpty(
+            "a route-level CollabIQ check would refuse agents that only hold work tracker scopes before the item checks run");
+        controller.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true).Should().NotBeEmpty();
+        var actions = controller.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute), true).Length > 0).ToList();
+        actions.Should().HaveCountGreaterThan(10);
+        foreach (var m in actions)
+        {
+            var collab = m.GetCustomAttributes(typeof(ValuePulse.Backend.API.Controllers.CollabScopeAttribute), true).Length > 0;
+            collab.Should().Be(m.Name is not ("AddItem" or "SetItem"), m.Name);
+        }
+    }
+
+    [Fact]
+    public async Task An_agent_token_with_work_scopes_but_no_CollabIQ_scope_adds_and_updates_its_items()
+    {
+        var rig = new Rig();
+        var id = await rig.Schedule(rig.Private);
+        // the agent's OAuth token: work tracker scopes only, as the ceremony item endpoints require
+        var item = JsonSerializer.SerializeToElement(await rig.Svc.AddItemAsync(Company, Atlas, Rig.Worker, true, id, "factory-test agent item", Atlas, default)).GetProperty("id").GetInt64();
+        await rig.Svc.SetItemStatusAsync(Company, Atlas, Rig.Worker, true, id, item, "Doing", default);
+        (await rig.Db.WorkItems.AsNoTracking().SingleAsync(w => w.Id == item)).Status.Should().Be("InProgress");
+    }
+
+    [Fact]
+    public async Task Without_work_tracker_write_access_an_action_item_is_refused_before_anything_is_written()
+    {
+        var rig = new Rig();
+        var id = await rig.Schedule(rig.Public);
+        var readOnly = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("scope", "collabiq:collabAccess"), new Claim("scope", "work:read") }, "test"));
+        var none = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("scope", "collabiq:collabAccess") }, "test"));
+        (await rig.Svc.Invoking(s => s.AddItemAsync(Company, Owner, readOnly, false, id, "factory-test nope", Atlas, default))
+            .Should().ThrowAsync<WorkTrackerException>()).Which.Status.Should().Be(403);
+        (await rig.Svc.Invoking(s => s.AddItemAsync(Company, Owner, none, true, id, "factory-test nope", Atlas, default))
+            .Should().ThrowAsync<WorkTrackerException>()).Which.Status.Should().Be(403);
+        (await rig.Db.WorkProjects.AnyAsync()).Should().BeFalse("nothing is created for a caller who can't write work items");
+        (await rig.Db.CeremonyItems.AnyAsync()).Should().BeFalse();
+
+        var item = await rig.AddItem(id, "factory-test allowed");
+        (await rig.Svc.Invoking(s => s.SetItemStatusAsync(Company, Owner, readOnly, false, id, item, "Done", default))
+            .Should().ThrowAsync<WorkTrackerException>()).Which.Status.Should().Be(403);
+        (await rig.Db.WorkItems.AsNoTracking().SingleAsync(w => w.Id == item)).Status.Should().NotBe("Done");
+    }
 }

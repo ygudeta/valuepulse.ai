@@ -711,8 +711,17 @@ public sealed class CeremonyService
         return p.Id;
     }
 
-    private Task<WorkActor> ActorAsync(long companyId, long userId, ClaimsPrincipal principal, bool bearer, CancellationToken ct) =>
-        _services.GetRequiredService<WorkTrackerService>().ActorAsync(principal, companyId, userId, bearer, ct);
+    /// <summary>
+    /// The caller as a work tracker actor. Action items are work items, so these endpoints are gated by the caller's
+    /// work tracker permissions (not CollabIQ's): refused here, before anything is written, without work:read and work:write.
+    /// </summary>
+    private async Task<WorkActor> ActorAsync(long companyId, long userId, ClaimsPrincipal principal, bool bearer, CancellationToken ct)
+    {
+        var actor = await _services.GetRequiredService<WorkTrackerService>().ActorAsync(principal, companyId, userId, bearer, ct);
+        if (!actor.CanRead) throw new WorkTrackerException(403, "You don't have access to the work tracker.");
+        if (!actor.CanWrite) throw new WorkTrackerException(403, "You can read work items but not change them.");
+        return actor;
+    }
 
     public async Task<object> AddItemAsync(long companyId, long userId, ClaimsPrincipal principal, bool bearer, long id, string? title, long ownerId, CancellationToken ct)
     {
@@ -720,11 +729,11 @@ public sealed class CeremonyService
         await RequireAttendeeAsync(c, userId, ct);
         title = CollabAi.Clip((title ?? "").Trim(), 190);
         if (title.Length == 0) throw new CollabException(400, "Give the action item a title.");
+        var actor = await ActorAsync(companyId, userId, principal, bearer, ct);
         var owner = await UserAsync(companyId, ownerId, ct);
         if (!await CanOpenAsync(companyId, owner.Id, c.ChannelId, ct)) throw new CollabException(400, "The owner must be able to open this ceremony.");
         var channel = await _db.CollabChannels.AsNoTracking().FirstAsync(x => x.Id == c.ChannelId, ct);
         var tracker = _services.GetRequiredService<WorkTrackerService>();
-        var actor = await ActorAsync(companyId, userId, principal, bearer, ct);
         var view = await tracker.CreateAsync(actor, new ItemInput(
             ProjectId: await ProjectAsync(companyId, userId, ct), Title: channel.Private ? TrackerPlaceholder : title,
             Description: $"From a CollabIQ ceremony: /collab/ceremonies/{c.Id}", AssigneeId: owner.Id,
@@ -738,6 +747,7 @@ public sealed class CeremonyService
     public async Task<object> SetItemStatusAsync(long companyId, long userId, ClaimsPrincipal principal, bool bearer, long id, long itemId, string? status, CancellationToken ct)
     {
         var c = await RequireAsync(companyId, userId, id, ct);
+        var actor = await ActorAsync(companyId, userId, principal, bearer, ct);
         if (!await _db.CeremonyItems.AnyAsync(x => x.CeremonyId == c.Id && x.ItemId == itemId && x.CompanyId == companyId, ct))
             throw new CollabException(404, "That action item isn't part of this ceremony.");
         var item = await _db.WorkItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == itemId && i.CompanyId == companyId && i.DeletedAt == null, ct)
@@ -751,7 +761,7 @@ public sealed class CeremonyService
         var labels = item.Labels.Where(l => !l.Equals("blocked", StringComparison.OrdinalIgnoreCase)).ToList();
         if (blocked) labels.Add("blocked");
         var tracker = _services.GetRequiredService<WorkTrackerService>();
-        await tracker.UpdateAsync(await ActorAsync(companyId, userId, principal, bearer, ct), itemId, new ItemInput(Status: tracked, Labels: labels), ct);
+        await tracker.UpdateAsync(actor, itemId, new ItemInput(Status: tracked, Labels: labels), ct);
         return new { ok = true };
     }
 

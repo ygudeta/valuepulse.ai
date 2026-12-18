@@ -1035,6 +1035,16 @@
     .PageWrapper > main > header > a b {
         @apply vp:hidden;
     }
+    /* a phone: the bar keeps everything (notification bell included) inside the width */
+    .PageWrapper > main > header {
+        @apply vp:gap-1.5 vp:px-2;
+        & > [data-search-wide] > kbd {
+            @apply vp:hidden;
+        }
+        & > div {
+            @apply vp:gap-1;
+        }
+    }
 }
 /* Drill-down breadcrumb: where the map is zoomed to, and the way back */
 .MapBoard [data-map-drill] {

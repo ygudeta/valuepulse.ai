@@ -79,8 +79,27 @@ public sealed partial class WorkTrackerService
     // ------------------------------------------------------------------ inbox
 
     /// <summary>Adds an entry per recipient (never the actor). The caller saves, with the change itself.</summary>
+    private readonly Notifications.NotificationEmitter? _centre;
+    private readonly List<Notifications.NotifyEvent> _centreQueue = new();
+
+    /// <summary>Hands the assignments and mentions of this change to the notification centre, once the change is saved.</summary>
+    private async Task FlushCentreAsync()
+    {
+        var queue = _centreQueue.ToList();
+        _centreQueue.Clear();
+        if (_centre != null) foreach (var e in queue) await _centre.EmitAsync(e);
+    }
+
     private async Task NotifyAsync(WorkActor a, WorkItemDb item, string kind, string text, IEnumerable<long> recipients, CancellationToken ct)
     {
+        if (kind is "assigned" or "mention" && _centre != null)
+        {
+            // a person is named as the actor; an agent is named as itself. The title is the item's, read again when shown.
+            var key = kind == "assigned" ? $"assigned:{item.UpdatedAt.Ticks}" : $"mention:{DateTime.UtcNow.Ticks}";
+            var who = await _db.Users.AsNoTracking().Where(u => u.Id == a.UserId).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "Someone";
+            _centreQueue.Add(new Notifications.NotifyEvent(a.CompanyId, kind, "work_item", item.Id.ToString(), key, a.UserId,
+                kind == "assigned" ? $"{who} assigned you a work item" : $"{who} mentioned you in a work item", Cut(item.Title, 200), recipients.ToList()));
+        }
         foreach (var user in recipients.Distinct().Where(u => u != a.UserId))
         {
             _db.WorkNotifications.Add(new WorkNotificationDb { CompanyId = a.CompanyId, UserId = user, ItemId = item.Id, ActorId = a.UserId, Kind = kind, Text = Cut(text, 300) });

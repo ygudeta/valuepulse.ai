@@ -2047,6 +2047,106 @@
     }
 }
 
+/** Scheduled PulseIQ tasks: list, form, history, two runs side by side */
+.ScheduledTasks {
+    & > section,
+    & > form {
+        @apply vp:grid vp:content-start vp:gap-4 vp:p-5;
+    }
+    [data-error]:not(:empty) {
+        @apply vp:mx-5 vp:rounded-md vp:border vp:border-error/40 vp:bg-error/10 vp:px-3 vp:py-2 vp:text-sm vp:text-error;
+    }
+    [data-notice]:not(:empty) {
+        @apply vp:mx-5 vp:rounded-md vp:bg-success/10 vp:px-3 vp:py-2 vp:text-sm;
+    }
+    fieldset {
+        @apply vp:grid vp:gap-3;
+    }
+    [data-field] {
+        @apply vp:grid vp:min-w-0 vp:gap-1 vp:text-sm;
+        & > span {
+            @apply vp:font-medium;
+        }
+        small {
+            @apply vp:text-xs vp:opacity-70;
+        }
+    }
+    [data-row] {
+        @apply vp:grid vp:grid-cols-1 vp:gap-3 vp:sm:grid-cols-3;
+    }
+    [data-choice] {
+        @apply vp:flex vp:flex-wrap vp:gap-4 vp:text-sm;
+        label {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2;
+        }
+    }
+    footer {
+        @apply vp:flex vp:justify-end vp:gap-2;
+    }
+    [data-empty],
+    [data-hint] {
+        @apply vp:text-sm vp:text-base-content/70;
+    }
+    [data-task-list],
+    [data-run-list] {
+        @apply vp:grid vp:gap-3;
+    }
+    [data-task] {
+        @apply vp:grid vp:gap-2 vp:rounded-lg vp:border vp:border-base-content/12 vp:p-4;
+        &[data-paused="true"] {
+            @apply vp:opacity-80;
+        }
+        [data-task-head] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-2;
+        }
+        [data-status] {
+            @apply vp:rounded-full vp:border vp:border-base-content/20 vp:px-2 vp:py-0.5 vp:text-xs;
+        }
+        [data-question] {
+            @apply vp:text-sm vp:text-base-content/70;
+        }
+        dl {
+            @apply vp:grid vp:gap-2 vp:text-sm vp:sm:grid-cols-3;
+            dt {
+                @apply vp:text-xs vp:uppercase vp:opacity-60;
+            }
+        }
+        [data-task-actions] {
+            @apply vp:flex vp:flex-wrap vp:gap-2;
+        }
+    }
+    [data-run-error] {
+        @apply vp:text-sm vp:text-error;
+    }
+    [data-run] {
+        @apply vp:grid vp:gap-1 vp:rounded-lg vp:border vp:border-base-content/12 vp:p-3 vp:text-sm;
+        label {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2;
+        }
+    }
+    [data-run-answer] {
+        @apply vp:grid vp:min-w-0 vp:gap-2;
+        [data-text] {
+            @apply vp:whitespace-pre-wrap;
+        }
+        table {
+            @apply vp:block vp:max-w-full vp:overflow-x-auto vp:text-xs;
+            th,
+            td {
+                @apply vp:px-2 vp:py-1 vp:text-left;
+            }
+        }
+        pre {
+            @apply vp:overflow-x-auto vp:text-xs;
+        }
+    }
+    [data-compare] {
+        @apply vp:grid vp:grid-cols-1 vp:gap-3 vp:md:grid-cols-2;
+        article {
+            @apply vp:min-w-0 vp:rounded-lg vp:border vp:border-primary/30 vp:p-3;
+        }
+    }
+}
 /** A KPI headline: the wrapper adds no box of its own, so the tile lays out as it did before (the number stays a direct
     flex item of its row and is not measured or clipped differently) */
 [data-kpi-top] > div > [data-traceable] {

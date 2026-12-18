@@ -69,6 +69,43 @@ namespace ValuePulse.Backend.Services
             return (board, sql, context.Connection);
         }
 
+        /// <summary>A saved widget opened for drill-down, records and export: its own SQL as the board runs it (filters applied), the
+        /// connection it runs on, and the columns of the tables it reads (the only columns a level may be).</summary>
+        public sealed record WidgetDrillTarget(BoardVertex Board, string WidgetId, string WidgetName, string WidgetType, string Sql, OrchestrationContext Context,
+            string Dialect, List<(string Table, string Column, string Type, string? Label, bool Dimension)> SourceColumns);
+
+        public async Task<WidgetDrillTarget?> OpenWidgetForDrillAsync(string boardId, string widgetId, Dictionary<string, List<string>>? activeFilters)
+        {
+            var prepared = await PrepareWidgetQueryAsync(boardId, widgetId, activeFilters);
+            if (prepared == null) return null;
+            var (board, sql, connection) = prepared.Value;
+            var w = board.Widgets?.FirstOrDefault(x => x.Id == widgetId);
+            if (w == null || connection == null || string.IsNullOrWhiteSpace(sql)) return null;
+            var context = await RehydrateContextForBoard(board);
+            if (context?.Connection == null) return null;
+            var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection.PlatformName ?? "databricks") ?? "databricks";
+            var columns = new List<(string, string, string, string?, bool)>();
+            foreach (var table in context.ScopedMetadata ?? new())
+            {
+                var name = table.TableVertex?.Name;
+                if (string.IsNullOrWhiteSpace(name) || !Regex.IsMatch(sql, @"(?<![A-Za-z0-9_])" + Regex.Escape(name) + @"(?![A-Za-z0-9_])", RegexOptions.IgnoreCase)) continue;
+                var views = (context.AllSemanticViews ?? context.SemanticViews ?? new())
+                    .Where(v => v.TableId == table.TableVertex!.Id || v.TableId == table.TableVertex.Key || "Table/" + table.TableVertex.Key == v.TableId).ToList();
+                var dimensionNames = views.SelectMany(v => v.Dimensions ?? new()).Where(d => string.IsNullOrWhiteSpace(d.Expression) || d.Expression.Trim().Trim('`', '"').Equals(d.Name, StringComparison.OrdinalIgnoreCase))
+                    .Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var c in CatalogColumns(table, views))
+                    columns.Add((name, c.Name, c.Type, c.Label, dimensionNames.Contains(c.Name)));
+            }
+            return new WidgetDrillTarget(board, widgetId, w.Name ?? "", w.Type ?? "", sql, context, dialect, columns);
+        }
+
+        /// <summary>Runs queries on the widget's connection the way the board does (same executor, same timeouts).</summary>
+        public async Task<List<ExecutedQueryContext>> RunQueriesAsync(OrchestrationContext context, IEnumerable<(string Title, string Sql)> queries)
+        {
+            var payloads = queries.Select(q => new SqlGenerationPayload { SuggestionTitle = q.Title, Sql = q.Sql, VisualPattern = "Refresh" }).ToList();
+            return await _sqlTool.ExecuteAsync(new Dictionary<string, object> { { "queries", payloads } }, context) as List<ExecutedQueryContext> ?? new();
+        }
+
         /// <param name="onlyWidget">re-run just this widget (a map refreshed beside widgets that stream as Arrow)</param>
         public async Task<BoardVertex> ApplyFiltersAndGetBoardAsync(string boardId, Dictionary<string, List<string>> activeFilters, string? onlyWidget = null)
         {

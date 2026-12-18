@@ -18,6 +18,7 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIWidgetProfile } from "@modules/bi/BIWidgetProfile";
 import { BIWidgetOptions } from "@modules/bi/BIWidgetOptions";
+import { drillActive, drillBar, drillKey, drillOption, onDrillMark, restoreDrill, setDrillContext } from "@modules/bi/BIDrill";
 import { mayShowQuery, widgetNumber, widgetProvenance } from "@modules/bi/BIWidgetSource";
 import { isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { prepareChartView, tableCellText, widgetHtmlMarkup } from "@modules/bi/BIWidgetTools";
@@ -323,7 +324,12 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
     };
     return {
         onremove: () => gridInstance?.destroy(false),
-        oncreate: ({ dom }) => {
+        oncreate: ({ dom, attrs }) => {
+            // a drilled link: every drilled widget in the address goes back to the level it was left at
+            if (!skeleton && mode == "view") {
+                setDrillContext(board, attrs.filters);
+                restoreDrill(board, board.widgets ?? []);
+            }
             gridInstance = GridStack.init(
                 {
                     margin: "0.625rem",
@@ -412,6 +418,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
             // the board's palette; entity -> colour slots are shared by every chart of the board
             colorStore.palette = board.palette;
             colorStore.fixed = valueColors(board);
+            setDrillContext(board, filters);
             return (
                 <fieldset
                     disabled={disabled}
@@ -549,6 +556,8 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                             {!isKPI && (widget as any).insight && widget.display?.insight !== false && (
                                                 <p data-widget-insight>{(widget as any).insight}</p>
                                             )}
+                                            {/** Drill down: breadcrumb, next level and the clicked mark's menu */}
+                                            {isChart && drillBar(widget)}
                                             {/** Widget Content */}
                                             <div data-widget-content>
                                                 {/** KPI */}
@@ -688,17 +697,20 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                         {[
                                                             m(ChartBoard, {
                                                                 // a new date level is a new chart (the board sets its option when it mounts)
-                                                                key: `chart-${widget.display?.grain ?? "auto"}`,
-                                                                option: withBoardTooltip(
-                                                                    $U.chart.buildOption({
-                                                                        colorStore,
-                                                                        view: widget.view,
-                                                                        option: option as VPTypeBI.WidgetChart["option"],
+                                                                key: `chart-${widget.display?.grain ?? "auto"}-${drillKey(widget)}`,
+                                                                // a drilled level draws its own bars; otherwise the widget's chart
+                                                                option:
+                                                                    drillOption(widget) ??
+                                                                    withBoardTooltip(
+                                                                        $U.chart.buildOption({
+                                                                            colorStore,
+                                                                            view: widget.view,
+                                                                            option: option as VPTypeBI.WidgetChart["option"],
+                                                                            widget,
+                                                                        }),
+                                                                        board,
                                                                         widget,
-                                                                    }),
-                                                                    board,
-                                                                    widget,
-                                                                ),
+                                                                    ),
                                                                 //option: option as VPTypeBI.WidgetChart["option"],
                                                                 onMount: (chart) => {
                                                                     widget._temp.chart = chart;
@@ -727,6 +739,15 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                     });
                                                                     chart.off("click");
                                                                     chart.on("click", (params: any) => {
+                                                                        // drilling: a click opens the mark's menu (drill into the next level, or see its records)
+                                                                        if (drillActive(widget)) {
+                                                                            onDrillMark(
+                                                                                widget,
+                                                                                params?.name ??
+                                                                                    (Array.isArray(params?.value) ? params.value[0] : undefined),
+                                                                            );
+                                                                            return;
+                                                                        }
                                                                         const action = widget.display?.action,
                                                                             clicked =
                                                                                 params?.name ??

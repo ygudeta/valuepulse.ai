@@ -171,6 +171,7 @@ export const $V = {
             access: "/access",
             approvals: "/approvals",
             approvalsitem: "/approvals/:id",
+            notifications: "/notifications",
             accesssection: "/access/:section",
             accessitem: "/access/:section/:id",
             workflows: "/workflows",

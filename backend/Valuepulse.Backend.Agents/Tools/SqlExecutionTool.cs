@@ -11,6 +11,7 @@ using ValuePulse.Backend.API.Hubs.Mapper;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using ValuePulse.Backend.Models.API.Explorer;
 using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository.Helper;
 using ValuePulse.Backend.Repository.Repository;
 
 namespace Valuepulse.Backend.Agents.Tools
@@ -165,6 +166,11 @@ namespace Valuepulse.Backend.Agents.Tools
             // the same page size on every engine: without it each connector uses its own default (MySQL 20 rows,
             // Postgres / SQL Server / Oracle 100), and answers, charts and summaries see a cut result
             var request = new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap, ReadOnlyTransaction = readOnly };
+
+            // fail closed: a read-only run (verified answers) only goes to a platform whose repository enforces it
+            // (ReadOnlyExecution lists each one: engine read-only transaction, rollback-only, dry run, or explicitly guard-only)
+            if (readOnly && ReadOnlyExecution.RefusalFor(connection.PlatformName) is { } refusal)
+                return new QueryModel { Input = sql, Success = false, ErrorMessage = refusal };
 
             return connection.PlatformName?.ToLowerInvariant() switch
             {

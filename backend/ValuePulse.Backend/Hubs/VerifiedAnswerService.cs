@@ -6,6 +6,7 @@ using Valuepulse.Backend.Agents.Tools;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using ValuePulse.Backend.Models.API.Threads;
 using ValuePulse.Backend.Repository.Graph;
+using ValuePulse.Backend.Repository.Helper;
 
 namespace ValuePulse.Backend.API.Hubs;
 
@@ -151,8 +152,11 @@ public class VerifiedAnswerService
     {
         if (string.IsNullOrWhiteSpace(sql)) return "Write the SQL first.";
         if (ReadOnlySqlGuard.Check(sql) is { } why) return why;
-        var platform = context.Connection?.PlatformName ?? "";
-        var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
+        // fail closed: only platforms whose run is read-only enforced (or explicitly guard-only) take verified SQL, and the
+        // strict parse uses that platform's own dialect (never a default one)
+        var platform = context.Connection?.PlatformName;
+        if (ReadOnlyExecution.RefusalFor(platform) is { } unsupported) return unsupported;
+        var dialect = ReadOnlyExecution.PlanFor(platform)!.Dialect;
         try
         {
             if (!await _glot.QuerySafeAsync(sql, dialect)) return "Only read-only SELECT queries can be verified.";

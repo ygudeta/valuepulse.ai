@@ -1,0 +1,38 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 26.3,
+ "steps": [
+  "Open CollabIQ chat",
+  "Create a factory-test channel",
+  "Post a short message 'x'",
+  "Edit the message, paste 20,000 characters, save",
+  "A short edit still works",
+  "Post a file with an 8,001-character caption: refused",
+  "Post the file with an 8,000-character caption: posted",
+  "Set a short topic, then 251 characters (refused), then 250 (saved)",
+  "Clean up: delete the test message and leave the channel"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-chat.png",
+  "02-channel.png",
+  "03-posted-x.png",
+  "04-edit-long.png",
+  "04-edit-result.png",
+  "05-short-edit-ok.png",
+  "06-file-8001.png",
+  "07-file-8000.png",
+  "08-topic-250.png",
+  "08-topic-251.png",
+  "08-topic-short.png",
+  "09-cleaned.png"
+ ]
+}

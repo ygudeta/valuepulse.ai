@@ -1,0 +1,28 @@
+{
+ "ok": false,
+ "failure": "BUG SEEN: a 20,000-character edit was saved",
+ "appScreens": [
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 7.6,
+ "steps": [
+  "Open CollabIQ chat",
+  "Create a factory-test channel",
+  "Post a short message 'x'",
+  "Edit the message, paste 20,000 characters, save",
+  "FAILED: BUG SEEN: a 20,000-character edit was saved"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-chat.png",
+  "02-channel.png",
+  "03-posted-x.png",
+  "04-edit-long.png",
+  "04-edit-result.png",
+  "failure.png"
+ ]
+}

@@ -24,6 +24,7 @@ import {
 } from "@modules/bi/BIWidgetTools";
 import { boardParams, chartFit, isTimeAxis } from "@core/chartDisplay";
 import { pageOf } from "@modules/bi/BIBoardPages";
+import { rememberApplied } from "@modules/bi/widgetApply";
 
 const boardTypes = Object.entries($A.labels.dashboards).map(([id, name]) => ({
         id: id as VPTypeData.DashboardType,
@@ -757,6 +758,8 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
         isSeat && normalizeGeoSlots(widget, "seat");
         isMap && mapLayer == "points" && fillMapCoordinates(board, widget);
         isSeat && fillSeatFields(board, widget);
+        // before the user's first edit: what Apply compares against
+        rememberApplied(widget);
         return (
             <div class="BIWidgetModify">
                 {/** What the data shows */}

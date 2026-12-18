@@ -16,6 +16,32 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
         public string BetterWhen { get; set; }
         /// <summary>Latest date in the data the window is anchored to (the data may not be current).</summary>
         public string AsOf { get; set; }
+
+        /// <summary>
+        /// A comparison sent back by the browser with a pinned answer, kept only in the shape the KPI card reads
+        /// ({ current, previous, days, betterWhen, asOf }; camel or Pascal case); null when anything is off.
+        /// </summary>
+        public static Dictionary<string, object> Pinned(System.Text.Json.JsonElement? json)
+        {
+            if (json is not { ValueKind: System.Text.Json.JsonValueKind.Object } o) return null;
+            System.Text.Json.JsonElement? Get(string name) =>
+                o.TryGetProperty(name, out var v) || o.TryGetProperty(char.ToUpperInvariant(name[0]) + name[1..], out v) ? v : null;
+            double? Num(string name) => Get(name) is { ValueKind: System.Text.Json.JsonValueKind.Number } v && v.TryGetDouble(out var d) && double.IsFinite(d) ? d : null;
+            string Text(string name) => Get(name) is { ValueKind: System.Text.Json.JsonValueKind.String } v ? v.GetString() : null;
+            var current = Num("current");
+            var previous = Num("previous");
+            if (current == null || previous == null) return null;
+            var days = Num("days") is { } n && n >= 1 && n <= 366 && n == Math.Floor(n) ? (int)n : KpiComparisonSql.Days;
+            var asOf = Text("asOf");
+            return new Dictionary<string, object>
+            {
+                ["current"] = current.Value,
+                ["previous"] = previous.Value,
+                ["days"] = days,
+                ["betterWhen"] = Text("betterWhen") == "lower" ? "lower" : "higher",
+                ["asOf"] = asOf != null && Regex.IsMatch(asOf, @"^\d{4}-\d{2}-\d{2}[0-9T:.\- +Z]{0,24}$") ? asOf : null,
+            };
+        }
     }
 
     /// <summary>
@@ -34,6 +60,99 @@ namespace Valuepulse.Backend.Agents.Agents.Dashboard
             RegexOptions.IgnoreCase);
 
         public static string BetterWhen(string metricName) => LowerIsBetter.IsMatch(metricName ?? "") ? "lower" : "higher";
+
+        private static readonly Regex OneTableSelect = new(
+            @"^\s*SELECT\s+(?<expr>.+?)\s+FROM\s+(?<table>(?:[`""]?\w+[`""]?\.){0,2}[`""]?\w+[`""]?)(?:\s+(?:AS\s+)?(?<alias>(?![`""]?LIMIT\b)[`""]?\w+[`""]?))?(?:\s+LIMIT\s+\d+)?(?:\s+OFFSET\s+0)?\s*;?\s*$",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+        /// <summary>
+        /// The metric behind a chat answer that is one figure over one whole table, so its recent movement can be
+        /// compared like a dashboard KPI. Anything else (a filter, a join, grouping, several columns) returns null:
+        /// a change computed without the answer's own conditions would describe a different number.
+        /// </summary>
+        public static ExecutedQueryContext AnswerMetric(string sql, OrchestrationContext context)
+        {
+            var match = OneTableSelect.Match(UnwrapCleaning(sql) ?? sql ?? "");
+            if (!match.Success) return null;
+            var expr = Regex.Replace(match.Groups["expr"].Value.Trim(), @"\s+AS\s+[`""]?\w+[`""]?$", "", RegexOptions.IgnoreCase);
+            if (!Regex.IsMatch(expr, @"\b(sum|count|avg)\s*\(", RegexOptions.IgnoreCase)) return null;
+            if (Regex.IsMatch(expr, @"\b(select|from|over)\b|--|/\*", RegexOptions.IgnoreCase)) return null;
+            var depth = 0;
+            foreach (var ch in expr)
+            {
+                if (ch == '(') depth++;
+                else if (ch == ')') depth--;
+                else if (ch == ',' && depth == 0) return null; // a second column
+            }
+
+            static string Bare(string name) => (name ?? "").Replace("`", "").Replace("\"", "").ToLowerInvariant();
+            var from = Bare(match.Groups["table"].Value);
+            var tables = (context?.ScopedMetadata ?? new())
+                .Where(t => t?.TableVertex?.Key != null && !string.IsNullOrWhiteSpace(t.TableVertex.FullName))
+                .Where(t => Bare(t.TableVertex.FullName) == from || Bare(t.TableVertex.FullName).EndsWith("." + from))
+                .ToList();
+            if (tables.Count != 1) return null;
+
+            // the comparison query names the table "t": drop the answer's own qualifiers
+            foreach (var qualifier in new[] { Bare(match.Groups["alias"].Value), from.Split('.').Last() }.Where(q => q.Length > 0))
+                expr = Regex.Replace(expr, $@"(?<![\w.])[`""]?{Regex.Escape(qualifier)}[`""]?\.", "", RegexOptions.IgnoreCase);
+
+            return new ExecutedQueryContext
+            {
+                Metrics = new() { new() { Expression = expr, SourceTableId = tables[0].TableVertex.Key } },
+            };
+        }
+
+        private const string Ident = @"[`""]?\w+[`""]?";
+        private const string QualifiedTable = @"(?:[`""]?\w+[`""]?\.){0,2}[`""]?\w+[`""]?";
+
+        /// <summary>
+        /// The SQL engine writes a one-figure answer as a pipeline: a cleaning step that drops NULLs of the measured
+        /// column, an aggregation over it, and an optional pass-through select ("WITH cte_cleaning AS (SELECT t1.x
+        /// FROM tbl t1 WHERE t1.x IS NOT NULL), cte_aggregation AS (SELECT SUM(t1.x) AS total FROM cte_cleaning t1)
+        /// SELECT t1.total FROM cte_aggregation t1"). That is the same figure as "SELECT SUM(x) FROM tbl" when the only
+        /// condition is "x IS NOT NULL" and the aggregate reads only x (SUM, AVG and COUNT ignore NULLs anyway), so it
+        /// is rewritten to that form; anything else (another condition, another column, COUNT(*)) returns null.
+        /// </summary>
+        internal static string UnwrapCleaning(string sql)
+        {
+            // names may be quoted ("cte_cleaning", AS "t1"): the engine's SQL comes back normalised that way
+            const string Q = Ident;
+            var m = Regex.Match(sql ?? "",
+                $@"^\s*WITH\s+(?<c>{Q})\s+AS\s*\(\s*SELECT\s+(?<cols>[^()]+?)\s+FROM\s+(?<table>{QualifiedTable})(?:\s+(?:AS\s+)?(?<a1>(?![`""]?WHERE\b){Q}))?\s+WHERE\s+(?<filter>[^()]+?)\s*\)\s*,"
+                + $@"\s*(?<g>{Q})\s+AS\s*\(\s*SELECT\s+(?<expr>.+?)\s+FROM\s+(?<c2>{Q})(?:\s+(?:AS\s+)?(?<a2>{Q}))?\s*\)"
+                + $@"(?:\s*,\s*(?<f>{Q})\s+AS\s*\(\s*SELECT\s+(?:{Q}\.)?{Q}\s+FROM\s+(?<g2>{Q})(?:\s+(?:AS\s+)?{Q})?\s*\))?"
+                + $@"\s*SELECT\s+(?:{Q}\.)?{Q}\s+FROM\s+(?<last>{Q})(?:\s+(?:AS\s+)?(?![`""]?LIMIT\b){Q})?(?:\s+LIMIT\s+\d+)?(?:\s+OFFSET\s+0)?\s*;?\s*$",
+                RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            if (!m.Success) return null;
+            static string Name(Group g) => g.Value.Replace("`", "").Replace("\"", "");
+            static bool Same(Group a, Group b) => a.Success && b.Success && Name(a).Equals(Name(b), StringComparison.OrdinalIgnoreCase);
+            // aggregation reads the cleaning step; the last select reads the aggregation (or a pass-through of it)
+            if (!Same(m.Groups["c2"], m.Groups["c"])) return null;
+            if (m.Groups["f"].Success && !Same(m.Groups["g2"], m.Groups["g"])) return null;
+            if (!Same(m.Groups["last"], m.Groups["g"]) && !Same(m.Groups["last"], m.Groups["f"])) return null;
+
+            // drops the step's alias qualifier ("t1". or t1.), quoted or not
+            static string Unqualify(string s, string alias) =>
+                alias.Length > 0 ? Regex.Replace(s, $@"(?<![\w.`""])[`""]?{Regex.Escape(alias)}[`""]?\.", "", RegexOptions.IgnoreCase) : s;
+            static string Bare(string s, string alias) => Unqualify(s.Trim(), alias).Replace("`", "").Replace("\"", "");
+            var a1 = Name(m.Groups["a1"]);
+            var filter = Regex.Match(Bare(m.Groups["filter"].Value, a1), @"^(?<col>\w+)\s+IS\s+NOT\s+NULL$", RegexOptions.IgnoreCase);
+            if (!filter.Success) return null;
+            var col = filter.Groups["col"].Value;
+            // the cleaning step passes only the measured column through (named as itself, if named at all)
+            var passed = Regex.Match(Bare(m.Groups["cols"].Value, a1), @"^(?<src>\w+)(?:\s+AS\s+(?<as>\w+))?$", RegexOptions.IgnoreCase);
+            if (!passed.Success || !passed.Groups["src"].Value.Equals(col, StringComparison.OrdinalIgnoreCase)
+                || (passed.Groups["as"].Success && !passed.Groups["as"].Value.Equals(col, StringComparison.OrdinalIgnoreCase))) return null;
+
+            var expr = Regex.Replace(m.Groups["expr"].Value.Trim(), $@"\s+AS\s+{Q}$", "", RegexOptions.IgnoreCase);
+            expr = Unqualify(expr, Name(m.Groups["a2"]));
+            var agg = $@"(?:SUM|AVG|COUNT)\s*\(\s*(?:DISTINCT\s+)?[`""]?{Regex.Escape(col)}[`""]?\s*\)";
+            if (!Regex.IsMatch(expr, $@"^(?:{agg}|ROUND\s*\(\s*{agg}\s*,\s*\d+\s*\))$", RegexOptions.IgnoreCase)) return null;
+
+            // the expression names the column alone, so the table needs no alias
+            return $"SELECT {expr} FROM {m.Groups["table"].Value}";
+        }
 
         public static string Build(ExecutedQueryContext ctx, OrchestrationContext context)
         {

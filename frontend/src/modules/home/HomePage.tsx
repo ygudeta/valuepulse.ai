@@ -7,6 +7,7 @@ import { PageWrapper } from "@elements/PageWrapper";
 import { ChatInput } from "@modules/aichats/ChatInput";
 import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
 import { ConversationList } from "@modules/aichats/ConversationList";
+import { ScheduledTasks } from "@modules/aichats/ScheduledTasks";
 import { SkeletonIntroduction } from "@elements/SkeletonIntroduction";
 import { PulseSidebar } from "@modules/home/PulseSidebar";
 import { ShareThread } from "@modules/home/ShareThread";
@@ -118,6 +119,13 @@ type Starter = { text: string; route: "product" | "enterprise" | "web" | "broadc
 export const HomePage: m.ClosureComponent = () => {
     // without PulseIQ (AI chat on data products) the start page is the product catalog (checked once the person is loaded)
     let routedAway = false;
+    // the "Open the task" link in a scheduled answer (/?scheduled=<key>) opens the person's Scheduled tasks
+    if (new URLSearchParams(location.search).has("scheduled")) {
+        const clean = new URL(location.href);
+        clean.searchParams.delete("scheduled");
+        history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+        setTimeout(() => $U.dialog.open(ScheduledTasks, {}), 600);
+    }
     const awayIfNoPulseIq = () => {
         if (routedAway || !($V.user.me as any)?.effective) return;
         if (!$U.auth.can($A.permissions.pulseiqAccess, $A.scopes.pulseiq) && $U.auth.can($A.permissions.productsList, $A.scopes.products)) {

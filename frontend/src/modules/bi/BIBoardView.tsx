@@ -96,6 +96,8 @@ export const SkeletonBIBoard: m.Component<{ header?: boolean }> = {
 export const BIBoardView: m.ClosureComponent = () => {
     let viewID = "",
         busy = false,
+        /** the last filter run failed: KPI cards offer a retry rather than show values for other filters */
+        failed = false,
         /** Present (story) mode: the board as slides, full screen */
         presenting = false,
         /** the live path's last load: Arrow from the database into DuckDB-WASM, drawn on the canvas */
@@ -199,6 +201,7 @@ export const BIBoardView: m.ClosureComponent = () => {
             liveMarks(marks, filterPayload); // a chip removed or cleared: its widget is no longer the source of a selection
             const seq = ++run.seq;
             busy = true;
+            failed = false;
             if (allLive(board)) {
                 // the database filters (pushdown), each widget streams its rows: no whole-board round trip
                 loadLive(seq).then((ok) => {
@@ -233,7 +236,7 @@ export const BIBoardView: m.ClosureComponent = () => {
                     if (seq != run.seq) return;
                     patchBoard(filtered);
                 })
-                .catch(() => seq == run.seq && $U.toast.open({ type: "error", message: $L.l104 }))
+                .catch(() => seq == run.seq && ((failed = true), $U.toast.open({ type: "error", message: $L.l104 })))
                 .finally(() => {
                     if (seq != run.seq) return;
                     busy = false;
@@ -246,6 +249,7 @@ export const BIBoardView: m.ClosureComponent = () => {
             Object.keys(unmapped).forEach((id) => delete unmapped[id]);
             run.seq++;
             busy = false;
+            failed = false;
             getFreshView();
         },
         /**
@@ -406,6 +410,7 @@ export const BIBoardView: m.ClosureComponent = () => {
                                         before: () => (busy = true),
                                         after: () => {
                                             busy = false;
+                                            failed = false;
                                             viewID = $U.random.id();
                                         },
                                     },
@@ -496,6 +501,9 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     {m(BIWidgetsGrid, {
                                         board,
                                         busy,
+                                        loading: !!live?.loading,
+                                        failed,
+                                        onRetry: runFilters,
                                         // a widget's "go to page" click action
                                         onPage: (id: string) => (showPage(id), (viewID = $U.random.id()), m.redraw()),
                                         page: resolvePage(board, activePage),

@@ -280,6 +280,12 @@ namespace Valuepulse.Backend.Agents.Tools
             if (chartMetrics.Single?.Count > 0)
                 chartMetrics.Single[0].Name = displayTitle;
 
+            // recent movement, when one was computed, on the same scale as the headline
+            var format = ViewBuilderHelper.ValueFormat(selectedCol, ctx.QueryResult.Output.Rows.Data, idx, displayTitle);
+            var headline = double.TryParse(Convert.ToString(val, System.Globalization.CultureInfo.InvariantCulture),
+                System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : double.NaN;
+            var compare = ViewBuilderHelper.ComparableTo(ViewBuilderHelper.AlignComparison(ctx.Comparison, headline, format), format);
+
             // 6. Return Component
             return new ChartComponent
             {
@@ -301,7 +307,8 @@ namespace Valuepulse.Backend.Agents.Tools
                     { "symbol", ctx.Directive?.Icon },
                     { "color", randomColor },
                     // how the value reads (a 0..1 rate is a percentage), like the view builder's KPI
-                    { "format", ViewBuilderHelper.ValueFormat(selectedCol, ctx.QueryResult.Output.Rows.Data, idx, displayTitle) }
+                    { "format", format },
+                    { "compare", compare }
                 }
             };
         }

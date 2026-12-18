@@ -174,6 +174,8 @@ export const loadBoard = async (
     board: any,
     filters: Record<string, any>,
     onWidget?: (w: any, stats: LiveStats) => void,
+    /** Filters left out of one widget's query (the widget a mark was clicked in stays unfiltered by its own selection). */
+    skip?: (w: any) => Array<string>,
 ): Promise<{ widgets: number; live: number; ms: number; rows: number; bytes: number }> => {
     const t0 = performance.now();
     const widgets = (board?.widgets ?? []).filter(isLive);
@@ -182,7 +184,9 @@ export const loadBoard = async (
         bytes = 0;
     await Promise.all(
         widgets.map(async (w: any) => {
-            const s = await loadWidget(board.id ?? board._key, w, filters).catch(() => null);
+            const left = skip?.(w) ?? [],
+                own = left.length ? Object.fromEntries(Object.entries(filters).filter(([id]) => !left.includes(id))) : filters;
+            const s = await loadWidget(board.id ?? board._key, w, own).catch(() => null);
             if (!s) return;
             live++;
             rows += s.rows;

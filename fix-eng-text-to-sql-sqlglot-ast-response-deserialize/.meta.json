@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/69", "title": "SQL parse responses fail to deserialize: 'ast' is not an object, so query-type detection always falls back and logs thousands of errors"}

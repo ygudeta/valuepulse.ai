@@ -3,10 +3,10 @@
  "failure": null,
  "appScreens": [
   "/approvals/sharing",
-  "/bi/50866482",
-  "/workiq/file/2bd88c96-2d53-4799-863a-2cc139308c21",
-  "/decisioniq/214/1e23d9d723aa4e79",
-  "/bi/50869763"
+  "/bi/50917564",
+  "/workiq/file/d5c8b30b-6c84-44be-ae63-f8f42c9b2fe4",
+  "/decisioniq/214/31a77e403bc6434e",
+  "/bi/50921042"
  ],
  "a11y": [
   {
@@ -16,7 +16,7 @@
    "passes": 9
   }
  ],
- "seconds": 32.1,
+ "seconds": 42.1,
  "steps": [
   "Open the app, signed in",
   "An MCP client creates a dashboard from a question; open it in the app",

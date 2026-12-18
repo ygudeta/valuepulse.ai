@@ -4,6 +4,7 @@ import * as Marked from "marked";
 import DOMPurify from "dompurify";
 import m from "mithril";
 import { valueColors } from "@modules/bi/BIEditColors";
+import { KpiCompare, KpiEmptyNote, KpiError, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
@@ -25,7 +26,7 @@ import { prepareChartView, tableCellText, widgetHtmlMarkup } from "@modules/bi/B
 const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
     view: ({
         attrs: {
-            widget: { name, grid },
+            widget: { name, grid, type },
         },
     }) => (
         <div class="grid-stack-item" gs-w={grid.w} gs-h={grid.h} gs-x={grid.x} gs-y={grid.y}>
@@ -39,7 +40,11 @@ const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
                         )}
                         <button class="vp:size-7 vp:skeleton"></button>
                     </div>
-                    <span class="vp:mt-3 vp:block vp:min-h-12 vp:grow vp:skeleton vp:rounded-lg" />
+                    {type == "kpi" ? (
+                        m(KpiSkeleton)
+                    ) : (
+                        <span class="vp:mt-3 vp:block vp:min-h-12 vp:grow vp:skeleton vp:rounded-lg" />
+                    )}
                 </div>
             </div>
         </div>
@@ -55,6 +60,11 @@ export interface BIWidgetsGrid {
     busy?: boolean;
     disabled?: boolean;
     skeleton?: boolean;
+    /** the board's queries are still running: a KPI with no saved value yet shows the skeleton */
+    loading?: boolean;
+    /** the last data run failed: KPI cards show the error with a retry instead of a value for other filters */
+    failed?: boolean;
+    onRetry?: () => void;
     className?: string;
     actions?: {
         add?: (widget: VPTypeBI.WidgetCompound) => void;
@@ -190,39 +200,23 @@ export const statusLine = (widget: VPTypeBI.WidgetCompound): string | null => {
     return `${marks} · ${rate ? $L.l1317 : $L.l1316} ${name} ${$U.number.formatted(value, measure?.format)}`;
 };
 
-/** Last N days vs the N before, as a business reader reads it: "▲ 2.1 pts vs previous 30 days" in good/bad colour. */
-const KpiCompare = (compare: any, format?: string) => {
-    const cur = Number(compare?.current),
-        prev = Number(compare?.previous);
-    if (!compare || isNaN(cur) || isNaN(prev)) return null;
-    // nothing in either window (a measure the dates don't reach): no comparison rather than "0.0% · Last 30 days: 0"
-    if (cur == 0 && prev == 0) return null;
-    const diff = cur - prev,
-        isPct = format == "percent" || format == "percent100",
-        relative = prev ? diff / Math.abs(prev) : 0,
-        flat = isPct ? Math.abs(format == "percent" ? diff * 100 : diff) < 0.05 : Math.abs(relative) < 0.005,
-        good = compare.betterWhen == "lower" ? diff < 0 : diff > 0,
-        text = isPct
-            ? `${Math.abs(format == "percent" ? diff * 100 : diff).toFixed(1)} pts`
-            : prev
-              ? `${Math.abs(relative * 100).toFixed(1)}%`
-              : `${$U.number.formatted(Math.abs(diff), format)}`;
-    return (
-        <small
-            data-kpi-compare={flat ? "flat" : good ? "good" : "bad"}
-            title={$L.l1089.replace("%d%", String(compare.asOf ?? "").slice(0, 10))}
-        >
-            <span>
-                {flat ? "▬" : diff > 0 ? "▲" : "▼"} {flat ? "0.0" + (isPct ? " pts" : "%") : text}{" "}
-                {$L.l1084.replace("%n%", String(compare.days ?? 30))}
-            </span>
-            <span data-kpi-recent>
-                {$L.l1085
-                    .replace("%n%", String(compare.days ?? 30))
-                    .replace("%v%", String($U.number.formatted(cur, format)))}
-            </span>
-        </small>
-    );
+/** The widget's comparison, with the "better when" the user set in the widget editor. */
+const kpiCompareOf = (widget: VPTypeBI.WidgetCompound) => {
+    const compare = (widget.option as any)?.compare;
+    return compare && widget.display?.better ? { ...compare, betterWhen: widget.display.better } : compare;
+};
+
+/** The card as one sentence for a screen reader: it says up or down only when the card shows that arrow. */
+export const widgetKpiSentence = (widget: VPTypeBI.WidgetCompound): string => {
+    const option = widget.option as any,
+        value = $U.number.kpi(option.value, effectiveFormat(option.format, widget.display, [Number(option.value)])),
+        word = (direction?: string) =>
+            direction == "up" ? $L.l6786.toLowerCase() : direction == "down" ? $L.l6787.toLowerCase() : "";
+    let change = "";
+    if (kpiMissing(option.value)) change = $L.l6788;
+    else if (!option.compare) change = word(option.trend);
+    else if (widget.display?.compare !== false) change = kpiChangeWords(kpiCompareOf(widget), option.format);
+    return $U.number.kpiSentence(widget.name, value, "", change);
 };
 
 /** Progress to the goal set in the widget editor: "92% of goal (85%)", green once reached (or under, for "lower"). */
@@ -408,7 +402,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
             );
             isModeView && gridInstance.setStatic(true);
         },
-        view: ({ attrs: { busy, active, disabled, className = "", empty, filters } }) => {
+        view: ({ attrs: { busy, active, disabled, className = "", empty, filters, loading, failed, onRetry } }) => {
             // the board's palette; entity -> colour slots are shared by every chart of the board
             colorStore.palette = board.palette;
             colorStore.fixed = valueColors(board);
@@ -463,6 +457,14 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                     negative: " vp:text-error",
                                 }[option.sign as string] || "";
                         }
+                        const hasQuery = !!((widget as any).query || (widget as any).queryTemplate),
+                            kpiState = !isKPI
+                                ? ""
+                                : widget._temp?.updating || busy || (loading && hasQuery && kpiMissing(option.value))
+                                  ? "loading"
+                                  : failed && hasQuery
+                                    ? "error"
+                                    : "";
                         isChart && prepareChartView(widget);
                         // a table's cells share one provenance, built once per render
                         let tableProv: VPTypeAIChats.Provenance | undefined;
@@ -494,7 +496,8 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                         <div
                                             data-widget-wrapper
                                             class={
-                                                widget._temp?.updating || busy
+                                                // a KPI shows the shared card skeleton instead of a greyed copy
+                                                !isKPI && (widget._temp?.updating || busy)
                                                     ? "vp:pointer-events-none vp:skeleton vp:grayscale"
                                                     : undefined
                                             }
@@ -552,20 +555,31 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                             {/** Widget Content */}
                                             <div data-widget-content>
                                                 {/** KPI */}
-                                                {isKPI && (
-                                                    <div data-widget-kpi>
-                                                        <div>
+                                                {kpiState == "loading" && m(KpiSkeleton)}
+                                                {kpiState == "error" && m(KpiError, { onretry: () => onRetry?.() })}
+                                                {isKPI && !kpiState && (
+                                                    <div
+                                                        data-widget-kpi
+                                                        data-kpi-card
+                                                        role="group"
+                                                        aria-label={widgetKpiSentence(widget)}
+                                                    >
+                                                        <div data-kpi-value>
                                                             {(() => {
-                                                                const shown = $U.number.formatted(
-                                                                    option.value,
+                                                                const shown = $U.number.kpi(
+                                                                    option.value as any,
                                                                     effectiveFormat(
                                                                         (option as any).format,
                                                                         widget.display,
                                                                         [Number(option.value)],
                                                                     ),
                                                                 );
-                                                                // hover, focus or tap: where this number comes from
-                                                                return widgetNumber(widget, board, String(shown), <b>{shown}</b>, widgetProvenance(widget, board, filters, !mayShowQuery(board, widget)));
+                                                                // hover, focus or tap: where this number comes from (a missing value has no source)
+                                                                return shown == "—" ? (
+                                                                    <b>{shown}</b>
+                                                                ) : (
+                                                                    widgetNumber(widget, board, shown, <b>{shown}</b>, widgetProvenance(widget, board, filters, !mayShowQuery(board, widget)))
+                                                                );
                                                             })()}
                                                             {/* a data-backed comparison replaces the model's guessed trend arrow */}
                                                             {!(option as any).compare &&
@@ -583,16 +597,9 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                 }[option.trend as string] ||
                                                                     "")}
                                                             {widget.display?.compare !== false &&
-                                                                KpiCompare(
-                                                                    (option as any).compare &&
-                                                                        (widget.display?.better
-                                                                            ? {
-                                                                                  ...(option as any).compare,
-                                                                                  betterWhen: widget.display.better,
-                                                                              }
-                                                                            : (option as any).compare),
-                                                                    (option as any).format,
-                                                                )}
+                                                                !kpiMissing(option.value) &&
+                                                                KpiCompare(kpiCompareOf(widget), (option as any).format)}
+                                                            {kpiMissing(option.value) && m(KpiEmptyNote)}
                                                             {KpiGoal(
                                                                 option.value,
                                                                 (option as any).format,
@@ -629,6 +636,10 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                       })
                                                                 : undefined,
                                                     })}
+                                                {/** Table with no rows: the same words as the answer */}
+                                                {isTable && (option as any)?.rows?.length === 0 && !loading && (
+                                                    <p data-chart-empty>{$L.l6788}</p>
+                                                )}
                                                 {/** Table */}
                                                 {isTable && (
                                                     <table class="vp:table-pin-cols vp:table-pin-rows vp:table vp:table-sm">

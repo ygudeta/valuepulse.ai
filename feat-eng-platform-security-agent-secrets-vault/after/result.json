@@ -3,9 +3,9 @@
  "failure": null,
  "appScreens": [
   "/access/secrets",
-  "/access/secrets/f32faf1d-0646-43f6-b2bd-66138a758def",
-  "/access/secrets/ff4c0631-44c9-48c5-a167-1879e08e40a2",
-  "/access/secrets/f4cf73b5-f5d5-40b6-b090-b9e2180be23d"
+  "/access/secrets/bf1e20b9-f5ed-459f-a469-b943794340cc",
+  "/access/secrets/df4c95a4-91d7-4fef-be9a-88f333a39c3a",
+  "/access/secrets/c9b827c9-a002-419b-9545-f0d8ad6aa12d"
  ],
  "a11y": [
   {
@@ -21,7 +21,7 @@
    "passes": 18
   }
  ],
- "seconds": 144.4,
+ "seconds": 143.4,
  "steps": [
   "Open Access management \u2192 Secrets",
   "Store a secret: the value is typed once; only people can be picked as owner",

@@ -8,6 +8,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
+import { OrgChatCard, openProfile } from "./CollabOrg";
 import { AgentReceipts } from "@elements/AgentReceipts";
 
 const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
@@ -1214,9 +1215,16 @@ export const CollabChat: m.ClosureComponent = () => {
                         <i class="vp:i-[solar--users-group-two-rounded-bold]" />
                     </span>
                 ) : (
-                    <span data-avatar style={`--h:${hue(msg.author)}`} data-presence={online(msg.userId)}>
-                        {face(msg.author, msg.image)}
-                    </span>
+                    <button
+                        type="button"
+                        data-profile-trigger
+                        aria-label={msg.author}
+                        onclick={(e: Event) => openProfile(msg.userId, e.currentTarget as Element)}
+                    >
+                        <span data-avatar style={`--h:${hue(msg.author)}`} data-presence={online(msg.userId)}>
+                            {face(msg.author, msg.image)}
+                        </span>
+                    </button>
                 )}
                 <div>
                     {msg.pinned && (
@@ -1226,7 +1234,13 @@ export const CollabChat: m.ClosureComponent = () => {
                     )}
                     {!grouped && (
                         <div data-msg-head>
-                            <b>{msg.author}</b>
+                            <button
+                                type="button"
+                                data-profile-trigger
+                                onclick={(e: Event) => openProfile(msg.userId, e.currentTarget as Element)}
+                            >
+                                <b>{msg.author}</b>
+                            </button>
                             <time title={at.toLocaleString()}>{clock(at)}</time>
                         </div>
                     )}
@@ -1244,12 +1258,15 @@ export const CollabChat: m.ClosureComponent = () => {
                             <small>{$L.l3305}</small>
                         </div>
                     ) : (
-                        msg.body && (
+                        msg.body &&
+                        (msg.body.trim() == "/orgchart" ? (
+                            m(OrgChatCard)
+                        ) : (
                             <p>
                                 {rich(msg.body)}
                                 {msg.editedAt && <small data-edited>{$L.l3306}</small>}
                             </p>
-                        )
+                        ))
                     )}
                     {prods.length > 0 && (
                         <div data-product-cards>{prods.map(([id, name]) => ProductCard(id, name))}</div>
@@ -1788,7 +1805,22 @@ export const CollabChat: m.ClosureComponent = () => {
                     <div>
                         <h3>
                             {c.channel.kind == "meeting" && <i class="vp:i-[solar--videocamera-linear]" />}
-                            {title}
+                            {c.channel.kind == "dm" && c.members.filter((x: any) => x.id != myId()).length == 1 ? (
+                                <button
+                                    type="button"
+                                    data-profile-trigger
+                                    onclick={(e: Event) =>
+                                        openProfile(
+                                            c.members.find((x: any) => x.id != myId())?.id ?? 0,
+                                            e.currentTarget as Element,
+                                        )
+                                    }
+                                >
+                                    {title}
+                                </button>
+                            ) : (
+                                title
+                            )}
                         </h3>
                         {c.channel.kind == "channel" ? (
                             <button
@@ -1848,14 +1880,21 @@ export const CollabChat: m.ClosureComponent = () => {
                             title={c.members.map((x: any) => `${x.name}${x.online ? " ●" : ""}`).join("\n")}
                         >
                             {c.members.slice(0, 3).map((x: any) => (
-                                <span
-                                    data-avatar
-                                    data-small
-                                    style={`--h:${hue(x.name ?? "")}`}
-                                    data-presence={!!x.online}
+                                <button
+                                    type="button"
+                                    data-profile-trigger
+                                    aria-label={x.name}
+                                    onclick={(e: Event) => openProfile(x.id, e.currentTarget as Element)}
                                 >
-                                    {face(x.name, x.image)}
-                                </span>
+                                    <span
+                                        data-avatar
+                                        data-small
+                                        style={`--h:${hue(x.name ?? "")}`}
+                                        data-presence={!!x.online}
+                                    >
+                                        {face(x.name, x.image)}
+                                    </span>
+                                </button>
                             ))}
                         </span>
                         <span

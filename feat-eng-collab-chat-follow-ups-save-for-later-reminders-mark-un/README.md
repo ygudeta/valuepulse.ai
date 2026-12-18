@@ -74,3 +74,7 @@ Screenshots:
 ![21-ana-received-due-message.png](after/21-ana-received-due-message.png)
 ![21-ana-removed-draft-with-reason.png](after/21-ana-removed-draft-with-reason.png)
 ![22-owner-scheduled-clean.png](after/22-owner-scheduled-clean.png)
+![30-remind-tomorrow-auckland.png](after/30-remind-tomorrow-auckland.png)
+![31-later-auckland.png](after/31-later-auckland.png)
+![32-draft-in-second-session.png](after/32-draft-in-second-session.png)
+![33-draft-gone-second-session.png](after/33-draft-gone-second-session.png)

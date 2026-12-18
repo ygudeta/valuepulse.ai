@@ -1,24 +1,28 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Valuepulse.Backend.Agents.Agents.Sql;
 using Valuepulse.Backend.Agents.Pipeline;
 using Valuepulse.Backend.Agents.Tools;
 using Valuepulse.Backend.Agents.Tools.Valuepulse.Backend.Agents.Tools;
 using ValuePulse.Backend.API.Hubs.Mapper;
 using ValuePulse.Backend.Connectors.SqLGlot;
+using ValuePulse.Backend.Models.DB;
 
 namespace ValuePulse.Backend.API.Hubs
 {
     /// <summary>
     /// "PulseIQ checks its own numbers": what the browser asks for once an answer is on screen (never part of making it).
+    /// The browser names the answer by the id the server gave it; the SQL it runs is the one the server kept for that
+    /// answer (<see cref="AnswerCheckRegistry"/>), never SQL sent by the browser. Every call checks again that the caller
+    /// may still use PulseIQ on the product and that the query reads only the product's tables and no protected column.
     /// </summary>
     public partial class SearchHub
     {
-        /// <summary>The most the check, and then the probing of readings, may each add after an answer is shown.</summary>
-        private static readonly TimeSpan AnswerCheckBudget = TimeSpan.FromSeconds(10);
+        /// <summary>The most the check and the probing of readings (run side by side) may add after an answer is shown.</summary>
+        private static readonly TimeSpan AnswerCheckBudget = TimeSpan.FromSeconds(3);
 
         /// <summary>
         /// The assumption chips of an answer, a second method for its number, and, when a ranking really has two readings
@@ -28,46 +32,57 @@ namespace ValuePulse.Backend.API.Hubs
         public async Task<AnswerCheckResponse> CheckAnswer(AnswerCheckRequest req)
         {
             var response = new AnswerCheckResponse();
-            if (string.IsNullOrWhiteSpace(req?.Sql) || req.ProductId <= 0) return response;
+            var services = Context.GetHttpContext()!.RequestServices;
+            var log = services.GetService<ILogger<SearchHub>>();
+            var clock = Stopwatch.StartNew();
             try
             {
-                var services = Context.GetHttpContext()!.RequestServices;
-                var (context, denied) = await AnswerCheckContextAsync(req.ProductId, services);
-                if (context?.Connection == null || denied != null || await AnswerCheckReadOnlyAsync(req.Sql, context.Connection.PlatformName, services) != null) return response;
+                var (entry, connection, _) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
+                if (entry == null || connection == null) return response;
+                var choiceKey = string.Join("|", (req!.Choices ?? new()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value));
+                // the same answer shown again (a redraw, the thread reopened) costs nothing
+                if (entry.Results.TryGetValue(choiceKey, out var cached) && cached is AnswerCheckResponse done) return done;
+
                 var exec = services.GetRequiredService<ToolRegistry>().GetAllTools().OfType<SqlExecutionTool>().FirstOrDefault();
                 if (exec == null) return response;
+                var sql = entry.Sql;
 
-                async Task<string?[]?> Row(string sql, CancellationToken ct)
+                async Task<string?[]?> Row(string q, CancellationToken ct)
                 {
                     ct.ThrowIfCancellationRequested();
-                    var run = exec.ExecuteAsync(new Dictionary<string, object> { { "sql", sql } }, context);
-                    var done = await Task.WhenAny(run, Task.Delay(Timeout.Infinite, ct));
-                    if (done != run) throw new OperationCanceledException(ct);
-                    var model = ((await run) as RichAgentResult)?.MainOutput is SqlGenerationResult g ? g.QueryResult : null;
+                    var run = exec.RunQueryAsync(connection, q, ct);
+                    var finished = await Task.WhenAny(run, Task.Delay(Timeout.Infinite, ct));
+                    if (finished != run) throw new OperationCanceledException(ct);
+                    var model = await run;
                     var first = model?.Success == true ? model.Output?.Rows?.Data?.FirstOrDefault() : null;
-                    if (first == null)
-                        services.GetService<ILogger<SearchHub>>()?.LogInformation("Answer check query returned no row ({Error})", model?.ErrorMessage);
-                    return first?.Select(v => v?.ToString()).ToArray();
+                    if (first == null) log?.LogInformation("Answer check query returned no row ({Error})", model?.ErrorMessage);
+                    return first?.Select(v => v is IFormattable f ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : v?.ToString()).ToArray();
                 }
-                async Task<double?[]?> Scalars(string sql, CancellationToken ct) =>
-                    (await Row(sql, ct))?.Select(v => double.TryParse(v?.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? (double?)d : null).ToArray();
+                async Task<double?[]?> Scalars(string q, CancellationToken ct) =>
+                    (await Row(q, ct))?.Select(v => double.TryParse(v?.Replace(",", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? (double?)d : null).ToArray();
 
                 // the chips are read from the SQL alone
-                response.Chips = AnswerAssumptions.Chips(req.Sql).Select(c => new AnswerChipDto
+                response.Chips = AnswerAssumptions.Chips(sql).Select(c => new AnswerChipDto
                 {
                     Id = c.Id, Kind = c.Kind, Label = c.Label, Value = c.Value, Editable = c.Editable,
                     Options = c.Options.Select(o => new AnswerChipOptionDto { Key = o.Key, Label = o.Label }).ToList(),
+                    Column = c.Column, Operator = c.Operator, Literal = c.Literal, Numeric = c.Numeric,
+                    Operators = c.Column == null ? new() : AnswerAssumptions.Operators.Where(o => !c.Numeric || !o.Contains("LIKE")).ToList(),
                 }).ToList();
-                if (SqlShape.Parse(req.Sql) is { } parsed && !string.IsNullOrWhiteSpace(parsed.GroupBy)) response.Term = AnswerAssumptions.Term(parsed);
+                if (SqlShape.Parse(sql) is { } parsed && !string.IsNullOrWhiteSpace(parsed.GroupBy)) response.Term = AnswerAssumptions.Term(parsed);
 
-                // one after the other (they share one connection), each within its own budget
-                var check = await AnswerCheck.RunAsync(req.Sql, Scalars, AnswerCheckBudget, Context.ConnectionAborted);
+                // the second method and the readings do not depend on each other: side by side, each within the budget
+                // (every query opens its own connection from the pool)
+                var checkTask = AnswerCheck.RunAsync(sql, Scalars, AnswerCheckBudget, Context.ConnectionAborted);
+                var readingsTask = AnswerAssumptions.ReadingsAsync(sql, Row, AnswerCheckBudget, Context.ConnectionAborted);
+                await Task.WhenAll(checkTask, readingsTask);
+                var check = await checkTask;
                 response.Check = new AnswerCheckDto
                 {
                     Status = check.Status, Reason = check.Reason, Method = check.Method, Answer = check.Answer, Second = check.Second,
                     Difference = check.Difference, Rows = check.Rows, DistinctRows = check.DistinctRows,
                 };
-                var readings = await AnswerAssumptions.ReadingsAsync(req.Sql, Row, AnswerCheckBudget, Context.ConnectionAborted);
+                var readings = await readingsTask;
                 if (readings != null && readings.Readings.Count >= 2)
                 {
                     var chosen = req.Choices != null && req.Choices.TryGetValue(readings.Term, out var key) ? readings.Readings.FirstOrDefault(r => r.Key == key) : null;
@@ -85,57 +100,91 @@ namespace ValuePulse.Backend.API.Hubs
                             }).ToList(),
                         };
                 }
+                // a skipped check may succeed next time: only a finished one is kept
+                if (check.Status != "skipped") entry.Results[choiceKey] = response;
+                log?.LogInformation("Answer check {Status} in {Ms} ms", check.Status, clock.ElapsedMilliseconds);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // the answer stands without a badge; never claim a check that did not run
-                Context.GetHttpContext()?.RequestServices.GetService<ILogger<SearchHub>>()?.LogWarning(ex, "Answer check failed");
+                log?.LogWarning(ex, "Answer check failed");
                 response.Check = null;
                 response.Ask = null;
             }
             return response;
         }
 
-        /// <summary>A chip edited by the reader: the answer's SQL with that one condition changed, to rerun (refused unless it stays read-only).</summary>
+        /// <summary>
+        /// A chip edited by the reader: the answer's own SQL with that one condition rebuilt on the server from the chip's
+        /// column, a listed comparison and the value (a number, or quoted text). Returns the SQL to rerun the answer with.
+        /// </summary>
         public async Task<AnswerCheckResponse> EditAnswerChip(AnswerCheckRequest req)
         {
             var response = new AnswerCheckResponse();
-            var edited = AnswerAssumptions.ApplyChip(req?.Sql, req?.OldCondition ?? "", req?.NewCondition ?? "");
-            if (edited == null) { response.Error = "That change can't be applied."; return response; }
             var services = Context.GetHttpContext()!.RequestServices;
-            if (!await AnswerCheckAllowedAsync(req!.ProductId, services)) { response.Error = "You don't have access to this data product."; return response; }
-            var platform = await _context.Products.AsNoTracking().Where(p => p.Id == req.ProductId).Select(p => p.Connection != null ? p.Connection.PlatformName : null).FirstOrDefaultAsync();
-            if (await AnswerCheckReadOnlyAsync(edited, platform, services) is { } notReadOnly) { response.Error = notReadOnly; return response; }
+            var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
+            if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
+            var (edited, error) = AnswerAssumptions.EditChip(entry.Sql, req!.ChipId, req.Operator, req.Value);
+            if (edited == null) { response.Error = error ?? "That change can't be applied."; return response; }
+            // the edit keeps the answer's tables and columns; checked again all the same (fail closed)
+            if (!AnswerProvenanceBuilder.MayShowQuery(edited, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId)))
+            { response.Error = "That change can't be applied."; return response; }
+            if (await AnswerCheckReadOnlyAsync(edited, connection.PlatformName, services) is { } notReadOnly) { response.Error = notReadOnly; return response; }
             response.EditedSql = edited;
             return response;
         }
 
-        /// <summary>The product is the caller's company's, and the caller may ask it questions.</summary>
-        private async Task<bool> AnswerCheckAllowedAsync(long productId, IServiceProvider services)
+        /// <summary>
+        /// The answer the caller names, only when: the id is one the server gave this same person (and company); they may
+        /// still use PulseIQ on its product; its SQL reads only that product's tables and no protected column (the same
+        /// rule that decides whether the answer's query is shown to them); it is read-only; and its connection is their
+        /// company's. Otherwise nothing, and nothing runs.
+        /// </summary>
+        private async Task<(AnswerCheckEntry? Entry, ConnectionDB? Connection, string? Denied)> AnswerCheckAuthorizeAsync(string? answerId, IServiceProvider services)
         {
-            if (!long.TryParse(Context.User?.FindFirstValue("company_id"), out var companyId) || companyId <= 0) return false;
-            if (!await _context.Products.AsNoTracking().AnyAsync(p => p.Id == productId && p.CompanyId == companyId)) return false;
-            var access = services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
-            return await access.HasProductPermissionAsync(productId, "productAIChat", Context.User!);
-        }
-
-        private async Task<(OrchestrationContext? Context, string? Denied)> AnswerCheckContextAsync(long productId, IServiceProvider services)
-        {
-            if (!await AnswerCheckAllowedAsync(productId, services)) return (null, "denied");
-            long.TryParse(Context.User?.FindFirstValue("company_id"), out var companyId);
+            if (!long.TryParse(Context.User?.FindFirstValue("company_id"), out var companyId) || companyId <= 0) return (null, null, "You don't have access to this data product.");
             long? userId = long.TryParse(Context.User?.FindFirstValue(ClaimTypes.NameIdentifier), out var u) ? u : null;
-            var request = new UserMessageRequest
-            {
-                // one session per person and product: its connection stays warm between answers
-                SessionId = $"check-{companyId}-{userId}-{productId}", ProductId = productId, TenantId = companyId, UserId = userId, Message = "Check answer",
-            };
-            return (await _sessionManager.GetActiveContextForRequestAsync(request, Context.ConnectionId), null);
+            var registry = AnswerCheckRegistry.Shared;
+            var entry = registry.Get(answerId, companyId, userId);
+            if (entry == null) return (null, null, null);
+            if (!await _context.Products.AsNoTracking().AnyAsync(p => p.Id == entry.ProductId && p.CompanyId == companyId)) return (null, null, "You don't have access to this data product.");
+            var access = services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+            if (!await access.HasProductPermissionAsync(entry.ProductId, "productAIChat", Context.User!)) return (null, null, "You don't have access to this data product.");
+            if (!AnswerProvenanceBuilder.MayShowQuery(entry.Sql, await AnswerCheckReadableAsync(entry.ProductId, companyId))) return (null, null, null);
+            if (await AnswerCheckReadOnlyAsync(entry.Sql, entry.Platform, services) != null) return (null, null, null);
+            var connection = await _context.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == entry.ConnectionId && c.CompanyId == companyId);
+            return (entry, connection, null);
         }
 
-        /// <summary>SQL sent by the browser only runs when it can't change anything (fail closed).</summary>
+        /// <summary>
+        /// The tables of the product (its own and, for a 360 product, its assets'), each with its protected columns
+        /// (confidential, restricted or personal), as the answer's query popover judges them.
+        /// </summary>
+        private async Task<IReadOnlyDictionary<string, IReadOnlyCollection<string>>> AnswerCheckReadableAsync(long productId, long companyId)
+        {
+            var readable = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
+            var product = await _context.Products.AsNoTracking().Where(p => p.Id == productId && p.CompanyId == companyId)
+                .Select(p => new { p.Id, p.Assets }).FirstOrDefaultAsync();
+            if (product == null) return readable;
+            var ids = (product.Assets ?? new List<long>()).Append(product.Id).Distinct().ToList();
+            var keys = (await _context.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && p.CompanyId == companyId).Select(p => p.RepositoryId).ToListAsync())
+                .Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? k[6..] : k!)
+                .Distinct(StringComparer.Ordinal).ToList();
+            if (keys.Count == 0) return readable;
+            foreach (var t in await ChatAnswerContextService.ColumnsOfAsync(_arangoGraphService, keys))
+            {
+                // a table with no column metadata can't be judged: not readable here
+                if (string.IsNullOrWhiteSpace(t.Name) || t.Columns == 0) continue;
+                var hidden = (t.Protected ?? new()).Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+                readable[t.Name] = readable.TryGetValue(t.Name, out var seen) ? seen.Concat(hidden).ToList() : hidden;
+            }
+            return readable;
+        }
+
+        /// <summary>The SQL only runs when it can't change anything (fail closed).</summary>
         private async Task<string?> AnswerCheckReadOnlyAsync(string? sql, string? platform, IServiceProvider services)
         {
-            if (string.IsNullOrWhiteSpace(sql)) return null;
+            if (string.IsNullOrWhiteSpace(sql)) return "Only read-only queries can run here.";
             try
             {
                 var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform ?? "") ?? "";

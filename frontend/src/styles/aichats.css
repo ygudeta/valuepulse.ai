@@ -619,8 +619,12 @@
         }
         [data-chip-editor] {
             @apply vp:mt-1 vp:flex vp:flex-wrap vp:items-center vp:gap-1.5;
-            input {
+            input,
+            select {
                 @apply vp:rounded-md vp:border vp:border-base-content/30 vp:bg-base-100 vp:px-2 vp:py-1;
+            }
+            [data-chip-column] {
+                @apply vp:font-mono vp:text-xs vp:opacity-80;
             }
             button {
                 @apply vp:cursor-pointer vp:rounded-md vp:border vp:border-base-content/20 vp:px-2 vp:py-1 vp:hover:border-primary;

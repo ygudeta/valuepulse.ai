@@ -690,7 +690,7 @@ const fixTextResponse = (text?: string) =>
                             </ul>
                         </div>
                         {context?.basis?.metric && m(AnswerBasis, { context })}
-                        {context?.provenance?.sql && context.productId && m(AnswerCheck, { context, action })}
+                        {context?.checkId && m(AnswerCheck, { context, action })}
                     </li>
                 );
             },

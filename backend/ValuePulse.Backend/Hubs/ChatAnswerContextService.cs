@@ -19,10 +19,12 @@ public sealed class ChatAnswerContextService
     private readonly DashboardBusinessContextService _business;
     private readonly ILogger<ChatAnswerContextService> _logger;
     private readonly ValuePulse.Backend.Repository.Graph.ArangoGraphService _arango;
+    private readonly AnswerCheckRegistry _checks;
 
     public ChatAnswerContextService(AppDbContext db, DashboardBusinessContextService business, ILogger<ChatAnswerContextService> logger,
         ValuePulse.Backend.Repository.Graph.ArangoGraphService arango)
     {
+        _checks = AnswerCheckRegistry.Shared;
         _arango = arango;
         _db = db;
         _business = business;
@@ -142,6 +144,15 @@ public sealed class ChatAnswerContextService
 
         try { answer.Provenance = BuildProvenance(answer, sql, k, context, usedKeys, definitions, columns); }
         catch (Exception ex) { _logger.LogInformation(ex, "Provenance for the answer could not be built"); }
+
+        // "PulseIQ checks its own numbers": the SQL stays here, the browser gets an id to ask for the checks by. Only an
+        // answer whose query the reader may see (not withheld for an owner-only table or a protected column) is checkable.
+        if (!string.IsNullOrWhiteSpace(answer.Provenance?.Sql) && !string.IsNullOrWhiteSpace(sql) && context.Connection != null && context.UserId is long checkUser)
+            answer.CheckId = _checks.Register(new AnswerCheckEntry
+            {
+                Sql = sql, CompanyId = context.TenantId, UserId = checkUser, ProductId = product.Id,
+                ConnectionId = context.Connection.Id, Platform = context.Connection.PlatformName,
+            });
 
         var model = DashboardTraceBuilder.Model(k, usedKeys, context.Datasets);
         if (model != null)

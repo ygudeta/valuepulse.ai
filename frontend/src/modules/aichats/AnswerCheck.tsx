@@ -6,6 +6,8 @@ import { answerCheckLink } from "@core/answerCheckLink";
  * chips), a "Which did you mean?" choice when a ranking really has two readings with different leaders, and a badge
  * saying whether a second method agrees ("Checked" / "Differs by X" with the reason). All of it comes from the hub's
  * CheckAnswer call, made after the answer is shown; if it fails or the connection is gone, nothing here appears.
+ * The browser names the answer by its checkId only: the SQL stays on the server, and a chip edit sends the chip's id,
+ * a comparison and a value (the server builds the condition).
  */
 
 type Chip = {
@@ -15,6 +17,12 @@ type Chip = {
     value: string;
     editable: boolean;
     options: Array<{ key: string; label: string }>;
+    /** editable period/filter chips: the column (fixed), its comparison and value, and the comparisons allowed */
+    column?: string;
+    operator?: string;
+    literal?: string;
+    numeric?: boolean;
+    operators?: Array<string>;
 };
 type Reading = { key: string; label: string; leader?: string; value?: string; sql: string; current: boolean };
 type Check = {
@@ -41,8 +49,19 @@ type CheckResponse = {
 
 /** What each thread (its conversation list) has chosen: ambiguity term → reading key. A new thread starts empty. */
 const choices = new WeakMap<object, Record<string, string>>();
-/** What each thread has edited in an assumption chip: "kind|label" → the new condition (and the one it replaced). A later edit overwrites it. */
-const chipEdits = new WeakMap<object, Record<string, { from: string; to: string }>>();
+/** What each thread has edited in an assumption chip: "kind|column" → the condition it replaced and the new comparison and value. A later edit overwrites it. */
+export type ChipEdit = { from: string; operator: string; value: string };
+const chipEdits = new WeakMap<object, Record<string, ChipEdit>>();
+export const editKey = (c: Pick<Chip, "kind" | "column" | "label">) => `${c.kind}|${c.column ?? c.label}`;
+/** the condition an edit makes, as the server writes it (only to tell whether an answer already has it) */
+export const editedCondition = (c: Pick<Chip, "column" | "numeric">, e: ChipEdit) =>
+    e.value ? `${c.column} ${e.operator} ${c.numeric ? e.value : `'${e.value.replace(/'/g, "''")}'`}` : "";
+/** A8: the chip of a later answer in the thread that still has a condition the thread already edited (to apply the edit again) */
+export const staleChip = <C extends Pick<Chip, "kind" | "column" | "label" | "value" | "editable" | "numeric">>(chips: Array<C>, edits: Record<string, ChipEdit>) =>
+    chips.find((c) => {
+        const e = c.editable && c.column ? edits[editKey(c)] : undefined;
+        return !!e && e.from == c.value && editedCondition(c, e) != c.value;
+    });
 /** answers already rerun for a remembered choice (never twice) */
 const rerun = new Set<string>();
 
@@ -72,32 +91,33 @@ export const AnswerCheck: m.ClosureComponent<{
         thread: object = document.body;
 
     const run = (attrs: { context: VPTypeAIChats.AnswerContext }) => {
-        const sql = attrs.context.provenance?.sql,
-            productId = attrs.context.productId,
+        const answerId = attrs.context.checkId,
             connection = answerCheckLink.connection;
-        if (!sql || !productId || !connection || asked == sql) return;
-        asked = sql;
+        if (!answerId || !connection || asked == answerId) return;
+        asked = answerId;
         connection
-            .invoke("CheckAnswer", { productId, sql, choices: choices.get(thread) ?? {} })
+            .invoke("CheckAnswer", { answerId, choices: choices.get(thread) ?? {} })
             .then((r: CheckResponse) => {
                 res = r;
                 announce = statusText(r?.check);
                 // the thread already chose a reading for this ranking, and this answer used another: rerun once with it
-                if (r?.rerunSql && !rerun.has(sql)) {
-                    rerun.add(sql);
+                if (r?.rerunSql && !rerun.has(answerId)) {
+                    rerun.add(answerId);
                     follow(`Rerun the previous question reading it as "${r.rerunLabel}" (your earlier choice in this thread). Use this SQL: ${r.rerunSql}`);
-                } else if (!rerun.has(sql)) {
+                } else if (!rerun.has(answerId)) {
                     // the thread already edited an assumption (e.g. the period) and this answer still has the old one: apply the edit once
                     const edits = chipEdits.get(thread) ?? {};
-                    const stale = (r?.chips ?? []).find((c) => c.editable && edits[`${c.kind}|${c.label}`]?.from == c.value && edits[`${c.kind}|${c.label}`].to != c.value);
+                    const stale = staleChip(r?.chips ?? [], edits);
                     if (stale) {
-                        const e = edits[`${stale.kind}|${stale.label}`];
-                        rerun.add(sql);
+                        const e = edits[editKey(stale)];
+                        rerun.add(answerId);
                         connection
-                            .invoke("EditAnswerChip", { productId, sql, oldCondition: stale.value, newCondition: e.to })
+                            .invoke("EditAnswerChip", { answerId, chipId: stale.id, operator: e.operator, value: e.value })
                             .then((x: CheckResponse) => {
                                 if (x?.editedSql)
-                                    follow(`Rerun the previous question with this assumption changed (your earlier edit in this thread): ${stale.label.toLowerCase()} "${stale.value}" becomes "${e.to || "(removed)"}". Use this SQL: ${x.editedSql}`);
+                                    follow(
+                                        `Rerun the previous question with this assumption changed (your earlier edit in this thread): ${stale.label.toLowerCase()} "${stale.value}" becomes "${editedCondition(stale, e) || "(removed)"}". Use this SQL: ${x.editedSql}`,
+                                    );
                             })
                             .catch(() => {});
                     }
@@ -120,15 +140,18 @@ export const AnswerCheck: m.ClosureComponent<{
         if (!r.current && was) follow(`Rerun the previous question reading it as "${r.label}". Use this SQL: ${r.sql}`);
     };
 
-    const editChip = async (chip: Chip, sql: string, productId: number) => {
-        const next = draft.trim();
-        if (next == chip.value) return (open = null);
+    let draftOp = "";
+    const editChip = async (chip: Chip, answerId: string) => {
+        const value = draft.trim(),
+            operator = draftOp || chip.operator || "=";
+        if (value == (chip.literal ?? "") && operator == chip.operator) return (open = null);
         try {
-            const r: CheckResponse = await answerCheckLink.connection.invoke("EditAnswerChip", { productId, sql, oldCondition: chip.value, newCondition: next });
+            const r: CheckResponse = await answerCheckLink.connection.invoke("EditAnswerChip", { answerId, chipId: chip.id, operator, value });
             if (r?.editedSql) {
                 open = null;
-                chipEdits.set(thread, { ...(chipEdits.get(thread) ?? {}), [`${chip.kind}|${chip.label}`]: { from: chip.value, to: next } });
-                follow(`Rerun the previous question with this assumption changed: ${chip.label.toLowerCase()} "${chip.value}" becomes "${next || "(removed)"}". Use this SQL: ${r.editedSql}`);
+                const e = { from: chip.value, operator, value };
+                chipEdits.set(thread, { ...(chipEdits.get(thread) ?? {}), [editKey(chip)]: e });
+                follow(`Rerun the previous question with this assumption changed: ${chip.label.toLowerCase()} "${chip.value}" becomes "${editedCondition(chip, e) || "(removed)"}". Use this SQL: ${r.editedSql}`);
             } else if (res) res = { ...res, error: r?.error ?? "That change can't be applied." };
         } catch {
             if (res) res = { ...res, error: "That change can't be applied." };
@@ -144,8 +167,7 @@ export const AnswerCheck: m.ClosureComponent<{
         onupdate: ({ attrs }) => run(attrs),
         view: ({ attrs }) => {
             send = attrs.action;
-            const sql = attrs.context.provenance?.sql ?? "",
-                productId = attrs.context.productId ?? 0,
+            const answerId = attrs.context.checkId ?? "",
                 chips = res?.chips ?? [],
                 check = res?.check && res.check.status != "none" ? res.check : null,
                 ask = res?.ask;
@@ -194,7 +216,8 @@ export const AnswerCheck: m.ClosureComponent<{
                                             onclick={() => {
                                                 if (!chip.editable) return;
                                                 open = isOpen ? null : chip.id;
-                                                draft = chip.value;
+                                                draft = chip.literal ?? "";
+                                                draftOp = chip.operator ?? "";
                                                 if (res) res = { ...res, error: undefined };
                                             }}
                                         >
@@ -224,13 +247,28 @@ export const AnswerCheck: m.ClosureComponent<{
                                                 data-chip-editor
                                                 onsubmit={(e: Event) => {
                                                     e.preventDefault();
-                                                    editChip(chip, sql, productId);
+                                                    editChip(chip, answerId);
                                                 }}
                                             >
+                                                <span data-chip-column>{chip.column}</span>
                                                 <label>
-                                                    <span class="vp:sr-only">Change {chip.label.toLowerCase()}</span>
+                                                    <span class="vp:sr-only">Comparison for {chip.column}</span>
+                                                    <select value={draftOp} onchange={(e: Event) => (draftOp = (e.target as HTMLSelectElement).value)}>
+                                                        {(chip.operators ?? []).map((o) => (
+                                                            <option value={o} selected={o == draftOp}>
+                                                                {o}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </label>
+                                                <label>
+                                                    <span class="vp:sr-only">
+                                                        New value for {chip.column}
+                                                        {chip.numeric ? " (a number; empty removes it)" : " (empty removes it)"}
+                                                    </span>
                                                     <input
                                                         type="text"
+                                                        inputmode={chip.numeric ? "decimal" : undefined}
                                                         value={draft}
                                                         oninput={(e: Event) => (draft = (e.target as HTMLInputElement).value)}
                                                         oncreate={({ dom }) => (dom as HTMLInputElement).focus()}

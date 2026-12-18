@@ -156,6 +156,13 @@ namespace Valuepulse.Backend.Agents.Tools
             return cell;
         }
 
+        /// <summary>
+        /// Just the query, on the given connection: no follow-up suggestions (a model call) and no change to a session's
+        /// state. For small server-built queries such as an answer's checks; the caller has already checked access.
+        /// </summary>
+        public Task<QueryModel> RunQueryAsync(ConnectionDB connection, string sql, CancellationToken cancellationToken) =>
+            ExecuteSqlAsync(connection, sql, SqlDialectMapper.MapPlatformToSqlDialectString(connection.PlatformName), cancellationToken);
+
         private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken)
         {
             // the same page size on every engine: without it each connector uses its own default (MySQL 20 rows,

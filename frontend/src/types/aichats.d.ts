@@ -313,6 +313,8 @@ declare global {
             };
             /** Where the answer's numbers came from (built on the server, no model call); the number popover reads it */
             provenance?: VPTypeAIChats.Provenance;
+            /** The id the answer's checks are asked for by (its SQL stays on the server); absent when it can't be checked */
+            checkId?: string;
             /** What the answer measures and assumes, and how much of the entity it covers */
             basis?: {
                 metric?: string;

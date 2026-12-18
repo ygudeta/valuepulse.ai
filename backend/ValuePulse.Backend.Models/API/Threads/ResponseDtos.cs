@@ -544,6 +544,8 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("basis")] public AnswerBasisDto? Basis { get; set; }
         /// <summary>Source, filters, definition and row count behind the answer's numbers (the number popover reads this).</summary>
         [JsonPropertyName("provenance")] public AnswerProvenanceDto? Provenance { get; set; }
+        /// <summary>The id the answer's checks are asked for by (its SQL stays on the server); null when it can't be checked.</summary>
+        [JsonPropertyName("checkId")] public string? CheckId { get; set; }
         /// <summary>Trace stages, each {title, stage}; stage carries the PulseBI trace fields (stage, summary, ...).</summary>
         [JsonPropertyName("stages")] public List<AnswerStage> Stages { get; set; } = new();
         /// <summary>Set only when "Certified sources only" was on for this answer (null otherwise: nothing changes in Reasoning).</summary>
@@ -608,16 +610,19 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("certification")] public string? Certification { get; set; }
     }
 
-    /// <summary>What the browser sends after an answer is shown: its SQL, the product, and the thread's earlier choices.</summary>
+    /// <summary>
+    /// What the browser sends after an answer is shown: which answer (the id the server gave it, never its SQL) and the
+    /// thread's earlier choices. For a chip edit: the chip's id, the comparison and the new value; the server builds the
+    /// condition from those parts over the SQL it kept for that answer.
+    /// </summary>
     public class AnswerCheckRequest
     {
-        [JsonPropertyName("productId")] public long ProductId { get; set; }
-        [JsonPropertyName("sql")] public string? Sql { get; set; }
+        [JsonPropertyName("answerId")] public string? AnswerId { get; set; }
         /// <summary>The thread's remembered choices: ambiguity term → reading key.</summary>
         [JsonPropertyName("choices")] public Dictionary<string, string>? Choices { get; set; }
-        /// <summary>chip edit: the condition to replace and what to replace it with (rerun only).</summary>
-        [JsonPropertyName("oldCondition")] public string? OldCondition { get; set; }
-        [JsonPropertyName("newCondition")] public string? NewCondition { get; set; }
+        [JsonPropertyName("chipId")] public string? ChipId { get; set; }
+        [JsonPropertyName("operator")] public string? Operator { get; set; }
+        [JsonPropertyName("value")] public string? Value { get; set; }
     }
 
     /// <summary>Check, chips and (when the question really has two readings) the choices: all arrive after the answer, never before it.</summary>
@@ -658,6 +663,12 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("value")] public string Value { get; set; } = "";
         [JsonPropertyName("editable")] public bool Editable { get; set; }
         [JsonPropertyName("options")] public List<AnswerChipOptionDto> Options { get; set; } = new();
+        /// <summary>For an editable period/filter chip: the column (fixed), its comparison, the value and the comparisons allowed.</summary>
+        [JsonPropertyName("column")] public string? Column { get; set; }
+        [JsonPropertyName("operator")] public string? Operator { get; set; }
+        [JsonPropertyName("literal")] public string? Literal { get; set; }
+        [JsonPropertyName("numeric")] public bool Numeric { get; set; }
+        [JsonPropertyName("operators")] public List<string> Operators { get; set; } = new();
     }
 
     public class AnswerChipOptionDto

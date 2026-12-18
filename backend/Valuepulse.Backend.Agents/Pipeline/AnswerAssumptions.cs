@@ -14,6 +14,13 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public string Value { get; set; } = "";
         public bool Editable { get; set; }
         public List<ReadingOption> Options { get; set; } = new();
+        /// <summary>For an editable period or filter chip: its column, comparison and value, read from the SQL. An edit changes
+        /// only the comparison (one of <see cref="AnswerAssumptions.Operators"/>) and the value; the column stays.</summary>
+        public string? Column { get; set; }
+        public string? Operator { get; set; }
+        public string? Literal { get; set; }
+        /// <summary>The value is a number (an edit must be one too); otherwise it is text, written as a quoted SQL string.</summary>
+        public bool Numeric { get; set; }
     }
 
     public sealed class ReadingOption
@@ -61,10 +68,17 @@ namespace Valuepulse.Backend.Agents.Pipeline
             var shape = SqlShape.Parse(sql);
             if (shape == null) return chips;
             var n = 0;
+            // a WHERE with a top-level OR can't be changed one condition at a time: its chips are shown, not edited
+            var hasOr = !string.IsNullOrWhiteSpace(shape.Where) && Regex.IsMatch(SqlShape.Mask(shape.Where!), @"\bOR\b", RegexOptions.IgnoreCase);
             foreach (var cond in Conditions(shape))
             {
                 var period = DateWord.IsMatch(cond);
-                chips.Add(new AssumptionChip { Id = $"c{n++}", Kind = period ? "period" : "filter", Label = period ? "Period" : "Filter", Value = cond, Editable = true });
+                var simple = hasOr ? null : Comparison(cond);
+                chips.Add(new AssumptionChip
+                {
+                    Id = $"c{n++}", Kind = period ? "period" : "filter", Label = period ? "Period" : "Filter", Value = cond, Editable = simple != null,
+                    Column = simple?.Column, Operator = simple?.Operator, Literal = simple?.Literal, Numeric = simple?.Numeric ?? false,
+                });
             }
             var agg = AnswerCheck.AggregateOf(shape);
             if (agg != null)
@@ -91,7 +105,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
             newCondition = (newCondition ?? "").Trim();
             // one plain condition: no statement break, comment or second statement
             if (newCondition.Length > 300 || Regex.IsMatch(newCondition, @";|--|/\*|\*/")) return null;
-            var parts = SqlShape.SplitTopLevel(shape.Where!, @"\bAND\b");
+            var parts = ConditionParts(shape.Where!);
             var at = parts.FindIndex(p => string.Equals(p.Trim(), oldCondition.Trim(), StringComparison.OrdinalIgnoreCase));
             if (at < 0) return null;
             if (newCondition.Length == 0) parts.RemoveAt(at); else parts[at] = newCondition;
@@ -104,12 +118,98 @@ namespace Valuepulse.Backend.Agents.Pipeline
             return where.Length == 0 ? head + tail : $"{head} WHERE {where}{tail}";
         }
 
+        /// <summary>The comparisons a chip edit may use.</summary>
+        public static readonly IReadOnlyList<string> Operators = new[] { "=", "<>", "<", "<=", ">", ">=", "LIKE", "NOT LIKE" };
+
+        private static readonly Regex SimpleComparison = new(
+            @"^(?<col>(?:[A-Za-z_][A-Za-z0-9_]*|""[A-Za-z0-9_ ]+""|`[A-Za-z0-9_ ]+`)(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|""[A-Za-z0-9_ ]+""|`[A-Za-z0-9_ ]+`)){0,2})\s*(?<op>=|<>|!=|<=|>=|<|>|NOT\s+LIKE|LIKE)\s*(?<val>-?\d{1,18}(?:\.\d{1,12})?|'(?:[^'\\]|'')*')$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex Number = new(@"^-?\d{1,18}(?:\.\d{1,12})?$", RegexOptions.Compiled);
+
+        /// <summary>"column op value" with a plain number or quoted text as the value; null for anything else (no chip edit).</summary>
+        public static (string Column, string Operator, string Literal, bool Numeric)? Comparison(string condition)
+        {
+            var m = SimpleComparison.Match((condition ?? "").Trim());
+            if (!m.Success) return null;
+            var op = Regex.Replace(m.Groups["op"].Value.ToUpperInvariant(), @"\s+", " ");
+            if (op == "!=") op = "<>";
+            var val = m.Groups["val"].Value;
+            var numeric = !val.StartsWith('\'');
+            return (m.Groups["col"].Value, op, numeric ? val : val[1..^1].Replace("''", "'"), numeric);
+        }
+
+        /// <summary>
+        /// A chip edited by the reader, built on the server from structured parts: the chip (by id) of the answer's own SQL
+        /// gives the column; the comparison must be one of <see cref="Operators"/>; the value is a plain number when the
+        /// chip's value is a number, otherwise a quoted SQL string with its quotes doubled (no backslashes, no control
+        /// characters). An empty value removes the condition. Nothing the reader types becomes SQL syntax.
+        /// </summary>
+        public static (string? Sql, string? Error) EditChip(string? sql, string? chipId, string? op, string? value)
+        {
+            var shape = SqlShape.Parse(sql);
+            if (shape == null || string.IsNullOrWhiteSpace(shape.Where)) return (null, "That change can't be applied.");
+            var chip = Chips(sql).FirstOrDefault(c => c.Id == chipId && c.Kind is "period" or "filter");
+            if (chip == null || !chip.Editable || chip.Column == null) return (null, "That assumption can't be changed here.");
+            value = (value ?? "").Trim();
+            string? condition = null;
+            if (value.Length > 0)
+            {
+                var o = Regex.Replace((op ?? chip.Operator ?? "").Trim().ToUpperInvariant(), @"\s+", " ");
+                if (o == "!=") o = "<>";
+                if (!Operators.Contains(o)) return (null, "Choose one of the listed comparisons.");
+                string literal;
+                if (chip.Numeric)
+                {
+                    if (!Number.IsMatch(value)) return (null, "Enter a number.");
+                    if (o is "LIKE" or "NOT LIKE") return (null, "Choose one of the listed comparisons.");
+                    literal = value;
+                }
+                else
+                {
+                    if (value.Length > 200 || value.Any(char.IsControl) || value.Contains('\\')) return (null, "Enter a plain value (up to 200 characters, no backslashes).");
+                    literal = "'" + value.Replace("'", "''") + "'";
+                }
+                condition = $"{chip.Column} {o} {literal}";
+            }
+            var parts = ConditionParts(shape.Where!);
+            var at = parts.FindIndex(p => string.Equals(p.Trim(), chip.Value.Trim(), StringComparison.Ordinal));
+            if (at < 0) return (null, "That change can't be applied.");
+            if (condition == null) parts.RemoveAt(at); else parts[at] = condition;
+            return (WithWhere(sql!, parts), null);
+        }
+
+        /// <summary>The SQL with its WHERE made of these conditions (none: no WHERE).</summary>
+        private static string WithWhere(string sql, List<string> parts)
+        {
+            var where = string.Join(" AND ", parts);
+            var text = sql.Trim().TrimEnd(';');
+            var w = Regex.Match(SqlShape.Mask(text), @"\bWHERE\b", RegexOptions.IgnoreCase);
+            var after = Regex.Match(SqlShape.Mask(text)[(w.Index + 5)..], @"\b(GROUP\s+BY|HAVING|ORDER\s+BY|LIMIT)\b", RegexOptions.IgnoreCase);
+            var tail = after.Success ? " " + text[(w.Index + 5 + after.Index)..] : "";
+            var head = text[..w.Index].TrimEnd();
+            return where.Length == 0 ? head + tail : $"{head} WHERE {where}{tail}";
+        }
+
+        /// <summary>The top-level AND-ed conditions of a WHERE; "x BETWEEN a AND b" stays one condition.</summary>
+        public static List<string> ConditionParts(string where)
+        {
+            var raw = SqlShape.SplitTopLevel(where, @"\bAND\b");
+            var parts = new List<string>();
+            foreach (var p in raw)
+            {
+                if (parts.Count > 0 && Regex.IsMatch(SqlShape.Mask(parts[^1]), @"\bBETWEEN\b(?!.*\bAND\b)", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                    parts[^1] = parts[^1] + " AND " + p;
+                else parts.Add(p);
+            }
+            return parts;
+        }
+
         public static string Term(SqlShape shape) => "rank:" + string.Join(",", AnswerCheck.GroupColumns(shape).Select(Short)).ToLowerInvariant();
 
         private static string Short(string col) => col.Split('.').Last().Trim('"', '`', ' ');
 
         private static IEnumerable<string> Conditions(SqlShape shape) =>
-            string.IsNullOrWhiteSpace(shape.Where) ? Enumerable.Empty<string>() : SqlShape.SplitTopLevel(shape.Where!, @"\bAND\b");
+            string.IsNullOrWhiteSpace(shape.Where) ? Enumerable.Empty<string>() : ConditionParts(shape.Where!);
 
         private static string Describe(SqlShape shape, AnswerCheck.Aggregate agg)
         {
@@ -173,13 +273,18 @@ namespace Valuepulse.Backend.Agents.Pipeline
                     var alt = WithMeasure(sql!, shape, agg, a.Expression);
                     if (alt != null) candidates.Add((a.Key, a.Label, alt));
                 }
-                foreach (var (key, label, candidateSql) in candidates)
+                // every reading is one small query; they do not depend on each other, so they run together within one budget
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(budget);
+                var probes = candidates.Select(c =>
+                    query(Regex.Replace(c.Sql.Trim().TrimEnd(';'), @"\bLIMIT\s+\d+\s*(OFFSET\s+\d+)?\s*$", "", RegexOptions.IgnoreCase).TrimEnd() + " LIMIT 1", cts.Token)).ToList();
+                var all = Task.WhenAll(probes);
+                if (await Task.WhenAny(all, Task.Delay(Timeout.Infinite, cts.Token)) != all) throw new OperationCanceledException(cts.Token);
+                var rows = await all;
+                for (var i = 0; i < candidates.Count; i++)
                 {
-                    var one = Regex.Replace(candidateSql.Trim().TrimEnd(';'), @"\bLIMIT\s+\d+\s*(OFFSET\s+\d+)?\s*$", "", RegexOptions.IgnoreCase).TrimEnd() + " LIMIT 1";
-                    // the budget is per probe: each reading is one small query
-                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    cts.CancelAfter(budget);
-                    var row = await query(one, cts.Token);
+                    var (key, label, candidateSql) = candidates[i];
+                    var row = rows[i];
                     // a failed probe leaves the reading out: never ask on a guess
                     if (row == null || row.Length <= Math.Max(dimIndex, agg.Index)) continue;
                     result.Readings.Add(new AnswerReading { Key = key, Label = label, Sql = candidateSql, Leader = row[dimIndex], Value = row[agg.Index], Current = key == Current });

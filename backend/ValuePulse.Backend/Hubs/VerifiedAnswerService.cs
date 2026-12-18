@@ -91,9 +91,19 @@ public class VerifiedAnswerService
     public virtual Task SetStatusAsync(string key, string status, string? note) =>
         _graph.UpsertVertexAsync(Collection, key, new Dictionary<string, object?> { { "status", status }, { "statusNote", note }, { "lastCheckedAt", DateTime.UtcNow } });
 
+    /// <summary>
+    /// Adds one to the stored use count in a single server-side update. The count is read and written inside the same query under
+    /// an exclusive collection lock, so concurrent asks each add exactly one (never a stale snapshot + 1 that overwrites another).
+    /// </summary>
+    public const string CountUseAql =
+        "FOR v IN @@c FILTER v._key == @key UPDATE v WITH { useCount: (v.useCount || 0) + 1 } IN @@c OPTIONS { exclusive: true } RETURN NEW.useCount";
+
     /// <summary>Counts one served verified answer.</summary>
-    public async Task CountUseAsync(VerifiedAnswerDoc doc) =>
-        await _graph.UpsertVertexAsync(Collection, doc.Key!, new Dictionary<string, object> { { "useCount", doc.UseCount + 1 } });
+    public virtual async Task CountUseAsync(VerifiedAnswerDoc doc)
+    {
+        if (string.IsNullOrEmpty(doc.Key)) return;
+        await _graph.QueryAsync<long>(CountUseAql, new Dictionary<string, object> { { "@c", Collection }, { "key", doc.Key } });
+    }
 
     /// <summary>Verified entries of a product that match (or nearly match) the question. Only entries that are not in Needs review count.</summary>
     public async Task<(VerifiedAnswerDoc? Hit, VerifiedAnswerDoc? Near)> FindAsync(long companyId, long productId, string question)

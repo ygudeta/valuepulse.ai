@@ -50,7 +50,7 @@ namespace Valuepulse.Backend.Agents.Tools
             _suggestionTool = suggestionTool;
         }
 
-        public async Task<object> ExecuteAsync(Dictionary<string, object> parameters, OrchestrationContext context)
+        public virtual async Task<object> ExecuteAsync(Dictionary<string, object> parameters, OrchestrationContext context)
         {
             var sql = parameters["sql"].ToString();
             var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection.PlatformName);

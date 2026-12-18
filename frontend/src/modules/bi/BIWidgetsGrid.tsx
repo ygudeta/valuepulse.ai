@@ -766,28 +766,41 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                 <tr
                                                                     data-mark={sel.length ? (on ? "selected" : "dim") : undefined}
                                                                     {...(clickable
-                                                                        ? {
-                                                                              tabindex: 0,
-                                                                              role: "button",
-                                                                              "data-pickable": "",
-                                                                              "aria-pressed": on ? "true" : "false",
-                                                                              "aria-label": `${picks.map((p) => `${p.displayName || p.dimension}: ${p.value}`).join(", ")}, ${on ? $L.l6921 : $L.l6922}`,
-                                                                              onclick: act,
-                                                                              onkeydown: (e: KeyboardEvent) => {
-                                                                                  if (e.key == "Escape") return onClear?.(widget);
-                                                                                  if (e.key == "Enter" || e.key == " ") {
-                                                                                      e.preventDefault();
-                                                                                      e.stopPropagation();
-                                                                                      keepFocus = markKey(widget, picks);
-                                                                                      act(e);
-                                                                                  }
-                                                                              },
-                                                                              oncreate: ({ dom }: { dom: Element }) =>
-                                                                                  regainFocus(dom, markKey(widget, picks)),
-                                                                          }
+                                                                        ? { "data-pickable": "", onclick: act }
                                                                         : {})}
                                                                 >
-                                                                    <th>{index + 1}</th>
+                                                                    <th>
+                                                                        {clickable ? (
+                                                                            // the keyboard stop is a real button (a row may not be interactive itself);
+                                                                            // its name starts with the visible number and then reads the displayed cells
+                                                                            <button
+                                                                                type="button"
+                                                                                class="vp:cursor-pointer"
+                                                                                aria-pressed={on ? "true" : "false"}
+                                                                                aria-label={`${index + 1}: ${row
+                                                                                    .map((cell, c) =>
+                                                                                        tableCellText(
+                                                                                            cell,
+                                                                                            option?.columns?.[c] ?? "",
+                                                                                            (option?.rows ?? []).map((r) => r[c]),
+                                                                                        ),
+                                                                                    )
+                                                                                    .join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
+                                                                                onkeydown={(e: KeyboardEvent) => {
+                                                                                    if (e.key == "Escape") return onClear?.(widget);
+                                                                                    // Enter / Space click the button, the click reaches the row
+                                                                                    if (e.key == "Enter" || e.key == " ") keepFocus = markKey(widget, picks);
+                                                                                }}
+                                                                                oncreate={({ dom }: { dom: Element }) =>
+                                                                                    regainFocus(dom, markKey(widget, picks))
+                                                                                }
+                                                                            >
+                                                                                {index + 1}
+                                                                            </button>
+                                                                        ) : (
+                                                                            index + 1
+                                                                        )}
+                                                                    </th>
                                                                     {row.map((cell, c) => (
                                                                         <td
                                                                             data-num={

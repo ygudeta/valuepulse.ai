@@ -6093,5 +6093,6 @@ export const $L = {
     l6923: "Marks of %name%. Enter or Space filters the board, Ctrl or Cmd+Enter adds to the selection, Escape clears it.",
     l6924: "Not filtered by %filter%",
     l6925: "Selected: %filter%",
+    l6926: "The board is still updating. Please wait a moment and select again.",
     l12900:"AI agents are managed under Access management →",
 };

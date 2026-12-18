@@ -254,7 +254,12 @@ export const BIBoardView: m.ClosureComponent = () => {
          */
         pick = (widget: VPTypeBI.WidgetCompound, clicked: ChartPick | Array<ChartPick>, additive = false) => {
             const board = biboardState.data as any;
-            if (!board || busy) return;
+            if (!board) return;
+            if (busy) {
+                // never silently ignored: say so (the toast is announced to screen readers)
+                $U.toast.open({ type: "info", message: $L.l6926 });
+                return;
+            }
             const list = Array.isArray(clicked) ? clicked : [clicked],
                 results = list.map((p) => resolvePick(board, activePage, p, widget)),
                 found = results.filter(isResolved);
@@ -284,7 +289,8 @@ export const BIBoardView: m.ClosureComponent = () => {
         },
         clearWidgetSelection = (widget: VPTypeBI.WidgetCompound) => {
             const ids = skippedFor(marks, String(widget.id)).filter((id) => hasValues(filterPayload[id]));
-            if (!ids.length || busy) return;
+            if (!ids.length) return;
+            if (busy) return void $U.toast.open({ type: "info", message: $L.l6926 });
             ids.forEach((id) => (filterPayload[id] = []));
             runFilters();
         },

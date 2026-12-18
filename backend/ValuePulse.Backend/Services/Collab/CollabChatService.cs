@@ -199,6 +199,7 @@ public class CollabChatService
     {
         var c = await VisibleAsync(companyId, userId, channelId, ct);
         if (c.Kind == "dm") throw new CollabException(400, "You can't leave a direct message.");
+        if (c.Kind == "meeting" && c.CreatedBy == userId) throw new CollabException(400, "You can't leave the chat of a meeting you organize.");
         var me = await _db.CollabChannelMembers.FirstOrDefaultAsync(m => m.ChannelId == channelId && m.UserId == userId, ct);
         if (me != null)
         {

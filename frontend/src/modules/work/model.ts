@@ -27,6 +27,28 @@ export type Item = {
     members?: Array<Who> | null;
     coverFileId?: string | null;
     decision?: string | null;
+    startDate?: string | null;
+    effortHours?: number | null;
+    repeat?: string | null;
+    parent?: { id: string; key: string; title: string } | null;
+    /** Direct subtasks, done over total. */
+    subtasks?: { done: number; total: number } | null;
+    /** Set while something it waits on is open (or was rejected). */
+    waiting?: { on: Array<string>; rejected: Array<string> } | null;
+    /** Other projects that show this item, besides its home project. */
+    otherProjects?: Array<{ id: string; name: string; key: string }>;
+};
+export type Clash = { blockerId: string; blockerKey: string; blockerDue: string; dependentKey: string; dependentStart: string };
+export type ShiftLine = {
+    id: string;
+    key: string;
+    title: string;
+    owner?: Who | null;
+    oldStart?: string | null;
+    oldDue?: string | null;
+    newStart?: string | null;
+    newDue?: string | null;
+    canChange: boolean;
 };
 export type Reaction = { emoji: string; count: number; mine: boolean; names: Array<string> };
 export type InboxEntry = { id: string; kind: string; text: string; at: string; read: boolean; archived: boolean; actor?: Who | null; item?: Item | null };
@@ -65,7 +87,20 @@ export type Answer = {
 };
 export type Link = { id: string; kind: string; title: string; url?: string | null; targetId?: string | null };
 export type Comment = { id: string; author?: Who | null; text: string; createdAt: string; reactions?: Array<Reaction> };
-export type Detail = { item: Item; links: Array<Link>; comments: Array<Comment>; canEdit: boolean; canComment: boolean; following?: boolean; canDecide?: boolean };
+export type Detail = {
+    item: Item;
+    links: Array<Link>;
+    comments: Array<Comment>;
+    canEdit: boolean;
+    canComment: boolean;
+    following?: boolean;
+    canDecide?: boolean;
+    subtasks?: Array<Item>;
+    blockedBy?: Array<Item>;
+    blocking?: Array<Item>;
+    clashes?: Array<Clash>;
+    decided?: { by?: Who | null; at: string } | null;
+};
 export type Event = {
     id: string;
     at: string;
@@ -83,7 +118,9 @@ export type Event = {
 
 export const STATUSES = ["Backlog", "InProgress", "InReview", "Done"];
 export const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
-export const TYPES = ["Task", "Bug", "Feature", "Chore", "Epic", "Approval"];
+export const TYPES = ["Task", "Bug", "Feature", "Chore", "Epic", "Approval", "Milestone"];
+export const REPEATS = ["None", "Daily", "Weekly", "Monthly"];
+/** Attachments have their own "Attach file" section, so they are not offered here. */
 export const LINK_KINDS = ["PullRequest", "Commit", "Evidence", "CollabThread", "WorkDocument", "Cover"];
 
 /** Quick filters: the URL parameter, which is also the server's, and its name on the chip. */
@@ -123,6 +160,7 @@ const LABELS: Record<string, string> = {
     Evidence: "Evidence video",
     CollabThread: "CollabIQ thread",
     WorkDocument: "WorkIQ document",
+    Attachment: "WorkIQ file",
     session: "signed in",
     token: "access token",
     "agent-credential": "agent credential",
@@ -131,7 +169,7 @@ export const label = (v?: string | null) => (v ? (LABELS[v] ?? v) : "");
 
 /** Where a link leads inside the app, or its https address. */
 export const linkHref = (l: Link) =>
-    l.kind === "CollabThread" ? (l.targetId ? `/collab/chat?c=${l.targetId}` : "") : l.kind === "WorkDocument" ? (l.targetId ? `/workiq/file/${l.targetId}` : "") : (l.url ?? "");
+    l.kind === "CollabThread" ? (l.targetId ? `/collab/chat?c=${l.targetId}` : "") : l.kind === "WorkDocument" || l.kind === "Attachment" ? (l.targetId ? `/workiq/file/${l.targetId}` : "") : (l.url ?? "");
 
 const article = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 

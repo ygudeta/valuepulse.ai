@@ -53,6 +53,63 @@ public sealed partial class WorkTrackerService
         return row;
     }
 
+    private sealed record Plan(DateTime? Start, decimal? Effort, string? Repeat, long? ParentId);
+
+    /// <summary>The start, effort, repeat and parent an item will have, checked. Nothing is changed.</summary>
+    private async Task<Plan> PlanAsync(WorkActor a, WorkItemScheduleDb? current, ItemInput input, string type, DateTime? due, long projectId, long? itemId, CancellationToken ct)
+    {
+        var start = input.StartDate == null ? current?.StartDate : Date(input.StartDate, "start date");
+        var effort = input.ClearEffort == true ? null : input.EffortHours != null ? Effort(input.EffortHours) : current?.EffortHours;
+        var repeat = input.Repeat == null ? current?.Repeat : Repeating(input.Repeat);
+        var parent = current?.ParentId;
+        if (input.ParentId != null && (input.ParentId > 0 ? input.ParentId : null) != current?.ParentId)
+        {
+            parent = null;
+            if (input.ParentId > 0)
+            {
+                var row = await ParentAsync(a, input.ParentId.Value, projectId, itemId, ct);
+                await NeedChangeAsync(a, row, "item.subtask", ct);
+                parent = row.Id;
+            }
+        }
+        CheckSchedule(type, start, due, effort, repeat);
+        return new(start, effort, repeat, parent);
+    }
+
+    private void ApplyPlan(WorkActor a, long itemId, WorkItemScheduleDb? current, Plan plan)
+    {
+        var row = current ?? NewSchedule(a.CompanyId, itemId);
+        (row.StartDate, row.EffortHours, row.Repeat, row.ParentId) = (plan.Start, plan.Effort, plan.Repeat, plan.ParentId);
+    }
+
+    /// <summary>A new item's schedule, with the history lines of what it was made with. The caller saves.</summary>
+    private async Task CreatedPlanAsync(WorkActor a, WorkItemDb item, Plan plan, CancellationToken ct)
+    {
+        if (plan.Start == null && plan.Effort == null && plan.Repeat == null && plan.ParentId == null) return;
+        ApplyPlan(a, item.Id, null, plan);
+        if (plan.Start != null) Event(a, "field", item.Id, item.ProjectId, "start date", null, Day(plan.Start));
+        if (plan.Effort != null) Event(a, "field", item.Id, item.ProjectId, "effort", null, Hours(plan.Effort));
+        if (plan.Repeat != null) Event(a, "field", item.Id, item.ProjectId, "repeat", null, plan.Repeat);
+        if (plan.ParentId is long parentId && await _db.WorkItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == parentId, ct) is { } parent)
+        {
+            Event(a, "field", item.Id, item.ProjectId, "parent", null, await KeyAsync(parent, ct));
+            Event(a, "field", parent.Id, parent.ProjectId, "subtask", null, item.Title);
+        }
+    }
+
+    /// <summary>History and undo records for what an update changed in the schedule. The caller saves.</summary>
+    private async Task RecordPlanAsync(WorkActor a, WorkItemDb item, WorkItemScheduleDb? current, Plan plan,
+        Action<WorkItemEventDb?, string, string?, string?> undoable, Func<string, string, string?, string?, WorkItemEventDb?> changed, CancellationToken ct)
+    {
+        undoable(changed("field", "start date", Day(current?.StartDate), Day(plan.Start)), "start date", Day(current?.StartDate), Day(plan.Start));
+        undoable(changed("field", "effort", Hours(current?.EffortHours), Hours(plan.Effort)), "effort", Hours(current?.EffortHours), Hours(plan.Effort));
+        undoable(changed("field", "repeat", current?.Repeat ?? "None", plan.Repeat ?? "None"), "repeat", current?.Repeat ?? "None", plan.Repeat ?? "None");
+        if (plan.ParentId == current?.ParentId) return;
+        async Task<string?> Key(long? id) => id is long v && await _db.WorkItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == v, ct) is { } row ? await KeyAsync(row, ct) : null;
+        undoable(changed("field", "parent", await Key(current?.ParentId), await Key(plan.ParentId)), "parent",
+            current?.ParentId?.ToString(CultureInfo.InvariantCulture), plan.ParentId?.ToString(CultureInfo.InvariantCulture));
+    }
+
     // ------------------------------------------------------------------ subtasks
 
     /// <summary>Child to parent, for items that still exist: deleting a parent leaves its subtasks on their own.</summary>
@@ -464,7 +521,12 @@ public sealed partial class WorkTrackerService
         var finished = item.Status == "Done" && statusWas != "Done";
         if (finished)
         {
-            await RepeatAsync(a, item, ct);
+            // in one transaction: if two people finish it at once, the loser's copy is rolled back
+            await AtomicAsync(async () =>
+            {
+                await RepeatAsync(a, await ItemAsync(a, item.Id, ct), ct);
+                return true;
+            }, ct);
             await NotifyReadyAsync(a, item, ct);
         }
         var clashes = new List<(WorkItemDb, WorkItemDb)>();

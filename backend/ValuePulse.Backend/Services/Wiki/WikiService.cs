@@ -85,6 +85,8 @@ public sealed class WikiService
         var s = new HtmlSanitizer();
         s.AllowedAttributes.Add("data-type"); s.AllowedAttributes.Add("data-callout"); s.AllowedAttributes.Add("data-checked");
         s.AllowedAttributes.Add("colspan"); s.AllowedAttributes.Add("rowspan");
+        // live data blocks keep only their source reference and display type (data-live-block, data-table, data-product, data-display, data-title)
+        foreach (var a in new[] { "data-live-block", "data-table", "data-product", "data-display", "data-title" }) s.AllowedAttributes.Add(a);
         s.AllowedSchemes.Add("mailto");
         return s;
     }

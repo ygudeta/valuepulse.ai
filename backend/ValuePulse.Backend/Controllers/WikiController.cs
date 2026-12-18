@@ -68,6 +68,25 @@ public class WikiController : ControllerBase
         await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, page.Id, page.ContentHtml, ct);
         return page;
     });
+    /// <summary>
+    /// A data block's current result, run as the person asking (never cached, never another person's rows). No grant gives
+    /// status "no-access" with no rows. Reading the wiki is the only gate on the route; the data has its own guards.
+    /// </summary>
+    [HttpPost("data-block")]
+    public Task<ActionResult> DataBlock([FromBody] WikiDataBlockPayload p, CancellationToken ct) => Run(async () =>
+    {
+        try
+        {
+            var sp = HttpContext.RequestServices;
+            var repo = sp.GetRequiredService<ValuePulse.Backend.Services.RepositoryService>();
+            return await WikiDataBlocks.RunAsync(sp.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>(), sp.GetRequiredService<IResourceAccessEvaluator>(),
+                sp.GetRequiredService<ITableAccessGuard>(), repo.ReadTableRowsAsync, repo.TableExistsAsync, User, _user.CompanyId, p, ct);
+        }
+        catch (Exception ex) when (ex is not WorkIqException && ex is not OperationCanceledException)
+        {
+            return (object)new { status = "error", message = "The data could not be loaded right now. Try again." };
+        }
+    });
     /// <summary>What a page was built from (products the viewer may see).</summary>
     [HttpGet("pages/{id:long}/sources")] public Task<ActionResult> PageSources(long id, CancellationToken ct) => Run(async () =>
     {

@@ -3331,6 +3331,33 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("WorkChanges");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkDependencyDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("BlockerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "BlockerId");
+
+                    b.HasIndex("ItemId", "BlockerId")
+                        .IsUnique();
+
+                    b.ToTable("WorkDependencies");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkFollowDb", b =>
                 {
                     b.Property<long>("Id")
@@ -4198,6 +4225,75 @@ namespace ValuePulse.Backend.API.Migrations
                     b.HasIndex("ItemId");
 
                     b.ToTable("WorkItemLinks");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemProjectDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ProjectId");
+
+                    b.HasIndex("ItemId", "ProjectId")
+                        .IsUnique();
+
+                    b.ToTable("WorkItemProjects");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemScheduleDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("EffortHours")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("numeric(7,2)");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Repeat")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long?>("RepeatedAsId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "ParentId");
+
+                    b.ToTable("WorkItemSchedules");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkNotificationDb", b =>

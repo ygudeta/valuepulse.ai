@@ -112,17 +112,36 @@ public sealed partial class WorkTrackerService
     /// Runs writes that need more than one save (a new row's id goes into its history) in one transaction. The delegate
     /// may run again after a transient database error, so it must add its own rows and load what it changes.
     /// </summary>
-    private async Task<T> AtomicAsync<T>(Func<Task<T>> write, CancellationToken ct)
+    private async Task<T> AtomicAsync<T>(Func<Task<T>> write, CancellationToken ct, bool serializable = false)
     {
         if (!_db.Database.IsRelational()) return await write(); // the in-memory test database has no transactions
         return await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             _db.ChangeTracker.Clear();
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            await using var tx = serializable
+                ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct)
+                : await _db.Database.BeginTransactionAsync(ct);
             var result = await write();
             await tx.CommitAsync(ct);
             return result;
         });
+    }
+
+    /// <summary>Gives a new item the project's next number and saves it, retrying if someone else took that number.</summary>
+    private async Task AddNumberedAsync(WorkProjectDb project, WorkItemDb item, double? rank, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            item.Number = ++project.LastNumber;
+            item.Rank = rank ?? item.Number;
+            _db.WorkItems.Add(item);
+            try { await _db.SaveChangesAsync(ct); return; }
+            catch (DbUpdateConcurrencyException) when (attempt < 4)
+            {
+                _db.Entry(item).State = EntityState.Detached;
+                await _db.Entry(project).ReloadAsync(ct);
+            }
+        }
     }
 
     /// <summary>The access audit entry: ids and field names only, never comment text, descriptions or credentials.</summary>

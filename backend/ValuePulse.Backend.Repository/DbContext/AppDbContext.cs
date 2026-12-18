@@ -165,6 +165,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
         public DbSet<AgentLessonDb> AgentLessons { get; set; }
+        public DbSet<ExplorerSavedSetDb> ExplorerSavedSets { get; set; }
+        public DbSet<ExplorerSavedSetShareDb> ExplorerSavedSetShares { get; set; }
 
 
 
@@ -173,6 +175,22 @@ namespace ValuePulse.Backend.Repository
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<ExplorerSavedSetDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.EntityId).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<ExplorerSavedSetShareDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<ExplorerSavedSetDb>().WithMany().HasForeignKey(x => x.SavedSetId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.SavedSetId, x.UserId }).IsUnique();
+                e.HasIndex(x => x.UserId);
+            });
 
             var jsonOptions = new JsonSerializerOptions
             {

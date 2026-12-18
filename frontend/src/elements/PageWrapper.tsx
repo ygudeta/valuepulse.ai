@@ -18,6 +18,7 @@ import { SupportVisitBanner } from "@modules/access/SupportAccessSection";
 import { mcpPending } from "@modules/access/mcpPending";
 import { helpHref, helpPageFor } from "@modules/help/helpDocs";
 import { approvalsWaiting } from "@modules/approvals/ApprovalsPage";
+import { NotificationBell } from "@modules/notifications/NotificationBell";
 
 /** The Efficiency page is still an empty placeholder: keep it out of the settings menu until it has content */
 const EFFICIENCY_READY = false;
@@ -384,6 +385,8 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                     approvalsWaiting() > 0 &&
                                         m("span", { class: "vp:badge vp:badge-sm vp:badge-primary", "data-approvals-count": true }, approvalsWaiting()),
                                 )}
+                                {/** Notifications: what needs this person, in one place */}
+                                {m(NotificationBell)}
                                 {/** Theme */}
                                 {m(FloatingPopper, {
                                     options: { placement: "bottom-end", trigger: "hover" },

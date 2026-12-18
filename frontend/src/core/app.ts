@@ -23,6 +23,7 @@ import { ExplorerPage } from "@modules/explorer/ExplorerPage";
 import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
 import { AccessManagementPage } from "@modules/access/AccessManagementPage";
 import { ApprovalsPage } from "@modules/approvals/ApprovalsPage";
+import { NotificationsPage } from "@modules/notifications/NotificationsPage";
 import { CompanyUpdate } from "@modules/company/CompanyUpdate";
 import { WorkflowsList } from "@modules/workflows/WorkflowsList";
 import { EfficiencyPage } from "@modules/efficiency/EfficiencyPage";
@@ -83,6 +84,7 @@ m.route(document.body, routes.home, {
     [routes.approvalsitem]: resolve(ApprovalsPage, "Approvals"),
     /** The short API reference of the agent tool set (MCP and REST), generated from the endpoint's own catalogue */
     "/developers/agent-tools": resolve(AgentToolsReferencePage, "Agent tools"),
+    [routes.notifications]: resolve(NotificationsPage, "Notifications"),
     [routes.access]: resolve(AccessManagementPage, $L.l4395),
     [routes.accesssection]: resolve(AccessManagementPage, $L.l4395),
     [routes.accessitem]: resolve(AccessManagementPage, $L.l4395),

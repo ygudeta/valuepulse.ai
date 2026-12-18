@@ -80,8 +80,8 @@ public class AgentToolService
             if (args.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined)) throw Invalid("arguments must be an object.");
             object value = name switch
             {
-                "search_glossary" => await SearchGlossaryAsync(args, detail, ct),
-                "search_kpis" => await SearchKpisAsync(args, detail, ct),
+                "search_glossary" => await SearchGlossaryAsync(args, user, detail, ct),
+                "search_kpis" => await SearchKpisAsync(args, user, detail, ct),
                 "get_lineage" => await LineageAsync(args, user, detail, ct),
                 "get_certification" => await CertificationAsync(args, user, detail, ct),
                 "run_query" => await RunQueryAsync(args, user, detail, ct),
@@ -107,6 +107,15 @@ public class AgentToolService
         {
             var code = e.Status == 403 ? "not_permitted" : e.Status == 404 ? "not_found" : "invalid_input";
             return new AgentToolOutcome(null, code, e.Message, Detail(code, detail));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // anything unexpected (SQL engine error, no connection, store failure): a coded failure the agent can read, still audited; no internals leak
+            return new AgentToolOutcome(null, "failed", "The tool could not complete this call. Nothing was changed. Check the arguments and try again.", Detail("failed", detail));
         }
     }
 
@@ -150,10 +159,22 @@ public class AgentToolService
     protected virtual async Task<Models.Graph.BoardVertex?> LoadBoardAsync(string key)
         => await Svc<ArangoGraphService>().GetBoardByIdAsync($"Board/{key}");
 
-    private async Task<object> SearchGlossaryAsync(JsonElement a, List<string> detail, CancellationToken ct)
+    /// <summary>A KPI hit is shown only when its table is the table of a product in the caller's company and the caller may read that table's description.</summary>
+    protected virtual async Task<bool> KpiTableAllowedAsync(string tableKey, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var key = tableKey.StartsWith("Table/") ? tableKey[6..] : tableKey;
+        if (key.Length == 0) return false;
+        var full = "Table/" + key;
+        var mine = await _db.Products.AsNoTracking().AnyAsync(p => p.CompanyId == _me.CompanyId && p.Status != "deleted" && (p.RepositoryId == key || p.RepositoryId == full), ct);
+        if (!mine) return false;
+        return await Svc<ITableAccessGuard>().DenyReasonAsync(key, "repositoryDetailsRead", user, ct) == null;
+    }
+
+    private async Task<object> SearchGlossaryAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
         var query = Required(a, "query");
         if (query.Trim().Length < 2) throw Invalid("query needs at least 2 characters.");
+        if (!JwtScopeClaims.HasScope(user, "products", "productsList")) throw Denied("This agent's role cannot list data products, so it cannot search glossaries.");
         var found = await SearchAsync(query, ct);
         var ids = found.Groups.Where(g => g.Key == "products").SelectMany(g => g.Hits).Select(h => long.TryParse(h.Id, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
         var products = await _db.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && p.CompanyId == _me.CompanyId).ToListAsync(ct);
@@ -163,6 +184,8 @@ public class AgentToolService
         {
             var p = products.FirstOrDefault(x => x.Id == id);
             if (p == null || string.IsNullOrWhiteSpace(p.Glossary)) continue;
+            // only products this role can find, as on the screens
+            if (!await _access.HasProductPermissionAsync(id, "productsList", user, ct) && !await _access.HasProductPermissionAsync(id, "productDetailsRead", user, ct)) continue;
             var lines = p.Glossary.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && terms.Any(t => l.Contains(t, StringComparison.OrdinalIgnoreCase)))
                 .Take(3).Select(l => l.Length > 300 ? l[..300] + "…" : l).ToList();
             if (lines.Count == 0) continue;
@@ -182,12 +205,20 @@ public class AgentToolService
         public string? Tested { get; set; }
     }
 
-    private async Task<object> SearchKpisAsync(JsonElement a, List<string> detail, CancellationToken ct)
+    private async Task<object> SearchKpisAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
         var query = Required(a, "query");
         if (query.Trim().Length < 2) throw Invalid("query needs at least 2 characters.");
+        if (!JwtScopeClaims.HasScope(user, "repositories", "repositoryDetailsRead")) throw Denied("This agent's role cannot read table details, so it cannot search KPIs.");
         var found = await SearchAsync(query, ct);
-        var hits = found.Groups.Where(g => g.Key == "kpis").SelectMany(g => g.Hits).Take(Limit(a, 20, 10)).ToList();
+        // keep only KPIs on tables of this company that this caller may describe (checked before any formula is read)
+        var hits = new List<ValuePulse.Backend.API.Service.EverythingHit>();
+        var limit = Limit(a, 20, 10);
+        foreach (var h in found.Groups.Where(g => g.Key == "kpis").SelectMany(g => g.Hits))
+        {
+            if (hits.Count >= limit) break;
+            if (await KpiTableAllowedAsync(h.Id ?? "", user, ct)) hits.Add(h);
+        }
         // a hit's id is its table's key: the formula is read by table and name, for the KPIs this person was already shown
         var formulas = new Dictionary<(string Table, string Title), KpiRow>();
         if (hits.Count > 0)

@@ -50,11 +50,15 @@ public class AgentToolsSearchTests
         public EverythingResults Found = new();
         public Models.Graph.BoardVertex? Board;
         public Tools(AppDbContext db, IServiceProvider sp, Gate gate) : base(db, gate, sp, new Ctx()) { }
-        protected override Task<EverythingResults> SearchAsync(string query, CancellationToken ct) => Task.FromResult(Found);
+        public HashSet<string> AllowedTables = new() { "T1" };
+        protected override Task<bool> KpiTableAllowedAsync(string tableKey, ClaimsPrincipal user, CancellationToken ct) => Task.FromResult(AllowedTables.Contains(tableKey));
+        public bool Boom;
+        protected override Task<EverythingResults> SearchAsync(string query, CancellationToken ct) => Boom ? throw new InvalidOperationException("boom") : Task.FromResult(Found);
         protected override Task<Models.Graph.BoardVertex?> LoadBoardAsync(string key) => Task.FromResult(Board);
     }
 
-    private static readonly ClaimsPrincipal Agent = new(new ClaimsIdentity(new[] { new Claim("scope", "products:productsList") }, "test"));
+    private static readonly ClaimsPrincipal Agent = new(new ClaimsIdentity(new[] { new Claim("scope", "products:productsList"), new Claim("scope", "repositories:repositoryDetailsRead") }, "test"));
+    private static readonly ClaimsPrincipal NoScopes = new(new ClaimsIdentity(new Claim[0], "test"));
 
     private static async Task<(Tools Tools, Gate Gate, long Mine, long Theirs)> MakeAsync()
     {
@@ -116,6 +120,41 @@ public class AgentToolsSearchTests
         r.Ok.Should().BeTrue();
         JsonSerializer.Serialize(r.Value).Should().Contain("Net revenue").And.Contain("sales after returns");
         r.Detail.Should().Be("code=ok · hits 1");
+    }
+
+    [Theory]
+    [InlineData("search_glossary")]
+    [InlineData("search_kpis")]
+    public async Task Search_tools_are_refused_without_the_role_scope(string tool)
+    {
+        var (tools, _, _, _) = await MakeAsync();
+        var r = await tools.CallAsync(tool, JsonSerializer.SerializeToElement(new { query = "revenue" }), NoScopes, default);
+        r.Ok.Should().BeFalse();
+        r.Code.Should().Be("not_permitted");
+        r.Result.Should().Be("denied");
+    }
+
+    [Fact]
+    public async Task Kpi_search_leaves_out_tables_of_another_company_or_not_readable()
+    {
+        var (tools, _, _, _) = await MakeAsync();
+        tools.AllowedTables.Clear();
+        var r = await Call(tools, "search_kpis", new { query = "revenue" });
+        r.Ok.Should().BeTrue();
+        JsonSerializer.Serialize(r.Value).Should().NotContain("Net revenue");
+        r.Detail.Should().Be("code=ok · hits 0");
+    }
+
+    [Fact]
+    public async Task An_unexpected_failure_comes_back_as_a_coded_failed_outcome()
+    {
+        var (tools, _, _, _) = await MakeAsync();
+        tools.Boom = true;
+        var r = await Call(tools, "search_glossary", new { query = "revenue" });
+        r.Ok.Should().BeFalse();
+        r.Code.Should().Be("failed");
+        r.Result.Should().Be("failed");
+        r.Message.Should().NotContain("boom");
     }
 
     [Fact]

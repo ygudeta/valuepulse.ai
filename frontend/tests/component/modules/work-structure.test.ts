@@ -45,7 +45,7 @@ describe("Work phase 2 on the board and in the item panel", () => {
                     item: blocker, canEdit: true, canComment: true, comments: [],
                     links: [{ id: "9", kind: "Attachment", title: "Restricted file", targetId: null, url: null }],
                     subtasks: [{ ...base, id: "4", key: "AIF-4", title: "factory-test step", type: "Task", status: "Done" }],
-                    blockedBy: [], blocking: [dependent, milestone],
+                    blockedBy: [{ ...base, id: "5", key: "AIF-5", title: "factory-test earlier", type: "Task", status: "Done" }], blocking: [dependent, milestone],
                     clashes: [{ blockerId: "1", blockerKey: "AIF-1", blockerDue: "2027-03-08", dependentKey: "AIF-2", dependentStart: "2027-03-06" }],
                 });
             return Promise.resolve({ total: 3, items: [blocker, dependent, milestone] });
@@ -74,6 +74,7 @@ describe("Work phase 2 on the board and in the item panel", () => {
         const panel = page.querySelector("[data-panel]")!;
         expect(panel.querySelector("[data-subtasks] [data-related='AIF-4']")).not.toBeNull();
         expect(panel.querySelectorAll("[data-blocking] [data-related]").length).toBe(2);
+        expect(panel.querySelector("[data-blocked-by] [data-related='AIF-5'] button[aria-label='Remove dependency on AIF-5']")).not.toBeNull();
         expect(panel.querySelector("[data-clash]")?.textContent).toContain("AIF-2 starts");
         const file = panel.querySelector("[data-attachment]")!;
         expect(file.textContent).toContain("Restricted file");

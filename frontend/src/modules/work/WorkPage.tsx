@@ -903,7 +903,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
     );
 
     // ---------------------------------------------------------------- structure: subtasks, dependencies, projects, files
-    const openRow = (x: Item) => (
+    const openRow = (x: Item, extra?: m.Children) => (
         <li key={x.id} data-related={x.key}>
             <button type="button" onclick={() => openItem(x)} aria-label={`Open ${x.key} ${x.title}`}>
                 {kindMark(x)} {x.key} {x.title}
@@ -913,6 +913,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             </span>
             {avatar(x.assignee)}
             {x.dueDate && <small>due {shortDay(x.dueDate)}</small>}
+            {extra}
         </li>
     );
 
@@ -927,7 +928,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                     </p>
                 )}
                 {i.subtasks ? <p data-subtask-count>{i.subtasks.done}/{i.subtasks.total} done</p> : <p data-muted>No subtasks.</p>}
-                <ul>{(d.subtasks ?? []).map(openRow)}</ul>
+                <ul>{(d.subtasks ?? []).map((x) => openRow(x))}</ul>
                 {d.canEdit && (
                     <form
                         data-add-subtask
@@ -1008,13 +1009,13 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                 <h4>Blocked by</h4>
                 {d.blockedBy?.length ? (
                     <ul data-blocked-by>
-                        {d.blockedBy.map((x) => [openRow(x), d.canEdit && remove(x)])}
+                        {d.blockedBy.map((x) => openRow(x, d.canEdit && remove(x)))}
                     </ul>
                 ) : (
                     <p data-muted>Waits on nothing.</p>
                 )}
                 <h4>Blocking</h4>
-                {d.blocking?.length ? <ul data-blocking>{d.blocking.map(openRow)}</ul> : <p data-muted>Blocks nothing.</p>}
+                {d.blocking?.length ? <ul data-blocking>{d.blocking.map((x) => openRow(x))}</ul> : <p data-muted>Blocks nothing.</p>}
                 {d.canEdit && d.blocking?.length ? button("Shift them too", () => previewShift(i), { "data-shift-open": true }) : null}
                 {shiftSection(d)}
                 {d.canEdit && (

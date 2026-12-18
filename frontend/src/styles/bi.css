@@ -1359,22 +1359,35 @@ tr[data-mark="selected"] > th:first-child {
     @apply vp:shadow-[inset_3px_0_0_var(--color-primary)];
 }
 
-/* visually hidden until a mark button takes focus, then a strip under the chart */
+/* visually hidden until a mark button takes focus; then it floats over the top of the chart (its own surface, no layout
+   shift): inside the chart area, so it never covers the widget title above or the status line (footer) below */
+[data-widget-content]:has(> [data-mark-strip]) {
+    @apply vp:relative;
+}
+
 [data-mark-strip] {
     @apply vp:absolute vp:size-px vp:overflow-hidden vp:p-0;
     clip-path: inset(50%);
 
     &:focus-within {
-        /* floats over the top of the widget (no layout shift, footer text stays readable) with its own surface */
-        @apply vp:absolute vp:inset-x-1 vp:top-1 vp:z-20 vp:flex vp:size-auto vp:max-h-24 vp:flex-wrap vp:gap-1 vp:overflow-auto vp:rounded-box vp:border vp:border-primary/40 vp:bg-base-100 vp:p-1.5 vp:shadow-lg;
+        @apply vp:absolute vp:inset-x-0 vp:top-0 vp:z-20 vp:flex vp:size-auto vp:max-h-[45%] vp:flex-wrap vp:gap-1.5 vp:overflow-auto vp:rounded-box vp:border vp:border-primary/40 vp:bg-base-100 vp:p-2 vp:shadow-lg;
         clip-path: none;
     }
 
     & > button {
-        @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-2 vp:py-0.5 vp:text-xs vp:focus-visible:outline-2 vp:focus-visible:outline-offset-2 vp:focus-visible:outline-primary vp:focus-visible:ring-2 vp:focus-visible:ring-primary/30;
+        @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-2 vp:py-0.5 vp:text-xs;
 
         &[aria-pressed="true"] {
             @apply vp:border-primary vp:bg-primary/12 vp:font-semibold;
+        }
+
+        /* focus ring: a thick primary outline with a light halo, clear on any chart colour (WCAG 2.4.7 / 2.4.11) */
+        &:focus,
+        &:focus-visible {
+            @apply vp:border-primary vp:bg-primary vp:text-primary-content;
+            outline: 3px solid var(--color-primary);
+            outline-offset: 2px;
+            box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-primary) 25%, transparent);
         }
     }
 }

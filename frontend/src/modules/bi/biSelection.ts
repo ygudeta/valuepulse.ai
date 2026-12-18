@@ -214,3 +214,94 @@ export const clickFilters = (widget: any): boolean => {
     const type = widget?.display?.action?.type;
     return !type || type == "filter";
 };
+
+/** What a click on a mark does: Filter board (the default, also for unknown or missing settings), Go to page, Open link, Off. */
+export type MarkAction = "filter" | "page" | "url" | "none";
+
+export const markAction = (widget: any): MarkAction => {
+    const type = widget?.display?.action?.type;
+    if (!type || type == "filter") return "filter";
+    return type == "page" || type == "url" ? type : "none";
+};
+
+/**
+ * Whether a chart lists its marks as keyboard buttons: every chart whose click does something (filter, page or link),
+ * so a keyboard user can do whatever a mouse click does. Off: a click does nothing, so there is nothing to reach.
+ */
+export const marksReachable = (widget: any): boolean => markAction(widget) != "none";
+
+/** The link an Open link click goes to: {value} is the clicked value; only http(s) links, never script URLs. */
+export const linkFor = (widget: any, value: unknown): string | null => {
+    const url = String(widget?.display?.action?.url ?? "");
+    if (!url || value === undefined || value === null || value === "") return null;
+    const link = url.replace(/\{value\}/g, encodeURIComponent(String(value)));
+    return /^https?:\/\//i.test(link) ? link : null;
+};
+
+/**
+ * The note a click leaves on its own widget when the board has no filter for what was clicked: "Column: value" (shown
+ * as "Not filtered by Column: value"). Null when at least one clicked column has a board filter.
+ */
+export const unmappedNote = (picks: Array<MarkPick>, results: Array<ReturnType<typeof resolvePick>>): string | null => {
+    if (!picks.length || results.some(isResolved)) return null;
+    const miss = results.find((r) => !isResolved(r)) as { name: string } | undefined;
+    return `${miss?.name ?? picks[0]!.displayName ?? picks[0]!.dimension}: ${picks[0]!.value}`;
+};
+
+const datasetOf = (option: any) => (Array.isArray(option?.dataset) ? option.dataset[0] : option?.dataset),
+    columnNames = (ds: any): Array<string> => (ds?.dimensions ?? []).map((d: any) => String(d?.name ?? d));
+
+/** The chart rows (data indexes) the widget has selected. */
+export const selectedRows = (option: any, selection: WidgetSelection): Array<number> => {
+    const ds = datasetOf(option),
+        cols = columnNames(ds),
+        rows: Array<unknown> = Array.isArray(ds?.source) ? ds.source : [];
+    return rows.flatMap((r, i) => (Array.isArray(r) && rowSelected(selection, cols, r) ? [i] : []));
+};
+
+/** How faint an unselected mark is drawn (the selected ones stay at full strength). */
+export const DIM_OPACITY = 0.3;
+
+/**
+ * The chart dims what is not selected, with a non-colour cue on the selected marks (a dark outline): every series
+ * fades (bars, slices, cells, points, and a line's stroke and area) and the selected marks are drawn at full strength
+ * with the outline (ECharts' select state, set once the chart has drawn). A line's picked points are also ringed, since
+ * its symbols may be hidden.
+ */
+export const withMarkSelection = (option: any, selection: WidgetSelection) => {
+    const picked = option && selection.length ? selectedRows(option, selection) : [];
+    if (!picked.length) return option;
+    const rows = datasetOf(option).source as Array<Array<any>>;
+    option.series = (option.series ?? []).map((s: any, i: number) => {
+        const line = /^(line|area)$/.test(s.type);
+        return {
+            ...s,
+            selectedMode: "multiple",
+            itemStyle: { ...(s.itemStyle ?? {}), opacity: DIM_OPACITY },
+            ...(line
+                ? {
+                      lineStyle: { ...(s.lineStyle ?? {}), opacity: DIM_OPACITY },
+                      ...(s.areaStyle ? { areaStyle: { ...s.areaStyle, opacity: DIM_OPACITY / 2 } } : {}),
+                  }
+                : {}),
+            select: { itemStyle: { opacity: 1, borderColor: "#111827", borderWidth: 2 } },
+            // the picked points of a line are ringed at full strength (the line itself is faded)
+            ...(line && i == 0
+                ? {
+                      markPoint: {
+                          ...(s.markPoint ?? {}),
+                          symbol: "circle",
+                          symbolSize: 13,
+                          label: { show: false },
+                          itemStyle: { color: "#ffffff", borderColor: "#111827", borderWidth: 3, opacity: 1 },
+                          data: [
+                              ...(s.markPoint?.data ?? []),
+                              ...picked.map((n) => ({ coord: [rows[n]![0], rows[n]![1]] })),
+                          ],
+                      },
+                  }
+                : {}),
+        };
+    });
+    return option;
+};

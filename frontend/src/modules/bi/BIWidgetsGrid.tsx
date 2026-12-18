@@ -8,7 +8,17 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
-import { clickFilters, norm, rowSelected, type MarkPick, type WidgetSelection } from "@modules/bi/biSelection";
+import {
+    linkFor,
+    markAction,
+    marksReachable,
+    norm,
+    rowSelected,
+    selectedRows,
+    withMarkSelection,
+    type MarkPick,
+    type WidgetSelection,
+} from "@modules/bi/biSelection";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { MapBoard } from "@elements/MapBoard";
@@ -98,46 +108,26 @@ const markKey = (widget: VPTypeBI.WidgetCompound, picks: Array<ChartPick>) =>
 /** Ctrl (or Cmd on a Mac) adds to the selection instead of replacing it. */
 const additiveKey = (e?: { ctrlKey?: boolean; metaKey?: boolean } | null) => !!(e?.ctrlKey || e?.metaKey);
 
-const datasetOf = (option: any) => (Array.isArray(option?.dataset) ? option.dataset[0] : option?.dataset),
-    columnNames = (ds: any): Array<string> => (ds?.dimensions ?? []).map((d: any) => String(d?.name ?? d)),
-    selectedRows = (option: any, selection: WidgetSelection): Array<number> => {
-        const ds = datasetOf(option),
-            cols = columnNames(ds),
-            rows: Array<unknown> = Array.isArray(ds?.source) ? ds.source : [];
-        return rows.flatMap((r, i) => (Array.isArray(r) && rowSelected(selection, cols, r) ? [i] : []));
-    };
-
 /**
- * The chart dims what is not selected (non-colour cue: the selected marks also get an outline, below): bars, slices and
- * cells fade; a line keeps its stroke and only its selected points are outlined.
+ * What a mark does when clicked or activated from the keyboard, per the widget's "When a mark is clicked" setting:
+ * filter the board (the default), go to a page, open a link with the clicked value, or nothing.
  */
-const withMarkSelection = (option: any, selection: WidgetSelection) => {
-    const picked = option && selection.length ? selectedRows(option, selection) : [];
-    if (!picked.length) return option;
-    const rows = datasetOf(option).source as Array<Array<any>>;
-    option.series = (option.series ?? []).map((s: any, i: number) => ({
-        ...s,
-        selectedMode: "multiple",
-        select: { itemStyle: { opacity: 1, borderColor: "#111827", borderWidth: 2 } },
-        ...(/^(line|scatter)$/.test(s.type) ? {} : { itemStyle: { ...(s.itemStyle ?? {}), opacity: 0.35 } }),
-        // a line has no marks to dim: the picked points are ringed instead
-        ...(s.type == "line" && i == 0
-            ? {
-                  markPoint: {
-                      ...(s.markPoint ?? {}),
-                      symbol: "circle",
-                      symbolSize: 13,
-                      label: { show: false },
-                      itemStyle: { color: "#ffffff", borderColor: "#111827", borderWidth: 3 },
-                      data: [
-                          ...(s.markPoint?.data ?? []),
-                          ...picked.map((n) => ({ coord: [rows[n]![0], rows[n]![1]] })),
-                      ],
-                  },
-              }
-            : {}),
-    }));
-    return option;
+const runMarkAction = (
+    widget: VPTypeBI.WidgetCompound,
+    picks: Array<ChartPick>,
+    additive: boolean,
+    on: { onPick?: BIWidgetsGrid["onPick"]; onPage?: BIWidgetsGrid["onPage"] },
+) => {
+    const action = markAction(widget),
+        a = widget.display?.action as any;
+    if (action == "none" || !picks.length) return;
+    if (action == "page") return a?.page && on.onPage?.(a.page);
+    if (action == "url") {
+        const url = linkFor(widget, picks[0]!.value);
+        url && window.open(url, "_blank", "noopener");
+        return;
+    }
+    on.onPick?.(widget, picks, additive);
 };
 
 /** Once the chart has drawn, selects the marks the viewer picked (the outline); the rest stays dimmed. */
@@ -769,21 +759,13 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                 const picks = rowPicks(widget, row),
                                                                     sel = selection?.(widget) ?? [],
                                                                     on = sel.length > 0 && rowSelected(sel, option?.columns ?? [], row),
-                                                                    clickable = !!onPick && clickFilters(widget) && picks.length > 0,
-                                                                    act = (e: Event) => {
-                                                                        const a = widget.display?.action as any;
-                                                                        if (a?.type == "page") return a.page && onPage?.(a.page);
-                                                                        if (a?.type == "url") {
-                                                                            const url = String(a.url).replace(/\{value\}/g, encodeURIComponent(String(picks[0]?.value ?? "")));
-                                                                            return /^https?:\/\//i.test(url) && picks[0] && window.open(url, "_blank", "noopener");
-                                                                        }
-                                                                        if (a?.type == "none") return;
-                                                                        onPick?.(widget, picks, additiveKey(e as MouseEvent));
-                                                                    };
+                                                                    action = markAction(widget),
+                                                                    clickable = picks.length > 0 && (action == "filter" ? !!onPick : action != "none"),
+                                                                    act = (e: Event) => runMarkAction(widget, picks, additiveKey(e as MouseEvent), { onPick, onPage });
                                                                 return (
                                                                 <tr
                                                                     data-mark={sel.length ? (on ? "selected" : "dim") : undefined}
-                                                                    {...(clickable || (picks.length > 0 && ["page", "url"].includes(String(widget.display?.action?.type)))
+                                                                    {...(clickable
                                                                         ? {
                                                                               tabindex: 0,
                                                                               role: "button",
@@ -988,7 +970,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                     </div>
                                                 )}
                                                 {/** Keyboard: the chart's marks as buttons (Tab, Enter/Space selects, Ctrl/Cmd+Enter adds, Esc clears) */}
-                                                {isChart && !!onPick && clickFilters(widget) && (
+                                                {isChart && !!onPick && marksReachable(widget) && (
                                                     <div
                                                         data-mark-strip
                                                         role="group"
@@ -1003,7 +985,9 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                     type="button"
                                                                     aria-pressed={on ? "true" : "false"}
                                                                     aria-label={`${picks.map((p) => `${p.displayName || p.dimension}: ${p.value}`).join(", ")}, ${on ? $L.l6921 : $L.l6922}`}
-                                                                    onclick={(e: MouseEvent) => onPick?.(widget, picks, additiveKey(e))}
+                                                                    onclick={(e: MouseEvent) =>
+                                                                        runMarkAction(widget, picks, additiveKey(e), { onPick, onPage })
+                                                                    }
                                                                     // Enter and Space select; Ctrl or Cmd adds. Handled here: the page's own key handling
                                                                     // otherwise swallows Enter before the button turns it into a click.
                                                                     onkeydown={(e: KeyboardEvent) => {
@@ -1011,7 +995,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                             e.preventDefault();
                                                                             e.stopPropagation();
                                                                             keepFocus = markKey(widget, picks);
-                                                                            onPick?.(widget, picks, additiveKey(e));
+                                                                            runMarkAction(widget, picks, additiveKey(e), { onPick, onPage });
                                                                         }
                                                                     }}
                                                                     oncreate={({ dom }: { dom: Element }) =>

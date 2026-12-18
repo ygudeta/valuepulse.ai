@@ -21,6 +21,7 @@ import {
     isResolved,
     liveMarks,
     notFilteredBy,
+    unmappedNote,
     resolvePick,
     selectionOf,
     skippedFor,
@@ -260,7 +261,8 @@ export const BIBoardView: m.ClosureComponent = () => {
             // a table row has many columns: the ones with no board filter are simply not part of the selection
             if (!found.length) {
                 const miss = results.find((r) => !isResolved(r)) as { missing: string; name: string };
-                unmapped[String(widget.id)] = `${miss?.name ?? list[0]!.dimension}: ${list[0]!.value}`;
+                // the widget clicked says so ("Not filtered by Column: value") until the next pick or Clear all
+                unmapped[String(widget.id)] = unmappedNote(list, results)!;
                 m.redraw();
                 return $U.toast.open({
                     type: "info",

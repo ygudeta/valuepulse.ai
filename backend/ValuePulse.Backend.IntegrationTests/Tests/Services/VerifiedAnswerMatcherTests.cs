@@ -11,6 +11,22 @@ public class VerifiedAnswerMatcherTests
         new List<string> { "Which superheroes have the highest strength?", "top superheroes by strength" },
     };
 
+    [Theory]
+    [InlineData("SELECT * INTO factory_test_copy FROM superhero")]
+    [InlineData("select name into tmp from superhero")]
+    [InlineData("CREATE TABLE x AS SELECT * FROM superhero")]
+    [InlineData("SELECT * FROM superhero FOR UPDATE")]
+    [InlineData("SELECT nextval('s')")]
+    [InlineData("SELECT pg_sleep(10)")]
+    [InlineData("DELETE FROM superhero")]
+    public void Sql_that_writes_or_locks_is_refused(string sql) => VerifiedAnswerService.WritesOrLocks(sql).Should().BeTrue();
+
+    [Theory]
+    [InlineData("SELECT superhero_name, strength FROM superhero ORDER BY strength DESC LIMIT 10")]
+    [InlineData("SELECT 'into the wild' AS t, updated_at FROM superhero -- into")]
+    [InlineData("WITH t AS (SELECT * FROM superhero) SELECT count(*) FROM t")]
+    public void Plain_reads_are_allowed(string sql) => VerifiedAnswerService.WritesOrLocks(sql).Should().BeFalse();
+
     private static VerifiedMatchKind Kind(string? asked) => VerifiedAnswerMatcher.Match(asked, Entries).Kind;
 
     [Theory]

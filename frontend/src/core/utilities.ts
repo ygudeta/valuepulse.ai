@@ -6,6 +6,7 @@ import { $L } from "@core/locales";
 import { $V } from "@core/values";
 import { $A } from "./associatives";
 import { hubTransport } from "./hubTransport";
+import { answerCheckLink } from "./answerCheckLink";
 import { LanguageIdEnum, TokenClassConsts, postfixTokenClass } from "monaco-sql-languages";
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import {
@@ -2735,6 +2736,8 @@ export const $U = {
             wrapper?: Element | null;
             transform?: (response: any) => VPTypeAIChats.Step;
         }) => {
+            // the chat's connection (not a dashboard's): PulseIQ answers ask it for their checks once they are on screen
+            if (!transform) answerCheckLink.connection = connection;
             [$V.api.hub.events.thoughtStep, $V.api.hub.events.dashboardBuildStep].forEach((event) => {
                 connection.off(event);
                 connection.on(event, async (response: any) => {

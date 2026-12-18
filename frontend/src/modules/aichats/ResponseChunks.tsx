@@ -21,6 +21,7 @@ import {
     highlightFigures,
     emphasize,
 } from "@modules/aichats/AnswerContext";
+import { AnswerCheck } from "@modules/aichats/AnswerCheck";
 import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn, plainText } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
@@ -689,6 +690,7 @@ const fixTextResponse = (text?: string) =>
                             </ul>
                         </div>
                         {context?.basis?.metric && m(AnswerBasis, { context })}
+                        {context?.provenance?.sql && context.productId && m(AnswerCheck, { context, action })}
                     </li>
                 );
             },

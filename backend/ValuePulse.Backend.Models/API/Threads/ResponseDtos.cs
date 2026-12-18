@@ -608,6 +608,80 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("certification")] public string? Certification { get; set; }
     }
 
+    /// <summary>What the browser sends after an answer is shown: its SQL, the product, and the thread's earlier choices.</summary>
+    public class AnswerCheckRequest
+    {
+        [JsonPropertyName("productId")] public long ProductId { get; set; }
+        [JsonPropertyName("sql")] public string? Sql { get; set; }
+        /// <summary>The thread's remembered choices: ambiguity term → reading key.</summary>
+        [JsonPropertyName("choices")] public Dictionary<string, string>? Choices { get; set; }
+        /// <summary>chip edit: the condition to replace and what to replace it with (rerun only).</summary>
+        [JsonPropertyName("oldCondition")] public string? OldCondition { get; set; }
+        [JsonPropertyName("newCondition")] public string? NewCondition { get; set; }
+    }
+
+    /// <summary>Check, chips and (when the question really has two readings) the choices: all arrive after the answer, never before it.</summary>
+    public class AnswerCheckResponse
+    {
+        [JsonPropertyName("check")] public AnswerCheckDto? Check { get; set; }
+        [JsonPropertyName("chips")] public List<AnswerChipDto> Chips { get; set; } = new();
+        /// <summary>Set only when readings give different results and the thread has no choice for this term yet.</summary>
+        [JsonPropertyName("ask")] public AnswerAskDto? Ask { get; set; }
+        /// <summary>The thread already chose a reading for this term and the answer shown is not it: the rerun SQL.</summary>
+        [JsonPropertyName("rerunSql")] public string? RerunSql { get; set; }
+        [JsonPropertyName("rerunLabel")] public string? RerunLabel { get; set; }
+        /// <summary>The SQL a chip edit produced (rerun the answer with it); null when the edit was refused.</summary>
+        [JsonPropertyName("editedSql")] public string? EditedSql { get; set; }
+        [JsonPropertyName("error")] public string? Error { get; set; }
+        /// <summary>The key a thread remembers this ranking's reading under ("rank:publisher_name"); null when the answer is not a ranking.</summary>
+        [JsonPropertyName("term")] public string? Term { get; set; }
+    }
+
+    public class AnswerCheckDto
+    {
+        /// <summary>checked | differs | skipped | unavailable | none</summary>
+        [JsonPropertyName("status")] public string Status { get; set; } = "none";
+        [JsonPropertyName("reason")] public string? Reason { get; set; }
+        [JsonPropertyName("method")] public string? Method { get; set; }
+        [JsonPropertyName("answer")] public double? Answer { get; set; }
+        [JsonPropertyName("second")] public double? Second { get; set; }
+        [JsonPropertyName("difference")] public double? Difference { get; set; }
+        [JsonPropertyName("rows")] public long? Rows { get; set; }
+        [JsonPropertyName("distinctRows")] public long? DistinctRows { get; set; }
+    }
+
+    public class AnswerChipDto
+    {
+        [JsonPropertyName("id")] public string Id { get; set; } = "";
+        [JsonPropertyName("kind")] public string Kind { get; set; } = "";
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+        [JsonPropertyName("value")] public string Value { get; set; } = "";
+        [JsonPropertyName("editable")] public bool Editable { get; set; }
+        [JsonPropertyName("options")] public List<AnswerChipOptionDto> Options { get; set; } = new();
+    }
+
+    public class AnswerChipOptionDto
+    {
+        [JsonPropertyName("key")] public string Key { get; set; } = "";
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+    }
+
+    public class AnswerAskDto
+    {
+        [JsonPropertyName("term")] public string Term { get; set; } = "";
+        [JsonPropertyName("readings")] public List<AnswerReadingDto> Readings { get; set; } = new();
+    }
+
+    public class AnswerReadingDto
+    {
+        [JsonPropertyName("key")] public string Key { get; set; } = "";
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+        [JsonPropertyName("leader")] public string? Leader { get; set; }
+        [JsonPropertyName("value")] public string? Value { get; set; }
+        [JsonPropertyName("sql")] public string Sql { get; set; } = "";
+        [JsonPropertyName("current")] public bool Current { get; set; }
+    }
+
     public class AnswerBasisDto
     {
         [JsonPropertyName("metric")] public string? Metric { get; set; }

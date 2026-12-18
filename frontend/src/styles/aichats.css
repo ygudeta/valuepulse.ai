@@ -588,6 +588,70 @@
     }
 }
 
+/** Under an answer: the choice between readings, the assumption chips and the "Checked" / "Differs by X" badge */
+[data-answer-check] {
+    @apply vp:grid vp:gap-2 vp:text-xs;
+    [data-ask] {
+        @apply vp:grid vp:gap-1.5 vp:rounded-lg vp:border vp:border-primary/30 vp:bg-primary/5 vp:p-3;
+        [data-readings] {
+            @apply vp:flex vp:flex-wrap vp:gap-2;
+        }
+        [data-reading] {
+            @apply vp:grid vp:cursor-pointer vp:rounded-md vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-3 vp:py-1.5 vp:text-left vp:hover:border-primary;
+            &[data-reading="current"] {
+                @apply vp:border-primary/50;
+            }
+            small {
+                @apply vp:text-base-content/65;
+            }
+        }
+    }
+    [data-chips] {
+        @apply vp:flex vp:flex-wrap vp:gap-1.5;
+        [data-chip] {
+            @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-2.5 vp:py-0.5;
+            small {
+                @apply vp:font-semibold vp:tracking-wide vp:text-base-content/60 vp:uppercase;
+            }
+            &:not([aria-expanded]) {
+                @apply vp:cursor-default;
+            }
+        }
+        [data-chip-editor] {
+            @apply vp:mt-1 vp:flex vp:flex-wrap vp:items-center vp:gap-1.5;
+            input {
+                @apply vp:rounded-md vp:border vp:border-base-content/30 vp:bg-base-100 vp:px-2 vp:py-1;
+            }
+            button {
+                @apply vp:cursor-pointer vp:rounded-md vp:border vp:border-base-content/20 vp:px-2 vp:py-1 vp:hover:border-primary;
+            }
+        }
+    }
+    [data-check-badge] {
+        @apply vp:cursor-pointer vp:rounded-full vp:border vp:px-2.5 vp:py-0.5 vp:font-medium;
+        &[data-check-badge="checked"] {
+            @apply vp:border-success/40 vp:bg-success/10;
+        }
+        &[data-check-badge="differs"] {
+            @apply vp:border-warning/50 vp:bg-warning/15;
+        }
+        &[data-check-badge="skipped"],
+        &[data-check-badge="unavailable"] {
+            @apply vp:border-base-content/25 vp:bg-base-200;
+        }
+    }
+    [data-check-details] {
+        @apply vp:mt-1.5 vp:grid vp:gap-x-3 vp:gap-y-0.5 vp:rounded-md vp:bg-base-200/60 vp:p-2.5;
+        grid-template-columns: max-content 1fr;
+        dt {
+            @apply vp:font-semibold vp:text-base-content/60;
+        }
+    }
+    [data-check-error] {
+        @apply vp:text-error;
+    }
+}
+
 /** The answer's reasoning (PulseBI-style trace) sits above the answer with room to breathe */
 .ConversationList .BIBuildTrace {
     @apply vp:mb-5;

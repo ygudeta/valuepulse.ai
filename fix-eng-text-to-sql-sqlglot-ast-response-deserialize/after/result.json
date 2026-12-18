@@ -1,0 +1,27 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/explorer"
+ ],
+ "a11y": [],
+ "seconds": 20.5,
+ "steps": [
+  "Open Explorer",
+  "Add the Formula 1 product as a new query tab",
+  "Type a SELECT query in the editor",
+  "Run the query"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-explorer.png",
+  "02-add-source.png",
+  "02-f1-tab.png",
+  "02-product-picker.png",
+  "03-typed.png",
+  "04-result.png"
+ ]
+}

@@ -3,9 +3,9 @@
  "failure": null,
  "appScreens": [
   "/access/secrets",
-  "/access/secrets/a379887f-09b8-45dc-bf2e-cdfbb41fd3e9",
-  "/access/secrets/a6956676-0638-4970-9f79-b41bcdfc9237",
-  "/access/secrets/eb2769db-9bbd-40b1-9851-3d345a874074"
+  "/access/secrets/f32faf1d-0646-43f6-b2bd-66138a758def",
+  "/access/secrets/ff4c0631-44c9-48c5-a167-1879e08e40a2",
+  "/access/secrets/f4cf73b5-f5d5-40b6-b090-b9e2180be23d"
  ],
  "a11y": [
   {
@@ -21,7 +21,7 @@
    "passes": 18
   }
  ],
- "seconds": 1058.4,
+ "seconds": 144.4,
  "steps": [
   "Open Access management \u2192 Secrets",
   "Store a secret: the value is typed once; only people can be picked as owner",
@@ -44,12 +44,7 @@
   "They rotate it and read its access log",
   "Clean up: the test secret is revoked"
  ],
- "pageErrors": [
-  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
-  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
-  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
-  "Failed to read the 'localStorage' property from 'Window': Access is denied for this document."
- ],
+ "pageErrors": [],
  "mp4": "journey.mp4",
  "gif": "journey.gif",
  "demo": null,

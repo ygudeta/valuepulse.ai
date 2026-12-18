@@ -149,6 +149,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkNotificationDb> WorkNotifications { get; set; }
         public DbSet<WorkReactionDb> WorkReactions { get; set; }
         public DbSet<WorkChangeDb> WorkChanges { get; set; }
+        public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
+        public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
+        public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
 
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
@@ -559,6 +562,24 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasIndex(e => e.ItemId).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.EpicId });
+            });
+            modelBuilder.Entity<WorkItemScheduleDb>(entity =>
+            {
+                entity.Property(e => e.Repeat).HasMaxLength(16);
+                entity.Property(e => e.EffortHours).HasPrecision(7, 2);
+                entity.Property(e => e.RepeatedAsId).IsConcurrencyToken();
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ParentId });
+            });
+            modelBuilder.Entity<WorkDependencyDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.BlockerId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.BlockerId });
+            });
+            modelBuilder.Entity<WorkItemProjectDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.ProjectId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
             });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {

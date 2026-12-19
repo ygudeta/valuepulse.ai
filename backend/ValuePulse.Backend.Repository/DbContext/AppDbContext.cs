@@ -112,6 +112,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiPageDraftDb> WikiPageDrafts { get; set; }
+        public DbSet<WikiPageEditorDb> WikiPageEditors { get; set; }
         public DbSet<WikiCommentDb> WikiComments { get; set; }
         public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
         public DbSet<WikiFollowDb> WikiFollows { get; set; }
@@ -344,6 +346,16 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiPageDraftDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiPageEditorDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
             });
             modelBuilder.Entity<WikiCommentDb>(entity =>
             {

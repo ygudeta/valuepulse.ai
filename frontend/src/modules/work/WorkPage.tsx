@@ -215,7 +215,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                 <p role="status" data-muted>
                     Showing {items.length} of {total} items
                 </p>
-                <button type="button" class="vp:btn vp:btn-sm" disabled={loadingMore} aria-busy={loadingMore ? "true" : undefined} onclick={loadMore}>
+                <button type="button" class="vp:btn vp:btn-sm" aria-disabled={loadingMore ? "true" : undefined} aria-busy={loadingMore ? "true" : undefined} onclick={loadMore}>
                     {loadingMore ? "Loading…" : "Show more"}
                 </button>
             </div>
@@ -631,7 +631,21 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         canWrite && <input type="checkbox" class="vp:checkbox vp:checkbox-xs" aria-label={`Select ${i.key}`} checked={selected.has(i.id)} onchange={() => toggle(i.id)} />;
 
     const list = () => (
-        <ul data-work-list>
+        <ul
+            data-work-list
+            onkeydown={(e: KeyboardEvent) => {
+                // arrows, Page Up/Down, Home and End move between rows while a row itself has focus (j/k keep working)
+                const row = e.target as HTMLElement;
+                if (!row.matches?.("[data-kb-row]") || e.metaKey || e.ctrlKey || e.altKey) return;
+                const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key] as number | undefined,
+                    all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[data-kb-row]")],
+                    at = all.indexOf(row),
+                    to = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : step === undefined ? -1 : Math.max(0, Math.min(all.length - 1, at + step));
+                if (to < 0) return;
+                e.preventDefault();
+                all[to]?.focus();
+            }}
+        >
             {items.map((i, n) => (
                 <li key={i.id} aria-setsize={total} aria-posinset={n + 1} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
                     {check(i)}

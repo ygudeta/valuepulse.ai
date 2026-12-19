@@ -22,7 +22,7 @@ import {
 } from "@modules/aichats/AnswerContext";
 import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
-import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
+import { ChunkInvestigation } from "@modules/aichats/lazyChunkInvestigation";
 import { ChunkResearchPlan, wireFigureEvidence } from "@modules/aichats/ResearchPlan";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { QualityInsights } from "@modules/repositories/QualityInsights";

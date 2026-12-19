@@ -50,12 +50,15 @@ public sealed class WorkIqIndexer
 
         var svc = scope.ServiceProvider.GetRequiredService<WorkIqService>();
         string text;
+        var generated = false; // a saved Deep research report: marked so research never quotes it as a source
         await using (var content = await svc.OpenForIndexAsync(f, ct))
         {
             var ms = new MemoryStream();
             await content.CopyToAsync(ms, ct);
             ms.Position = 0;
             text = Extract(f.Name, ms);
+            ms.Position = 0;
+            generated = ValuePulse.Backend.API.Hubs.DeepResearchDocuments.IsReportFile(f.Name, ms);
         }
         var chunks = Chunk($"{Path.GetFileNameWithoutExtension(f.Name)}\n{text}");
         if (chunks.Count == 0) return 0;
@@ -86,6 +89,7 @@ public sealed class WorkIqIndexer
                     { "updated", f.UpdatedDate.ToString("o") }, { "text", chunks[i] },
                 },
             });
+            if (generated) docs[^1].AdditionalPayload[ValuePulse.Backend.API.Hubs.DeepResearchDocuments.GeneratedPayloadKey] = ValuePulse.Backend.API.Hubs.DeepResearchDocuments.GeneratedReport;
         }
         await qdrant.UpsertUniversalDocumentsAsync(Collection, docs);
         return docs.Count;

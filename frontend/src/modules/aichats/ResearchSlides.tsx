@@ -55,9 +55,11 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
         date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
         coverOf = (title: string, html: string): Slide => {
             // the report's key-figure tiles go in their own row on the cover
-            const tiles = /<ul data-key-figures>[\s\S]*?<\/ul>/.exec(html)?.[0];
+            // (the on-screen "Evidence: step N" links are for the chat, not the deck)
+            const rawTiles = /<ul data-key-figures>[\s\S]*?<\/ul>/.exec(html)?.[0],
+                tiles = rawTiles?.replace(/<a [^>]*data-figure-step[^>]*>[\s\S]*?<\/a>/g, "");
             // a cover holds the headline, not the whole summary: a long summary keeps its first paragraph (the rest is on the findings slides)
-            let answer = tiles ? html.replace(tiles, "") : html;
+            let answer = rawTiles ? html.replace(rawTiles, "") : html;
             const box = document.createElement("div");
             box.innerHTML = answer;
             if ((box.textContent ?? "").length > 420) {
@@ -114,7 +116,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
                     body = head ? head[2].trim() : block.trim(),
                     next = chunks[i + 1] as any,
                     isLast = bi == blocks.length - 1;
-                if (/^(cross-checks|caveats)$/i.test(title)) {
+                if (/^(cross-checks|caveats|where sources disagree|what could not be checked)$/i.test(title)) {
                     // cross-checks and caveats share one slide of cards
                     const last = slides[slides.length - 1],
                         group = { title, items: checksOf(body) };

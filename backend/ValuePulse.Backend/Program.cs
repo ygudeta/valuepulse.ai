@@ -556,6 +556,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Hubs.DeepResearchStore>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.DeepResearchAccess>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.VerifiedAnswerService>();
             // scheduled PulseIQ questions that send their answer (one Hangfire recurring job per task)

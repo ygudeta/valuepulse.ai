@@ -1,4 +1,5 @@
 import m from "mithril";
+import { modelHtml } from "@core/html";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -45,7 +46,7 @@ const ThoughtSteps: m.Component<ThoughtSteps> = {
                                         class="vp:sh-prose"
                                         data-step-folded={thinking && !isSelfLastInLast && isNested === undefined}
                                     >
-                                        {m.trust(html)}
+                                        {m.trust(modelHtml(html))}
                                     </div>
                                 )}
                                 {/* the ontology path the answer uses: stays open (it is what the step is about) */}

@@ -101,7 +101,9 @@ public class DataMonitorController : ControllerBase
     {
         var ids = (products ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => long.TryParse(s, out var v) ? v : -1).Where(v => v > 0).Take(50).ToList();
         var keys = await _svc.TableKeysOfProductsAsync(_user.CompanyId, ids, ct);
-        keys.AddRange((tables ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Key).Take(50));
+        // a table named directly counts only if the caller may read it: a guessed key must not tell whether a hidden table is stale
+        foreach (var key in (tables ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Key).Distinct().Take(50))
+            if (await _tables.DenyReasonAsync(key, "repositoryQualityRead", User, ct) == null) keys.Add(key);
         var stale = await _svc.StaleAsync(_user.CompanyId, keys.Distinct().ToList(), ct);
         if (stale.Count == 0) return Ok(new { stale = false, since = (DateTime?)null, sources = Array.Empty<object>() });
         var sources = new List<object>();

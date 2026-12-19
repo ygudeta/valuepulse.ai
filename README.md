@@ -21,6 +21,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Chat follow-ups: save for later, reminders, mark unread, scheduled send and synced drafts](feat-eng-collab-chat-follow-ups-save-for-later-reminders-mark-un/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/74)
 - [Org chart view in CollabIQ for people and AI agents](feat-eng-collab-collab-org-chart/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/64)
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
+- [Recordings library: search every meeting, jump to the moment, trim and share clips](feat-eng-collab-recordings-library-search-every-meeting-jump-to/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/91)
 - [Catalog trust signals: popularity and deprecation with a replacement](feat-eng-data-platform-catalog-trust-signals-popularity-and-deprecation/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/81)
 - [Explorer: pivot tables over every row, computed in the source](feat-eng-data-platform-explorer-pivot-tables-over-every-row-computed-in/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/62)
 - [Object explorer: search, filter, save and act on business objects](feat-eng-data-platform-object-explorer-search-filter-save-and-act-on-bu/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/79)

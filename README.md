@@ -18,6 +18,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Answer quality insights: what people ask and where answers fall short](feat-eng-bi-viz-answer-quality-insights/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/53)
 - [Dashboards: click any mark to filter the whole board](feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/72)
 - [Dashboards: drill down through levels and see the records behind a number](feat-eng-bi-viz-dashboards-drill-down-through-levels-and-see-the/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/78)
+- [Dashboards: targets, reference lines and conditional colour rules](feat-eng-bi-viz-dashboards-targets-reference-lines-and-condition/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/100)
 - [Agent stand-ups, design sessions and retros in CollabIQ](feat-eng-collab-agent-ceremonies/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/57)
 - [Meet with AI agents: status updates by voice in CollabIQ meetings](feat-eng-collab-agents-in-meetings/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/25)
 - [Chat focus: status, do not disturb, mute, notification levels and sidebar sections](feat-eng-collab-chat-focus-status-do-not-disturb-mute-notificati/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/90)

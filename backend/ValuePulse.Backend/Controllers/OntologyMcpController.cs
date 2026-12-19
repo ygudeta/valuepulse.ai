@@ -633,8 +633,26 @@ public sealed partial class OntologyMcpController : ControllerBase
     /// </summary>
     private async Task<JsonObject> CallAgentToolAsync(string name, JsonElement args, CancellationToken ct)
     {
-        var outcome = await HttpContext.RequestServices.GetRequiredService<AgentToolService>().CallAsync(name, args, User, ct);
-        await HttpContext.RequestServices.GetRequiredService<AccessEventLog>()
+        var audit = HttpContext.RequestServices.GetRequiredService<AccessEventLog>();
+        AgentToolOutcome outcome;
+        try
+        {
+            outcome = await HttpContext.RequestServices.GetRequiredService<AgentToolService>().CallAsync(name, args, User, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // a client disconnect still leaves its audit row (written without the cancelled token), then the cancellation goes on
+            await audit.WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", false, "failed",
+                detail: "cancelled", collapse: false, ct: CancellationToken.None);
+            throw;
+        }
+        catch (Exception)
+        {
+            await audit.WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", false, "failed",
+                detail: "unexpected_error", collapse: false, ct: CancellationToken.None);
+            return Result(new { error = "The tool failed unexpectedly. Nothing was changed by this call that you can rely on; try again.", code = "internal_error" }, isError: true);
+        }
+        await audit
             .WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", outcome.Ok,
                 // the log shows a refusal's reason code next to "Denied" (a failure is recognised by "failed"; its code is in the detail)
                 outcome.Ok ? "mcp" : outcome.Result == "denied" ? outcome.Code : "failed",

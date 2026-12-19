@@ -506,6 +506,10 @@ public class WorkIqController : ControllerBase
                     {
                         kind = h.Kind == "product" ? (h.Badge == "360" ? "product" : "asset") : h.Kind is "dashboard" or "kpi" or "table" ? h.Kind : "file",
                         id = h.Id, name = h.Name, subtitle = h.Subtitle, route = h.Route,
+                        // trust: the picker lists certified and much-used first and marks deprecated assets (counts only)
+                        certified = h.Trust?.Certified == true,
+                        deprecated = h.Trust?.Deprecated == null ? null : new { reason = h.Trust.Deprecated.Reason, at = h.Trust.Deprecated.At, retireOn = h.Trust.Deprecated.RetireOn, replacementId = h.Trust.Deprecated.ReplacementId, replacementName = h.Trust.Deprecated.ReplacementName },
+                        usage = h.Trust == null ? null : new { queries = h.Trust.Usage.Queries, boards = h.Trust.Usage.Boards, people = h.Trust.Usage.People },
                     });
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { /* the files still come */ _ = ex; }

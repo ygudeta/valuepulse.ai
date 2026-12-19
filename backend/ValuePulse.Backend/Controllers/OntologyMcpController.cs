@@ -453,6 +453,7 @@ public sealed partial class OntologyMcpController : ControllerBase
         var tool = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var startedAt = DateTime.UtcNow;
         string outcome = "ok", code = null;
         JsonObject? result = null;
         try
@@ -468,7 +469,7 @@ public sealed partial class OntologyMcpController : ControllerBase
         {
             var (kind, id, rows) = ValuePulse.Backend.API.Services.Agents.AgentToolMeta.Of(tool, args, result);
             await recorder.RecordAsync(_user.CompanyId, _user.UserId, new ValuePulse.Backend.API.Services.Agents.AgentStep("call", outcome, Tool: tool ?? "unknown",
-                TargetKind: kind, TargetId: id, ErrorCode: code, DurationMs: (int)clock.ElapsedMilliseconds, Rows: rows));
+                TargetKind: kind, TargetId: id, ErrorCode: code, DurationMs: (int)clock.ElapsedMilliseconds, Rows: rows, UsageFrom: startedAt));
         }
     }
 

@@ -57,6 +57,18 @@ public sealed class AgentSpend
         });
     }
 
+    /// <summary>Tokens and cost the server logged for this account between two moments (what one call used); null when nothing was logged.</summary>
+    public async Task<(int Input, int Output, decimal? Cost)?> UsageBetweenAsync(long companyId, long userId, DateTime from, DateTime to)
+    {
+        var rows = await _db.AiUsageRecords.AsNoTracking()
+            .Where(r => r.CompanyId == companyId && r.UserId == userId && r.CreatedAt >= from && r.CreatedAt <= to)
+            .Select(r => new { r.ProviderId, r.ModelId, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.EstimatedTotalCost })
+            .ToListAsync();
+        if (rows.Count == 0) return null;
+        var cost = rows.Sum(r => Price(r.ProviderId, r.ModelId, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.EstimatedTotalCost));
+        return (rows.Sum(r => r.InputTokens), rows.Sum(r => r.OutputTokens), cost > 0 ? cost : null);
+    }
+
     public sealed record StatementRow(string Name, int Requests, decimal CostUsd);
 
     /// <summary>One row per agent for a statement month: a breakdown of usage already charged, never a new charge.</summary>

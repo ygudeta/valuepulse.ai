@@ -9,7 +9,8 @@ namespace ValuePulse.Backend.API.Services.Agents;
 
 /// <summary>What one step records. Metadata only: there is nowhere to put a body, a secret or a result row.</summary>
 public sealed record AgentStep(string Kind, string Outcome = "ok", string? Tool = null, string? TargetKind = null, string? TargetId = null,
-    string? ErrorCode = null, int? DurationMs = null, int? Rows = null, int? InputTokens = null, int? OutputTokens = null, decimal? CostUsd = null);
+    string? ErrorCode = null, int? DurationMs = null, int? Rows = null, int? InputTokens = null, int? OutputTokens = null, decimal? CostUsd = null,
+    DateTime? UsageFrom = null);
 
 /// <summary>Fixed words for steps. An error is always one of these codes, never the exception's text.</summary>
 public static class AgentStepWords
@@ -51,6 +52,11 @@ public sealed class AgentRunRecorder
             if (id == null) return;
             // the event must be this agent's, in this company: an id is never taken on trust
             if (!await db.AgentEvents.AsNoTracking().AnyAsync(e => e.Id == id && e.CompanyId == companyId && e.AgentId == agentId)) return;
+            // model use the server itself logged for this agent while the call ran; never a figure the agent sent
+            if (s.UsageFrom is { } from && s.InputTokens == null && s.OutputTokens == null && s.CostUsd == null
+                && scope.ServiceProvider.GetService<ValuePulse.Backend.API.Services.Auth.AgentSpend>() is { } spend
+                && await spend.UsageBetweenAsync(companyId, agentId, from, now) is { } u)
+                s = s with { InputTokens = u.Input, OutputTokens = u.Output, CostUsd = u.Cost };
             var next = (await db.AgentRunSteps.Where(x => x.CompanyId == companyId && x.EventId == id).MaxAsync(x => (int?)x.Sequence) ?? 0) + 1;
             db.AgentRunSteps.Add(new AgentRunStepDb
             {

@@ -43,6 +43,7 @@ public class AgentRunTimelineTests
         services.AddSingleton(new AccessEventLog(db, new HttpContextAccessor(), new MemoryCache(new MemoryCacheOptions()), NullLogger<AccessEventLog>.Instance));
         services.AddSingleton<AgentEventService>();
         services.AddSingleton<AgentRunRecorder>();
+        services.AddSingleton(new AgentSpend(db, null!));
         services.AddSingleton(_ => new WorkIqService(db, null!, null!, null!));
         db.Roles.Add(new RoleDB { Id = 1, CompanyId = Company, Name = "Role", Status = "active", Note = "", Scopes = new() });
         void User(long id, string name, string kind) =>
@@ -94,6 +95,26 @@ public class AgentRunTimelineTests
         steps[1].GetProperty("costUsd").ValueKind.Should().Be(JsonValueKind.Null);
         steps[1].GetProperty("inputTokens").ValueKind.Should().Be(JsonValueKind.Null);
         steps[1].GetProperty("rows").GetInt32().Should().Be(3);
+    }
+
+    [Fact]
+    public async Task A_call_carries_the_tokens_and_cost_the_server_logged_for_that_agent_while_it_ran_and_nothing_else()
+    {
+        var w = await MakeAsync();
+        await ClaimedAsync(w);
+        var from = DateTime.UtcNow.AddSeconds(-5);
+        w.Db.AiUsageRecords.Add(new AiUsageRecordDb { CompanyId = Company, UserId = Agent, InputTokens = 100, OutputTokens = 40, EstimatedTotalCost = 0.25m, CreatedAt = DateTime.UtcNow.AddSeconds(-2) });
+        w.Db.AiUsageRecords.Add(new AiUsageRecordDb { CompanyId = Company, UserId = Agent, InputTokens = 50, OutputTokens = 10, EstimatedTotalCost = 0.05m, CreatedAt = DateTime.UtcNow.AddSeconds(-1) });
+        w.Db.AiUsageRecords.Add(new AiUsageRecordDb { CompanyId = Company, UserId = Colleague, InputTokens = 999, OutputTokens = 999, EstimatedTotalCost = 9m, CreatedAt = DateTime.UtcNow.AddSeconds(-1) });
+        w.Db.AiUsageRecords.Add(new AiUsageRecordDb { CompanyId = Company, UserId = Agent, InputTokens = 777, OutputTokens = 777, EstimatedTotalCost = 7m, CreatedAt = from.AddMinutes(-10) });
+        await w.Db.SaveChangesAsync();
+        // a figure the caller supplies is never used; the server's own records are
+        await w.Recorder.RecordAsync(Company, Agent, new AgentStep("call", Tool: "ask", UsageFrom: from));
+        await w.Recorder.RecordAsync(Company, Agent, new AgentStep("call", Tool: "list_products", UsageFrom: DateTime.UtcNow.AddSeconds(1)));
+
+        var calls = w.Db.AgentRunSteps.Where(s => s.Kind == "call").OrderBy(s => s.Sequence).ToList();
+        (calls[0].InputTokens, calls[0].OutputTokens, calls[0].CostUsd).Should().Be((150, 50, 0.30m));
+        (calls[1].InputTokens, calls[1].OutputTokens, calls[1].CostUsd).Should().Be((null, null, null));
     }
 
     [Fact]

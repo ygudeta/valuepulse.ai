@@ -158,11 +158,12 @@ public sealed class AgentAdminController : ControllerBase
         await _events.ExpireAsync(id, ct);
         var user = await _db.Users.AsNoTracking().FirstAsync(u => u.Id == id, ct);
         var p = await _db.AgentProfiles.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == id, ct);
-        var events = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id).OrderByDescending(e => e.Id).Take(200).ToListAsync(ct);
+        // practice requests have their own tab: they are not part of the live queue, its counts or the resume list
+        var events = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id && e.Source != "practice").OrderByDescending(e => e.Id).Take(200).ToListAsync(ct);
         // every waiting request is listed, however old: resume asks about each of them
         var oldest = events.Count == 0 ? 0 : events[^1].Id;
-        events.AddRange(await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id && e.State == "pending" && e.Id < oldest).OrderByDescending(e => e.Id).ToListAsync(ct));
-        var counts = await _db.AgentEvents.Where(e => e.AgentId == id).GroupBy(e => e.State).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.N, ct);
+        events.AddRange(await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id && e.Source != "practice" && e.State == "pending" && e.Id < oldest).OrderByDescending(e => e.Id).ToListAsync(ct));
+        var counts = await _db.AgentEvents.Where(e => e.AgentId == id && e.Source != "practice").GroupBy(e => e.State).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.N, ct);
         var limited = p != null && !p.Paused && await _events.RoomAsync(p, ct) == 0;
         var held = p != null && !p.Paused && await _events.BudgetHeldAsync(_current.CompanyId, id);
         var mailbox = await _db.CollabMailboxes.Where(b => b.UserId == id).Select(b => b.Address).FirstOrDefaultAsync(ct);
@@ -368,6 +369,7 @@ public sealed class AgentAdminController : ControllerBase
     {
         await RequireManageAsync(id, ct);
         var e = await _db.AgentEvents.FirstOrDefaultAsync(x => x.Id == eventId && x.AgentId == id, ct) ?? throw new AgentException(404, "Event not found.");
+        if (e.Source == "practice") throw new AgentException(409, "A practice request is run again from the Practice tab.");
         if (what == "retry" && (e.State != "failed" || e.Error == "Loop stopped")) throw new AgentException(409, "Only failed events can be retried, and never a stopped loop.");
         if (what == "dismiss" && e.State is not ("failed" or "pending")) throw new AgentException(409, "Only waiting or failed events can be dismissed.");
         if (what == "retry") { e.State = "pending"; e.Error = null; e.Expiries = 0; }

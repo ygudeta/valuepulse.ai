@@ -247,8 +247,9 @@ public sealed class AgentEventService
         foreach (var e in late)
         {
             e.Expiries++;
-            e.State = e.Expiries >= MaxExpiries ? "failed" : "pending";
-            if (e.State == "failed") e.Error = "The agent did not finish in time (three times)";
+            // a practice request is never given a second try: the answer would not be the same test
+            e.State = e.Expiries >= MaxExpiries || e.Source == PracticeMode.Source ? "failed" : "pending";
+            if (e.State == "failed") e.Error = e.Source == PracticeMode.Source ? "The agent did not finish in time" : "The agent did not finish in time (three times)";
             e.LeaseUntil = null;
             Touch(e);
         }
@@ -286,7 +287,15 @@ public sealed class AgentEventService
         if (p == null || p.Paused) return new();
         if (await BudgetHeldAsync(p.CompanyId, agentId)) return new();
         var room = await RoomAsync(p, ct);
-        var pending = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == agentId && e.State == "pending").OrderBy(e => e.Id).Take(100).ToListAsync(ct);
+        // one request at a time across live and practice: while one is being practised only practice requests are listed,
+        // and none is while a live request is being worked on, so a call is never in doubt about which request it belongs to
+        var now = DateTime.UtcNow;
+        var working = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == agentId && e.State == "in_progress" && e.LeaseUntil > now).Select(e => e.Source).ToListAsync(ct);
+        var practising = working.Contains(PracticeMode.Source);
+        var busyLive = working.Any(s => s != PracticeMode.Source);
+        var pending = await _db.AgentEvents.AsNoTracking()
+            .Where(e => e.AgentId == agentId && e.State == "pending" && (practising ? e.Source == PracticeMode.Source : !busyLive || e.Source != PracticeMode.Source))
+            .OrderBy(e => e.Id).Take(100).ToListAsync(ct);
         var live = new List<AgentEventDb>();
         foreach (var e in pending)
         {
@@ -314,6 +323,14 @@ public sealed class AgentEventService
         if (p.Paused) throw new AgentException(409, "This agent is paused by an admin.");
         if (await BudgetHeldAsync(p.CompanyId, agentId)) throw new AgentException(409, "Budget reached: this agent's new events wait until its budget is raised or the period resets.");
         if (!await StillVisibleAsync(e, ct)) throw new AgentException(409, "What this event was about is no longer available to this agent.");
+        var soon = DateTime.UtcNow;
+        var others = _db.AgentEvents.Where(x => x.AgentId == agentId && x.Id != e.Id && x.State == "in_progress" && x.LeaseUntil > soon);
+        if (e.Source == PracticeMode.Source)
+        {
+            if (await others.AnyAsync(ct)) throw new AgentException(409, "Finish the request you are working on first: a practice request is answered on its own.");
+        }
+        else if (await others.AnyAsync(x => x.Source == PracticeMode.Source, ct))
+            throw new AgentException(409, "A practice request is being answered: live requests wait until it is done.");
         if (e.FirstClaimedAt == null && await RoomAsync(p, ct) == 0) throw new AgentException(429, "Rate limit reached; try again later.");
         var now = DateTime.UtcNow;
         e.State = "in_progress";
@@ -436,6 +453,8 @@ public sealed class AgentEventService
     private async Task<string?> DeliverReplyAsync(AgentEventDb e, string text, string? response, CancellationToken ct)
     {
         const string gone = "The person who asked can no longer see this.";
+        // a practice answer stays on the event: nothing is delivered, whatever else the event says
+        if (e.Source == PracticeMode.Source) return null;
         switch (e.RefKind)
         {
             case "chat":

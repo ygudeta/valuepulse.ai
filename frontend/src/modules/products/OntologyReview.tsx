@@ -5,6 +5,7 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { RepositoryPick } from "@modules/repositories/RepositoryPick";
+import { OntologyBranchBanner, OntologyBranchButtons, type BranchInfo } from "@modules/products/OntologyBranch";
 
 /**
  * Human review of an AI-generated ontology: edit entities, mark them reviewed, certify.
@@ -28,14 +29,35 @@ export type OntologyReviewContext = {
     reload: () => void;
     /** Entity being edited: { key } for an existing one, {} for a new one, null when not editing. */
     editing: null | { key?: string };
+    /** The branch being edited, or null/undefined when looking at the certified ontology (see OntologyBranch). */
+    branch?: null | BranchInfo;
+    enterBranch?: (branch: BranchInfo) => void;
+    leaveBranch?: () => void;
+    setBranch?: (branch: BranchInfo) => void;
+    reloadBranch?: () => void;
+};
+
+/** In branch mode the ontology and rules are saved to the branch; anything else would touch the live version, so it is refused. */
+const scoped = (ctx: OntologyReviewContext, url: string) => {
+    if (!ctx.branch) return url;
+    const o = $V.api.endpoints.products.ontology;
+    if (url == o) return `/products/:id/ontology/branches/${ctx.branch.id}/ontology`;
+    if (url == $V.api.endpoints.products.ontologyRules) return `/products/:id/ontology/branches/${ctx.branch.id}/rules`;
+    throw { response: { message: "That is not available on a branch. Merge the branch first." } };
 };
 
 const ATTRIBUTE_TYPES = ["string", "number", "integer", "decimal", "date", "datetime", "boolean"];
 
-const call = (ctx: OntologyReviewContext, url: string, method: "PUT" | "POST", body: object): Promise<Graph> =>
-    $U.http
+const call = (ctx: OntologyReviewContext, url: string, method: "PUT" | "POST", body: object): Promise<Graph> => {
+    try {
+        url = scoped(ctx, url);
+    } catch (e) {
+        return Promise.reject(e);
+    }
+    return $U.http
         .query<Graph>({ url, method, params: { id: ctx.productId() }, body, background: true })
         .then((res: any) => res?.data ?? res);
+};
 
 /** Shows the server's message; on a version conflict also reloads the latest ontology. */
 const fail = (ctx: OntologyReviewContext, e: any) => {
@@ -145,7 +167,9 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                 history = graph.history ?? [];
             return (
                 <div class="OntologyReviewBar" data-certified={String(certified)}>
-                    {certified ? (
+                    {ctx.branch ? (
+                        m(OntologyBranchBanner, { ctx })
+                    ) : certified ? (
                         <span data-status="certified">
                             <i class="vp:i-[hugeicons--checkmark-badge-01]" />
                             {$L.l816
@@ -173,13 +197,14 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                             ),
                             content: <div class="vp:max-w-64">{$L.l831}</div>,
                         })}
-                    {ctx.canEdit() && !ctx.editing && (
+                    {m(OntologyBranchButtons, { ctx })}
+                    {ctx.canEdit() && !ctx.editing && (!ctx.branch || ctx.branch.status == "open") && (
                         <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ctx.editing = {})}>
                             <i class={$A.icons.ui.plus} />
                             {$L.l804}
                         </button>
                     )}
-                    {ctx.canCertify() && !certified && confirming && (
+                    {!ctx.branch && ctx.canCertify() && !certified && confirming && (
                         <span data-certify-confirm class="vp:flex vp:items-center vp:gap-2 vp:text-xs">
                             <span class="vp:max-w-96">{$L.l6459.replace("%v%", String(graph.version ?? 1))}</span>
                             <button
@@ -198,7 +223,8 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                             </button>
                         </span>
                     )}
-                    {ctx.canCertify() &&
+                    {!ctx.branch &&
+                        ctx.canCertify() &&
                         !(confirming && !certified) &&
                         (certified ? (
                             <button
@@ -284,9 +310,9 @@ export const OntologyReviewChip: m.ClosureComponent<{ ctx: OntologyReviewContext
                         <i class={reviewed ? "vp:i-[hugeicons--checkmark-circle-02]" : $A.icons.ui.sparkleFill} />
                         {label}
                     </span>
-                    {ctx.canEdit() && (
+                    {ctx.canEdit() && (!ctx.branch || ctx.branch.status == "open") && (
                         <span class="vp:ml-auto vp:flex vp:gap-1">
-                            {status != "edited" && (
+                            {status != "edited" && !ctx.branch && (
                                 <button
                                     type="button"
                                     class={`vp:btn vp:btn-xs ${reviewed ? "vp:btn-ghost" : "vp:btn-soft vp:btn-success"}`}

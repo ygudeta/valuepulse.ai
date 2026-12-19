@@ -409,8 +409,13 @@ namespace ValuePulse.Backend.API.Controllers
 
         /// <summary>Certify the ontology: every entity reviewed and validation passes.</summary>
         [HttpPost("/products/{id}/ontology/certify")]
-        public Task<IActionResult> CertifyOntology(long id, [FromBody] OntologyVersionRequest request, [FromServices] OntologyEditService edits, CancellationToken ct) =>
-            RunOntologyEdit("productCertify", () => edits.CertifyAsync(id, request, ct));
+        public Task<IActionResult> CertifyOntology(long id, [FromBody] OntologyVersionRequest request, [FromServices] OntologyEditService edits, [FromServices] OntologyBranchService branches, CancellationToken ct) =>
+            RunOntologyEdit("productCertify", async () =>
+            {
+                var graph = await edits.CertifyAsync(id, request, ct);
+                await branches.RecordCertifiedAsync(id, ct); // keep this version so it can be restored later
+                return graph;
+            });
 
         /// <summary>Return a certified ontology to draft so it can be changed.</summary>
         [HttpPost("/products/{id}/ontology/uncertify")]

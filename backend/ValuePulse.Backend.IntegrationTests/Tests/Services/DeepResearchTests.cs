@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Hubs;
 using ValuePulse.Backend.Models.API.Search;
 
@@ -207,5 +208,32 @@ public class DeepResearchTests
         store.TakeApproved(7, "chat-1").Should().BeSameAs(plan);
         plan.Phase.Should().Be(ResearchPlanState.Running);
         store.TakeApproved(7, "chat-1").Should().BeNull(); // runs once
+    }
+
+    [Fact]
+    public async Task SeveralProductStepsCheckedAtOnceNeverShareTheDbContextAtTheSameTime()
+    {
+        using var db = new ValuePulse.Backend.Repository.AppDbContext(new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<ValuePulse.Backend.Repository.AppDbContext>()
+            .UseInMemoryDatabase("deep-research-" + Guid.NewGuid()).Options);
+        for (var i = 1; i <= 4; i++) db.Products.Add(new ValuePulse.Backend.Models.DB.ProductDB { Id = i, Name = $"factory-test {i}", CompanyId = 1, Kit = "360", Status = "published" });
+        await db.SaveChangesAsync();
+        int inside = 0, peak = 0;
+        var evaluator = AgentAuditTests.Stub.Of<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>(m =>
+        {
+            if (m.Name != "HasProductPermissionAsync") return null;
+            return Task.Run(async () =>
+            {
+                var now = Interlocked.Increment(ref inside);
+                peak = Math.Max(peak, now);
+                await Task.Delay(40);
+                Interlocked.Decrement(ref inside);
+                return true;
+            });
+        });
+        var access = new DeepResearchAccess(db, evaluator);
+        var user = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity("test"));
+        var results = await Task.WhenAll(Enumerable.Range(1, 4).Select(i => access.CanUseAsync(Step("product", "q", i).Source, 1, user, default)));
+        results.Should().OnlyContain(r => r);
+        peak.Should().Be(1); // the checks took turns
     }
 }

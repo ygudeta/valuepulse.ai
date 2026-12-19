@@ -134,10 +134,18 @@ public sealed class DeepResearchAccess
     {
         if (source.Kind is ResearchSource.Files or ResearchSource.Web) return true;
         if (source.Kind != ResearchSource.Product || source.ProductId is not long id || user == null) return false;
-        if (!await _db.Products.AsNoTracking().AnyAsync(p => p.Id == id && p.CompanyId == companyId, ct)) return false;
-        using var quiet = AccessEventLog.Quiet();
-        return await _access.HasProductPermissionAsync(id, "productAIChat", user, ct);
+        // one scoped DbContext is not thread-safe: checks from steps that run in parallel take turns
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (!await _db.Products.AsNoTracking().AnyAsync(p => p.Id == id && p.CompanyId == companyId, ct)) return false;
+            using var quiet = AccessEventLog.Quiet();
+            return await _access.HasProductPermissionAsync(id, "productAIChat", user, ct);
+        }
+        finally { _gate.Release(); }
     }
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
 }
 
 /// <summary>Rules of Deep research that don't need a database: limits, the web query, which figures may be shown.</summary>

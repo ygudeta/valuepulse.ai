@@ -15,6 +15,7 @@ using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Models.Graph.DTO;
 using ValuePulse.Backend.Models.API.Explorer;
+using ValuePulse.Backend.Repository.Helper;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using ValuePulse.Backend.DialectRules;
 using ValuePulse.Backend.Repository;
@@ -2229,20 +2230,32 @@ namespace ValuePulse.Backend.API.Service
         /// <summary>"Local Trino (trino)" when an engine reads the data, else null (the source runs it).</summary>
         private string EngineLabel => string.IsNullOrEmpty(EngineKey) ? null : _enginePlan?.Label;
 
+        /// <summary>The platform of the product's data connection (postgres, snowflake, ...), or null when it has none.</summary>
+        public async Task<string> GetProductPlatformAsync(string productId) => (await GetProductConnectionAsync(productId))?.PlatformName;
+
+        /// <summary>The request of a read-only run: the repository runs it in a read-only (or always rolled back) transaction,
+        /// a dry run, or guard-only, per <see cref="ReadOnlyExecution"/>, after its own strict parse.</summary>
+        public static QueryRequestModel ReadOnlyRequest(string sql, string dialect, int limit) =>
+            new() { Input = sql, Dialect = dialect, Limit = limit, ReadOnlyTransaction = true };
+
         /// <summary>
-        /// Runs one statement the caller has already checked as read-only (see McpWidgetSql) on the product's connection.
-        /// Used by the agent tool run_query. Relational sources stream: rows are read one by one and offered to the
-        /// budget, and fetching stops once it is spent (at most budget.MaxRows + 1 rows are asked for). Other sources
-        /// return at most that many rows, which the budget then caps. <paramref name="ct"/> cancels the query at the source.
+        /// Runs one statement the caller has already checked as read-only (ReadOnlySqlCheck and McpWidgetSql) on the product's
+        /// connection, as a read-only run (QueryRequestModel.ReadOnlyTransaction): a platform without one is refused, and the
+        /// source always runs it (never a composable engine, which has no read-only run). Used by the agent tool run_query.
+        /// Relational sources stream: rows are read one by one and offered to the budget, and fetching stops once it is
+        /// spent (at most budget.MaxRows + 1 rows are asked for). Other sources return at most that many rows, which the
+        /// budget then caps. <paramref name="ct"/> cancels the query at the source.
         /// </summary>
         public async Task RunReadOnlyAsync(string productId, string sql, ValuePulse.Backend.API.Services.Mcp.AgentQueryBudget budget, CancellationToken ct)
         {
             var connection = await GetProductConnectionAsync(productId) ?? throw new InvalidOperationException("The product has no data connection.");
+            if (ReadOnlyExecution.RefusalFor(connection.PlatformName) != null)
+                throw new InvalidOperationException("This source has no read-only run, so the query was not run.");
             var fetch = budget.MaxRows + 1;
             var platform = connection.PlatformName?.ToLowerInvariant();
-            if (string.IsNullOrEmpty(EngineKey) && platform is "postgres" or "postgresql" or "mysql" or "mssql" or "sqlserver" or "oracledb" or "snowflake")
+            if (platform is "postgres" or "postgresql" or "mysql" or "mssql" or "sqlserver" or "oracledb" or "snowflake")
             {
-                var request = new QueryRequestModel { Input = sql, Dialect = GetDialect(connection), Limit = fetch };
+                var request = ReadOnlyRequest(sql, GetDialect(connection), fetch);
                 var q = platform switch
                 {
                     "postgres" or "postgresql" => await _postgresRepo.OpenStreamAsync(connection, request, fetch, ct),
@@ -2273,7 +2286,7 @@ namespace ValuePulse.Backend.API.Service
                 }
                 return;
             }
-            var res = await ExecuteRawSqlAsync(connection, sql, GetDialect(connection), fetch, 0, ct);
+            var res = await ExecuteRawSqlAsync(connection, sql, GetDialect(connection), fetch, 0, ct, readOnly: true);
             ct.ThrowIfCancellationRequested(); // a source that reports errors in the result: its cancellation still counts
             if (!string.IsNullOrEmpty(res?.ErrorMessage)) throw new InvalidOperationException("The query failed at the source.");
             budget.Start(res?.Output?.Columns?.Data?.Select(c => c.Name) ?? Enumerable.Empty<string>());
@@ -2281,9 +2294,9 @@ namespace ValuePulse.Backend.API.Service
                 if (!budget.Add(r) && budget.Done) break;
         }
 
-        private async Task<QueryModel> ExecuteRawSqlAsync(ConnectionDB connection, string sql, string dialect, int? limit = null, int skip = 0, CancellationToken ct = default)
+        private async Task<QueryModel> ExecuteRawSqlAsync(ConnectionDB connection, string sql, string dialect, int? limit = null, int skip = 0, CancellationToken ct = default, bool readOnly = false)
         {
-            if (!string.IsNullOrEmpty(EngineKey))
+            if (!string.IsNullOrEmpty(EngineKey) && !readOnly)
             {
                 // the same statement, read from the Iceberg tables by the chosen engine instead of the source
                 var plan = await EnginePlanAsync(connection);
@@ -2300,7 +2313,7 @@ namespace ValuePulse.Backend.API.Service
                 };
             }
 
-            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Skip = skip };
+            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Skip = skip, ReadOnlyTransaction = readOnly };
             if (limit.HasValue)
                 request.Limit = limit.Value;
 

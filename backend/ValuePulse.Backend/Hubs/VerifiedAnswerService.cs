@@ -316,23 +316,19 @@ public class VerifiedAnswerService
     /// <summary>Why this SQL may not be run as a verified answer (empty, not read-only, or unchecked); null when it may.</summary>
     public virtual async Task<string?> ReadOnlyErrorAsync(string sql, OrchestrationContext context)
     {
-        if (string.IsNullOrWhiteSpace(sql)) return "Write the SQL first.";
         // fail closed: only platforms whose run is read-only enforced (or explicitly guard-only) take verified SQL, and the
-        // strict parse uses that platform's own dialect (never a default one)
-        var platform = context.Connection?.PlatformName;
-        if (ReadOnlySqlGuard.Check(sql, platform) is { } why) return why;
-        if (ReadOnlyExecution.RefusalFor(platform) is { } unsupported) return unsupported;
-        var dialect = ReadOnlyExecution.PlanFor(platform)!.Dialect;
-        try
+        // strict parse uses that platform's own dialect (never a default one); the check is shared with agents' run_query
+        var check = await ReadOnlySqlCheck.CheckAsync(sql, context.Connection?.PlatformName, (q, dialect, ct) => _glot.QuerySafeAsync(q, dialect, ct));
+        switch (check.Verdict)
         {
-            if (!await _glot.QuerySafeAsync(sql, dialect)) return "Only read-only SELECT queries can be verified.";
+            case ReadOnlySqlVerdict.Empty: return "Write the SQL first.";
+            case ReadOnlySqlVerdict.Guard or ReadOnlySqlVerdict.Unsupported: return check.Reason;
+            case ReadOnlySqlVerdict.NotReadOnly: return "Only read-only SELECT queries can be verified.";
+            case ReadOnlySqlVerdict.Unavailable:
+                _logger.LogWarning(check.Error, "Read-only check unavailable for a verified answer");
+                return CheckUnavailable;
+            default: return null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogWarning(ex, "Read-only check unavailable for a verified answer");
-            return CheckUnavailable;
-        }
-        return null;
     }
 
     /// <summary>

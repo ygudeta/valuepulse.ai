@@ -27,6 +27,8 @@ namespace ValuePulse.Backend.API.Service
         /// budget as they are read and reading stops once it is spent; <paramref name="ct"/> cancels the query at the source.
         /// </summary>
         Task RunReadOnlyAsync(string productId, string sql, ValuePulse.Backend.API.Services.Mcp.AgentQueryBudget budget, CancellationToken ct);
+        /// <summary>The platform of the product's data connection (postgres, snowflake, ...), or null when it has none.</summary>
+        Task<string> GetProductPlatformAsync(string productId);
         Task<InvestigationResult> InvestigateAsync(string productId, InvestigationRequest request, CancellationToken ct = default);
 
         /// <summary>Ontology-grounded SQL answer: entities the question needs, several candidate queries, the result most agree on.</summary>

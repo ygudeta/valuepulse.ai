@@ -137,6 +137,8 @@ public class AgentToolsHardeningTests
         protected override Task<McpWidgetSql.Scope> ScopeAsync(long productId, bool manager, CancellationToken ct) =>
             Task.FromResult(new McpWidgetSql.Scope(new[] { "db.public.sales" }, true, new[] { "id", "value" }));
         protected override Task<List<string>> OwnersOnlyAsync(long productId, bool manager) => Task.FromResult(new List<string>());
+        protected override Task<string?> ProductPlatformAsync(long productId, CancellationToken ct) => Task.FromResult<string?>("postgres");
+        protected override Task<bool> StrictReadOnlyAsync(string sql, string dialect, CancellationToken ct) => Task.FromResult(true);
         protected override Task<bool> TableInCompanyAsync(string tableKey, CancellationToken ct) => Task.FromResult(CompanyTables.Contains(tableKey));
         protected override Task<string?> TableNameAsync(string tableKey) => Task.FromResult(TableNames.GetValueOrDefault(tableKey));
         protected override Task<List<UsageItem>> DownstreamAsync(long productId, ClaimsPrincipal user, CancellationToken ct) => Task.FromResult(new List<UsageItem>());

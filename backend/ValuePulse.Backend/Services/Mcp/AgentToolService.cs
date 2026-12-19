@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using ValuePulse.Backend.API.Hubs;
 using ValuePulse.Backend.API.Service;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.API.Services.Collab;
@@ -368,8 +369,6 @@ public class AgentToolService
 
     // ---- read-only queries ----
 
-    private static readonly Regex WriteWords = new(@"\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|merge|call|exec(ute)?|copy|into|returning)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
     /// <summary>The tables the product's ontology maps that this caller may read (virtual so tests need no graph database).</summary>
     protected virtual async Task<McpWidgetSql.Scope> ScopeAsync(long productId, bool manager, CancellationToken ct)
     {
@@ -412,8 +411,7 @@ public class AgentToolService
         var text = sql.Trim().TrimEnd(';').Trim();
         if (text.Length == 0) throw Invalid("sql is required.");
         if (text.Length > 20_000) throw new AgentToolException("cap_exceeded", "The query is longer than 20,000 characters.");
-        if (!Regex.IsMatch(text, @"^\s*(select|with)\b", RegexOptions.IgnoreCase) || text.Contains(';') || WriteWords.IsMatch(text))
-            throw new AgentToolException("write_not_allowed", "Only one read-only SELECT is allowed. Nothing was run and nothing was changed.");
+        await ReadOnlyAsync(productId, text, detail, ct);
         var manager = JwtScopeClaims.HasScope(user, "roles", "rolePermissionUpdate");
         McpWidgetSql.Scope? scope = null;
         try
@@ -451,6 +449,40 @@ public class AgentToolService
         detail.Add($"truncated {(budget.Truncated ? "yes" : "no")}");
         return budget.Answer(budget.Rows);
     }
+
+    /// <summary>
+    /// The read-only check verified answers use (<see cref="ReadOnlySqlCheck"/>): the lexical guard for the product's
+    /// platform, refusal when the platform has no read-only run, then the strict sqlglot parse in its dialect, which
+    /// refuses when it can't be done. The run itself is then read-only at the source too (RunReadOnlyAsync).
+    /// </summary>
+    private async Task ReadOnlyAsync(long productId, string sql, List<string> detail, CancellationToken ct)
+    {
+        // the common lexical rules first, so an obvious write is refused before the product's source is even looked up
+        var check = ReadOnlySqlGuard.Check(sql) is { } why ? new ReadOnlySqlResult(ReadOnlySqlVerdict.Guard, why) : null;
+        var platform = check == null ? await ProductPlatformAsync(productId, ct) : null;
+        check ??= await ReadOnlySqlCheck.CheckAsync(sql, platform, StrictReadOnlyAsync, ct);
+        switch (check.Verdict)
+        {
+            case ReadOnlySqlVerdict.Ok: return;
+            case ReadOnlySqlVerdict.Guard:
+                throw new AgentToolException("write_not_allowed", $"{check.Reason!.Replace(ReadOnlySqlGuard.NotReadOnly, "Only one read-only SELECT is allowed")} Nothing was run and nothing was changed.");
+            case ReadOnlySqlVerdict.NotReadOnly or ReadOnlySqlVerdict.Empty:
+                throw new AgentToolException("write_not_allowed", "Only one read-only SELECT is allowed. Nothing was run and nothing was changed.");
+            case ReadOnlySqlVerdict.Unsupported:
+                throw new AgentToolException("not_permitted", $"Queries can't run on {(string.IsNullOrWhiteSpace(platform) ? "this product's source" : Safe(platform))}: it has no read-only run. Nothing was run.");
+            default:
+                detail.Add("read-only check unavailable");
+                throw new AgentToolException("unavailable", "The query couldn't be checked as read-only, so it wasn't run. Nothing was changed. Try again later.");
+        }
+    }
+
+    /// <summary>The platform of the product's data connection (virtual so tests need no database).</summary>
+    protected virtual Task<string?> ProductPlatformAsync(long productId, CancellationToken ct) =>
+        Svc<IOntologyGraphExplorerService>().GetProductPlatformAsync(productId.ToString())!;
+
+    /// <summary>The strict parse (sqlglot, no fallback): true when the statement is read-only in that dialect.</summary>
+    protected virtual Task<bool> StrictReadOnlyAsync(string sql, string dialect, CancellationToken ct) =>
+        Svc<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>().QuerySafeAsync(sql, dialect, ct);
 
     /// <summary>How long a query may run (virtual so tests need not wait the full time).</summary>
     protected virtual TimeSpan QueryTimeout => TimeSpan.FromSeconds(AgentToolCatalogue.QueryTimeoutSeconds);

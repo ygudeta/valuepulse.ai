@@ -76,6 +76,8 @@ public class AgentToolsQueryTests
         protected override Task<McpWidgetSql.Scope> ScopeAsync(long productId, bool manager, CancellationToken ct) =>
             Task.FromResult(new McpWidgetSql.Scope(new[] { "db.public.sales" }, SeesEverything, new[] { "id", "region", "salary" }));
         protected override Task<List<string>> OwnersOnlyAsync(long productId, bool manager) => Task.FromResult(Hidden);
+        protected override Task<string?> ProductPlatformAsync(long productId, CancellationToken ct) => Task.FromResult<string?>("postgres");
+        protected override Task<bool> StrictReadOnlyAsync(string sql, string dialect, CancellationToken ct) => Task.FromResult(true);
     }
 
     private static async Task<(Tools Tools, Source Source, long Product)> MakeAsync(int rows, int width = 1)

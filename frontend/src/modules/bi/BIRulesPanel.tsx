@@ -58,7 +58,7 @@ export const ruleMeasures = (widget: VPTypeBI.WidgetCompound): Array<string> => 
 };
 
 /** What the sentence did last: shown in the panel with its Undo (the board assistant and the panel share it). */
-export const said: { note: string; undo?: () => void } = { note: "" };
+export const said: { note: string; undo?: () => void; widget?: string } = { note: "" };
 
 /**
  * A sentence such as "mark revenue below plan in red" as a visible rule on the widget: one rule is added, the
@@ -76,6 +76,7 @@ export const applySentence = (
     if (!parsed) return false;
     const before = display.rules ?? [];
     commit([...before, parsed.rule]);
+    said.widget = String(widget.id ?? "");
     said.note = parsed.explanation;
     said.undo = () => {
         commit(before);
@@ -359,7 +360,8 @@ export const BIRulesPanel: m.Component<Attrs, { draft?: Partial<Rule> & { pct?: 
                                     data-rule-label
                                     placeholder={defaultLabel({ op: draft.op ?? "below", of: draft.of })}
                                     value={draft.label ?? ""}
-                                    onchange={(e: Event) => (draft.label = (e.target as HTMLInputElement).value)}
+                                    // kept as typed: Save right after typing must not lose the text
+                                    oninput={(e: Event) => (draft.label = (e.target as HTMLInputElement).value)}
                                 />,
                             )}
                             <button
@@ -445,6 +447,7 @@ export const BIRulesPanel: m.Component<Attrs, { draft?: Partial<Rule> & { pct?: 
                             data-rule-say-go
                             onclick={() => {
                                 if (!applySentence(widget, state.say, (rules) => save(rules))) {
+                                    said.widget = String(widget.id ?? "");
                                     said.note =
                                         "I could not read that. Try: mark <measure> below <target or measure or number> in red.";
                                     said.undo = undefined;
@@ -457,7 +460,8 @@ export const BIRulesPanel: m.Component<Attrs, { draft?: Partial<Rule> & { pct?: 
                         </button>
                     </div>
                 )}
-                {said.note && (
+                {/* the note belongs to the widget the sentence was about, not to the next widget opened */}
+                {said.note && said.widget == String(widget.id ?? "") && (
                     <p data-rule-note data-rule-explain role="status">
                         {said.note}{" "}
                         {said.undo && (

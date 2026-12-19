@@ -10,7 +10,7 @@ import {
     ruleSentence,
     toneColor,
     type Rule,
-} from "./boardRules";
+} from "@core/boardRules";
 
 const rule = (over: Partial<Rule>): Rule => ({ id: "r1", measure: "Revenue", op: "below", value: 100, tone: "bad", ...over });
 

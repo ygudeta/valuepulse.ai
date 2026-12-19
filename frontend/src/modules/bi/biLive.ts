@@ -40,6 +40,10 @@ export const isLive = (w: any) =>
         !!w.view?.dataset?.dimensions?.length ||
         Array.isArray(w.view?.tree));
 
+/** Live tables that have no rows yet (a saved board keeps the query, not the rows): the editor fetches these. */
+export const tablesToFill = (widgets?: Array<any>) =>
+    (widgets ?? []).filter((w) => w?.type == "table" && isLive(w) && !w.option?.rows?.length);
+
 /** Rows into the widget: the chart's dataset (columns matched by name, else by position), the KPI value, the table. */
 const apply = (w: any, cols: Array<string>, rows: Array<Array<unknown>>) => {
     if (w.type == "kpi") {

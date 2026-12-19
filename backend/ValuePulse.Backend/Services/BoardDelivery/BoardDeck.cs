@@ -215,7 +215,7 @@ public static class BoardDeck
         var leadValues = rows.Select(r => At(r, lead)).ToList();
         double? Round(double? v) => v is { } x ? Math.Round(x * scale, 4) : null;
         void Line(string label, Func<int, double?> value) =>
-            chart.Series.Add(new WorkSeries { Name = label, Values = rows.Select((_, i) => Round(value(i))).ToList() });
+            chart.Series.Add(new WorkSeries { Name = label, Values = rows.Select((_, i) => Round(value(i))).ToList(), Reference = true });
         var fmt = format(dims[lead]);
 
         // target: a fixed number or another measure of the widget (that measure is then a series already)

@@ -23,6 +23,7 @@ import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
 import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
 import { BIWidgetModify } from "@modules/bi/BIWidgetModify";
 import { applySentence } from "@modules/bi/BIRulesPanel";
+import { loadBoard, tablesToFill } from "@modules/bi/biLive";
 import { keepKpiLook, needsQuery, rememberApplied } from "@modules/bi/widgetApply";
 import { restoreCalcFields } from "@modules/bi/BICalcEditor";
 import { flushWidgetHtml } from "@modules/bi/BIWidgetTools";
@@ -89,8 +90,25 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
             entity && (await biboardState.get().then(setBoard));
             board.sources?.push(...(attrs.sources || []));
             savedPrint = boardPrint();
+            entity && fillTables();
             getAndSetSemantics();
             attrs.auto && generateBoard();
+        },
+        /**
+         * The saved board keeps a table's query, not its rows (the viewer streams them): the editor fetches the rows of
+         * tables that came without any, so the canvas shows them and the Targets and rules panel sees their columns.
+         * Loaded rows are not an unsaved change.
+         */
+        fillTables = () => {
+            const empty = tablesToFill(board.widgets);
+            if (!empty.length) return;
+            const clean = boardPrint() == savedPrint;
+            loadBoard({ id: board.id ?? entity?.id, widgets: empty }, {})
+                .then(() => {
+                    if (clean) savedPrint = boardPrint();
+                    reloadWidgetsGrid();
+                })
+                .catch(() => {});
         },
         status = {
             save: { busy: false },

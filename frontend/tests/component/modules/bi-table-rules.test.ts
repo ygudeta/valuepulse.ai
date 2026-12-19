@@ -1,0 +1,111 @@
+import { describe, expect, test } from "vitest";
+import fs from "fs";
+import path from "path";
+import m from "mithril";
+import { tableCell } from "@modules/bi/tableRules";
+import { BIRulesPanel, ruleMeasures } from "@modules/bi/BIRulesPanel";
+import { tablesToFill } from "@modules/bi/biLive";
+
+/** A26: tables get the Targets and rules panel, cell rules, data bars and colour scales (A6). */
+const columns = ["driver", "points", "wins"],
+    rows = [
+        ["Hamilton", 2510, 60],
+        ["Vettel", 2343, 46],
+        ["Alonso", 1842, 32],
+        ["Unknown", null, 0],
+    ];
+const table = (display: any = {}): any => ({ id: "t1", type: "table", query: "select 1", option: { columns, rows }, display });
+
+describe("table cells", () => {
+    test("a rule on a measure column colours the cell and shows its icon, text and a spoken sentence", () => {
+        const display = { rules: [{ id: "r1", measure: "points", op: "below", value: 2000, tone: "bad", label: "Low" }] };
+        const hit = tableCell(display as any, columns, rows, 2, 1, "1,842");
+        expect(hit.attrs["data-tone"]).toBe("bad");
+        expect(hit.attrs["data-rule"]).toBe("r1");
+        const root = document.createElement("table");
+        m.render(root, m("tr", m("td", hit.attrs, hit.content)));
+        expect(root.querySelector("[data-rule-chip] [data-rule-icon]")?.textContent).toBeTruthy();
+        expect(root.querySelector("[data-rule-text]")?.textContent).toBe("Low");
+        expect(root.querySelector(".vp\\:sr-only")?.textContent).toMatch(/points/i);
+        // a cell outside the rule stays plain
+        expect(tableCell(display as any, columns, rows, 0, 1, "2,510")).toEqual({ attrs: {}, content: "2,510" });
+    });
+    test("data bars and colour scale are set per column and scale between the column's min and max", () => {
+        const display = { cellStyle: { points: "bars", wins: "scale" } };
+        const top = tableCell(display as any, columns, rows, 0, 1, "2,510"),
+            low = tableCell(display as any, columns, rows, 2, 1, "1,842");
+        expect(top.attrs["data-cell-bars"]).toBe("");
+        expect(top.attrs.style).toBe("--vp-share:100%");
+        expect(low.attrs.style).toMatch(/^--vp-share:\d+%$/);
+        const wins = tableCell(display as any, columns, rows, 3, 2, "0");
+        expect(wins.attrs["data-cell-scale"]).toBe("");
+        expect(wins.attrs.style).toBe("--vp-share-n:0.00");
+        // the text column and a missing value are never styled
+        expect(tableCell(display as any, columns, rows, 0, 0, "Hamilton").attrs).toEqual({});
+        expect(tableCell(display as any, columns, rows, 3, 1, "").attrs).toEqual({});
+    });
+});
+
+describe("Targets and rules panel on a table", () => {
+    test("the measures are the table's numeric columns, never the first (label) column", () => {
+        expect(ruleMeasures(table())).toEqual(["points", "wins"]);
+        // a table the editor has not loaded yet has no columns to offer
+        expect(ruleMeasures({ type: "table", option: { columns: [], rows: [] } } as any)).toEqual([]);
+    });
+    test("each numeric column offers Plain, Data bars and Colour scale, and a colour rule can be added", () => {
+        const w = table(),
+            sets: Array<[string, any]> = [],
+            root = document.createElement("div");
+        m.render(root, m(BIRulesPanel, { widget: w, display: w.display, set: (k: any, v: any) => sets.push([k, v]) }));
+        const styles = root.querySelectorAll<HTMLElement>("[data-cell-style]");
+        expect([...styles].map((x) => x.dataset.cellStyle)).toEqual(["points", "wins"]);
+        expect([...styles[0]!.querySelectorAll("option")].map((o) => o.value)).toEqual(["", "bars", "scale"]);
+        const select = styles[0]!.querySelector("select")!;
+        select.value = "bars";
+        select.dispatchEvent(new Event("change"));
+        expect(sets).toContainEqual(["cellStyle", { points: "bars" }]);
+        expect(root.querySelector("[data-rule-add]")).not.toBeNull();
+        // the target-from-measure picker is for charts only
+        expect(root.querySelector("[data-goal-measure]")).toBeNull();
+    });
+});
+
+describe("board editor: tables without rows", () => {
+    test("only live tables with no rows are fetched", () => {
+        const widgets = [
+            { id: "a", type: "table", query: "q", option: { columns: [], rows: [] } },
+            { id: "b", type: "table", query: "q", option: { columns: ["x"], rows: [["1"]] } },
+            { id: "c", type: "table", option: {} },
+            { id: "d", type: "bar", query: "q", option: {} },
+            { id: "e", type: "table", queryTemplate: "q" },
+        ];
+        expect(tablesToFill(widgets).map((w) => w.id)).toEqual(["a", "e"]);
+        expect(tablesToFill(undefined)).toEqual([]);
+    });
+});
+
+describe("rule legend layout", () => {
+    const css = fs.readFileSync(path.resolve(__dirname, "../../../src/styles/bi.css"), "utf8");
+    test("a chart with a rule legend shrinks so the legend sits on its own line above the status line", () => {
+        expect(css).toMatch(/\[data-widget-content\]:has\(> \[data-rule-legend\]\)\s*\{[^}]*flex-direction:\s*column/);
+        expect(css).toMatch(/\[data-story-canvas\]:has\(> \[data-rule-legend\]\)\s*\{[^}]*flex-direction:\s*column/);
+    });
+});
+
+describe("sentence note", () => {
+    test("the explanation and Undo show only on the widget the sentence was about", async () => {
+        const { applySentence, said } = await import("@modules/bi/BIRulesPanel");
+        const chart = table(),
+            other = { ...table(), id: "t2" };
+        expect(applySentence(chart, "mark points below 2000 in red", (r) => (chart.display.rules = r))).toBe(true);
+        const render = (w: any) => {
+            const root = document.createElement("div");
+            m.render(root, m(BIRulesPanel, { widget: w, display: w.display, set: () => {} }));
+            return root;
+        };
+        expect(render(chart).querySelector("[data-rule-explain]")).not.toBeNull();
+        expect(render(other).querySelector("[data-rule-explain]")).toBeNull();
+        said.undo?.();
+        expect(chart.display.rules).toEqual([]);
+    });
+});

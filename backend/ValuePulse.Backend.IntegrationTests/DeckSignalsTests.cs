@@ -1,5 +1,9 @@
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Text.Json;
+using ValuePulse.Backend.API.Service;
 using FluentAssertions;
 using ValuePulse.Backend.API.Services.BoardDelivery;
 using ValuePulse.Backend.Models.API.BI;
@@ -67,6 +71,52 @@ namespace ValuePulse.Backend.IntegrationTests
             colors[1][1].Should().BeNull();
             colors[0][0].Should().BeNull();
             rows[0][1].Should().Contain("Below");
+        }
+
+        /// <summary>The chart's XML inside the PowerPoint file (the deck's only chart).</summary>
+        private static string ChartXmlOf(WorkChart chart)
+        {
+            var doc = new WorkDoc { Title = "Board", Slides = new() { new WorkSlide { Layout = "chart", Title = "Points", Chart = chart } } };
+            using var zip = new ZipArchive(new MemoryStream(WorkFiles.Pptx(doc)));
+            var entry = zip.Entries.First(e => e.FullName.Contains("charts/") && e.FullName.EndsWith(".xml") && !e.FullName.Contains("_rels"));
+            using var reader = new StreamReader(entry.Open());
+            return reader.ReadToEnd();
+        }
+
+        private static WorkChart Ruled(string type) => new()
+        {
+            Type = type,
+            Categories = new() { "Ferrari", "✖ Lotus", "✖ BRM" },
+            Series = new()
+            {
+                new WorkSeries { Name = "Points", Values = new() { 8000, 900, 500 }, PointColors = new() { null, DeckSignals.ToneColor("bad"), DeckSignals.ToneColor("bad") } },
+                new WorkSeries { Name = "Wins", Values = new() { 240, 70, 17 } },
+                new WorkSeries { Name = "Target (Wins)", Values = new() { 240, 70, 17 }, Reference = true },
+                new WorkSeries { Name = "Average 3.1K", Values = new() { 3133, 3133, 3133 }, Reference = true },
+                new WorkSeries { Name = "Median 900", Values = new() { 900, 900, 900 }, Reference = true },
+            },
+        };
+
+        [Fact]
+        public void A_chart_with_a_target_and_reference_lines_exports_and_draws_them_as_dashed_lines()
+        {
+            // five series (two measures + target, average, median): the export used to fail on the fourth series' colour
+            var xml = ChartXmlOf(Ruled("column"));
+            xml.Should().Contain("<c:barChart>").And.Contain("<c:lineChart>");
+            xml.Split("<a:prstDash val=\"dash\"/>").Length.Should().Be(4);
+            xml.Should().Contain("Average 3.1K").And.Contain("Median 900").And.Contain("Target (Wins)");
+            // the ruled bars keep the rule's colour, the categories keep the icon
+            xml.Should().Contain(DeckSignals.ToneColor("bad")).And.Contain("✖ Lotus");
+        }
+
+        [Fact]
+        public void Line_and_horizontal_bar_charts_with_many_series_export_too()
+        {
+            ChartXmlOf(Ruled("line")).Split("<a:prstDash val=\"dash\"/>").Length.Should().Be(4);
+            // horizontal bars cannot carry a line across them: the reference series stay bars, and the file still builds
+            var bars = ChartXmlOf(Ruled("bar"));
+            bars.Should().NotContain("<c:lineChart>").And.Contain("Median 900");
+            bars.Split("<a:pattFill prst=\"wdDnDiag\">").Length.Should().Be(4);
         }
 
         [Fact]

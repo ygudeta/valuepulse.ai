@@ -4143,6 +4143,34 @@ tr[data-mark="selected"] > th:first-child {
     --vp-cell-bar: rgba(96, 165, 250, 0.4);
     --vp-cell-scale: 96, 165, 250;
 }
+/* The rule legend takes its own line under the chart: the chart shrinks to make room, so the legend never sits on the
+   widget's status line (footer) or runs off a story slide, at any widget size or theme. */
+.BIWidgetsGrid [data-widget-content]:has(> [data-rule-legend]) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    & .ChartBoard {
+        flex: 1 1 0;
+        height: auto;
+        min-height: 4rem;
+    }
+}
+[data-bi-story] [data-story-canvas]:has(> [data-rule-legend]) {
+    display: flex;
+    flex-direction: column;
+    & > .ChartBoard {
+        flex: 1 1 0;
+        height: auto;
+        min-height: 0;
+    }
+    & > [data-rule-legend] {
+        height: auto;
+    }
+}
+[data-rule-legend] {
+    flex-shrink: 0;
+    position: relative;
+}
 [data-rule-legend] > ul:first-child {
     display: flex;
     flex-wrap: wrap;

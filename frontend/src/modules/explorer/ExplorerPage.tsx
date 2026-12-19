@@ -254,6 +254,8 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                                     ),
                                     profiles: {
                                         floating: {
+                                            // shows Certified / Deprecated and the 30-day usage line on each row
+                                            extended: true,
                                             onclick: (product) => {
                                                 // a deprecated asset still opens, with the reason and what to use instead
                                                 const dep = (product as any)?.certification?.deprecated;

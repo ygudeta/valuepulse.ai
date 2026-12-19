@@ -1,0 +1,116 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/work",
+  "/workiq/wiki/page/148"
+ ],
+ "a11y": [
+  {
+   "name": "burndown",
+   "selector": "[data-report]",
+   "violations": [],
+   "passes": 22
+  },
+  {
+   "name": "burndown, dark",
+   "selector": "[data-report]",
+   "violations": [],
+   "passes": 22
+  },
+  {
+   "name": "velocity",
+   "selector": "[data-report]",
+   "violations": [],
+   "passes": 20
+  },
+  {
+   "name": "velocity, dark",
+   "selector": "[data-report]",
+   "violations": [],
+   "passes": 20
+  },
+  {
+   "name": "release",
+   "selector": "[data-release-page]",
+   "violations": [],
+   "passes": 15
+  },
+  {
+   "name": "release, dark",
+   "selector": "[data-release-page]",
+   "violations": [],
+   "passes": 15
+  }
+ ],
+ "seconds": 35.7,
+ "steps": [
+  "Open the Report of the active sprint",
+  "Scope markers: an item added and an item removed after the start",
+  "Read the data table under the chart",
+  "Click a point on day 3 to see the items behind it",
+  "Open an item from the list",
+  "Reload: past days keep their figures",
+  "Reopen an item today: earlier days keep their figures, today changes",
+  "A planned sprint, then the completed sprint labelled Final",
+  "Open Velocity",
+  "Open Releases and create a release",
+  "Add six items",
+  "Read progress and the Blocked section",
+  "Unblock the item, then Mark Released and read the counts first",
+  "Reopen the release: history names who and when",
+  "Draft release notes from the Done items, twice",
+  "Delete the empty release; a release with items has no Delete",
+  "A project that never planned sprints shows no Report, Velocity or Releases"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-burndown.png",
+  "02-burndown-added-marker.png",
+  "02-burndown-table.png",
+  "03-burndown-drill.png",
+  "03-burndown-table.png",
+  "04-burndown-drill-agent.png",
+  "04-burndown-drill.png",
+  "04-burndown-item.png",
+  "04-burndown-keyboard-focus.png",
+  "05-burndown-item.png",
+  "05-burndown-reloaded.png",
+  "06-burndown-reloaded.png",
+  "06-velocity-drill.png",
+  "06-velocity.png",
+  "07-burndown-after-reopen.png",
+  "07-release-new.png",
+  "08-burndown-final.png",
+  "08-burndown-planned.png",
+  "08-release-add.png",
+  "09-release-progress.png",
+  "09-velocity-drill.png",
+  "09-velocity-reloaded.png",
+  "09-velocity-table.png",
+  "09-velocity.png",
+  "10-release-mark-released.png",
+  "10-release-new-duplicate-refused.png",
+  "10-release-new-empty-refused.png",
+  "10-release-new.png",
+  "10-release-notes-nothing-to-write.png",
+  "10-release-overdue-empty.png",
+  "10-release-released.png",
+  "11-release-add.png",
+  "11-release-notes-drafted.png",
+  "11-release-notes-page.png",
+  "12-release-progress.png",
+  "13-release-mark-released.png",
+  "13-release-released.png",
+  "14-release-reopened-history.png",
+  "15-release-notes-drafted.png",
+  "15-release-notes-page.png",
+  "15-release-notes-two-drafts.png",
+  "16-release-deleted.png",
+  "17-no-sprints-no-report.png",
+  "failure.png"
+ ]
+}

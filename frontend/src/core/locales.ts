@@ -1898,6 +1898,7 @@ export const $L = {
     linkedReadOnly: "Read-only range",
     linkedReadOnlyHint:
         "The linked cells can't be typed over: the sheet is protected, with only these cells locked. Cells beside the range stay editable, and Refresh replaces the range.",
+    linkedRefused: "Not changed: this range is linked to %s% and is read-only. Use Refresh to update it, or type in the cells beside it.",
     linkedRowLimit: "Row limit",
     linkedLimit: "At most %n% rows can be stored. If the source has more than the limit, the banner says so.",
     linkedLink: "Link data",

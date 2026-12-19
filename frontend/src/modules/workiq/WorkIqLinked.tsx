@@ -109,6 +109,32 @@ const state = {
     waited: 0,
     intentDone: false,
     sheetMissing: {} as Record<string, number>,
+    /** announced message: an edit in the locked range was refused */
+    notice: "",
+    noticeTimer: 0,
+};
+
+/** a key or clipboard action that would change a cell */
+export const isEditAttempt = (e: { type: string; key?: string; ctrlKey?: boolean; metaKey?: boolean }) =>
+    e.type == "paste" ||
+    e.type == "cut" ||
+    e.type == "beforeinput" ||
+    (e.type == "keydown" &&
+        (e.key == "Delete" || e.key == "Backspace" || e.key == "F2" || (e.key?.length == 1 && !e.ctrlKey && !e.metaKey)));
+
+/** Does the selection (like "B3" or "A1:C4") touch the table range (like "A1:D40")? */
+export const touchesRange = (selection: unknown, range: string) => {
+    const a = parseRange(/:/.test(String(selection)) ? String(selection) : `${selection}:${selection}`);
+    const b = parseRange(range);
+    return !!a && !!b && a.c1 <= b.c2 && a.c2 >= b.c1 && a.r1 <= b.r2 && a.r2 >= b.r1;
+};
+
+/** Said aloud (and shown) when an edit lands in a locked linked range. */
+const notify = (msg: string) => {
+    state.notice = msg;
+    window.clearTimeout(state.noticeTimer);
+    state.noticeTimer = window.setTimeout(() => ((state.notice = ""), m.redraw()), 6000);
+    m.redraw();
 };
 
 /** the banner polls the link list every this many 1.5 s ticks */
@@ -602,6 +628,22 @@ const LineageDialog: m.ClosureComponent<LinkAttrs> = ({ attrs }) => {
     };
 };
 
+/** A linked sheet that was unprotected from the sheet's own menu is protected again (only when the engine reports it). */
+const reprotect = async (ctx: LinkCtx) => {
+    const ed = ctx.editor();
+    if (!ed) return;
+    const doc = await ed.execute("document.inspect");
+    const active = doc?.activeSheet;
+    for (const l of state.links) {
+        const s = ((doc?.sheets ?? []) as Array<any>).find((x) => x.name == l.sheet);
+        if (!s || s.protected !== false || state.busy.has(l.key)) continue;
+        await ed.execute("sheet.activate", { sheet: l.sheet });
+        await protect((c, p) => ed.execute(c, p ?? {}));
+    }
+    if (active != null && doc?.sheets?.some((x: any) => x.protected === false && state.links.some((l) => l.sheet == x.name)))
+        await ed.execute("sheet.activate", { sheet: active }).catch(() => undefined);
+};
+
 // ---- the banner ----
 
 const unlink = async (ctx: LinkCtx, link: Link) => {
@@ -677,7 +719,7 @@ const Row: m.Component<{ ctx: LinkCtx; link: Link }> = {
                     </p>
                 )}
                 {link.stoppedAt && (
-                    <p data-linked-stopped class="vp:mt-1 vp:rounded vp:bg-error/15 vp:px-2 vp:py-0.5">
+                    <p data-linked-stopped role="status" aria-live="polite" class="vp:mt-1 vp:rounded vp:bg-error/15 vp:px-2 vp:py-0.5">
                         <i class="vp:i-[solar--close-circle-linear]" />{" "}
                         <b>{$L.linkedStopped.replace("%t%", when(link.stoppedAt))}</b>: {link.stopReason} {link.stopFix} {$L.linkedStoredKept}
                     </p>
@@ -727,11 +769,49 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
         if (ticks % POLL_TICKS == 0 && !document.hidden) await refreshList(c).catch(() => undefined);
         if (c.rank >= 3)
             for (const l of state.links) if (l.version > l.appliedVersion) await applyPending(c, l);
+        // the sheet's own Unprotect has no password: a linked sheet found unprotected is protected again (edit rights only)
+        if (c.rank >= 3 && ticks % POLL_TICKS == 0 && state.busy.size == 0) await reprotect(c).catch(() => undefined);
     };
     ensureFile(attrs.ctx);
+    /** an edit attempt while the selection is inside a linked range: tell the person it is refused */
+    let watching = false;
+    const onEdit = (e: Event) => {
+        if (watching || !isEditAttempt(e as any)) return;
+        const c = ctx();
+        const ed = c.editor();
+        if (!ed || !state.links.length) return;
+        watching = true;
+        ed.execute("document.inspect")
+            .then((doc: any) => {
+                const name = (doc?.sheets ?? [])[doc?.activeSheet]?.name ?? doc?.activeSheet;
+                const sel = doc?.selection ?? doc?.activeCell ?? "A1";
+                for (const l of state.links) {
+                    if (l.sheet != name) continue;
+                    const t = ((doc.sheets as Array<any>) ?? []).find((s) => s.name == l.sheet)?.tables?.find((x: any) => x.name == tableName(l.key));
+                    if (t?.range && touchesRange(sel, t.range)) return notify($L.linkedRefused.replace("%s%", l.sourceName));
+                }
+            })
+            .catch(() => undefined)
+            .finally(() => (watching = false));
+    };
+    const events = ["keydown", "paste", "cut", "beforeinput"];
     return {
-        oncreate: () => (timer = window.setInterval(() => tick().catch(() => undefined), 1500)),
-        onremove: () => window.clearInterval(timer),
-        view: () => (state.links.length ? <div data-linked>{state.links.map((l) => m(Row, { key: l.key, ctx: attrs.ctx, link: l }))}</div> : null),
+        oncreate: () => {
+            timer = window.setInterval(() => tick().catch(() => undefined), 1500);
+            for (const t of events) document.addEventListener(t, onEdit, true);
+        },
+        onremove: () => {
+            window.clearInterval(timer);
+            for (const t of events) document.removeEventListener(t, onEdit, true);
+        },
+        view: () =>
+            state.links.length ? (
+                <div data-linked>
+                    {state.links.map((l) => m(Row, { key: l.key, ctx: attrs.ctx, link: l }))}
+                    <p data-linked-refused role="status" aria-live="polite" class={state.notice ? "vp:bg-warning/20 vp:px-3 vp:py-0.5 vp:text-sm" : "vp:sr-only"}>
+                        {state.notice}
+                    </p>
+                </div>
+            ) : null,
     };
 };

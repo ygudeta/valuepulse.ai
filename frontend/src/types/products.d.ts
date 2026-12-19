@@ -121,6 +121,8 @@ declare global {
             columns?: Array<{ name: string; type?: string; label?: string | null }> | null;
             /** Source table the entity reads (catalog full name), when it is mapped. */
             table?: string | null;
+            /** Names of the entity's computed properties (usable as automation conditions) */
+            computed?: Array<string> | null;
             color?: string;
             symbol?: string;
             description?: string;

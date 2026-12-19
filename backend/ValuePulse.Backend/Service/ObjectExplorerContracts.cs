@@ -29,8 +29,16 @@ namespace ValuePulse.Backend.API.Service
         [JsonPropertyName("where")] public ExploreFilter? Where { get; set; }
     }
 
+    /// <summary>Only objects where a computed property (by name) is true or false.</summary>
+    public sealed class ExploreComputedFilter
+    {
+        [JsonPropertyName("name")] public string Name { get; set; } = "";
+        [JsonPropertyName("value")] public bool Value { get; set; } = true;
+    }
+
     public sealed class ExploreQuery
     {
+        [JsonPropertyName("computed")] public List<ExploreComputedFilter> Computed { get; set; } = new();
         [JsonPropertyName("search")] public string? Search { get; set; }
         [JsonPropertyName("filters")] public List<ExploreFilter> Filters { get; set; } = new();
         [JsonPropertyName("links")] public List<ExploreLinkFilter> Links { get; set; } = new();
@@ -47,7 +55,8 @@ namespace ValuePulse.Backend.API.Service
     public sealed record ExploreType(string Id, string ShortId, string Name, string? Description);
     public sealed record ExploreProperty(string Name, string Kind);
     public sealed record ExploreLinkInfo(string Id, string Name, string Verb, List<ExploreProperty> Properties);
-    public sealed record ExploreMeta(string Id, string Name, List<ExploreProperty> Properties, List<ExploreLinkInfo> Links, string IdentityLabel);
+    public sealed record ExploreComputedInfo(string Id, string Name, string? Description, bool PartlyHidden);
+    public sealed record ExploreMeta(string Id, string Name, List<ExploreProperty> Properties, List<ExploreLinkInfo> Links, string IdentityLabel, List<ExploreComputedInfo>? Computed = null);
     public sealed record ExploreRow(string Id, string Name, List<object?> Values);
     public sealed record ExploreResult(long Total, int Skip, int Limit, List<string> Columns, List<ExploreRow> Rows, int Dropped, string? Notice);
     public sealed record ExploreBucket(string Label, long Count, string? Value, string? From, string? To);

@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
 import { actionsOf, type ActionType } from "@modules/products/OntologyActions";
+import { ComputedProperties, WhyPanel, loadWhy, type Why } from "@modules/products/ComputedProperties";
 
 /**
  * Object explorer: pick an object type, search, filter on properties and on linked objects, see counts and a small chart
@@ -10,13 +11,14 @@ import { actionsOf, type ActionType } from "@modules/products/OntologyActions";
  */
 type Prop = { name: string; kind: "text" | "number" | "date" | "bool" };
 type LinkInfo = { id: string; name: string; verb: string; properties: Array<Prop> };
-type Meta = { id: string; name: string; properties: Array<Prop>; links: Array<LinkInfo> };
+type Meta = { id: string; name: string; properties: Array<Prop>; links: Array<LinkInfo>; computed?: Array<{ id: string; name: string; description?: string; partlyHidden: boolean }> };
 type Filter = { property: string; op: string; value?: string };
 type LinkFilter = { link: string; rule: "any" | "none" | "count"; cmp: string; count: number; where?: Filter };
 type Query = {
     search?: string;
     filters: Array<Filter>;
     links: Array<LinkFilter>;
+    computed?: Array<{ name: string; value: boolean }>;
     keys?: Array<string>;
     sort?: string;
     desc?: boolean;
@@ -106,9 +108,18 @@ export const ObjectExplorer: m.ClosureComponent<{ productId: string | number; en
         runReason = "",
         runMsg = "",
         runResult: { requested: number; created: number; failed: number; items: Array<{ key: string; error?: string }> } | undefined,
-        busy = "";
+        busy = "",
+        why: Why | undefined,
+        whyError = "";
     const redraw = () => m.redraw();
-    const say = (t: string) => ((announce = t), redraw());
+    const isComputed = (name: string) => !!meta?.computed?.some((c) => c.name == name);
+    const cell = (column: string | undefined, v: unknown) =>
+        column && isComputed(column) && typeof v == "boolean" ? (v ? "Yes" : "No") : v == null || v === "" ? "" : String(v);
+    const showWhy = async (rule: string, key: string) => {
+        why = undefined; whyError = ""; redraw();
+        try { why = await loadWhy(pid, entity, rule, key); } catch (e) { whyError = errorText(e); }
+        redraw();
+    };    const say = (t: string) => ((announce = t), redraw());
     const body = (): Query => ({ ...q, filters: q.filters, links: q.links });
     const actions = (): Array<ActionType> => actionsOf(pid).actions.filter((a) => meta && a.entityId == meta.id && a.enabled);
     const prop = (name: string) => meta?.properties.find((p) => p.name == name);
@@ -246,6 +257,8 @@ export const ObjectExplorer: m.ClosureComponent<{ productId: string | number; en
     const openObject = async (ent: string, id: string) => {
         busy = "object";
         error = "";
+        why = undefined;
+        whyError = "";
         redraw();
         try {
             obj = await call<ObjectPage>(`${base(pid)}/${encodeURIComponent(ent)}/objects?key=${encodeURIComponent(id)}`);
@@ -428,8 +441,20 @@ export const ObjectExplorer: m.ClosureComponent<{ productId: string | number; en
                 </div>
                 <h3 class="vp:font-semibold">Properties</h3>
                 <dl class="vp:grid vp:grid-cols-[max-content_1fr] vp:gap-x-4 vp:gap-y-1 vp:text-sm" data-object-properties>
-                    {o.properties.map((p) => [<dt class="vp:opacity-70">{p.name}</dt>, <dd>{p.value == null || p.value === "" ? "—" : String(p.value)}</dd>])}
+                    {o.properties.map((p) => [
+                        <dt class="vp:opacity-70">{p.name}</dt>,
+                        <dd>
+                            {p.value == null || p.value === "" ? "—" : cell(p.name, p.value)}
+                            {isComputed(p.name) && (
+                                <button type="button" class="vp:btn vp:btn-xs vp:ml-2" data-why-button={p.name} onclick={() => showWhy(p.name, o.id)}>
+                                    Why?
+                                </button>
+                            )}
+                        </dd>,
+                    ])}
                 </dl>
+                {whyError && <p role="alert" class="vp:text-error vp:text-sm">{whyError}</p>}
+                {why && WhyPanel(why)}
                 <h3 class="vp:font-semibold">Linked objects</h3>
                 {o.links.length == 0 && <p class="vp:text-sm vp:opacity-70">No linked object types.</p>}
                 <ul class="vp:flex vp:flex-col vp:gap-2" data-object-links>
@@ -615,8 +640,8 @@ export const ObjectExplorer: m.ClosureComponent<{ productId: string | number; en
                                             {row.name}
                                         </button>
                                     </th>
-                                    {row.values.map((v) => (
-                                        <td>{v == null || v === "" ? "" : String(v)}</td>
+                                    {row.values.map((v, i) => (
+                                        <td data-cell={r.columns[i]}>{cell(r.columns[i], v)}</td>
                                     ))}
                                 </tr>
                             ))}
@@ -705,9 +730,35 @@ export const ObjectExplorer: m.ClosureComponent<{ productId: string | number; en
                 ) : (
                     <div class="vp:flex vp:flex-col vp:gap-3">
                         <div class="vp:flex vp:flex-col vp:gap-3 vp:min-w-0">
+                            {meta &&
+                                m(ComputedProperties, {
+                                    productId: pid,
+                                    entity,
+                                    entityName: meta.name,
+                                    properties: meta.properties,
+                                    links: meta.links,
+                                    onSaved: () => loadEntity(entity, true),
+                                    onShowMatching: (name: string) => {
+                                        q.computed = [{ name, value: true }];
+                                        run();
+                                    },
+                                })}
                             {/* filters */}
                             <section aria-label="Filters" class="vp:flex vp:flex-col vp:gap-2">
                                 <ul class="vp:flex vp:flex-wrap vp:gap-1" role="list" data-filter-tags>
+                                    {(q.computed ?? []).map((c) => (
+                                        <li>
+                                            <button
+                                                type="button"
+                                                class="vp:badge vp:badge-outline vp:gap-1"
+                                                data-filter-tag
+                                                aria-label={`Remove filter ${c.name} is ${c.value ? "yes" : "no"}`}
+                                                onclick={() => ((q.computed = (q.computed ?? []).filter((x) => x != c)), run())}
+                                            >
+                                                {c.name}: {c.value ? "yes" : "no"} ✕
+                                            </button>
+                                        </li>
+                                    ))}
                                     {q.filters.map((f, i) => (
                                         <li>
                                             <button type="button" class="vp:badge vp:badge-outline vp:gap-1" data-filter-tag aria-label={`Remove filter ${filterText(f)}`} onclick={() => removeFilter(i)}>

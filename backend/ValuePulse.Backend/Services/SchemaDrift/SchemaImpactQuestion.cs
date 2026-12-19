@@ -22,6 +22,7 @@ public sealed class SchemaImpactQuestion
     private static readonly Regex Target = new(
         @"(?:the\s+)?[`""']?(?<col>[A-Za-z_][\w$]*)[`""']?\s+column\s+(?:from|in|of|on)\s+(?:the\s+)?(?:table\s+)?[`""']?(?<tab>[A-Za-z_][\w$.]*)[`""']?"
         + @"|column\s+[`""']?(?<col2>[A-Za-z_][\w$]*)[`""']?\s+(?:from|in|of|on)\s+(?:the\s+)?(?:table\s+)?[`""']?(?<tab2>[A-Za-z_][\w$.]*)[`""']?"
+        + @"|\b(?:remove|drop|delete|rename|retype|change|alter|modify)\s+(?:the\s+)?[`""']?(?<col4>[A-Za-z_][\w$]*)[`""']?\s+(?:from|in|of|on)\s+(?:the\s+)?(?:table\s+)?[`""']?(?<tab4>[A-Za-z_][\w$.]*)[`""']?"
         + @"|[`""']?(?<col3>[A-Za-z_][\w$]*)\.(?<tab3>[A-Za-z_][\w$]*)[`""']?",
         RegexOptions.IgnoreCase);
 
@@ -41,8 +42,8 @@ public sealed class SchemaImpactQuestion
         if (!v.Success) return null;
         var m = Target.Match(text);
         if (!m.Success) return null;
-        var col = m.Groups["col"].Success ? m.Groups["col"].Value : m.Groups["col2"].Success ? m.Groups["col2"].Value : m.Groups["col3"].Value;
-        var tab = m.Groups["tab"].Success ? m.Groups["tab"].Value : m.Groups["tab2"].Success ? m.Groups["tab2"].Value : m.Groups["tab3"].Value;
+        var col = m.Groups["col"].Success ? m.Groups["col"].Value : m.Groups["col2"].Success ? m.Groups["col2"].Value : m.Groups["col4"].Success ? m.Groups["col4"].Value : m.Groups["col3"].Value;
+        var tab = m.Groups["tab"].Success ? m.Groups["tab"].Value : m.Groups["tab2"].Success ? m.Groups["tab2"].Value : m.Groups["tab4"].Success ? m.Groups["tab4"].Value : m.Groups["tab3"].Value;
         if (col.Length == 0 || tab.Length == 0) return null;
         var word = v.Value.ToLowerInvariant();
         var action = word is "rename" ? "rename" : word is "retype" or "change" or "alter" or "modify" ? "retype" : "remove";

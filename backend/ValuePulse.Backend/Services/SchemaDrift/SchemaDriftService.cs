@@ -121,7 +121,9 @@ FOR d IN Database
             var found = await SourceStateAsync(c, toCheck, ct);
             if (found != null) { presentAtSource = found.Value.Tables; sourceColumns = found.Value.Columns; }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Schema drift: source check failed for connection {Connection}", c.Id); presentAtSource = null; sourceColumns = new(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Schema drift: source check failed for connection {Connection}", c.Id); 
+            // the source could not be reached: that is not evidence of a drop, so every table the graph still has counts as present
+            presentAtSource = unseen.ToHashSet(); sourceColumns = new(); }
         foreach (var t in seen)
         {
             sourceColumns.TryGetValue(t.Key, out var stillAtSource);

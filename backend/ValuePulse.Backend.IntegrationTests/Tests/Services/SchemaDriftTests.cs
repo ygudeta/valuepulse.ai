@@ -149,6 +149,8 @@ public class SchemaDriftTests
     [InlineData("What breaks if I remove the status column from orders?", "remove", "status", "orders")]
     [InlineData("which dashboards are affected if I drop column amount in public.sales", "remove", "amount", "public.sales")]
     [InlineData("what would break if I rename the region column on customers", "rename", "region", "customers")]
+    [InlineData("What breaks if I remove status from orders?", "remove", "status", "orders")]
+    [InlineData("what breaks if I drop amount from public_sales", "remove", "amount", "public_sales")]
     public void The_pulseiq_question_is_understood(string text, string action, string column, string table)
     {
         var q = SchemaImpactQuestion.Parse(text);

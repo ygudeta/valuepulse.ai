@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { usageText } from "@modules/products/Trust";
 
 /**
  * "@" in every PulseIQ composer (the main chat and the in-context panels): one list with two groups, Data (360 and
@@ -16,6 +17,10 @@ export type MentionHit = {
     name: string;
     subtitle?: string;
     route?: string;
+    /** trust signals of an asset or data product (counts only): certified first, deprecated marked */
+    certified?: boolean;
+    deprecated?: VPTypeProducts.Deprecation | null;
+    usage?: VPTypeProducts.Usage | null;
 };
 export type MentionState = { at: number; q: string; hits: Array<MentionHit>; index: number; loading: boolean };
 
@@ -59,7 +64,17 @@ export const searchData = async (q: string): Promise<Array<MentionHit>> => {
     return list(hits)
         .filter((h) => (h?.kind == "product" || h?.kind == "asset") && h?.id && h?.name && c.keep(h.name))
         .slice(0, 6)
-        .map((h) => ({ group: "data", kind: h.kind, id: String(h.id), name: h.name, subtitle: h.subtitle, route: h.route }));
+        .map((h) => ({
+            group: "data",
+            kind: h.kind,
+            id: String(h.id),
+            name: h.name,
+            subtitle: h.subtitle,
+            route: h.route,
+            certified: !!h.certified,
+            deprecated: h.deprecated ?? null,
+            usage: h.usage ?? null,
+        }));
 };
 
 let teamsCache: Array<{ key: string; name: string; members: number }> | null = null;
@@ -171,11 +186,22 @@ export const MentionList: m.Component<{ state: MentionState | null; onPick: (hit
                 >
                     <i class={ICON[h.kind] ?? ICON.file} />
                     <span>
-                        <b>{h.name}</b>
+                        <b>
+                            {h.name}
+                            {h.certified && <em data-mention-badge="certified">{$L.l141}</em>}
+                            {h.deprecated && <em data-mention-badge="deprecated">{$L.l14231}</em>}
+                        </b>
                         <small>
                             {LABEL(h.kind)}
                             {h.subtitle && h.subtitle != h.name ? ` · ${h.subtitle}` : ""}
                         </small>
+                        {h.deprecated && (
+                            <small data-mention-deprecation>
+                                {h.deprecated.reason}
+                                {h.deprecated.replacementName ? ` · ${$L.l14245.replace("%name%", h.deprecated.replacementName)}` : ""}
+                            </small>
+                        )}
+                        {h.usage && <small data-mention-usage>{usageText(h.usage)}</small>}
                     </span>
                 </button>
             );

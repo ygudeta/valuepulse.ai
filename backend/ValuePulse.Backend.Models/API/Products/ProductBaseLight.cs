@@ -18,6 +18,10 @@ namespace ValuePulse.Backend.Models.API.Products
         public string Kit { get; set; } // TypeEnums.FlagsProductKit
         public Certification Certification { get; set; }
 
+        /// <summary>Use over the last 30 days as counts (queries, boards, people); never names. Set on the list and the page.</summary>
+        [JsonPropertyName("usage")]
+        public ProductUsage? Usage { get; set; }
+
         /// <summary>Set when the product is archived (cards and menus show Archived / Draft from it).</summary>
         [JsonPropertyName("archival")]
         public ProductArchival? Archival => string.Equals(Status, "archived", StringComparison.OrdinalIgnoreCase)

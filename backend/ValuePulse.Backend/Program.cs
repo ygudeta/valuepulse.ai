@@ -402,6 +402,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqOrgTemplates>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();
@@ -727,6 +728,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IAgentRecordings, ValuePulse.Backend.API.Services.WorkTracker.AgentRecordings>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.AgentWorkService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkSourceService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Vault.VaultService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();

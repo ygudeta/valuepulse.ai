@@ -13,6 +13,7 @@ import { QueryOptions } from "@modules/explorer/QueryOptions";
 import { ExplorerDashboard } from "@modules/explorer/ExplorerDashboard";
 import { ExplorerQueries } from "@modules/explorer/ExplorerQueries";
 import { QueryUpsert } from "@modules/explorer/QueryUpsert";
+import { deprecationWarning } from "@modules/products/Trust";
 import { AccessNeeded, accessState } from "@modules/access/AccessNeeded";
 
 /** Explorer opened on a product or table the person cannot read: the access panel shows instead */
@@ -242,6 +243,8 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                                     store: stores.products,
                                     placement: "left",
                                     path: $V.api.endpoints.products.collection,
+                                    // certified and much-used assets first, deprecated ones last (and marked)
+                                    params: { rank: "trust" },
                                     from: "product",
                                     anchor: (
                                         <button class="vp:sh-menu-arrow">
@@ -251,7 +254,16 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
                                     ),
                                     profiles: {
                                         floating: {
+                                            // shows Certified / Deprecated and the 30-day usage line on each row
+                                            extended: true,
                                             onclick: (product) => {
+                                                // a deprecated asset still opens, with the reason and what to use instead
+                                                const dep = (product as any)?.certification?.deprecated;
+                                                dep &&
+                                                    $U.toast.open({
+                                                        type: "warning",
+                                                        message: deprecationWarning((product as any).name, dep),
+                                                    });
                                                 addQueryFromSource({ from: "product", entity: product });
                                                 closeAddSource();
                                             },

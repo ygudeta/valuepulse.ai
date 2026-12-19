@@ -10,6 +10,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { RepositoryPick } from "@modules/repositories/RepositoryPick";
 import { createMentions, MentionList, type MentionHit } from "@elements/Mentions";
+import { deprecationWarning } from "@modules/products/Trust";
 import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop } from "@modules/aichats/voice";
 import { connectors, connectorIcon, ConnectorsDialog } from "@modules/home/Connectors";
 
@@ -87,6 +88,8 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
     /** a pick: "@Name" goes in the question; a data product also pins the chat to it (people stay a mention) */
     const pickMention = (annex: VPTypeAIChats.ChatAnnex | undefined, hit: MentionHit) => {
         const { value, caret } = mentions.apply(textarea.value, hit);
+        // a deprecated asset can still be picked, with its reason and the replacement named at the moment of choosing
+        hit.deprecated && $U.toast.open({ type: "warning", message: deprecationWarning(hit.name, hit.deprecated) });
         textarea.value = value;
         transient.html = textarea.value.trim();
         if (annex && hit.group == "data") {

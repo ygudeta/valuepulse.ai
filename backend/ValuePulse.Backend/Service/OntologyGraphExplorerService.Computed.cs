@@ -306,6 +306,9 @@ namespace ValuePulse.Backend.API.Service
             }
             var rule = Cleaned(input, old);
             if (rule.Name.Length == 0 || rule.Name.Length > 60) throw Bad("Give the rule a name of up to 60 characters.");
+            // a new rule whose id (made from the name) is already taken would silently replace that rule
+            if (old == null && x.Defs.Any(r => string.Equals(r.Id, rule.Id, StringComparison.OrdinalIgnoreCase)))
+                throw Bad($"The name \"{rule.Name}\" is too close to an existing computed property on {x.C.Entity.Name}. Choose a different name.");
             if (x.Defs.Any(r => r.Id != rule.Id && string.Equals(r.Name, rule.Name, StringComparison.OrdinalIgnoreCase)))
                 throw Bad($"There is already a computed property called \"{rule.Name}\" on {x.C.Entity.Name}.");
             if (x.C.Props.Any(p => string.Equals(p.Name, rule.Name, StringComparison.OrdinalIgnoreCase)) || (x.C.Entity.KeyAttributes ?? new()).Any(a => string.Equals(a.Name, rule.Name, StringComparison.OrdinalIgnoreCase)))

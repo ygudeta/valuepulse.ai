@@ -33,6 +33,14 @@ public class ComputedPropertyTests
     };
 
     [Fact]
+    public void Names_that_differ_only_in_punctuation_make_the_same_rule_id()
+    {
+        // ValidateAsync refuses a new rule whose generated id is taken, so these cannot overwrite each other
+        var slug = typeof(OntologyGraphExplorerService).GetMethod("Slug", Any)!;
+        Assert.Equal(slug.Invoke(null, new object[] { "At risk" }), slug.Invoke(null, new object[] { "At-risk" }));
+    }
+
+    [Fact]
     public void A_date_compared_with_text_names_the_rule_the_property_and_the_expected_type()
     {
         var ex = Assert.Throws<ExploreException>(() => Typed("At risk", "Last order", "date", "r.\"d\"", "gt", "banana"));

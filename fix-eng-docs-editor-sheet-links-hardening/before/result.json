@@ -1,0 +1,23 @@
+{
+ "ok": false,
+ "failure": "raw SQL was accepted (HTTP 200): the link was created from client-written SQL",
+ "appScreens": [
+  "/workiq"
+ ],
+ "a11y": [],
+ "seconds": 8.6,
+ "steps": [
+  "Prepare factory-test data",
+  "Create a spreadsheet to link",
+  "Raw SQL in a link request must be refused (the server writes the SQL)",
+  "FAILED: raw SQL was accepted (HTTP 200): the link was created from client-written SQL"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-workiq-home.png",
+  "failure.png"
+ ]
+}

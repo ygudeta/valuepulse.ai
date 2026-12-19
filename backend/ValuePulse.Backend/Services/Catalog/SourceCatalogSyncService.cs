@@ -299,13 +299,16 @@ public sealed class SourceCatalogSyncService
     /// <summary>Cron for a frequency; null for none.</summary>
     public static string? Cron(string? frequency) => frequency switch { "daily" => "0 3 * * *", "weekly" => "0 3 * * 1", _ => null };
 
+    // A skipped part (a whole section, or one BigQuery dataset or table: "Descriptions and labels: table ds.t") keeps what
+    // was synced before for that kind rather than hiding it as gone.
     private static bool SkippedKind(List<SourceSkip> skips, string kind) => skips.Any(s => kind switch
     {
-        "description" or "owner" => s.Area.StartsWith("Descriptions"),
-        "tag" => s.Area is "Tags" or "Dataplex aspects" || s.Area.StartsWith("Descriptions"),
-        "grant" => s.Area == "Source access",
+        "description" or "owner" => s.Area.StartsWith("Descriptions") || s.Area == "Column descriptions",
+        "tag" => s.Area is "Tags" or "Column tags" or "Dataplex aspects" || s.Area.StartsWith("Descriptions"),
+        // BigQuery grants are per table, so a table that could not be read has no grants this run either
+        "grant" => s.Area.StartsWith("Source access") || s.Area.StartsWith("Descriptions and labels"),
         _ => false,
-    }) || skips.Any(s => s.Area == "Sync");
+    }) || skips.Any(s => s.Area is "Sync" or "Datasets");
 
     /// <summary>"From source (Databricks, synced 2026-12-19): description: …; tags: pii=no, finance" or null when there is nothing.</summary>
     public static string? SourceNoteOf(List<SourceDetailDb> tableLevel)

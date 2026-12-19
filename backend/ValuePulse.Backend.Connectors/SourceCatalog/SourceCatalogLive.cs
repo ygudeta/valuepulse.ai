@@ -59,45 +59,53 @@ public sealed class BigQueryCatalogApi : IBigQueryCatalogApi
         _client = new BigQueryClientBuilder { ProjectId = projectId, Credential = _credential }.Build();
     }
 
-    private IEnumerable<string> Datasets() =>
-        _dataset != null ? new[] { _dataset }
-        : _client.ListDatasets(_project).Select(d => d.Reference.DatasetId).Where(d => !d.Equals("information_schema", StringComparison.OrdinalIgnoreCase));
-
-    public Task<List<BigQueryTableInfo>> ListTablesAsync(CancellationToken ct)
+    // Async client calls only (no blocking on the request thread). Each call reads one item, so the reader can turn a
+    // refused dataset or table into a named skip and carry on with the rest.
+    public async Task<List<string>> ListDatasetsAsync(CancellationToken ct)
     {
-        var list = new List<BigQueryTableInfo>();
-        foreach (var ds in Datasets())
-            foreach (var t in _client.ListTables(_project, ds))
-            {
-                ct.ThrowIfCancellationRequested();
-                var full = _client.GetTable(_project, ds, t.Reference.TableId);
-                var cols = new Dictionary<string, string>();
-                void Walk(IEnumerable<Google.Apis.Bigquery.v2.Data.TableFieldSchema>? fields, string prefix)
-                {
-                    foreach (var f in fields ?? Enumerable.Empty<Google.Apis.Bigquery.v2.Data.TableFieldSchema>())
-                    {
-                        var name = prefix + f.Name;
-                        if (!string.IsNullOrWhiteSpace(f.Description)) cols[name] = f.Description;
-                        Walk(f.Fields, name + ".");
-                    }
-                }
-                Walk(full.Schema?.Fields, "");
-                list.Add(new BigQueryTableInfo(ds, t.Reference.TableId, full.Resource?.Description,
-                    (IReadOnlyDictionary<string, string>)(full.Resource?.Labels ?? new Dictionary<string, string>()), cols));
-            }
-        return Task.FromResult(list);
+        if (_dataset != null) return new List<string> { _dataset };
+        var list = new List<string>();
+        await foreach (var d in _client.ListDatasetsAsync(_project).WithCancellation(ct))
+            if (!d.Reference.DatasetId.Equals("information_schema", StringComparison.OrdinalIgnoreCase)) list.Add(d.Reference.DatasetId);
+        return list;
     }
 
-    public Task<List<BigQueryGrant>> ListDatasetAccessAsync(CancellationToken ct)
+    public async Task<List<string>> ListTablesAsync(string dataset, CancellationToken ct)
+    {
+        var list = new List<string>();
+        await foreach (var t in _client.ListTablesAsync(_project, dataset).WithCancellation(ct))
+            list.Add(t.Reference.TableId);
+        return list;
+    }
+
+    public async Task<BigQueryTableInfo> GetTableAsync(string dataset, string table, CancellationToken ct)
+    {
+        var full = await _client.GetTableAsync(_project, dataset, table, cancellationToken: ct);
+        var cols = new Dictionary<string, string>();
+        void Walk(IEnumerable<Google.Apis.Bigquery.v2.Data.TableFieldSchema>? fields, string prefix)
+        {
+            foreach (var f in fields ?? Enumerable.Empty<Google.Apis.Bigquery.v2.Data.TableFieldSchema>())
+            {
+                var name = prefix + f.Name;
+                if (!string.IsNullOrWhiteSpace(f.Description)) cols[name] = f.Description;
+                Walk(f.Fields, name + ".");
+            }
+        }
+        Walk(full.Schema?.Fields, "");
+        return new BigQueryTableInfo(dataset, table, full.Resource?.Description,
+            (IReadOnlyDictionary<string, string>)(full.Resource?.Labels ?? new Dictionary<string, string>()), cols);
+    }
+
+    public async Task<List<BigQueryGrant>> GetDatasetAccessAsync(string dataset, CancellationToken ct)
     {
         var list = new List<BigQueryGrant>();
-        foreach (var ds in Datasets())
-            foreach (var a in _client.GetDataset(_project, ds).Resource.Access ?? new List<Google.Apis.Bigquery.v2.Data.Dataset.AccessData>())
-            {
-                var who = a.UserByEmail ?? a.GroupByEmail ?? a.Domain ?? a.SpecialGroup ?? a.IamMember;
-                if (who != null && a.Role != null) list.Add(new BigQueryGrant(ds, who, a.Role));
-            }
-        return Task.FromResult(list);
+        var ds = await _client.GetDatasetAsync(_project, dataset, cancellationToken: ct);
+        foreach (var a in ds.Resource.Access ?? new List<Google.Apis.Bigquery.v2.Data.Dataset.AccessData>())
+        {
+            var who = a.UserByEmail ?? a.GroupByEmail ?? a.Domain ?? a.SpecialGroup ?? a.IamMember;
+            if (who != null && a.Role != null) list.Add(new BigQueryGrant(dataset, who, a.Role));
+        }
+        return list;
     }
 
     public async Task<List<BigQueryAspect>> ListAspectsAsync(IReadOnlyList<BigQueryTableInfo> tables, CancellationToken ct)
@@ -113,7 +121,11 @@ public sealed class BigQueryCatalogApi : IBigQueryCatalogApi
         {
             var entry = $"projects/{_project}/locations/{_location}/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/{_project}/datasets/{t.Dataset}/tables/{t.Table}";
             var url = $"https://dataplex.googleapis.com/v1/projects/{_project}/locations/{_location}:lookupEntry?view=ALL&entry={Uri.EscapeDataString(entry)}";
-            using var resp = await http.GetAsync(url, ct);
+            HttpResponseMessage resp;
+            try { resp = await http.GetAsync(url, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) when (!first) { failed++; continue; } // one table's lookup failing does not stop the others
+            using var _resp = resp;
             if (first && (resp.StatusCode == HttpStatusCode.Forbidden || resp.StatusCode == HttpStatusCode.NotFound || resp.StatusCode == HttpStatusCode.BadRequest))
             {
                 var body = await resp.Content.ReadAsStringAsync(ct);

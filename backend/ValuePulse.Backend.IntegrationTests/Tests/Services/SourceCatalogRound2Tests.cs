@@ -55,12 +55,11 @@ public class SourceCatalogRound2Tests
 
     private sealed class PartialBq : IBigQueryCatalogApi
     {
-        public Task<List<BigQueryTableInfo>> ListTablesAsync(CancellationToken ct) => Task.FromResult(new List<BigQueryTableInfo>
-        {
-            new("ds", "a", null, new Dictionary<string, string>(), new Dictionary<string, string>()),
-            new("ds", "b", null, new Dictionary<string, string>(), new Dictionary<string, string>()),
-        });
-        public Task<List<BigQueryGrant>> ListDatasetAccessAsync(CancellationToken ct) => Task.FromResult(new List<BigQueryGrant>());
+        public Task<List<string>> ListDatasetsAsync(CancellationToken ct) => Task.FromResult(new List<string> { "ds" });
+        public Task<List<string>> ListTablesAsync(string dataset, CancellationToken ct) => Task.FromResult(new List<string> { "a", "b" });
+        public Task<BigQueryTableInfo> GetTableAsync(string dataset, string table, CancellationToken ct) =>
+            Task.FromResult(new BigQueryTableInfo(dataset, table, null, new Dictionary<string, string>(), new Dictionary<string, string>()));
+        public Task<List<BigQueryGrant>> GetDatasetAccessAsync(string dataset, CancellationToken ct) => Task.FromResult(new List<BigQueryGrant>());
         public Task<List<BigQueryAspect>> ListAspectsAsync(IReadOnlyList<BigQueryTableInfo> tables, CancellationToken ct) =>
             throw new DataplexPartialException(new() { new("ds", "a", null, "governance", "{}") }, denied: 1, failed: 1);
     }

@@ -148,11 +148,11 @@ public class SourceCatalogTests
     private sealed class FakeBq : IBigQueryCatalogApi
     {
         public bool Dataplex { get; init; }
-        public Task<List<BigQueryTableInfo>> ListTablesAsync(CancellationToken ct) => Task.FromResult(new List<BigQueryTableInfo>
-        {
-            new("ds", "factory_test_t", "A table", new Dictionary<string, string> { ["team"] = "growth", ["owner"] = "ana@example.test" }, new Dictionary<string, string> { ["id"] = "Row id" }),
-        });
-        public Task<List<BigQueryGrant>> ListDatasetAccessAsync(CancellationToken ct) => Task.FromResult(new List<BigQueryGrant> { new("ds", "group@example.test", "READER") });
+        public Task<List<string>> ListDatasetsAsync(CancellationToken ct) => Task.FromResult(new List<string> { "ds" });
+        public Task<List<string>> ListTablesAsync(string dataset, CancellationToken ct) => Task.FromResult(new List<string> { "factory_test_t" });
+        public Task<BigQueryTableInfo> GetTableAsync(string dataset, string table, CancellationToken ct) => Task.FromResult(
+            new BigQueryTableInfo("ds", "factory_test_t", "A table", new Dictionary<string, string> { ["team"] = "growth", ["owner"] = "ana@example.test" }, new Dictionary<string, string> { ["id"] = "Row id" }));
+        public Task<List<BigQueryGrant>> GetDatasetAccessAsync(string dataset, CancellationToken ct) => Task.FromResult(new List<BigQueryGrant> { new("ds", "group@example.test", "READER") });
         public Task<List<BigQueryAspect>> ListAspectsAsync(IReadOnlyList<BigQueryTableInfo> tables, CancellationToken ct) =>
             Dataplex ? Task.FromResult(new List<BigQueryAspect> { new("ds", "factory_test_t", null, "governance", "{\"tier\":\"gold\"}") })
                      : throw new DataplexNotEnabledException("off");

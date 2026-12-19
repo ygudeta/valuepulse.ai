@@ -103,7 +103,7 @@ public sealed class DatabricksCatalogReader : ISourceCatalogReader
         {
             try { await body(); }
             catch (SourceWriteRefusedException) { throw; }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { res.Skips.Add(SourceSql.Classify(area, ex, privilege, fix)); }
         }
         var fixUse = $"Grant USE CATALOG on {_catalog} and SELECT on its information_schema (or BROWSE) to the connection's user.";
@@ -118,19 +118,27 @@ public sealed class DatabricksCatalogReader : ISourceCatalogReader
                 if (SourceSql.Get(r, "comment") is { } c) res.Items.Add(new(s, t, null, SourceKind.Description, "description", c));
                 if (SourceSql.Get(r, "table_owner") is { } o) res.Items.Add(new(s, t, null, SourceKind.Owner, "owner", o));
             }
-            rows = await _sql.QueryAsync($"SELECT table_schema, table_name, column_name, comment FROM {Q("columns")} WHERE table_schema <> 'information_schema' AND comment IS NOT NULL", ct);
+        });
+
+        await Section("Column descriptions", $"USE CATALOG / BROWSE on {_catalog}", fixUse, async () =>
+        {
+            var rows = await _sql.QueryAsync($"SELECT table_schema, table_name, column_name, comment FROM {Q("columns")} WHERE table_schema <> 'information_schema' AND comment IS NOT NULL", ct);
             foreach (var r in rows)
                 if (SourceSql.Get(r, "table_schema") is { } s && SourceSql.Get(r, "table_name") is { } t && SourceSql.Get(r, "column_name") is { } col && SourceSql.Get(r, "comment") is { } c)
                     res.Items.Add(new(s, t, col, SourceKind.Description, "description", c));
         });
 
-        await Section("Tags", $"SELECT on {_catalog}.information_schema.table_tags and column_tags", fixUse, async () =>
+        await Section("Tags", $"SELECT on {_catalog}.information_schema.table_tags", fixUse, async () =>
         {
             var rows = await _sql.QueryAsync($"SELECT schema_name, table_name, tag_name, tag_value FROM {Q("table_tags")}", ct);
             foreach (var r in rows)
                 if (SourceSql.Get(r, "schema_name") is { } s && SourceSql.Get(r, "table_name") is { } t && SourceSql.Get(r, "tag_name") is { } n)
                     res.Items.Add(new(s, t, null, SourceKind.Tag, n, r.GetValueOrDefault("tag_value") ?? ""));
-            rows = await _sql.QueryAsync($"SELECT schema_name, table_name, column_name, tag_name, tag_value FROM {Q("column_tags")}", ct);
+        });
+
+        await Section("Column tags", $"SELECT on {_catalog}.information_schema.column_tags", fixUse, async () =>
+        {
+            var rows = await _sql.QueryAsync($"SELECT schema_name, table_name, column_name, tag_name, tag_value FROM {Q("column_tags")}", ct);
             foreach (var r in rows)
                 if (SourceSql.Get(r, "schema_name") is { } s && SourceSql.Get(r, "table_name") is { } t && SourceSql.Get(r, "column_name") is { } col && SourceSql.Get(r, "tag_name") is { } n)
                     res.Items.Add(new(s, t, col, SourceKind.Tag, n, r.GetValueOrDefault("tag_value") ?? ""));
@@ -164,7 +172,7 @@ public sealed class SnowflakeCatalogReader : ISourceCatalogReader
         {
             try { await body(); }
             catch (SourceWriteRefusedException) { throw; }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { res.Skips.Add(SourceSql.Classify(area, ex, privilege, fix, edition)); }
         }
         var fixUsage = $"Grant USAGE on database {_database} and REFERENCES or SELECT on its tables to the connection's role.";
@@ -179,7 +187,11 @@ public sealed class SnowflakeCatalogReader : ISourceCatalogReader
                 if (SourceSql.Get(r, "comment") is { } c) res.Items.Add(new(s, t, null, SourceKind.Description, "description", c));
                 if (SourceSql.Get(r, "table_owner") is { } o) res.Items.Add(new(s, t, null, SourceKind.Owner, "owner", o));
             }
-            rows = await _sql.QueryAsync($"SELECT table_schema, table_name, column_name, comment FROM {Q("COLUMNS")} WHERE table_schema <> 'INFORMATION_SCHEMA' AND comment IS NOT NULL", ct);
+        });
+
+        await Section("Column descriptions", $"USAGE on database {_database}", fixUsage, null, async () =>
+        {
+            var rows = await _sql.QueryAsync($"SELECT table_schema, table_name, column_name, comment FROM {Q("COLUMNS")} WHERE table_schema <> 'INFORMATION_SCHEMA' AND comment IS NOT NULL", ct);
             foreach (var r in rows)
                 if (SourceSql.Get(r, "table_schema") is { } s && SourceSql.Get(r, "table_name") is { } t && SourceSql.Get(r, "column_name") is { } col && SourceSql.Get(r, "comment") is { } c)
                     res.Items.Add(new(s, t, col, SourceKind.Description, "description", c));
@@ -228,11 +240,20 @@ public sealed class DataplexPartialException : Exception
     { Aspects = aspects; Denied = denied; Failed = failed; }
 }
 
-/// <summary>What the BigQuery reader needs from the API (the live one reads; the tests use a fake).</summary>
+/// <summary>
+/// What the BigQuery reader needs from the API, one item per call (the live one reads; the tests use a fake), so the reader
+/// can isolate failures: a dataset or table that is refused becomes a named skip and the rest still syncs.
+/// </summary>
 public interface IBigQueryCatalogApi
 {
-    Task<List<BigQueryTableInfo>> ListTablesAsync(CancellationToken ct);
-    Task<List<BigQueryGrant>> ListDatasetAccessAsync(CancellationToken ct);
+    /// <summary>The datasets to read (the connection's dataset only, when it names one).</summary>
+    Task<List<string>> ListDatasetsAsync(CancellationToken ct);
+    /// <summary>Table names in one dataset.</summary>
+    Task<List<string>> ListTablesAsync(string dataset, CancellationToken ct);
+    /// <summary>One table's description, labels and column descriptions.</summary>
+    Task<BigQueryTableInfo> GetTableAsync(string dataset, string table, CancellationToken ct);
+    /// <summary>One dataset's access list.</summary>
+    Task<List<BigQueryGrant>> GetDatasetAccessAsync(string dataset, CancellationToken ct);
     /// <summary>Dataplex aspects; throws <see cref="DataplexNotEnabledException"/> when Dataplex is off.</summary>
     Task<List<BigQueryAspect>> ListAspectsAsync(IReadOnlyList<BigQueryTableInfo> tables, CancellationToken ct);
 }
@@ -240,47 +261,61 @@ public interface IBigQueryCatalogApi
 /// <summary>BigQuery: table and column descriptions, labels, dataset access and (where enabled) Dataplex aspects.</summary>
 public sealed class BigQueryCatalogReader : ISourceCatalogReader
 {
+    private const string MetadataFix = "Grant the BigQuery Metadata Viewer role (roles/bigquery.metadataViewer) to the service account.";
     private readonly IBigQueryCatalogApi _api;
     public BigQueryCatalogReader(IBigQueryCatalogApi api) { _api = api; }
     public string Platform => "BigQuery";
 
+    /// <summary>
+    /// Runs one read; a failure becomes a skip (classified, no raw error text) and the caller carries on. Cancellation of the
+    /// run still stops it; a timeout of one call (cancelled without the run's token) is just that item's skip.
+    /// </summary>
+    private static async Task<(bool Ok, T? Value)> Try<T>(SourceReadResult res, string area, string privilege, Func<Task<T>> read, CancellationToken ct)
+    {
+        try { return (true, await read()); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            res.Skips.Add(SourceSql.Classify(area, ex, privilege, MetadataFix));
+            return (false, default);
+        }
+    }
+
     public async Task<SourceReadResult> ReadAsync(CancellationToken ct)
     {
         var res = new SourceReadResult();
-        List<BigQueryTableInfo> tables = new();
-        try
+        var tables = new List<BigQueryTableInfo>();
+
+        var (listed, datasets) = await Try(res, "Datasets", "bigquery.datasets.get (dataset list)", () => _api.ListDatasetsAsync(ct), ct);
+        foreach (var ds in listed ? datasets! : new List<string>())
         {
-            tables = await _api.ListTablesAsync(ct);
-            foreach (var t in tables)
-            {
-                if (!string.IsNullOrWhiteSpace(t.Description)) res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Description, "description", t.Description));
-                foreach (var (k, v) in t.Labels)
+            ct.ThrowIfCancellationRequested();
+            var (ok, names) = await Try(res, $"Descriptions and labels: dataset {ds}", "bigquery.tables.list", () => _api.ListTablesAsync(ds, ct), ct);
+            if (ok)
+                foreach (var name in names!)
                 {
-                    res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Tag, k, v));
-                    if (k is "owner" or "data_owner" && !string.IsNullOrWhiteSpace(v)) res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Owner, "owner", v));
+                    ct.ThrowIfCancellationRequested();
+                    var (got, t) = await Try(res, $"Descriptions and labels: table {ds}.{name}", "bigquery.tables.get", () => _api.GetTableAsync(ds, name, ct), ct);
+                    if (got && t != null) tables.Add(t);
                 }
-                foreach (var (col, d) in t.ColumnDescriptions)
-                    if (!string.IsNullOrWhiteSpace(d)) res.Items.Add(new(t.Dataset, t.Table, col, SourceKind.Description, "description", d));
-            }
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
-        {
-            res.Skips.Add(SourceSql.Classify("Descriptions and labels", ex, "bigquery.tables.get and bigquery.tables.list",
-                "Grant the BigQuery Metadata Viewer role (roles/bigquery.metadataViewer) to the service account."));
+
+            var (accessOk, grants) = await Try(res, $"Source access: dataset {ds}", "bigquery.datasets.get", () => _api.GetDatasetAccessAsync(ds, ct), ct);
+            if (accessOk)
+                foreach (var g in grants!)
+                    foreach (var t in tables.Where(t => t.Dataset == g.Dataset))
+                        res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Grant, g.Principal, g.Role));
         }
 
-        try
+        foreach (var t in tables)
         {
-            foreach (var g in await _api.ListDatasetAccessAsync(ct))
-                foreach (var t in tables.Where(t => t.Dataset == g.Dataset))
-                    res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Grant, g.Principal, g.Role));
-        }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
-        {
-            res.Skips.Add(SourceSql.Classify("Source access", ex, "bigquery.datasets.get",
-                "Grant the BigQuery Metadata Viewer role (roles/bigquery.metadataViewer) to the service account."));
+            if (!string.IsNullOrWhiteSpace(t.Description)) res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Description, "description", t.Description));
+            foreach (var (k, v) in t.Labels)
+            {
+                res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Tag, k, v));
+                if (k is "owner" or "data_owner" && !string.IsNullOrWhiteSpace(v)) res.Items.Add(new(t.Dataset, t.Table, null, SourceKind.Owner, "owner", v));
+            }
+            foreach (var (col, d) in t.ColumnDescriptions)
+                if (!string.IsNullOrWhiteSpace(d)) res.Items.Add(new(t.Dataset, t.Table, col, SourceKind.Description, "description", d));
         }
 
         try
@@ -298,7 +333,7 @@ public sealed class BigQueryCatalogReader : ISourceCatalogReader
             if (p.Denied > 0) res.Skips.Add(new SourceSkip("Dataplex aspects", $"Permission denied on Dataplex for {p.Denied} table(s) (missing dataplex.entries.get)", "Grant roles/dataplex.catalogViewer on those tables' project or entry group."));
             if (p.Failed > 0) res.Skips.Add(new SourceSkip("Dataplex aspects", $"Dataplex did not answer for {p.Failed} table(s)", "Check that Dataplex is available, then sync again."));
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             res.Skips.Add(SourceSql.Classify("Dataplex aspects", ex, "dataplex.entries.get", "Grant roles/dataplex.catalogViewer to the service account."));

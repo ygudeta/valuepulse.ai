@@ -103,6 +103,74 @@ namespace Valuepulse.Backend.Agents.Tools
             catch { return new ResultInsight { Headline = raw?.Trim() }; }
         }
 
+        /// <summary>
+        /// Changes the Pivot tab's layout from a request in words ("sales by region down, years across, sum of revenue").
+        /// Only the result's column names and types and the current layout are given; the answer is a layout that is
+        /// then kept to those columns, so a made-up field never reaches the screen.
+        /// </summary>
+        public async Task<PivotLayoutAnswer> PivotLayoutAsync(string request, List<PivotColumnInfo> columns, string currentLayoutJson, OrchestrationContext context)
+        {
+            var sb = new StringBuilder(2048);
+            sb.AppendLine("You arrange a pivot table over a query result for a business user.");
+            sb.AppendLine("Columns of the result (name: type):");
+            foreach (var c in columns) sb.AppendLine($"- {c.Name}: {c.Type}");
+            sb.AppendLine();
+            sb.AppendLine("Current layout (JSON):");
+            sb.AppendLine(string.IsNullOrWhiteSpace(currentLayoutJson) ? "{}" : currentLayoutJson);
+            sb.AppendLine();
+            sb.AppendLine($"Request: {request}");
+            sb.AppendLine();
+            sb.AppendLine("Return JSON only: {\"summary\": \"one plain sentence: what the pivot now shows\", \"rows\": [{\"name\": \"column\", \"by\": \"year|quarter|month (only for date columns, else omit)\"}], \"cols\": [same shape], \"values\": [{\"field\": \"column, or empty string for the row count\", \"agg\": \"sum|count|countDistinct|avg|min|max\"}]}");
+            sb.AppendLine("Rules: use ONLY the column names above, exactly as written; sum and avg only for numeric columns; keep what the current layout has unless the request changes it; at most 3 row fields, 2 column fields and 4 values; if the request cannot be met, return the current layout and say why in summary.");
+            var raw = await _openAIService.GetChatCompletionAsync(sb.ToString(), context.AiFor("pivot-layout", "Pivot Layout", "tier1"));
+            var answer = new PivotLayoutAnswer();
+            try
+            {
+                var json = LlmJsonHelper.ExtractJsonBlock(raw);
+                var parsed = JsonSerializer.Deserialize<PivotLayoutAnswer>(json ?? "{}", new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? answer;
+                var names = columns.Select(c => c.Name).ToHashSet();
+                var aggs = new HashSet<string> { "sum", "count", "countDistinct", "avg", "min", "max" };
+                var parts = new HashSet<string> { "year", "quarter", "month" };
+                List<PivotFieldInfo> Dims(List<PivotFieldInfo>? l, int max) =>
+                    (l ?? new()).Where(f => f.Name != null && names.Contains(f.Name))
+                        .Select(f => new PivotFieldInfo { Name = f.Name, By = f.By != null && parts.Contains(f.By) ? f.By : null }).Take(max).ToList();
+                answer.Summary = parsed.Summary;
+                answer.Rows = Dims(parsed.Rows, 3);
+                answer.Cols = Dims(parsed.Cols, 2);
+                answer.Values = (parsed.Values ?? new())
+                    .Where(v => v.Agg != null && aggs.Contains(v.Agg) && (v.Field == "" || (v.Field != null && names.Contains(v.Field))))
+                    .Take(4).ToList();
+            }
+            catch { answer.Summary = null; }
+            return answer;
+        }
+
+        public class PivotColumnInfo
+        {
+            public string Name { get; set; } = "";
+            public string Type { get; set; } = "";
+        }
+
+        public class PivotFieldInfo
+        {
+            public string? Name { get; set; }
+            public string? By { get; set; }
+        }
+
+        public class PivotValueInfo
+        {
+            public string? Field { get; set; }
+            public string? Agg { get; set; }
+        }
+
+        public class PivotLayoutAnswer
+        {
+            public string? Summary { get; set; }
+            public List<PivotFieldInfo>? Rows { get; set; }
+            public List<PivotFieldInfo>? Cols { get; set; }
+            public List<PivotValueInfo>? Values { get; set; }
+        }
+
         public class ResultInsight
         {
             public string? Headline { get; set; }

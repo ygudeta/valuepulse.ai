@@ -87,6 +87,17 @@ interface Entry {
 }
 
 /** Rows, Columns and Values from the result's fields: computed in DuckDB here, or in the source on all rows. */
+/**
+ * The pivot on screen now (its result columns and layout), or null when the Pivot tab is not open. PulseIQ reads it, so
+ * a request made while a pivot is open is answered as a change to this layout.
+ */
+let pivotInView: { columns: Array<PivotColumn>; layout: PivotLayout } | null = null;
+export const pivotOnScreen = () => pivotInView;
+
+/** hand an agent's layout to the open pivot: it shows in the layout history as an agent change, with Undo */
+export const applyAgentLayout = (layout: PivotLayout, note?: string) =>
+    window.dispatchEvent(new CustomEvent("vp-pivot-layout", { detail: { layout, note } }));
+
 export const Pivot: m.ClosureComponent<PivotAttrs> = (init) => {
     let layout: PivotLayout = emptyLayout(),
         loadedFrom: PivotLayout | null | undefined = undefined,
@@ -700,9 +711,13 @@ export const Pivot: m.ClosureComponent<PivotAttrs> = (init) => {
 
     return {
         oncreate: () => window.addEventListener("vp-pivot-layout", onAgent),
-        onremove: () => window.removeEventListener("vp-pivot-layout", onAgent),
+        onremove: () => {
+            window.removeEventListener("vp-pivot-layout", onAgent);
+            pivotInView = null;
+        },
         view: ({ attrs }) => {
             a = attrs;
+            pivotInView = { columns: a.columns, layout };
             adopt();
             void compute();
             const scope = sourceMode() ? t($L.l13015, { n: total.toLocaleString() }) : t($L.l13016, { n: a.loaded.toLocaleString() });

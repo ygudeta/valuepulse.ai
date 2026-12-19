@@ -48,14 +48,15 @@ const SkeletonProducts: m.Component<{ repeat?: number }> = {
 export const ProductsList: m.ClosureComponent = () => {
     // links in action / automation emails: /products?actions=295, /products?automations=295
     {
-        const panel = m.route.param("automations") ? "automations" : m.route.param("actions") ? "actions" : null;
+        // /products?ontology=295 opens the product's ontology (its header has Actions, Automations and Apps)
+        const panel = m.route.param("automations") ? "automations" : m.route.param("actions") ? "actions" : m.route.param("ontology") ? "ontology" : null;
         const id = panel && m.route.param(panel);
         if (panel && id && /^\d+$/.test(String(id)))
             $U.http
                 .query<any>({ url: `/products/${id}`, background: true } as any)
                 .then((r: any) => {
                     const product = r?.data ?? r;
-                    if (product?.id) $U.dialog.open(ProductOntology, { product, openPanel: panel });
+                    if (product?.id) $U.dialog.open(ProductOntology, { product, openPanel: panel == "ontology" ? undefined : panel });
                 })
                 .catch(() => undefined);
     }

@@ -182,7 +182,7 @@ export const AppRunner: m.ClosureComponent<RunnerAttrs> = ({ attrs: first }) => 
                     m("button", { type: "submit", class: "vp:btn vp:btn-sm" }, "Apply")),
             !d ? m("p", { class: "vp:text-sm vp:opacity-70" }, blockError.get(b.id) ?? "Loading…")
                 : d.rows.length == 0 ? m("p", { class: "vp:text-sm" }, "No objects match.")
-                : m("div", { class: "vp:overflow-x-auto" }, m("table", { class: "vp:table vp:table-sm", "data-app-table": b.id },
+                : m("div", { class: "vp:overflow-x-auto", tabindex: 0, role: "region", "aria-label": `${b.title || "Objects"} (scrolls sideways)` }, m("table", { class: "vp:table vp:table-sm", "data-app-table": b.id },
                     m("caption", { class: "vp:sr-only" }, b.title || "Objects"),
                     m("thead", m("tr", [m("th", { scope: "col" }, "Object"), d.columns.map((c) => m("th", { scope: "col" }, c))])),
                     m("tbody", d.rows.map((r) =>
@@ -203,8 +203,8 @@ export const AppRunner: m.ClosureComponent<RunnerAttrs> = ({ attrs: first }) => 
             case "detail":
                 return !selected ? m("p", { class: "vp:text-sm vp:opacity-70" }, "Select a row to see its details.")
                     : !d?.detail ? m("p", { class: "vp:text-sm vp:opacity-70" }, blockError.get(b.id) ?? "Loading…")
-                    : m("dl", { class: "vp:grid vp:grid-cols-1 vp:gap-1", "data-app-detail": b.id }, [m("h4", { class: "vp:font-semibold" }, d.detail.name),
-                        d.detail.properties.map((p) => [m("dt", { class: "vp:text-xs vp:opacity-70" }, p.name), m("dd", cellText(p.value))])]);
+                    : m("div", { class: "vp:grid vp:gap-1", "data-app-detail": b.id }, m("h4", { class: "vp:font-semibold" }, d.detail.name),
+                        m("dl", { class: "vp:grid vp:grid-cols-1 vp:gap-1" }, d.detail.properties.map((p) => m("div", m("dt", { class: "vp:text-xs vp:opacity-70" }, p.name), m("dd", cellText(p.value))))));
             case "tiles":
                 return !d?.tiles ? m("p", { class: "vp:text-sm vp:opacity-70" }, blockError.get(b.id) ?? "Loading…")
                     : m("ul", { class: "vp:flex vp:flex-wrap vp:gap-3" }, d.tiles.map((t) => m("li", { class: "vp:border vp:rounded-box vp:p-3 vp:min-w-32", "data-tile": t.label },
@@ -218,7 +218,7 @@ export const AppRunner: m.ClosureComponent<RunnerAttrs> = ({ attrs: first }) => 
                     asTable.has(b.id)
                         ? m("table", { class: "vp:table vp:table-sm", "data-chart-table": b.id }, m("caption", { class: "vp:sr-only" }, `${c.property} counts`), m("thead", m("tr", [m("th", { scope: "col" }, c.property), m("th", { scope: "col" }, "Objects")])),
                             m("tbody", c.buckets.map((x) => m("tr", [m("td", x.label), m("td", String(x.count))]))))
-                        : m("ul", { class: "vp:grid vp:gap-1", role: "img", "aria-label": `Objects by ${c.property}`, "data-chart": b.id }, c.buckets.map((x) =>
+                        : m("ul", { class: "vp:grid vp:gap-1", "aria-label": `Objects by ${c.property}`, "data-chart": b.id }, c.buckets.map((x) =>
                             m("li", { class: "vp:grid vp:grid-cols-[8rem_1fr_3rem] vp:gap-2 vp:items-center vp:text-sm" }, m("span", { class: "vp:truncate" }, x.label),
                                 m("span", { class: "vp:bg-primary vp:h-3 vp:rounded", style: { width: `${Math.max(2, (x.count / max) * 100)}%` } }), m("span", String(x.count))))),
                 ];
@@ -266,7 +266,7 @@ export const AppRunner: m.ClosureComponent<RunnerAttrs> = ({ attrs: first }) => 
                 hasAction && !view.preview && m("section", { class: "vp:grid vp:gap-2 vp:border vp:rounded-box vp:p-3", "data-app-history": true, "aria-labelledby": "h-history" },
                     m("h3", { id: "h-history", class: "vp:font-semibold" }, "Action history"),
                     history.length == 0 ? m("p", { class: "vp:text-sm" }, "Nothing has been run from this app yet.")
-                        : m("div", { class: "vp:overflow-x-auto" }, m("table", { class: "vp:table vp:table-sm" }, m("caption", { class: "vp:sr-only" }, "Actions run from this app"),
+                        : m("div", { class: "vp:overflow-x-auto", tabindex: 0, role: "region", "aria-label": "Action history (scrolls sideways)" }, m("table", { class: "vp:table vp:table-sm" }, m("caption", { class: "vp:sr-only" }, "Actions run from this app"),
                             m("thead", m("tr", ["Action", "Object", "Status", "Who", "Approver", "When"].map((h) => m("th", { scope: "col" }, h)))),
                             m("tbody", history.map((r) => m("tr", { "data-history-row": r.id }, m("td", r.action), m("td", r.object), m("td", r.status),
                                 m("td", `${r.requestedBy ?? ""} (${r.actorKind == "agent" ? "AI agent" : r.actorKind == "automation" ? "automation" : "person"})`), m("td", r.decidedBy ?? "–"), m("td", when(r.requestedAt)))))))));
@@ -280,7 +280,7 @@ export const AppPage: m.Component = {
         const pid = m.route.param("product"), id = Number(m.route.param("id"));
         return m(PageWrapper, { className: "AppPage" },
             m("div", { class: "vp:mx-auto vp:w-full vp:max-w-5xl vp:grid vp:gap-3 vp:p-3 vp:content-start" }, m("h1", { class: "vp:text-xl vp:font-semibold", "data-app-title": true }, titleOf.get(id) ?? "App"),
-                m(AppRunner, { key: id, productId: pid, appId: id, onTitle: (v: View) => { titleOf.set(id, v.name); document.title = v.name; } })));
+                m(AppRunner, { productId: pid, appId: id, onTitle: (v: View) => { titleOf.set(id, v.name); document.title = v.name; } })));
     },
 };
 const titleOf = new Map<number, string>();
@@ -495,7 +495,7 @@ export const AppsPanel: m.ClosureComponent<PanelAttrs> = ({ attrs }) => {
                 m("header", { class: "vp:flex vp:items-center vp:gap-2" }, m("h2", { class: "vp:text-lg vp:font-semibold vp:mr-auto" }, "Apps"),
                     btn("Close", () => $U.dialog.close(dialog), { "data-apps-close": true })),
                 error && screen != "edit" && m("p", { class: "vp:text-error", role: "alert", "data-error": true }, error),
-                screen == "edit" ? m(AppEditor, { key: editing, productId: pid, appId: editing, onBack: () => { screen = "list"; error = ""; refresh(); }, close: () => $U.dialog.close(dialog) })
+                screen == "edit" ? m(AppEditor, { productId: pid, appId: editing, onBack: () => { screen = "list"; error = ""; refresh(); }, close: () => $U.dialog.close(dialog) })
                 : screen == "new" ? m("div", { class: "vp:grid vp:gap-3", "data-new-app": true },
                     m("div", btn("← Apps", () => (screen = "list"))),
                     m("h3", { class: "vp:font-semibold" }, "New app"),

@@ -164,6 +164,8 @@ public sealed class AppBuilderService
         foreach (var b in clean.Blocks.Where(b => b.Type == "action"))
         {
             var a = available.FirstOrDefault(x => x.Id == b.ActionId);
+            // an action this viewer can't see is not named to them (its title could name a field they can't see)
+            if (a == null) { b.Title = "Action"; b.Label = "Not available"; b.ActionId = null; }
             string? reason = a == null ? "This action isn't available to you." : !runnable ? (target == null ? "You don't have permission to run actions on this product." : $"{target.Value.Name} can't run actions on this product.") : null;
             states.Add(new AppActionState(b.Id, b.ActionId ?? "", a?.Name ?? b.Label ?? "Action", a?.RequiresApproval ?? false, reason == null, reason));
         }
@@ -458,6 +460,10 @@ public sealed class AppBuilderService
         if (req.Preview) throw new ExploreException(400, "A preview doesn't run actions.");
         var (layout, _) = await LayoutAsync(app, false, canEdit, ct);
         var b = layout.Blocks.FirstOrDefault(x => x.Id == blockId && x.Type == "action") ?? throw new ExploreException(404, "This button wasn't found.");
+        // an action this viewer may not see (it touches a field they can't see) is refused outright, the same as its button being disabled
+        var meta = await _explorer.ExploreMetaAsync(productId.ToString(), app.EntityId);
+        if (!(await ActionsForAsync(productId, app.EntityId, meta, ct)).Any(a => a.Id == b.ActionId))
+            throw new ExploreException(403, "You can't run this action.");
         var keys = (req.Keys ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().ToList();
         if (keys.Count is 0 or > 25) throw new ExploreException(400, "Choose between 1 and 25 objects.");
         // the explorer's own run: visibility of the action's columns, one ordinary request per object (approval, audit and history unchanged)

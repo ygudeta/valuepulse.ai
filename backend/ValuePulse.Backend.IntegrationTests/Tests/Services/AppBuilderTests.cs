@@ -246,6 +246,13 @@ public class AppBuilderTests
         Assert.False(string.IsNullOrEmpty(asAna.Actions.Single().Reason));
         Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest { Preview = true, Keys = { "C1" } }, true, default))).Status);
         Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest(), true, default))).Status);
+        // an action on a field Ana can't see is refused with 403 (and its button is disabled), however she asks
+        var hiddenAction = await Published(svc, "Second", new AppBlock { Id = "a2", Type = "action", Title = "Raise", ActionId = "a2", Label = "Raise" });
+        await svc.ShareAsync(Product, hiddenAction.Id, new AppShareRequest { UserIds = { Ana } }, default);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.RunAsync(Product, hiddenAction.Id, "a2", new AppActionRunRequest { Keys = { "C1" } }, false, default))).Status);
+        var anaView = await ana.OpenAsync(Product, hiddenAction.Id, false, null, false, true, default);
+        Assert.False(anaView.Actions.Single().Enabled);
+        Assert.Equal("Action", anaView.Layout.Blocks.Single(b => b.Type == "action").Title); // the hidden action isn't named to her
         // a button that isn't in the published app is not a way to run something else
         Assert.Equal(404, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "t1", new AppActionRunRequest { Keys = { "C1" } }, true, default))).Status);
     }

@@ -50,13 +50,19 @@ public sealed class SchemaImpactQuestion
         return new SchemaQuestion(action, col, tab);
     }
 
-    /// <summary>Markdown answer for the asker, or null when the question is not about a column or the table is not one they can read.</summary>
+    /// <summary>
+    /// Markdown answer for the asker, or null when the question is not about a column or the table is not one they can read.
+    /// A table the asker may not read (or another company's) gets no answer here at all, so nothing about its columns or what
+    /// rests on it is told; the question then goes on to the ordinary, permission-filtered search.
+    /// </summary>
     public async Task<string?> AnswerAsync(long companyId, long userId, ClaimsPrincipal user, string query, CancellationToken ct)
     {
         var q = Parse(query);
         if (q == null) return null;
         var key = await ResolveTableAsync(companyId, user, q.Table, ct);
         if (key == null) return null;
+        // the same check the REST endpoints make, on the very key the impact is computed for
+        if (await _tables.DenyReasonAsync(key, "repositoryDetailsRead", user, ct) != null) return null;
         var r = await _impact.ImpactAsync(companyId, userId, user, key, new[] { q.Column }, ct);
         return Render(q, r);
     }
@@ -65,12 +71,23 @@ public sealed class SchemaImpactQuestion
     {
         const string aql = "FOR t IN Table FILTER LOWER(t.name) == @n OR LOWER(t.fullName) == @n LIMIT 25 RETURN t._key";
         var keys = await _graph.QueryAsync<string>(aql, new Dictionary<string, object> { ["n"] = name.ToLowerInvariant() });
+        var candidates = new List<(string Key, long ConnectionId)>();
         foreach (var key in keys)
         {
             var db = await _graph.GetDatabaseByTableIdAsync("Table/" + key);
-            if (!long.TryParse(db?.ConnectionId, out var cid)) continue;
-            if (!await _db.Connections.AsNoTracking().AnyAsync(c => c.Id == cid && c.CompanyId == companyId, ct)) continue;
-            if (await _tables.DenyReasonAsync(key, "repositoryDetailsRead", user, ct) != null) continue;
+            if (long.TryParse(db?.ConnectionId, out var cid)) candidates.Add((key, cid));
+        }
+        return await FirstReadableAsync(_db, _tables, companyId, user, candidates, ct);
+    }
+
+    /// <summary>The first candidate table that is on one of the company's connections and that the asker may read; null when none.</summary>
+    public static async Task<string?> FirstReadableAsync(AppDbContext db, ITableAccessGuard tables, long companyId, ClaimsPrincipal user,
+        IEnumerable<(string Key, long ConnectionId)> candidates, CancellationToken ct)
+    {
+        foreach (var (key, cid) in candidates)
+        {
+            if (!await db.Connections.AsNoTracking().AnyAsync(c => c.Id == cid && c.CompanyId == companyId, ct)) continue;
+            if (await tables.DenyReasonAsync(key, "repositoryDetailsRead", user, ct) != null) continue;
             return key;
         }
         return null;

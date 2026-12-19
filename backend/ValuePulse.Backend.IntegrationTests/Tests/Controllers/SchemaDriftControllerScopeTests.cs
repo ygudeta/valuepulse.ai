@@ -62,6 +62,16 @@ public class SchemaDriftControllerScopeTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         }
         protected override Task<long> ConnectionOfAsync(string key) => Task.FromResult(_tableConnections.TryGetValue(key, out var c) ? c : 0L);
+        protected override Task<List<string>> KeysIgnoringCaseAsync(string key) =>
+            Task.FromResult(_tableConnections.Keys.Where(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)).ToList());
+    }
+
+    private sealed class DenyAll : ITableAccessGuard
+    {
+        public readonly List<string> Checked = new();
+        public Task<string?> DenyReasonAsync(string tableKey, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default)
+        { Checked.Add(tableKey); return Task.FromResult<string?>("You don't have technical access to this table."); }
+        public Task<HashSet<string>> HiddenTableKeysAsync(ClaimsPrincipal user, CancellationToken ct = default) => Task.FromResult(new HashSet<string>());
     }
 
     private static readonly Dictionary<string, long> Graph = new() { [MyTable] = MyConn, [OtherTable] = OtherConn };
@@ -259,5 +269,65 @@ public class SchemaDriftControllerScopeTests
         await txA.CommitAsync();
         (await Task.WhenAny(waiting, Task.Delay(5000))).Should().Be(waiting);
         await txB.CommitAsync();
+    }
+
+    [Fact]
+    public async Task A_case_variant_of_the_key_is_the_same_table_for_the_access_check_and_the_history()
+    {
+        var (db, _, _) = NewDb();
+        var (myChange, _) = await SeedAsync(db);
+        var guard = new AllowAll();
+        var c = new TestController(db, guard, new FakeUser(), new FakeJobs(), Graph);
+
+        foreach (var id in new[] { "ORDERS_K", " Table/Orders_K ", "table/orders_k" })
+        {
+            var body = Body(await c.Table(id, default));
+            body.GetProperty("snapshots").GetArrayLength().Should().Be(1);
+            body.GetProperty("changes").EnumerateArray().Select(x => x.GetProperty("id").GetInt64()).Should().Equal(myChange);
+            (await c.WhatIf(id, new WhatIfRequest { Action = "retype", Column = "amount", NewType = "bigint" }, default)).Should().BeOfType<OkObjectResult>();
+        }
+        guard.Checked.Should().OnlyContain(k => k == MyTable, "the access check reads the same stored key the history is looked up by");
+    }
+
+    [Fact]
+    public async Task A_case_variant_of_another_companys_key_is_still_not_found()
+    {
+        var (db, _, _) = NewDb();
+        await SeedAsync(db);
+        var guard = new AllowAll();
+        var c = new TestController(db, guard, new FakeUser(), new FakeJobs(), Graph);
+        foreach (var id in new[] { "PAYROLL_K", "Table/Payroll_K" })
+        {
+            ShouldBeNotFound(await c.Table(id, default), SchemaDriftController.TableNotFound);
+            ShouldBeNotFound(await c.Refresh(id, default), SchemaDriftController.TableNotFound);
+        }
+        guard.Checked.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_table_the_caller_may_not_read_is_refused_without_its_schema()
+    {
+        var (db, _, _) = NewDb();
+        await SeedAsync(db);
+        var c = new TestController(db, new DenyAll(), new FakeUser(), new FakeJobs(), Graph);
+        var r = await c.Table("ORDERS_K", default);
+        ((ObjectResult)r).StatusCode.Should().Be(403);
+        Body(r).ToString().Should().NotContain("amount");
+    }
+
+    [Fact]
+    public async Task PulseIQ_answers_only_about_a_table_of_the_askers_company_that_they_may_read()
+    {
+        var (db, _, _) = NewDb();
+        await SeedAsync(db);
+        var user = new ClaimsPrincipal();
+        var candidates = new List<(string, long)> { (OtherTable, OtherConn), (MyTable, MyConn) };
+
+        var deny = new DenyAll();
+        (await SchemaImpactQuestion.FirstReadableAsync(db, deny, Company, user, candidates, default)).Should().BeNull();
+        deny.Checked.Should().Equal(new[] { MyTable }, "another company's table is skipped before any access check");
+
+        (await SchemaImpactQuestion.FirstReadableAsync(db, new AllowAll(), Company, user, candidates, default)).Should().Be(MyTable);
+        (await SchemaImpactQuestion.FirstReadableAsync(db, new AllowAll(), Company, user, new List<(string, long)> { (OtherTable, OtherConn) }, default)).Should().BeNull();
     }
 }

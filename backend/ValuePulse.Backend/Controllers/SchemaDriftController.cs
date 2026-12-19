@@ -41,7 +41,12 @@ public class SchemaDriftController : ControllerBase
     public SchemaDriftController(AppDbContext db, ArangoGraphService graph, ITableAccessGuard tables, ICurrentUserContext user, SchemaImpactService impact, Hangfire.IBackgroundJobClient jobs)
     { _db = db; _graph = graph; _tables = tables; _user = user; _impact = impact; _jobs = jobs; }
 
-    private static string Key(string id) => id.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? id[6..] : id;
+    /// <summary>The key as given: trimmed, without an optional "Table/" prefix (the same form the access guard reads).</summary>
+    public static string Key(string? id)
+    {
+        var k = (id ?? "").Trim();
+        return k.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? k[6..].Trim() : k;
+    }
 
     public const string TableNotFound = "Table not found.";
     public const string ChangeNotFound = "Change not found.";
@@ -51,6 +56,13 @@ public class SchemaDriftController : ControllerBase
     {
         var d = await _graph.GetDatabaseByTableIdAsync("Table/" + key);
         return long.TryParse(d?.ConnectionId, out var c) ? c : 0;
+    }
+
+    /// <summary>Graph table keys that equal <paramref name="key"/> ignoring case (a few at most).</summary>
+    protected virtual async Task<List<string>> KeysIgnoringCaseAsync(string key)
+    {
+        const string aql = "FOR t IN Table FILTER LOWER(t._key) == @k LIMIT 10 RETURN t._key";
+        return await _graph.QueryAsync<string>(aql, new Dictionary<string, object> { ["k"] = key.ToLowerInvariant() });
     }
 
     /// <summary>
@@ -63,6 +75,23 @@ public class SchemaDriftController : ControllerBase
         var conn = await ConnectionOfAsync(key);
         if (conn == 0) return null;
         return await _db.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == conn && c.CompanyId == _user.CompanyId, ct);
+    }
+
+    /// <summary>
+    /// The stored (graph) key for what the caller typed, and its connection when it is the caller's company's table. The exact
+    /// key wins; otherwise a key that differs only in case is used when exactly one such table belongs to the caller's company.
+    /// The one key returned is used for the access check and for every lookup, so they can never disagree.
+    /// </summary>
+    private async Task<(string Key, ValuePulse.Backend.Models.DB.ConnectionDB? Connection)> ResolveAsync(string id, CancellationToken ct)
+    {
+        var key = Key(id);
+        if (key.Length == 0) return (key, null);
+        var exact = await OwnedConnectionAsync(key, ct);
+        if (exact != null) return (key, exact);
+        var owned = new List<(string, ValuePulse.Backend.Models.DB.ConnectionDB)>();
+        foreach (var k in (await KeysIgnoringCaseAsync(key)).Where(k => !string.Equals(k, key, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal))
+            if (await OwnedConnectionAsync(k, ct) is { } c) owned.Add((k, c));
+        return owned.Count == 1 ? owned[0] : (key, null);
     }
 
     /// <summary>A change of the caller's company whose table still belongs to the caller's company, through the change's own connection.</summary>
@@ -79,8 +108,7 @@ public class SchemaDriftController : ControllerBase
     [HttpGet("table/{id}")]
     public async Task<ActionResult> Table(string id, CancellationToken ct)
     {
-        var key = Key(id);
-        var connection = await OwnedConnectionAsync(key, ct);
+        var (key, connection) = await ResolveAsync(id, ct);
         if (connection == null) return NotFound(new { message = TableNotFound });
         var deny = await _tables.DenyReasonAsync(key, "repositoryDetailsRead", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
@@ -139,8 +167,7 @@ public class SchemaDriftController : ControllerBase
     [HttpPost("table/{id}/what-if")]
     public async Task<ActionResult> WhatIf(string id, [FromBody] WhatIfRequest body, CancellationToken ct)
     {
-        var key = Key(id);
-        var connection = await OwnedConnectionAsync(key, ct);
+        var (key, connection) = await ResolveAsync(id, ct);
         if (connection == null) return NotFound(new { message = TableNotFound });
         var deny = await _tables.DenyReasonAsync(key, "repositoryDetailsRead", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
@@ -163,8 +190,7 @@ public class SchemaDriftController : ControllerBase
     [HttpPost("table/{id}/refresh")]
     public async Task<ActionResult> Refresh(string id, CancellationToken ct)
     {
-        var key = Key(id);
-        var connection = await OwnedConnectionAsync(key, ct);
+        var (key, connection) = await ResolveAsync(id, ct);
         if (connection == null) return NotFound(new { message = TableNotFound });
         var deny = await _tables.DenyReasonAsync(key, "repositoryDetailsUpdate", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });

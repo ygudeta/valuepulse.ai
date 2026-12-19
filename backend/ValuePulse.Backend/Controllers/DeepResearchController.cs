@@ -85,8 +85,9 @@ public sealed class DeepResearchController : ControllerBase
         if (string.IsNullOrWhiteSpace(plan.ReportMarkdown)) return Conflict(new { message = "The report isn't ready yet." });
         if (plan.SavedUrl != null) return Ok(new { data = new { url = plan.SavedUrl } });
         var title = string.IsNullOrWhiteSpace(plan.ReportTitle) ? "Deep research report" : plan.ReportTitle.Trim();
-        var bytes = AgentOfficeFiles.Docx(title, plan.ReportMarkdown, "PulseIQ");
-        var folder = await _files.FolderPathAsync(_me.CompanyId, _me.UserId, new[] { "PulseIQ", "Research" }, ct);
+        // marked as a research report: later research runs never quote it back as one of the person's documents
+        var bytes = DeepResearchDocuments.MarkAsReport(AgentOfficeFiles.Docx(title, plan.ReportMarkdown, "PulseIQ"));
+        var folder = await _files.FolderPathAsync(_me.CompanyId, _me.UserId, DeepResearchDocuments.ReportFolder, ct);
         var name = System.Text.RegularExpressions.Regex.Replace(title, @"[\\/:*?""<>|]+", " ").Trim();
         var file = await _files.CreateFileAsync(_me.CompanyId, _me.UserId, folder, (name.Length > 120 ? name[..120] : name) + ".docx", new MemoryStream(bytes), ct);
         plan.SavedUrl = $"/workiq/file/{file.Id}";

@@ -4,10 +4,10 @@
  "appScreens": [
   "/decisioniq",
   "/decisioniq/232/b7288c9278314871",
-  "/decisioniq/232/765099cb133049e3",
-  "/decisioniq/232/a6674222290c43b8",
-  "/decisioniq/232/444095009795456a",
-  "/decisioniq/232/e552dc5f7cca4810"
+  "/decisioniq/232/2af42acf0b204e65",
+  "/decisioniq/232/40cea93600494c00",
+  "/decisioniq/232/24d10d30072b4243",
+  "/decisioniq/232/9967d0e831684f87"
  ],
  "a11y": [
   {
@@ -23,7 +23,7 @@
    "passes": 14
   }
  ],
- "seconds": 43.4,
+ "seconds": 40.2,
  "steps": [
   "Open the demo scenario's finished run",
   "What moves the result: move each limit one step up and down",

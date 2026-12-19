@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.Models.DB;
@@ -75,4 +77,56 @@ public sealed class AgentRunRecorder
         await db.SaveChangesAsync(ct);
         return stale.Count;
     }
+}
+
+/// <summary>
+/// What a tool call touched and how many rows came back, read on the server from the call's arguments and result.
+/// Count-only by construction: it returns a kind, an id (a key: letters, digits, '-' and '_' only) and a count, so no value from
+/// a result row, no answer text and no argument text can reach a step.
+/// </summary>
+public static class AgentToolMeta
+{
+    /// <summary>Arrays that hold a result's rows, in the shapes the tools answer with.</summary>
+    private static readonly string[] RowArrays = { "rows", "items", "results", "data", "top" };
+
+    public static (string? Kind, string? Id, int? Rows) Of(string? tool, JsonElement args, JsonObject? result)
+    {
+        string? kind = null, id = null;
+        int? rows = null;
+        string? Arg(string k) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(k, out var v)
+            ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.ValueKind == JsonValueKind.Number ? v.GetRawText() : null) : null;
+        if (Ref(Arg("product_id")) is { } product && long.TryParse(product, out _)) (kind, id) = ("product", product);
+        try
+        {
+            if (result?["isError"]?.GetValue<bool>() != true && result?["content"]?[0]?["text"]?.GetValue<string>() is { } text)
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                rows = Count(root);
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("id", out var i) && Ref(i.ValueKind == JsonValueKind.String ? i.GetString() : i.GetRawText()) is { } made)
+                {
+                    if (tool == "create_dashboard") (kind, id) = ("bi_board", made);
+                    else if (tool is "create_document" or "create_deck") (kind, id) = ("document", made);
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { /* the row count is a convenience */ }
+        if (tool == "update_document" && Arg("kind") is "document" or "deck" && Ref(Arg("id")) is { } doc2) (kind, id) = ("document", doc2);
+        return (kind, id, rows);
+    }
+
+    /// <summary>How many rows: the array's length, or that of the first row array in the object (one level down for "ranking").</summary>
+    private static int? Count(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Array) return root.GetArrayLength();
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        foreach (var name in RowArrays)
+            if (root.TryGetProperty(name, out var r) && r.ValueKind == JsonValueKind.Array) return r.GetArrayLength();
+        return root.TryGetProperty("ranking", out var ranking) && ranking.ValueKind == JsonValueKind.Object ? Count(ranking) : null;
+    }
+
+    private static readonly Regex Key = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
+
+    /// <summary>An id is kept only when it looks like a key (a number, a GUID, a store key): never free text from a payload.</summary>
+    private static string? Ref(string? s) => s != null && Key.IsMatch(s) ? s : null;
 }

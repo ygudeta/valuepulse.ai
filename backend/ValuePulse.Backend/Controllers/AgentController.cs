@@ -225,7 +225,7 @@ public sealed class AgentAdminController : ControllerBase
         var sp = await RequireAsync(id, ct, supervisorToo: true);
         if (!await _db.AgentEvents.AsNoTracking().AnyAsync(x => x.Id == eventId && x.AgentId == id && x.CompanyId == _current.CompanyId, ct))
             throw new AgentException(404, "Event not found.");
-        var rows = await _db.AgentRunSteps.AsNoTracking().Where(s => s.CompanyId == _current.CompanyId && s.EventId == eventId)
+        var rows = await _db.AgentRunSteps.AsNoTracking().Where(s => s.CompanyId == _current.CompanyId && s.AgentId == id && s.EventId == eventId)
             .OrderBy(s => s.Sequence).ThenBy(s => s.Id).ToListAsync(ct);
         var approvalIds = rows.Where(s => s.Kind == AgentStepWords.Approval && long.TryParse(s.TargetId, out _)).Select(s => long.Parse(s.TargetId!)).ToList();
         var approvals = await _db.ApprovalRequests.AsNoTracking().Where(a => a.CompanyId == _current.CompanyId && a.RequesterUserId == id && approvalIds.Contains(a.Id))

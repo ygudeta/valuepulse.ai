@@ -466,39 +466,10 @@ public sealed partial class OntologyMcpController : ControllerBase
         catch (Exception) { (outcome, code) = ("failed", "failed"); throw; }
         finally
         {
-            var (kind, id, rows) = Touched(tool, args, result);
+            var (kind, id, rows) = ValuePulse.Backend.API.Services.Agents.AgentToolMeta.Of(tool, args, result);
             await recorder.RecordAsync(_user.CompanyId, _user.UserId, new ValuePulse.Backend.API.Services.Agents.AgentStep("call", outcome, Tool: tool ?? "unknown",
                 TargetKind: kind, TargetId: id, ErrorCode: code, DurationMs: (int)clock.ElapsedMilliseconds, Rows: rows));
         }
-    }
-
-    /// <summary>What a call touched (a reference) and how many rows came back (a count), read from the arguments and the result.</summary>
-    private static (string? Kind, string? Id, int? Rows) Touched(string? tool, JsonElement args, JsonObject? result)
-    {
-        string? kind = null, id = null;
-        int? rows = null;
-        string? Arg(string k) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(k, out var v)
-            ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.ValueKind == JsonValueKind.Number ? v.GetRawText() : null) : null;
-        if (Arg("product_id") is { Length: > 0 } product) (kind, id) = ("product", product);
-        try
-        {
-            if (result?["isError"]?.GetValue<bool>() != true && result?["content"]?[0]?["text"]?.GetValue<string>() is { } text)
-            {
-                using var doc = JsonDocument.Parse(text);
-                var root = doc.RootElement;
-                if (root.ValueKind == JsonValueKind.Array) rows = root.GetArrayLength();
-                else if (root.ValueKind == JsonValueKind.Object)
-                {
-                    if (root.TryGetProperty("rows", out var r) && r.ValueKind == JsonValueKind.Array) rows = r.GetArrayLength();
-                    var made = root.TryGetProperty("id", out var i) ? (i.ValueKind == JsonValueKind.String ? i.GetString() : i.GetRawText()) : null;
-                    if (made != null && tool == "create_dashboard") (kind, id) = ("bi_board", made);
-                    else if (made != null && tool is "create_document" or "create_deck") (kind, id) = ("document", made);
-                }
-            }
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { /* the row count is a convenience */ }
-        if (tool == "update_document" && Arg("kind") is "document" or "deck" && Arg("id") is { Length: > 0 } doc2) (kind, id) = ("document", doc2);
-        return (kind, id, rows);
     }
 
     private async Task<JsonObject> CallCoreAsync(JsonElement p, CancellationToken ct)

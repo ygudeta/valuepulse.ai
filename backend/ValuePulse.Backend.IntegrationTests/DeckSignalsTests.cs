@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using FluentAssertions;
+using ValuePulse.Backend.API.Services.BoardDelivery;
+using ValuePulse.Backend.Models.API.BI;
+using Xunit;
+
+namespace ValuePulse.Backend.IntegrationTests
+{
+    /// <summary>A26: targets and colour rules reach the PDF and PowerPoint deck as icons, texts and labelled lines.</summary>
+    public class DeckSignalsTests
+    {
+        private static WidgetDisplay Display(string json)
+        {
+            var d = JsonSerializer.Deserialize<WidgetDisplay>(json)!;
+            return d;
+        }
+
+        [Fact]
+        public void Rules_survive_the_typed_display_class_and_read_back()
+        {
+            var d = Display("{\"goal\":100,\"rules\":[{\"id\":\"a\",\"measure\":\"Revenue\",\"op\":\"below\",\"value\":100,\"of\":\"goal\",\"tone\":\"bad\"}]}");
+            var rules = DeckSignals.Rules(d);
+            rules.Should().ContainSingle();
+            rules[0].Label.Should().Be("Below target");
+            rules[0].Signal.Should().Be("✖ Below target");
+        }
+
+        [Fact]
+        public void Matching_handles_missing_values_between_and_percent_of_a_reference()
+        {
+            var below = new DeckRule("R", "below", 100, null, null, "goal", "bad", "cross", "Below target");
+            below.Matches(80, 100).Should().BeTrue();
+            below.Matches(120, 100).Should().BeFalse();
+            below.Matches(null, 100).Should().BeFalse();
+            below.Matches(80, null).Should().BeFalse();
+            below.Matches(double.NaN, 100).Should().BeFalse();
+            var between = new DeckRule("R", "between", null, 20, 10, null, "warn", "warn", "Near");
+            between.Matches(10, null).Should().BeTrue();
+            between.Matches(20, null).Should().BeTrue();
+            between.Matches(21, null).Should().BeFalse();
+        }
+
+        [Fact]
+        public void Table_cells_get_the_rule_text_and_data_bars_never_colour_alone()
+        {
+            var d = Display("{\"cellStyle\":{\"Revenue\":\"bars\"},\"rules\":[{\"id\":\"a\",\"measure\":\"Revenue\",\"op\":\"below\",\"value\":50,\"tone\":\"bad\"}]}");
+            var cols = new List<string> { "Region", "Revenue" };
+            var raw = new List<List<string>> { new() { "West", "$20" }, new() { "East", "$100" } };
+            var shown = new List<List<string>> { new() { "West", "$20" }, new() { "East", "$100" } };
+            var result = DeckSignals.Table(d, cols, raw, shown);
+            result[0][1].Should().StartWith("$20 ✖ Below");
+            result[0][1].Should().Contain("█");
+            result[1][1].Should().NotContain("Below");
+            result[1][1].Should().Contain("█████");
+        }
+
+        [Fact]
+        public void A_plain_widget_is_left_untouched()
+        {
+            var shown = new List<List<string>> { new() { "a", "1" } };
+            DeckSignals.Table(new WidgetDisplay(), new() { "x", "y" }, shown, shown).Should().BeSameAs(shown);
+        }
+    }
+}

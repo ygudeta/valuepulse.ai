@@ -22,6 +22,7 @@ import { BIBoardSources } from "@modules/bi/BIBoardSources";
 import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
 import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
 import { BIWidgetModify } from "@modules/bi/BIWidgetModify";
+import { applySentence } from "@modules/bi/BIRulesPanel";
 import { keepKpiLook, needsQuery, rememberApplied } from "@modules/bi/widgetApply";
 import { restoreCalcFields } from "@modules/bi/BICalcEditor";
 import { flushWidgetHtml } from "@modules/bi/BIWidgetTools";
@@ -280,6 +281,21 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 transient.html?.trim() ||
                 attrs.prompt ||
                 (ready.length ? tx("Rebuild the attached dashboard on this data, page by page.") : undefined);
+            // "mark revenue below plan in red" on the selected widget: a visible rule with its explanation and Undo
+            // in the widget's Targets and rules panel (no model run, nothing hidden)
+            if (
+                message &&
+                current.widget &&
+                applySentence(current.widget, message, (rules) => {
+                    (current.widget!.display ??= {}).rules = rules;
+                    reloadWidgetsGrid();
+                })
+            ) {
+                transient.html = attrs.prompt = undefined;
+                current.tab = "model";
+                m.redraw();
+                return;
+            }
             // no data source: the agent would have nothing to build from; say so before spending a run
             if (message && !board.sources?.length) {
                 $U.toast.open({ type: "warning", message: $L.l1270 });

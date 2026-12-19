@@ -25,6 +25,7 @@ import {
 import { boardParams, chartFit, isTimeAxis } from "@core/chartDisplay";
 import { pageOf } from "@modules/bi/BIBoardPages";
 import { rememberApplied } from "@modules/bi/widgetApply";
+import { BIRulesPanel } from "@modules/bi/BIRulesPanel";
 
 const boardTypes = Object.entries($A.labels.dashboards).map(([id, name]) => ({
         id: id as VPTypeData.DashboardType,
@@ -1046,6 +1047,8 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                     </div>
                                 </div>
                             )}
+                            {/** Targets and colour rules: extends the goal, "better when" and analytics settings (A26) */}
+                            {(isChart || isTable) && m(BIRulesPanel, { widget, display, set })}
                             {/** Quick table calculation, analytics pane, click action and what-if (Tableau's) */}
                             {["bar", "line", "area", "combo"].includes(type) && [
                                 <div data-field>

@@ -4,6 +4,8 @@
  * ECharts option. Also: which chart types fit a widget's data, for the editor's chart picker.
  */
 
+import { ruleIcon, ruleMatches, ruleSentence, ruleText, toneColor, type Rule } from "./boardRules";
+
 type Display = VPTypeBI.WidgetDisplay;
 type Fmt = (value: any, format?: string | null) => string | number;
 
@@ -370,6 +372,62 @@ export const displayBefore = (view: VPTypeData.ChartView, display?: Display): VP
     );
 };
 
+const nameOf = (d: any) => String(d?.displayName ?? d?.name ?? "");
+
+/** Column of a measure by its shown or raw name (column 0 is the category, never a measure). */
+const measureCol = (dataset: any, name?: string | null) =>
+    name ? ((dataset?.dimensions ?? []) as Array<any>).findIndex((d, i) => i > 0 && (nameOf(d) == name || d?.name == name)) : -1;
+
+/**
+ * Which marks of a chart each colour rule matches, in the data's own units: the target is the widget's fixed goal or,
+ * with `goalMeasure`, the same row's value of that measure; a rule can also compare with another measure.
+ */
+export const chartRules = (dataset: any, display?: Display) => {
+    const rows = (dataset?.source ?? []) as Array<Array<any>>,
+        goalCol = measureCol(dataset, display?.goalMeasure),
+        out: Array<{ rule: Rule; col: number; rows: Array<number> }> = [];
+    const refOf = (rule: Rule, row: Array<any>, col: number) => {
+        if (!rule.of) return null;
+        if (rule.of == "goal") {
+            if (goalCol > 0) return Number(row?.[goalCol]);
+            return display?.goal != null && !isNaN(Number(display.goal))
+                ? goalInDataUnits(Number(display.goal), dataset?.dimensions?.[col]?.format)
+                : null;
+        }
+        const c = measureCol(dataset, rule.of);
+        return c > 0 ? Number(row?.[c]) : null;
+    };
+    for (const raw of display?.rules ?? []) {
+        const col = measureCol(dataset, raw.measure);
+        if (col < 1) continue;
+        // a typed number reads the way the axis does ("85" on a percentage chart is 0.85)
+        const fmt = dataset?.dimensions?.[col]?.format,
+            unit = (v: any) => (v == null ? v : goalInDataUnits(Number(v), fmt)),
+            rule: Rule = raw.of ? raw : { ...raw, value: unit(raw.value), from: unit(raw.from), to: unit(raw.to) };
+        out.push({ rule, col, rows: rows.flatMap((r, i) => (ruleMatches(rule, r?.[col], refOf(rule, r, col)) ? [i] : [])) });
+    }
+    /** the first rule (in list order) that matches the mark */
+    const find = (col: number, index: number) => out.find((o) => o.col == col && o.rows.includes(index))?.rule;
+    return { out, find, refOf: (rule: Rule, index: number, col: number) => refOf(rule, rows[index] ?? [], col) };
+};
+
+/** One sentence per ruled mark, for a screen reader ("Revenue 12% below target, West: Below target"). */
+export const chartRuleSentences = (dataset: any, display: Display | undefined, fmt: Fmt) => {
+    const { out, find, refOf } = chartRules(dataset, display),
+        rows = (dataset?.source ?? []) as Array<Array<any>>,
+        words: Array<string> = [];
+    for (const col of [...new Set(out.map((o) => o.col))])
+        rows.forEach((row, i) => {
+            const rule = find(col, i);
+            if (!rule) return;
+            const shown = (v: number) => String(fmt(v, dataset.dimensions[col]?.format));
+            words.push(
+                `${ruleSentence(rule, nameOf(dataset.dimensions[col]), Number(row[col]), refOf(rule, i, col), shown)}, ${String(row[0])}: ${ruleText(rule)}`,
+            );
+        });
+    return words;
+};
+
 /** Labels, legend position and the goal line on the built option. */
 export const displayAfter = (option: any, view: VPTypeData.ChartView, display: Display | undefined, fmt: Fmt) => {
     if (!display || !option || !view?.dataset) return option;
@@ -477,9 +535,27 @@ export const displayAfter = (option: any, view: VPTypeData.ChartView, display: D
         });
     }
 
+    /** Target from another measure: that measure's series becomes a marker on each category instead of a bar. */
+    const goalCol = measureCol(dataset, display.goalMeasure),
+        goalSeries = goalCol > 0 ? series[goalCol - 1] : undefined;
+    if (goalSeries && (goalSeries.type == "bar" || goalSeries.type == "line")) {
+        Object.assign(goalSeries, {
+            type: "line",
+            stack: undefined,
+            areaStyle: undefined,
+            showSymbol: true,
+            symbol: "rect",
+            symbolSize: horizontal ? [3, 22] : [22, 3],
+            lineStyle: { width: 0, opacity: 0 },
+            itemStyle: { color: toneColor("neutral") },
+            z: 6,
+            label: { show: false },
+        });
+    }
+
     /** Goal: a labelled green dashed line across the value axis, next to any analyst markers. */
     const target = series.find((s: any) => s.type == "bar" || s.type == "line");
-    if (display.goal !== null && display.goal !== undefined && !isNaN(Number(display.goal)) && target) {
+    if (!goalSeries && display.goal !== null && display.goal !== undefined && !isNaN(Number(display.goal)) && target) {
         const index = series.indexOf(target),
             format = dataset.dimensions?.[index + 1]?.format,
             goal = goalInDataUnits(Number(display.goal), format),
@@ -503,6 +579,53 @@ export const displayAfter = (option: any, view: VPTypeData.ChartView, display: D
             axes = option[axisKey],
             axis = Array.isArray(axes) ? axes[target.yAxisIndex ?? 0] : axes;
         axis && typeof axis == "object" && (axis.max = (v: any) => Math.max(v.max, goal) * 1.04);
+    }
+
+    /** Colour rules: the mark takes the tone colour and shows the rule's icon and text (never colour alone). */
+    if (display.rules?.length) {
+        const { find, out } = chartRules(dataset, display),
+            many = points > 12;
+        series.forEach((s: any, i: number) => {
+            const col = i + 1;
+            if ((s.type != "bar" && s.type != "line") || !out.some((o) => o.col == col)) return;
+            const format = dataset.dimensions?.[col]?.format,
+                keep = s.itemStyle?.color,
+                base = s.label;
+            s.itemStyle = {
+                ...(s.itemStyle ?? {}),
+                color: (p: any) => {
+                    const hit = find(col, p.dataIndex);
+                    return hit ? toneColor(hit.tone) : typeof keep == "function" ? keep(p) : (keep ?? p.color);
+                },
+            };
+            s.label = {
+                ...(base ?? {}),
+                show: true,
+                position: horizontal ? "right" : "top",
+                fontSize: 11,
+                fontWeight: 600,
+                color: (p: any) => {
+                    const hit = find(col, p.dataIndex);
+                    return hit ? toneColor(hit.tone) : base?.color;
+                },
+                formatter: (p: any) => {
+                    const hit = find(col, p.dataIndex),
+                        value = display.labels ? String(fmt(Array.isArray(p.value) ? p.value[col] : p.value, format)) : "";
+                    if (!hit) return value;
+                    // many marks: the icon on the mark, the text in the legend below the chart
+                    return `${ruleIcon(hit)}${many ? "" : " " + ruleText(hit)}${value ? "\n" + value : ""}`;
+                },
+            };
+            s.labelLayout = { hideOverlap: many };
+        });
+        const sentences = chartRuleSentences(dataset, display, fmt);
+        if (sentences.length)
+            option.aria = {
+                ...(option.aria ?? {}),
+                enabled: true,
+                decal: { show: false },
+                label: { description: sentences.slice(0, 20).join(". ") },
+            };
     }
 
     /** Trend, forecast and what-if columns: dashed lines over any chart type (horizontal bars leave them out). */

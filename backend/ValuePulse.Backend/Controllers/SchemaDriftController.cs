@@ -119,7 +119,8 @@ public class SchemaDriftController : ControllerBase
         var conn = await ConnectionOfAsync(key);
         var connection = conn == 0 ? null : await _db.Connections.FirstOrDefaultAsync(c => c.Id == conn && c.CompanyId == _user.CompanyId, ct);
         if (connection == null) return NotFound(new { message = "This table's connection was not found." });
-        var active = await _db.JobExecutions.AsNoTracking().AnyAsync(j => j.ConnectionId == conn && (j.Status == ValuePulse.Backend.Models.API.Enum.JobStatus.Queued || j.Status == ValuePulse.Backend.Models.API.Enum.JobStatus.Running), ct);
+        // only another metadata refresh blocks this one (not the profiling and summary jobs a refresh starts per table)
+        var active = await _db.JobExecutions.AsNoTracking().AnyAsync(j => j.ConnectionId == conn && j.JobType == ValuePulse.Backend.Models.DB.JobType.MetadataExtraction && (j.Status == ValuePulse.Backend.Models.API.Enum.JobStatus.Queued || j.Status == ValuePulse.Backend.Models.API.Enum.JobStatus.Running), ct);
         if (active) return Ok(new { started = false, message = "A refresh is already running." });
         var job = new ValuePulse.Backend.Models.DB.JobExecution
         {

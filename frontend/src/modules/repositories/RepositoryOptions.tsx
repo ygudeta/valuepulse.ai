@@ -73,7 +73,6 @@ export const RepositoryOptions: m.Component<RepositoryOptions> = {
                 ),
                 /** Changes (schema drift) */
                 omit?.includes("changes") ||
-                !(entity.type == "table" || entity.type == "view") ||
                 !$U.auth.can($A.permissions.repositoryDetailsRead, $A.scopes.repositories, entity) ? undefined : (
                     <li>
                         <button

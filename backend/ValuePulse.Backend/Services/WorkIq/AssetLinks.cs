@@ -168,10 +168,15 @@ public sealed class AssetLinksService
             if (boards.Count > 0)
             {
                 var allowed = await _access.EvaluatePermissionsForManyAsync(ResourceGrantKinds.BiBoard, boards.Select(b => b.Board.Key!).ToList(), new[] { "biBoardDetailsRead" }, user, ct);
+                // a board saved with only its owner's id still shows the owner's name
+                var ownerIds = boards.Select(x => x.Board.Owner).Where(o => o != null && string.IsNullOrWhiteSpace(o.Name) && long.TryParse(o.Id, out _)).Select(o => long.Parse(o!.Id!)).Distinct().ToList();
+                var ownerNames = ownerIds.Count == 0 ? new Dictionary<long, string>()
+                    : await _db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name ?? u.Email, ct);
                 foreach (var (b, ps) in boards)
                     if (allowed.TryGetValue(b.Key!, out var f) && f.GetValueOrDefault("biBoardDetailsRead"))
                         items.Add(new UsageItem("dashboard", b.Key!, b.Name, $"/bi/{b.Key}", "dashboard",
-                            kind == "table" ? string.Join(", ", ps.Select(p => products[p])) : null, b.Owner?.Name, null));
+                            kind == "table" ? string.Join(", ", ps.Select(p => products[p])) : null,
+                            !string.IsNullOrWhiteSpace(b.Owner?.Name) ? b.Owner!.Name : long.TryParse(b.Owner?.Id, out var oid) ? ownerNames.GetValueOrDefault(oid) : null, null));
                     else if (hidden != null) hidden.Count++;
             }
         }

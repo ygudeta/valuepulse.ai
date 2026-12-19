@@ -91,9 +91,7 @@ export const RepositoryRecords: m.ClosureComponent<RepositoryRecords> = ({ attrs
                     path: "/schema-drift/table/:id",
                     params: { id: entity.id },
                 }),
-                allowed:
-                    (entity.type == "table" || entity.type == "view") &&
-                    $U.auth.can($A.permissions.repositoryDetailsRead, $A.scopes.repositories, entity),
+                allowed: $U.auth.can($A.permissions.repositoryDetailsRead, $A.scopes.repositories, entity),
                 size: "big",
             },
             permissions: {

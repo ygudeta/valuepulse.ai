@@ -46,7 +46,8 @@ const ImpactList = (impact: Impact | undefined | "loading" | "error") =>
                     Nothing you can open is built on this.
                 </p>
             ) : (
-                <table class="vp:table vp:table-sm">
+                <div class="vp:block vp:overflow-x-auto">
+                <table class="vp:table vp:table-sm vp:w-full">
                     <thead>
                         <tr>
                             <th>Type</th>
@@ -70,6 +71,7 @@ const ImpactList = (impact: Impact | undefined | "loading" | "error") =>
                         ))}
                     </tbody>
                 </table>
+                </div>
             )}
             {impact.hidden > 0 && (
                 <p class="vp:text-sm vp:mt-2" data-impact-hidden>
@@ -105,7 +107,13 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
         m.redraw();
         const before = state.data?.lastRefresh?.at;
         try {
-            await $U.http.query({ method: "POST", url: "/schema-drift/table/:id/refresh", params: { id: entity.id }, background: true } as any);
+            const started: any = await $U.http.query({ method: "POST", url: "/schema-drift/table/:id/refresh", params: { id: entity.id }, background: true } as any);
+            if ((started?.data ?? started)?.started === false) {
+                message = (started?.data ?? started).message ?? "A refresh is already running.";
+                busy = false;
+                m.redraw();
+                return;
+            }
             for (let i = 0; i < 40; i++) {
                 await new Promise((r) => setTimeout(r, 3000));
                 await load();
@@ -174,7 +182,7 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
                         </div>
                     )}
                     {whatIf.open && (
-                        <section class="vp:border vp:rounded vp:p-3" data-whatif>
+                        <div class="vp:border vp:rounded vp:p-3 vp:block" data-whatif>
                             <div class="vp:flex vp:gap-2 vp:items-end vp:flex-wrap">
                                 <label class="vp:flex vp:flex-col vp:text-sm">
                                     Column
@@ -216,7 +224,7 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
                                     {ImpactList(whatIf.result.impact)}
                                 </div>
                             )}
-                        </section>
+                        </div>
                     )}
                     {data.changes.length == 0 ? (
                         <p class="vp:text-sm vp:opacity-70" data-no-changes>
@@ -224,7 +232,7 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
                         </p>
                     ) : (
                         data.changes.map((c, idx) => (
-                            <section class="vp:border vp:rounded vp:p-3" data-change data-change-id={c.id}>
+                            <div class="vp:border vp:rounded vp:p-3 vp:block" data-change data-change-id={c.id}>
                                 <div class="vp:flex vp:items-center vp:gap-2">
                                     <strong>{when(c.detectedAt)}</strong>
                                     <span class="vp:badge vp:badge-sm vp:badge-error">{c.breaking} breaking</span>
@@ -255,10 +263,10 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
                                     <summary class="vp:text-sm vp:cursor-pointer">Impact: what will break</summary>
                                     <div class="vp:mt-2">{ImpactList(impacts[c.id])}</div>
                                 </details>
-                            </section>
+                            </div>
                         ))
                     )}
-                    <section data-snapshots>
+                    <div class="vp:block" data-snapshots>
                         <h4 class="vp:font-bold vp:text-sm vp:mb-1">History</h4>
                         <ul class="vp:text-sm">
                             {data.snapshots.map((s, idx) => (
@@ -268,7 +276,7 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
                                 </li>
                             ))}
                         </ul>
-                    </section>
+                    </div>
                 </div>
             );
         },

@@ -1,0 +1,48 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/decisioniq",
+  "/decisioniq/214/new",
+  "/decisioniq/214/8c50055342a9493e"
+ ],
+ "a11y": [
+  {
+   "name": "review",
+   "selector": "[data-request-review]",
+   "violations": [],
+   "passes": 7
+  }
+ ],
+ "seconds": 31,
+ "steps": [
+  "Open DecisionIQ",
+  "New scenario: describe it in words",
+  "Propose scenario: nothing runs",
+  "Request review: every part in one group",
+  "Edit in the normal editor, then Save (no run)",
+  "Reopen: the review list is still there",
+  "Saved scenario JSON: every binding points to a readable dataset",
+  "Press Run: it starts only now",
+  "A request with an unsupported constraint",
+  "An ambiguous request asks one question",
+  "A request no template fits builds nothing",
+  "Clean up the factory-test scenarios and rules"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-describe-empty.png",
+  "02-describe-typed.png",
+  "04-review.png",
+  "05-saved.png",
+  "06-reopened.png",
+  "08-run-result.png",
+  "09-unsupported.png",
+  "10-ambiguous.png",
+  "10-answered.png",
+  "11-no-fit.png"
+ ]
+}

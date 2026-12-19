@@ -33,14 +33,19 @@ public sealed partial class AgentsController : ControllerBase
     private readonly IAgentAccess _access;
     private readonly AgentSpend _spend;
     private readonly IAgentHiringStore? _hiring;
+    private readonly AgentBudgetService _budgets;
+    private readonly ValuePulse.Backend.API.Services.Approvals.ApprovalService? _approvals;
     private const decimal MaxDailyBudget = 100_000m;
 
     // blob is only passed by tests (a fake store); in the app it is not registered, so the real store is used
     public AgentsController(AppDbContext db, ServicePrincipalService sp, ICurrentUserContext current, AccessEventLog audit, IAgentProfileStore profiles,
-        IAgentAccess access, AzureBlobStorage? blob = null, AgentSpend? spend = null, IAgentHiringStore? hiring = null)
+        IAgentAccess access, AzureBlobStorage? blob = null, AgentSpend? spend = null, IAgentHiringStore? hiring = null,
+        AgentBudgetService? budgets = null, ValuePulse.Backend.API.Services.Approvals.ApprovalService? approvals = null)
     {
         _hiring = hiring;
         _spend = spend ?? new AgentSpend(db, profiles);
+        _budgets = budgets ?? new AgentBudgetService(db, _spend, profiles, audit);
+        _approvals = approvals;
         _access = access;
         _profiles = profiles;
         _db = db;

@@ -30,7 +30,7 @@ public sealed record NotificationPage(List<NotificationView> Items, int Unread, 
 /// </summary>
 public sealed class NotificationCentre
 {
-    public static readonly string[] Types = { "approval", "mention", "assigned", "agent_finished", "agent_failed", "job_failed" };
+    public static readonly string[] Types = { "approval", "mention", "assigned", "agent_finished", "agent_failed", "job_failed", "agent_budget" };
     public const int UnreadCap = 200, RetentionDays = 90, PageMax = 50;
 
     private readonly AppDbContext _db;
@@ -162,6 +162,14 @@ public sealed class NotificationCentre
             foreach (var r in rows.Where(r => r.SourceKind == "agent_event" && mine.Contains(r.SourceId))) ok.Add(r.Id);
         }
 
+        // an agent's budget notice goes to its owner; it stays visible while the agent is in the company
+        var budgets = Longs(Ids("agent_budget"));
+        if (budgets.Count > 0)
+        {
+            var found = (await _db.Users.AsNoTracking().Where(u => u.CompanyId == company && budgets.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct)).Select(i => i.ToString()).ToHashSet();
+            foreach (var r in rows.Where(r => r.SourceKind == "agent_budget" && found.Contains(r.SourceId))) ok.Add(r.Id);
+        }
+
         var jobs = Longs(Ids("job"));
         if (jobs.Count > 0)
         {
@@ -241,6 +249,7 @@ public sealed class NotificationCentre
         "work_item" => work?.GetValueOrDefault(r.SourceId) ?? "/workiq/work/inbox",
         "agent_event" => r.ActorId is long a ? $"/agents/{a}" : "/bi/agent-work",
         "job" => "/jobs",
+        "agent_budget" => $"/access/agents?open={r.SourceId}",
         _ => "/notifications",
     };
 

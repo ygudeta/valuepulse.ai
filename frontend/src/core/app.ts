@@ -19,6 +19,7 @@ import { CompaniesList } from "@modules/bo/CompaniesList";
 import { useCtrlKQuickSearch } from "@elements/QuickSearch";
 import { ProductsList } from "@modules/products/ProductsList";
 import { AIModelsPage } from "@modules/aimodels/AIModelsPage";
+import { AiUsagePage } from "@modules/aimodels/AiUsagePage";
 import { ExplorerPage } from "@modules/explorer/ExplorerPage";
 import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
 import { AccessManagementPage } from "@modules/access/AccessManagementPage";
@@ -99,6 +100,7 @@ m.route(document.body, routes.home, {
     [routes.products]: resolve(ProductsList, $L.l006),
     [routes.productsitem]: resolve(ProductsList, $L.l006),
     [routes.aimodels]: resolve(AIModelsPage, $L.l034),
+    [routes.aiusage]: resolve(AiUsagePage, "AI usage"),
     [routes.workflows]: resolve(WorkflowsList, $L.l014),
     [routes.efficiency]: resolve(EfficiencyPage, $L.l611),
     [routes.governance]: resolve(GovernancePage, $L.l020),

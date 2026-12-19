@@ -49,11 +49,12 @@ public sealed class ApprovalService
     private readonly string _app;
 
     private readonly Notifications.NotificationEmitter? _centre;
+    private readonly Auth.AgentBudgetService? _budgets;
 
     public ApprovalService(AppDbContext db, IApprovalPeople people, IApprovalNotifier notify, IApprovalEvidence evidence, AccessEventLog audit, IConfiguration cfg,
-        Notifications.NotificationEmitter? centre = null)
+        Notifications.NotificationEmitter? centre = null, Auth.AgentBudgetService? budgets = null)
     {
-        _db = db; _people = people; _notify = notify; _evidence = evidence; _audit = audit; _centre = centre;
+        _db = db; _people = people; _notify = notify; _evidence = evidence; _audit = audit; _centre = centre; _budgets = budgets;
         _app = (cfg["Collab:AppUrl"] ?? "").TrimEnd('/');
     }
 
@@ -141,6 +142,9 @@ public sealed class ApprovalService
         if (why.Length is 0 or > 2000) throw Bad("Say why, in up to 2,000 characters.");
         if (action.Length is 0 or > 4000) throw Bad("The exact action is required, up to 4,000 characters.");
         if (!Kinds.Contains(kind)) throw Bad($"kind must be one of: {string.Join(", ", Kinds)}.");
+        // budget raises are made only through CreateSpendRequestAsync (the agent's owner, from the agent page); never from free text
+        if (action.TrimStart().StartsWith("agent-budget", StringComparison.OrdinalIgnoreCase))
+            throw Bad("This action is reserved for the agent budget page.");
         if (!Risks.Contains(risk)) throw Bad("risk must be low, medium or high.");
         if (risk == "low" && kind is "spend" or "write_send") risk = "medium";
 
@@ -393,6 +397,32 @@ public sealed class ApprovalService
         r.Comment = string.IsNullOrEmpty(comment) ? null : comment;
         await SaveChangeAsync(r, ct);
         await LogAsync(r, c.UserId, r.Status, r.Comment, ct: ct);
+        // a Spend request for an agent's budget: an approval raises the limit, and the person who asked is told either way
+        if (r.Kind == "spend" && _budgets != null) await _budgets.OnSpendDecidedAsync(r, approve);
+    }
+
+    /// <summary>
+    /// A Spend request made by an agent's owner (a person) for more budget. The owner needs no 'Ask for approval' permission
+    /// for this; the approvers are the people who can approve agent requests, never the owner.
+    /// </summary>
+    public async Task<long> CreateSpendRequestAsync(long companyId, long ownerId, string title, string why, string action, CancellationToken ct)
+    {
+        var everyone = await _people.LoadAsync(companyId);
+        var me = everyone.GetValueOrDefault(ownerId);
+        if (me is not { IsPerson: true }) throw new ApprovalException(403, "forbidden", "Only an active person can ask for more budget.");
+        var approvers = everyone.Values.Where(p => p.IsPerson && p.CanDecide && p.Id != ownerId).OrderBy(p => p.Id).ToList();
+        if (approvers.Count == 0) throw Bad("Nobody can approve a Spend request: someone needs the 'Approve agent requests' permission.");
+        var row = new ApprovalRequestDb
+        {
+            CompanyId = companyId, RequesterUserId = ownerId, Title = Clip(title.Trim(), 200), Why = Clip(why.Trim(), 2000), Kind = "spend", Risk = "medium",
+            Action = Clip(action, 4000), EvidenceJson = "[]", ExpiresAt = DateTime.UtcNow.AddDays(14),
+            ApproverUserIds = approvers.Select(p => p.Id).ToList(), ApproverRoleIds = new(),
+        };
+        _db.ApprovalRequests.Add(row);
+        await _db.SaveChangesAsync(ct);
+        await LogAsync(row, ownerId, "created", row.Title, ct: ct);
+        foreach (var p in approvers) await NotifyAsync(row, me, p, ct);
+        return row.Id;
     }
 
     // ------------------------------------------------------------------ the requester

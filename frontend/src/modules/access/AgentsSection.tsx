@@ -7,6 +7,7 @@ import { AgentActivity } from "@modules/access/AgentActivity";
 import { AgentProfileTab, type About } from "@modules/access/AgentSkills";
 import { AgentHire, type Limits } from "@modules/access/AgentHire";
 import { VoicePanel } from "@modules/access/VoiceSection";
+import { AgentBudget } from "@modules/access/AgentBudget";
 
 /**
  * Access management → Agents: AI agents as colleagues. Each has a title, an agent role (its team), a responsible person,
@@ -177,7 +178,8 @@ export const AgentsSection: m.ClosureComponent = () => {
         form = blank(),
         shown: { agentId: string; clientId: string; secret: string } | null = null,
         rowError: { id: string; text: string } | null = null,
-        open: string | null = null,
+        // a link from a budget notice opens that agent: /access/agents?open=<id>
+        open: string | null = /^\d+$/.test(String(m.route.param("open") ?? "")) ? String(m.route.param("open")) : null,
         detail: Agent | null = null;
 
     const load = async () => {
@@ -539,6 +541,7 @@ export const AgentsSection: m.ClosureComponent = () => {
                 </dl>
             )}
             {m(AgentProfileTab, { agentId: a.id, canEdit: canEdit && a.status != "retired", source: a.source, about: a.about })}
+            {a.status != "retired" && m(AgentBudget, { agentId: a.id })}
             <h4>{$L.l5532}</h4>
             <ul data-secrets>
                 {a.secrets.map((s) => (

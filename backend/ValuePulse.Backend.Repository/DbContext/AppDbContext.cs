@@ -126,6 +126,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CodeMapRefreshDb> CodeMapRefreshes { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
+        public DbSet<AgentBudgetDb> AgentBudgets { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
         public DbSet<CollabMeetingDb> CollabMeetings { get; set; }
         public DbSet<CollabMailboxDb> CollabMailboxes { get; set; }
@@ -776,6 +777,10 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasKey(e => e.UserId);
                 entity.HasIndex(e => e.WebhookKey).IsUnique();
+            });
+            modelBuilder.Entity<AgentBudgetDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }).IsUnique(); // one budget per agent
             });
             modelBuilder.Entity<AgentEventDb>(entity =>
             {

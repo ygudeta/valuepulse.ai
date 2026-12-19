@@ -146,6 +146,7 @@ export const $V = {
             boBilling: "/bo/billing", //Plans, assignments, statements (Back Office)
             threads: "/threads",
             aimodels: "/aimodels",
+            aiusage: "/ai-usage",
             auth: "/auth",
             mfa: "/mfa",
             bi: "/bi",

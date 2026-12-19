@@ -93,7 +93,11 @@ export const ProductRecords: m.ClosureComponent<ProductRecords> = ({ attrs }) =>
                     path: $V.api.endpoints.products.glossary,
                     params: { id: entity.id },
                 }),
-                allowed: $U.auth.can($A.permissions.productGlossaryRead, $A.scopes.products, entity),
+                // trust the server's per-product permission list when present (role + grants + general access),
+                // like ProductOptions: role-wide keys alone showed the tab to people the API now refuses
+                allowed: (entity as any)?.permissions?.length
+                    ? (entity as any).permissions.some((p: { key: string }) => p.key == $A.permissions.productGlossaryRead)
+                    : $U.auth.can($A.permissions.productGlossaryRead, $A.scopes.products, entity),
             },
             insights: {
                 label: $L.l164,

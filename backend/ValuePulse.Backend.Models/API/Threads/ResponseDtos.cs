@@ -654,6 +654,15 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("rerun")] public AnswerRerunDto? Rerun { get; set; }
         /// <summary>The key a thread remembers this ranking's reading under ("rank:publisher_name"); null when the answer is not a ranking.</summary>
         [JsonPropertyName("term")] public string? Term { get; set; }
+        /// <summary>The thread's chip edits kept on the server (key "kind|column" → what it replaced and the new comparison and value), so a later answer can be rerun with them.</summary>
+        [JsonPropertyName("edits")] public Dictionary<string, AnswerChipEditDto>? Edits { get; set; }
+    }
+
+    public class AnswerChipEditDto
+    {
+        [JsonPropertyName("from")] public string From { get; set; } = "";
+        [JsonPropertyName("operator")] public string Operator { get; set; } = "=";
+        [JsonPropertyName("value")] public string Value { get; set; } = "";
     }
 
     public class AnswerCheckDto

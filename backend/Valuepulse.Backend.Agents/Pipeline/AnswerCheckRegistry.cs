@@ -12,6 +12,9 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public long ProductId { get; init; }
         public long ConnectionId { get; init; }
         public string? Platform { get; init; }
+        /// <summary>The saved thread and the chat session the answer belongs to (either may be unknown): where the thread's choices and edits are kept.</summary>
+        public string? ThreadId { get; init; }
+        public string? SessionId { get; init; }
         public DateTime CreatedUtc { get; init; } = DateTime.UtcNow;
         /// <summary>Results already computed for this answer (by the thread's choices), so showing it again costs nothing.</summary>
         public ConcurrentDictionary<string, object> Results { get; } = new();
@@ -44,7 +47,7 @@ namespace Valuepulse.Backend.Agents.Pipeline
             _entries[id] = new AnswerCheckEntry
             {
                 Sql = entry.Sql, CompanyId = entry.CompanyId, UserId = entry.UserId, ProductId = entry.ProductId,
-                ConnectionId = entry.ConnectionId, Platform = entry.Platform, CreatedUtc = _now(),
+                ConnectionId = entry.ConnectionId, Platform = entry.Platform, ThreadId = entry.ThreadId, SessionId = entry.SessionId, CreatedUtc = _now(),
             };
             return id;
         }

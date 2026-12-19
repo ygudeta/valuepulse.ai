@@ -46,14 +46,17 @@ type CheckResponse = {
     rerun?: Rerun;
     error?: string;
     term?: string;
+    /** the thread's chip edits, kept by the server */
+    edits?: Record<string, ChipEdit>;
 };
 
 
-/** What each thread (its conversation list) has chosen: ambiguity term → reading key. A new thread starts empty. */
-const choices = new WeakMap<object, Record<string, string>>();
-/** What each thread has edited in an assumption chip: "kind|column" → the condition it replaced and the new comparison and value. A later edit overwrites it. */
+/**
+ * What a thread has chosen (reading per ambiguous ranking) and edited (assumption chips) is kept by the server with the
+ * thread, not here: it survives a reload, a remount or reopening the thread. The check response carries the edits.
+ * "kind|column" → the condition it replaced and the new comparison and value; a later edit overwrites it.
+ */
 export type ChipEdit = { from: string; operator: string; value: string };
-const chipEdits = new WeakMap<object, Record<string, ChipEdit>>();
 /** SQL text compared as the same condition however its names are quoted or it is spaced (`s`.`height_cm` > 150 = s.height_cm > 150); text values keep their case */
 export const sameSql = (sql?: string) => (sql ?? "").replace(/[`"\[\]]/g, "").replace(/\s+/g, " ").trim();
 export const editKey = (c: Pick<Chip, "kind" | "column" | "label">) => `${c.kind}|${sameSql(c.column ?? c.label)}`;
@@ -91,8 +94,7 @@ export const AnswerCheck: m.ClosureComponent<{
         asked = "",
         open: "badge" | string | null = null,
         draft = "",
-        announce = "",
-        thread: object = document.body;
+        announce = "";
 
     const run = (attrs: { context: VPTypeAIChats.AnswerContext }) => {
         const answerId = attrs.context.checkId,
@@ -100,7 +102,7 @@ export const AnswerCheck: m.ClosureComponent<{
         if (!answerId || !connection || asked == answerId) return;
         asked = answerId;
         connection
-            .invoke("CheckAnswer", { answerId, choices: choices.get(thread) ?? {} })
+            .invoke("CheckAnswer", { answerId })
             .then((r: CheckResponse) => {
                 res = r;
                 announce = statusText(r?.check);
@@ -110,7 +112,7 @@ export const AnswerCheck: m.ClosureComponent<{
                     rerunAnswer(answerId, { readingKey: r.rerunKey }).then(showError);
                 } else if (!rerun.has(answerId)) {
                     // the thread already edited an assumption (e.g. the period) and this answer still has the old one: apply the edit once
-                    const edits = chipEdits.get(thread) ?? {};
+                    const edits = r?.edits ?? {};
                     const stale = staleChip(r?.chips ?? [], edits);
                     if (stale) {
                         const e = edits[editKey(stale)];
@@ -159,16 +161,18 @@ export const AnswerCheck: m.ClosureComponent<{
 
     const choose = async (r: Reading) => {
         if (busy) return;
-        const term = res?.ask?.term ?? res?.term;
-        const before = choices.get(thread);
-        if (term) choices.set(thread, { ...(before ?? {}), [term]: r.key });
         const was = res?.ask;
+        if (!was || !attrsId) return;
         res = { ...res, ask: null };
-        if (r.current || !was || !attrsId) return;
-        const failed = await rerunAnswer(attrsId, { readingKey: r.key });
-        if (!failed) return;
-        // the rerun did not happen: the thread has not chosen after all, and the card stays so the reader can try again
-        if (term) choices.set(thread, before ?? {});
+        // the server keeps the choice with the thread (a rerun does it itself; the reading already shown is told to it)
+        const failed = r.current
+            ? await answerCheckLink.connection!.invoke("ChooseReading", { answerId: attrsId, readingKey: r.key }).then(
+                  (x: CheckResponse) => x?.error,
+                  () => "That choice can't be kept.",
+              )
+            : await rerunAnswer(attrsId, { readingKey: r.key });
+        if (!failed) return m.redraw();
+        // it did not happen: the thread has not chosen after all, and the card stays so the reader can try again
         res = { ...res, ask: was };
         showError(failed);
     };
@@ -180,10 +184,8 @@ export const AnswerCheck: m.ClosureComponent<{
         if (value == (chip.literal ?? "") && operator == chip.operator) return (open = null);
         try {
             const failed = await rerunAnswer(answerId, { chipId: chip.id, operator, value });
-            if (!failed) {
-                open = null;
-                chipEdits.set(thread, { ...(chipEdits.get(thread) ?? {}), [editKey(chip)]: { from: chip.value, operator, value } });
-            } else if (res) res = { ...res, error: failed };
+            if (!failed) open = null;
+            else if (res) res = { ...res, error: failed };
         } catch {
             if (res) res = { ...res, error: "That change can't be applied." };
         }
@@ -191,10 +193,7 @@ export const AnswerCheck: m.ClosureComponent<{
     };
 
     return {
-        oncreate: ({ dom, attrs }) => {
-            thread = (dom as HTMLElement).closest(".ConversationList") ?? document.body;
-            run(attrs);
-        },
+        oncreate: ({ attrs }) => run(attrs),
         onupdate: ({ attrs }) => run(attrs),
         view: ({ attrs }) => {
             const answerId = attrs.context.checkId ?? "";
@@ -264,14 +263,8 @@ export const AnswerCheck: m.ClosureComponent<{
                                                             type="button"
                                                             onclick={() => {
                                                                 open = null;
-                                                                const term = res?.term,
-                                                                    before = choices.get(thread);
-                                                                if (term) choices.set(thread, { ...(before ?? {}), [term]: o.key });
-                                                                rerunAnswer(answerId, { readingKey: o.key }).then((failed) => {
-                                                                    // not applied: the thread has not chosen it
-                                                                    if (failed && term) choices.set(thread, before ?? {});
-                                                                    showError(failed);
-                                                                });
+                                                                // the server keeps the choice once the rerun worked
+                                                                rerunAnswer(answerId, { readingKey: o.key }).then(showError);
                                                             }}
                                                         >
                                                             {o.label}

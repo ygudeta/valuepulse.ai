@@ -39,9 +39,11 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 var (entry, connection, _) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
                 if (entry == null || connection == null) return response;
-                var choiceKey = string.Join("|", (req!.Choices ?? new()).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value));
+                // what the thread chose and edited is kept on the server (the browser's own copy is never trusted)
+                var choices = ThreadMemory.Choices(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId);
+                var choiceKey = string.Join("|", choices.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value));
                 // the same answer shown again (a redraw, the thread reopened) costs nothing
-                if (entry.Results.TryGetValue(choiceKey, out var cached) && cached is AnswerCheckResponse done) return done;
+                if (entry.Results.TryGetValue(choiceKey, out var cached) && cached is AnswerCheckResponse done) { done.Edits = ThreadEdits(entry); return done; }
 
                 var exec = services.GetRequiredService<ToolRegistry>().GetAllTools().OfType<SqlExecutionTool>().FirstOrDefault();
                 if (exec == null) return response;
@@ -85,7 +87,7 @@ namespace ValuePulse.Backend.API.Hubs
                 var readings = await readingsTask;
                 if (readings != null && readings.Readings.Count >= 2)
                 {
-                    var chosen = req.Choices != null && req.Choices.TryGetValue(readings.Term, out var key) ? readings.Readings.FirstOrDefault(r => r.Key == key) : null;
+                    var chosen = choices.TryGetValue(readings.Term, out var key) ? readings.Readings.FirstOrDefault(r => r.Key == key) : null;
                     if (chosen != null)
                     {
                         if (!chosen.Current) (response.RerunKey, response.RerunLabel) = (chosen.Key, chosen.Label);
@@ -102,6 +104,7 @@ namespace ValuePulse.Backend.API.Hubs
                 }
                 // a skipped check may succeed next time: only a finished one is kept
                 if (check.Status != "skipped") entry.Results[choiceKey] = response;
+                response.Edits = ThreadEdits(entry);
                 log?.LogInformation("Answer check {Status} in {Ms} ms", check.Status, clock.ElapsedMilliseconds);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -112,6 +115,29 @@ namespace ValuePulse.Backend.API.Hubs
                 response.Ask = null;
             }
             return response;
+        }
+
+        private static AnswerThreadMemory ThreadMemory => AnswerThreadMemory.Shared;
+
+        /// <summary>The chip edits this answer's thread has made.</summary>
+        private static Dictionary<string, AnswerChipEditDto> ThreadEdits(AnswerCheckEntry entry) =>
+            ThreadMemory.Edits(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId)
+                .ToDictionary(e => e.Key, e => new AnswerChipEditDto { From = e.Value.From, Operator = e.Value.Operator, Value = e.Value.Value }, StringComparer.Ordinal);
+
+        /// <summary>The thread keeps the reader's choice of a reading for this answer's ranking (also when it is the reading already shown).</summary>
+        public async Task<AnswerCheckResponse> ChooseReading(AnswerCheckRequest req)
+        {
+            var response = new AnswerCheckResponse();
+            var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, Context.GetHttpContext()!.RequestServices);
+            if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
+            RememberReading(entry, req!.ReadingKey);
+            return response;
+        }
+
+        private static void RememberReading(AnswerCheckEntry entry, string? readingKey)
+        {
+            if (AnswerAssumptions.SqlForReading(entry.Sql, readingKey).Sql == null || SqlShape.Parse(entry.Sql) is not { } shape || string.IsNullOrWhiteSpace(shape.GroupBy)) return;
+            ThreadMemory.Choose(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId, AnswerAssumptions.Term(shape), readingKey!);
         }
 
         /// <summary>
@@ -193,8 +219,13 @@ namespace ValuePulse.Backend.API.Hubs
                 rerun.AnswerId = AnswerCheckRegistry.Shared.Register(new AnswerCheckEntry
                 {
                     Sql = sql, CompanyId = entry.CompanyId, UserId = entry.UserId, ProductId = entry.ProductId,
-                    ConnectionId = entry.ConnectionId, Platform = entry.Platform,
+                    ConnectionId = entry.ConnectionId, Platform = entry.Platform, ThreadId = entry.ThreadId, SessionId = entry.SessionId,
                 });
+                // the rerun worked: the thread keeps the reading or the edit for its later answers
+                if (reading) RememberReading(entry, req.ReadingKey);
+                else if (AnswerAssumptions.Chips(entry.Sql).FirstOrDefault(c => c.Id == req.ChipId) is { Column: not null } chip)
+                    ThreadMemory.Edit(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId, AnswerThreadMemory.EditKey(chip.Kind, chip.Column, chip.Label),
+                        new ThreadChipEdit(chip.Value, req.Operator ?? "=", (req.Value ?? "").Trim()));
                 response.Rerun = rerun;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

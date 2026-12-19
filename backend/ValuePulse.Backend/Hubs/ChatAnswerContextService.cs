@@ -152,6 +152,7 @@ public sealed class ChatAnswerContextService
             {
                 Sql = sql, CompanyId = context.TenantId, UserId = checkUser, ProductId = product.Id,
                 ConnectionId = context.Connection.Id, Platform = context.Connection.PlatformName,
+                ThreadId = context.ThreadId, SessionId = context.SessionId,
             });
 
         var model = DashboardTraceBuilder.Model(k, usedKeys, context.Datasets);

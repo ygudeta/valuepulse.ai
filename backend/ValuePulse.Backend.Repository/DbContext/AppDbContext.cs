@@ -137,6 +137,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabRecordingDb> CollabRecordings { get; set; }
         public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
         public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
+        public DbSet<CollabRecordingTrimDb> CollabRecordingTrims { get; set; }
+        public DbSet<CollabRecordingClipDb> CollabRecordingClips { get; set; }
+        public DbSet<CollabRecordingTrimSummaryDb> CollabRecordingTrimSummaries { get; set; }
         public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
         public DbSet<CollabFollowUpDb> CollabFollowUps { get; set; }
         public DbSet<CollabScheduledMessageDb> CollabScheduledMessages { get; set; }
@@ -271,6 +274,9 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<CollabRecordingDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId, x.StartedAt }); });
             modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
             modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabRecordingTrimDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UndoneAt }); });
+            modelBuilder.Entity<CollabRecordingClipDb>(e => { e.HasIndex(x => x.RecordingId); });
+            modelBuilder.Entity<CollabRecordingTrimSummaryDb>(e => { e.HasKey(x => x.RecordingId); });
             modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
             modelBuilder.Entity<CollabFollowUpDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.UserId, x.MessageId, x.Kind }); });
             modelBuilder.Entity<CollabScheduledMessageDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.Status, x.SendAt }); });

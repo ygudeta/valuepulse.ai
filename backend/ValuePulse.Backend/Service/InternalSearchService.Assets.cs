@@ -280,9 +280,12 @@ namespace ValuePulse.Backend.API.Service
             var recordings = await db.CollabRecordings.AsNoTracking().Where(r => r.CompanyId == companyId)
                 .OrderByDescending(r => r.StartedAt).Take(1000)
                 .Select(r => new { r.Id, r.Title, r.Summary, r.UserId, r.Visibility, r.MeetingId, r.StartedAt }).ToListAsync(ct);
+            var trimmedIds = (await ValuePulse.Backend.API.Services.Collab.CollabTrims.ForAsync(db, recordings.Select(x => x.Id), ct)).Keys.ToHashSet();
             foreach (var r in recordings.Where(r => r.UserId == me || r.Visibility == "company" || (r.MeetingId != null && mine.Contains(r.MeetingId.Value))))
             {
-                var (score, matched) = Score(terms, (r.Title, 7), (r.Summary, 2));
+                // the stored summary may hold text from a trimmed-out range: trimmed recordings match on the title only
+                var summary = trimmedIds.Contains(r.Id) ? null : r.Summary;
+                var (score, matched) = Score(terms, (r.Title, 7), (summary, 2));
                 if (matched < terms.Count) continue; // every word: one shared word is about something else
                 hits.Add(new EverythingHit
                 {
@@ -290,7 +293,7 @@ namespace ValuePulse.Backend.API.Service
                     Id = r.Id.ToString(),
                     Name = r.Title,
                     Subtitle = $"Recording · {r.StartedAt:MMM d, yyyy}",
-                    Snippet = Passage(r.Summary, terms),
+                    Snippet = Passage(summary, terms),
                     Route = $"/collab/recordings?r={r.Id}",
                     Score = score,
                 });

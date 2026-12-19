@@ -1782,6 +1782,40 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("CollabReactions");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabRecordingClipDb", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("EndSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<long?>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("RecordingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("StartSeconds")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordingId");
+
+                    b.ToTable("CollabRecordingClips");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabRecordingCommentDb", b =>
                 {
                     b.Property<long>("Id")
@@ -1908,6 +1942,64 @@ namespace ValuePulse.Backend.API.Migrations
                     b.HasIndex("CompanyId", "UserId", "StartedAt");
 
                     b.ToTable("CollabRecordings");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabRecordingTrimDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("EndSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("RecordingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("StartSeconds")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("UndoneAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecordingId", "UndoneAt");
+
+                    b.ToTable("CollabRecordingTrims");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabRecordingTrimSummaryDb", b =>
+                {
+                    b.Property<Guid>("RecordingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("NotesJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TrimKey")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("RecordingId");
+
+                    b.ToTable("CollabRecordingTrimSummaries");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabRecordingViewDb", b =>

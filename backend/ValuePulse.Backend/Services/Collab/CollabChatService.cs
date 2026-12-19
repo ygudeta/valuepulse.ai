@@ -373,6 +373,17 @@ public class CollabChatService
         return await AddAsync(c, userId, body, input.ParentId, null, ct);
     }
 
+    /// <summary>A message with link cards (e.g. a recording clip) from a person who may read the conversation.</summary>
+    public async Task<(object Dto, long Id)> PostWithLinksAsync(long companyId, long userId, Guid channelId, string body, List<CollabLink> links, CancellationToken ct)
+    {
+        body = CleanBody(body);
+        var c = await VisibleAsync(companyId, userId, channelId, ct);
+        await AddMembersAsync(companyId, channelId, new[] { userId }, ct);
+        var dto = await AddAsync(c, userId, body, null, links, ct);
+        var id = await _db.CollabMessages.Where(m => m.ChannelId == channelId && m.UserId == userId).OrderByDescending(m => m.Id).Select(m => m.Id).FirstAsync(ct);
+        return (dto, id);
+    }
+
     /// <summary>Files (and an optional message) posted to a conversation; the files are saved in the sender's WorkIQ.</summary>
     public async Task<object> PostFilesAsync(long companyId, long userId, Guid channelId, string? body, long? parentId, IReadOnlyList<IFormFile> files, CancellationToken ct)
     {

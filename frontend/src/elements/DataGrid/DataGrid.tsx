@@ -98,6 +98,8 @@ export interface DataGrid {
      * sort; at most a sheet's 1,048,575 rows) as an Arrow IPC stream, to become an Excel workbook.
      */
     onSaveWorkbook?: (rows: () => Promise<Uint8Array>, summary: string) => void;
+    /** Open as linked sheet: a WorkIQ spreadsheet whose range holds this query's rows and refreshes */
+    onLinkSheet?: () => void;
 }
 
 /** A source column as the catalog describes it (Explorer reads it from the table's definitions). */
@@ -3180,6 +3182,18 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 onclick={() => a.onSaveWorkbook!(exportArrow, stepsSummary())}
                             >
                                 <i class="vp:i-[solar--document-add-linear]" /> <span data-grid-label>{$L.l2523}</span>
+                            </button>
+                        )}
+                        {a.onLinkSheet && (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-ghost vp:btn-xs"
+                                data-grid-linked
+                                title={$L.linkedOpen}
+                                disabled={a.loading}
+                                onclick={() => a.onLinkSheet!()}
+                            >
+                                <i class="vp:i-[solar--link-round-linear]" /> <span data-grid-label>{$L.linkedOpen}</span>
                             </button>
                         )}
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title="CSV" onclick={exportCsv}>

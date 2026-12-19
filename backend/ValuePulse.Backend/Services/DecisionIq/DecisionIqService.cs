@@ -134,6 +134,22 @@ public sealed class DecisionIqService
         return dto;
     }
 
+    /// <summary>What "describe it in words" works from: the product's ontology (entities, columns), its decision rules and the templates.</summary>
+    public async Task<(DecisionOntologyDto Ontology, List<DecisionRule> Rules, List<JsonElement> Specs)> LoadDescribeBasisAsync(long productId, CancellationToken ct)
+    {
+        await EnsureProductAsync(productId, ct);
+        await EnsureCollectionsAsync();
+        var ontology = await _arango.GetOntologyByProductIdAsync(productId.ToString());
+        if (ontology?.Content == null) throw new DecisionIqException(409, "This data product has no ontology yet. Build and certify it first.");
+        var dto = await DescribeOntologyAsync(ontology);
+        try { return (dto, ontology.Content.Rules ?? new(), await _client.GetTemplatesAsync(ct)); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(ex, "DecisionIQ service unavailable.");
+            throw new DecisionIqException(503, "The DecisionIQ solver service is not reachable.");
+        }
+    }
+
     /// <summary>The 360 products of the company with their ontology state and scenario count (DecisionIQ page picker).</summary>
     public async Task<List<DecisionProductDto>> GetOverviewAsync(Func<long, Task<bool>> canRead, CancellationToken ct)
     {
@@ -337,7 +353,8 @@ public sealed class DecisionIqService
 
     /// <summary>Best entity per dataset (by name hints and how many required fields resolve), then each field's column:
     /// ontology properties first (attribute name or its column), then any column of the table.</summary>
-    private static List<DatasetBinding> Suggest(TemplateSpecDto spec, DecisionOntologyDto ontology)
+    /// <param name="ties">when given: per dataset, the other entities that score within 10% of the chosen one (a real choice for the person)</param>
+    internal static List<DatasetBinding> Suggest(TemplateSpecDto spec, DecisionOntologyDto ontology, Dictionary<string, List<DatasetBinding>>? ties = null)
     {
         var result = new List<DatasetBinding>();
         var usedFor = new Dictionary<string, string>();
@@ -345,6 +362,7 @@ public sealed class DecisionIqService
         {
             DatasetBinding? best = null;
             double bestScore = 0;
+            var scored = new List<(double Score, DatasetBinding Binding)>();
             foreach (var e in ontology.Entities.Where(e => e.TableId != null && e.Columns.Count > 0))
             {
                 var fields = MatchFields(ds, e);
@@ -357,20 +375,29 @@ public sealed class DecisionIqService
                 if (nameScore == 0 && !ds.Fields.Any(f => fields.ContainsKey(f.Name) && !IdLike(f.Name))) continue;
                 var score = nameScore * 3 + (requiredAll == 0 ? 1 : (double)requiredHit / requiredAll) * 5 + optionalHit * 0.2
                             - (usedFor.ContainsKey(e.Key) ? 2 : 0);
+                var candidate = new DatasetBinding { Dataset = ds.Name, EntityKey = e.Key, EntityName = e.Name, TableId = e.TableId, Table = e.Table, Fields = fields };
+                if (score >= 3) scored.Add((score, candidate));
                 if (score > bestScore)
                 {
                     bestScore = score;
-                    best = new DatasetBinding { Dataset = ds.Name, EntityKey = e.Key, EntityName = e.Name, TableId = e.TableId, Table = e.Table, Fields = fields };
+                    best = candidate;
                 }
             }
             if (best != null && bestScore >= 3)
             {
                 result.Add(best);
                 usedFor[best.EntityKey!] = ds.Name;
+                if (ties != null)
+                {
+                    var others = scored.Where(x => x.Binding != best && x.Score >= bestScore * 0.9).Select(x => x.Binding).ToList();
+                    if (others.Count > 0) ties[ds.Name] = new[] { best }.Concat(others).ToList();
+                }
             }
         }
         return result;
     }
+
+    private static string Clip(string? s, int n) => string.IsNullOrEmpty(s) ? "" : s.Length <= n ? s : s[..n];
 
     private static bool IdLike(string field)
     {
@@ -629,6 +656,15 @@ public sealed class DecisionIqService
         if (req.Bindings != null) doc.Bindings = req.Bindings.Where(b => !string.IsNullOrWhiteSpace(b.Dataset)).ToList();
         if (req.Params != null) doc.Params = req.Params.Where(p => p.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)).ToDictionary(p => p.Key, p => p.Value);
         if (req.Objective is { ValueKind: JsonValueKind.Object } obj) doc.Objective = obj.Clone();
+        if (req.Review != null)
+        {
+            doc.Review = req.Review.Take(60).Select(r => new ReviewItem
+            {
+                Id = Clip(r.Id, 40), Group = r.Group is ReviewItem.Included or ReviewItem.Assumed ? r.Group : ReviewItem.NotIncluded,
+                Kind = Clip(r.Kind, 20), Part = Clip(r.Part, 300), Landed = r.Landed == null ? null : Clip(r.Landed, 200), Note = r.Note == null ? null : Clip(r.Note, 400),
+            }).ToList();
+            doc.Request = req.Request == null ? null : Clip(req.Request, 1000);
+        }
         if (req.Options != null)
         {
             doc.Options = req.Options;

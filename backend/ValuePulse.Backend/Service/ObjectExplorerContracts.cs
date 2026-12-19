@@ -64,7 +64,7 @@ namespace ValuePulse.Backend.API.Service
     public sealed record ExploreObjectLink(string Id, string Name, string Verb, long Count, List<ExploreLinkedItem> Items);
     public sealed record ExploreLinkedItem(string Id, string Name);
     public sealed record ExploreObjectAction(string Id, string Name, bool RequiresApproval);
-    public sealed record ExploreHistory(string Run, string Action, string Status, string? RequestedBy, DateTime RequestedAt, string? DecidedBy, DateTime? DecidedAt, string? Via);
+    public sealed record ExploreHistory(string Run, string Action, string Status, string? RequestedBy, DateTime RequestedAt, string? DecidedBy, DateTime? DecidedAt, string? Via, string? App = null);
     public sealed record ExploreObjectProperty(string Name, object? Value);
     public sealed record ExploreObject(string Id, string Name, string EntityId, string EntityName, List<ExploreObjectProperty> Properties,
         List<ExploreObjectLink> Links, List<ExploreObjectAction> Actions, List<ExploreHistory> History);
@@ -84,5 +84,7 @@ namespace ValuePulse.Backend.API.Service
         Task<string> EntityIdAsync(string productId, string entityKey);
         /// <summary>False when the action's key column or one of its fields is a column this viewer may not see.</summary>
         Task<bool> ActionVisibleAsync(string productId, string entityKey, string? actionKeyColumn, IReadOnlyList<string> fieldColumns) => Task.FromResult(true);
+        /// <summary>App builder "View as": reads from now on show no more than the caller AND this person may see (the intersection). Never shows more than the caller's own view.</summary>
+        void ViewAs(long? userId) { }
     }
 }

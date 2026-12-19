@@ -9,6 +9,8 @@ namespace ValuePulse.Backend.API.Services.ObjectExplorer;
 public interface IExplorerReadCheck
 {
     Task<bool> CanReadAsync(long productId, long userId, long roleId, CancellationToken ct);
+    /// <summary>The same check for another permission (for example "productQuery", which running an action needs).</summary>
+    Task<bool> CanAsync(long productId, long userId, long roleId, string permission, CancellationToken ct) => CanReadAsync(productId, userId, roleId, ct);
 }
 
 /// <summary>
@@ -26,7 +28,9 @@ public sealed class ExplorerReadCheck : IExplorerReadCheck
         _db = db; _caller = caller; _services = services;
     }
 
-    public async Task<bool> CanReadAsync(long productId, long userId, long roleId, CancellationToken ct)
+    public Task<bool> CanReadAsync(long productId, long userId, long roleId, CancellationToken ct) => CanAsync(productId, userId, roleId, "productOntologyRead", ct);
+
+    public async Task<bool> CanAsync(long productId, long userId, long roleId, string permission, CancellationToken ct)
     {
         var companyId = _caller.CompanyId;
         var person = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.CompanyId == companyId, ct);
@@ -36,7 +40,7 @@ public sealed class ExplorerReadCheck : IExplorerReadCheck
         var extras = access == null ? null : (await access.ForUserAsync(userId))?.Scopes();
         var principal = ApplicationSessionPrincipalFactory.Create(person, role, extras);
         var evaluator = new ResourceAccessEvaluator(_db, new FixedUser(userId, companyId, roleId), null, _services.GetService(typeof(GovernanceSettingsService)) as GovernanceSettingsService, _services);
-        return await evaluator.HasProductPermissionAsync(productId, "productOntologyRead", principal, ct);
+        return await evaluator.HasProductPermissionAsync(productId, permission, principal, ct);
     }
 
     private sealed record FixedUser(long UserId, long CompanyId, long RoleId) : ICurrentUserContext;

@@ -18,6 +18,7 @@ import { ThreadsList } from "@modules/aichats/ThreadsList";
 import { CompaniesList } from "@modules/bo/CompaniesList";
 import { useCtrlKQuickSearch } from "@elements/QuickSearch";
 import { ProductsList } from "@modules/products/ProductsList";
+import { AppPage } from "@modules/products/AppBuilder";
 import { AIModelsPage } from "@modules/aimodels/AIModelsPage";
 import { ExplorerPage } from "@modules/explorer/ExplorerPage";
 import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
@@ -96,6 +97,7 @@ m.route(document.body, routes.home, {
     [routes.decisioniq]: resolve(DecisionIqPage, $L.l3723),
     [routes.decisioniqproduct]: resolve(DecisionIqPage, $L.l3723),
     [routes.decisioniqscenario]: resolve(DecisionIqPage, $L.l3723),
+    [routes.app]: resolve(AppPage, "App"),
     [routes.products]: resolve(ProductsList, $L.l006),
     [routes.productsitem]: resolve(ProductsList, $L.l006),
     [routes.aimodels]: resolve(AIModelsPage, $L.l034),

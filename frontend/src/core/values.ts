@@ -163,6 +163,8 @@ export const $V = {
             products: "/products",
             // a direct link to one product (opens its panel over the list)
             productsitem: "/products/:id",
+            // a published app built on a product's ontology
+            app: "/apps/:product/:id",
             repositories: "/repositories",
             roles: "/roles",
             users: "/users",

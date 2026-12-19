@@ -58,6 +58,12 @@ public sealed class SheetLinkDoc
     [JsonPropertyName("stopReason")] public string? StopReason { get; set; }
     [JsonPropertyName("stopFix")] public string? StopFix { get; set; }
     [JsonPropertyName("createdAt")] public DateTime CreatedAt { get; set; }
+    /// <summary>
+    /// The password the file's linked sheets are protected with (one per file, the same on each of its links). The sheet's own
+    /// Unprotect asks for it, so nobody unprotects a linked sheet from the menu; only an editor's browser gets it (edit rights
+    /// checked on each request) to write a refresh. Never part of <see cref="SheetLinkService.View"/>.
+    /// </summary>
+    [JsonPropertyName("lockKey")] public string? LockKey { get; set; }
 }
 
 public sealed class SheetLinkRunDoc
@@ -135,13 +141,50 @@ public sealed class SheetLinkService
     /// <summary>The most rows a linked range may hold (the settings key SheetLinks:MaxRows lowers or raises it).</summary>
     public int MaxRows => Math.Clamp(_cfg.GetValue<int?>("SheetLinks:MaxRows") ?? DefaultMaxRows, 1, 1_000_000);
 
-    private async Task EnsureAsync()
+    private Task EnsureAsync() => EnsureAsync(_arango);
+
+    private static async Task EnsureAsync(ArangoGraphService arango)
     {
         if (_ready) return;
-        await _arango.EnsureDocumentCollectionAsync(LinkCollection);
-        await _arango.EnsureDocumentCollectionAsync(RunCollection);
-        await _arango.EnsureDocumentCollectionAsync(DataCollection);
+        await arango.EnsureDocumentCollectionAsync(LinkCollection);
+        await arango.EnsureDocumentCollectionAsync(RunCollection);
+        await arango.EnsureDocumentCollectionAsync(DataCollection);
         _ready = true;
+    }
+
+    /// <summary>A file's links with their stored rows, for the save guard (<see cref="SheetLinkSaveGuard"/>).</summary>
+    public static async Task<List<(SheetLinkDoc Link, SheetLinkDataDoc? Data)>> WithDataAsync(ArangoGraphService arango, long companyId, Guid fileId)
+    {
+        await EnsureAsync(arango);
+        var links = await arango.QueryAsync<SheetLinkDoc>("FOR d IN @@c FILTER d.companyId == @co AND d.fileId == @f RETURN d",
+            new Dictionary<string, object> { { "@c", LinkCollection }, { "co", companyId }, { "f", fileId.ToString() } });
+        var list = new List<(SheetLinkDoc, SheetLinkDataDoc?)>();
+        foreach (var l in links)
+            list.Add((l, (await arango.QueryAsync<SheetLinkDataDoc>("FOR d IN @@c FILTER d._key == @k RETURN d",
+                new Dictionary<string, object> { { "@c", DataCollection }, { "k", l.Key } })).FirstOrDefault()));
+        return list;
+    }
+
+    private static string NewLockKey() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+
+    /// <summary>The file's lock key, made once and put on every link of the file that lacks it.</summary>
+    private async Task<string> FileLockKeyAsync(long companyId, Guid fileId, string? newKey = null)
+    {
+        var links = await ListAsync(companyId, fileId);
+        var key = links.Select(l => l.LockKey).FirstOrDefault(k => !string.IsNullOrEmpty(k)) ?? newKey ?? NewLockKey();
+        foreach (var l in links.Where(l => l.LockKey != key)) { l.LockKey = key; await SaveAsync(l); }
+        return key;
+    }
+
+    /// <summary>
+    /// The password of the file's linked sheets, for an editor's browser to unprotect around a refresh. Edit rights are checked
+    /// on every call: a reader or commenter gets 403, so the sheet's own Unprotect never works for them.
+    /// </summary>
+    public async Task<object> LockAsync(long companyId, long userId, Guid fileId, CancellationToken ct)
+    {
+        if (await RankAsync(companyId, userId, fileId, ct) < WorkIqService.Editor) throw new SheetLinkException(403, "You need edit access to this file.");
+        if ((await ListAsync(companyId, fileId)).Count == 0) throw new SheetLinkException(404, "This file has no linked ranges.");
+        return new { key = await FileLockKeyAsync(companyId, fileId) };
     }
 
     private async Task<SheetLinkDoc?> GetAsync(string key)
@@ -404,6 +447,7 @@ public sealed class SheetLinkService
             SourceName = string.IsNullOrWhiteSpace(p.SourceName) ? src.Name : p.SourceName.Trim(),
             Sql = src.Sql, OwnerId = userId, OwnerName = name, RowCap = cap, CreatedAt = now,
         };
+        link.LockKey = await FileLockKeyAsync(companyId, fileId);
         Apply(link, rows.Count, total, capped, now, userId, name, origin);
         await SaveAsync(link);
         await _arango.UpsertVertexAsync(DataCollection, link.Key, new SheetLinkDataDoc { Key = link.Key, Version = link.Version, Columns = cols, Rows = rows });

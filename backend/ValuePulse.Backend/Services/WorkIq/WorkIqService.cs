@@ -757,6 +757,7 @@ public partial class WorkIqService
     {
         var buffered = new MemoryStream();
         await CopyLimitedAsync(content, buffered, ct, maxBytes ?? MaxUploadBytes);
+        buffered = await KeepLinkedRangesAsync(f, buffered);
         buffered.Position = 0;
         var store = await StoreAsync(f.CompanyId, null, ct);
         try
@@ -772,6 +773,31 @@ public partial class WorkIqService
             });
         }
         finally { (store as IDisposable)?.Dispose(); }
+    }
+
+    /// <summary>
+    /// A spreadsheet with linked ranges keeps their stored values whatever the browser sent: a cell typed over, cleared or
+    /// given a formula inside a linked range is written back from the link's stored rows (<see cref="SheetLinkSaveGuard"/>).
+    /// Files without links, and every other kind of file, are saved as sent.
+    /// </summary>
+    private async Task<MemoryStream> KeepLinkedRangesAsync(WorkIqFileDb f, MemoryStream buffered)
+    {
+        if (!f.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) || f.Kind == "folder") return buffered;
+        if (_services?.GetService(typeof(ValuePulse.Backend.Repository.Graph.ArangoGraphService)) is not ValuePulse.Backend.Repository.Graph.ArangoGraphService arango)
+            return buffered;
+        List<(SheetLinkDoc Link, SheetLinkDataDoc? Data)> links;
+        try { links = await SheetLinkService.WithDataAsync(arango, f.CompanyId, f.Id); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // the link store is down: links can't be read (or refreshed) either; the save goes through as sent
+            (_services?.GetService(typeof(ILogger<WorkIqService>)) as ILogger)?.LogWarning("Linked ranges of {File} not checked on save: {Message}", f.Id, ex.Message);
+            return buffered;
+        }
+        if (links.Count == 0) return buffered;
+        var restored = SheetLinkSaveGuard.Restore(buffered.ToArray(), links, out var cells);
+        if (cells == 0) return buffered;
+        (_services?.GetService(typeof(ILogger<WorkIqService>)) as ILogger)?.LogInformation("Linked ranges of {File}: {Cells} cells restored from the stored values on save", f.Id, cells);
+        return new MemoryStream(restored);
     }
 
     private static async Task CopyLimitedAsync(Stream from, Stream to, CancellationToken ct, long max = MaxUploadBytes)

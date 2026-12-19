@@ -36,6 +36,14 @@ public class SheetLinksController : ControllerBase
     [HttpGet("share-notice")]
     public Task<ActionResult> ShareNotice(Guid id, CancellationToken ct) => Run(() => _links.ShareNoticeAsync(_user.CompanyId, _user.UserId, id, ct));
 
+    /// <summary>The password the file's linked sheets are protected with: editors only (their browser writes refreshes).</summary>
+    [HttpGet("lock")]
+    public Task<ActionResult> Lock(Guid id, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Run(() => _links.LockAsync(_user.CompanyId, _user.UserId, id, ct));
+    }
+
     [HttpPost]
     public Task<ActionResult> Create(Guid id, [FromBody] SheetLinkCreate p, CancellationToken ct) =>
         Run(() => _links.CreateAsync(_user.CompanyId, _user.UserId, User, id, p, ct));

@@ -28,6 +28,8 @@ public sealed class PulseSupervisor
     {
         public string? ThreadId { get; set; }
         public bool HistoryLoaded { get; set; }
+        /// <summary>The last question about work in this chat, in full, so "only mine" or "by person" keeps its filters.</summary>
+        public string? LastWork { get; set; }
         public List<(string Question, string Route)> Turns { get; } = new();
         public DateTime Touched { get; set; } = DateTime.UtcNow;
     }

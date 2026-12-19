@@ -85,6 +85,8 @@ public sealed class WikiService
         var s = new HtmlSanitizer();
         s.AllowedAttributes.Add("data-type"); s.AllowedAttributes.Add("data-callout"); s.AllowedAttributes.Add("data-checked");
         s.AllowedAttributes.Add("colspan"); s.AllowedAttributes.Add("rowspan");
+        // live data blocks keep only their source reference and display type (data-live-block, data-table, data-product, data-display, data-title)
+        foreach (var a in new[] { "data-live-block", "data-table", "data-product", "data-display", "data-title" }) s.AllowedAttributes.Add(a);
         s.AllowedSchemes.Add("mailto");
         return s;
     }
@@ -145,6 +147,28 @@ public sealed class WikiService
         // edit rights come from the space only: a page's author who was made a viewer can no longer change pages
         if (r < need) throw new WorkIqException(403, "You need edit access to this page.");
         return (p, s, r);
+    }
+
+    /// <summary>The one gate for comments, follows and notifications: the person must be able to read the page's space (404 when not). Returns their rank.</summary>
+    public async Task<(WikiPageDb Page, WikiSpaceDb Space, int Rank)> ReadablePageAsync(long companyId, long userId, bool admin, long pageId, CancellationToken ct) =>
+        await PageAsync(companyId, userId, admin, pageId, Viewer, ct);
+
+    /// <summary>Whether another person (not the caller) can read the space (company-wide: company people; restricted: members and role groups).</summary>
+    public async Task<bool> CanReadSpaceAsync(WikiSpaceDb space, long userId, CancellationToken ct) =>
+        await _db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.CompanyId == space.CompanyId && u.Status == "active", ct)
+        && await RankAsync(space, userId, false, ct) > 0;
+
+    public static bool IsOwnerRank(int rank) => rank >= Owner;
+
+    /// <summary>People who can read the space, matching the typed name (for the @ picker).</summary>
+    public async Task<List<(long Id, string Name, string Email)>> ReadersAsync(WikiSpaceDb space, string? q, CancellationToken ct)
+    {
+        var users = _db.Users.AsNoTracking().Where(u => u.CompanyId == space.CompanyId && u.Kind != "service" && u.Status == "active");
+        if (!string.IsNullOrWhiteSpace(q)) { var t = q.Trim().ToLower(); users = users.Where(u => u.Name.ToLower().Contains(t) || u.Email.ToLower().Contains(t)); }
+        var list = await users.OrderBy(u => u.Name).Take(60).Select(u => new { u.Id, u.Name, u.Email }).ToListAsync(ct);
+        var ok = new List<(long, string, string)>();
+        foreach (var u in list) { if (await RankAsync(space, u.Id, false, ct) > 0) ok.Add((u.Id, u.Name, u.Email)); if (ok.Count == 8) break; }
+        return ok;
     }
 
     // ---------------- spaces ----------------
@@ -366,6 +390,7 @@ public sealed class WikiService
         var (p, _, _) = await PageAsync(companyId, userId, admin, pageId, Editor, ct);
         if (expectedVersion != null && p.Version != expectedVersion) throw new WorkIqException(409, "The page changed.");
         var changed = false;
+        var versionBefore = p.Version;
         if (title != null && title.Trim() != p.Title && title.Trim().Length > 0) { p.Title = title.Trim()[..Math.Min(200, title.Trim().Length)]; changed = true; }
         if (html != null)
         {
@@ -392,6 +417,8 @@ public sealed class WikiService
             throw new WorkIqException(409, "The page changed.");
         }
         QueueIndex(p.Id);
+        // every save path (editor, restore, agents, code maps) ends here: followers hear about a new version once; it can never fail the save
+        if (p.Version != versionBefore) await new WikiComments(_db, this).PageSavedAsync(companyId, userId, p.Id, versionBefore, ct);
         return await GetPageAsync(companyId, userId, admin, p.Id, ct);
     }
 

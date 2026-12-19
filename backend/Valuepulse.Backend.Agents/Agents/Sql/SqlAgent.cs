@@ -44,6 +44,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         // --- Core Execution Tools ---
         private readonly SqlGenerationTool _sqlGenerationTool;
         private readonly SqlExecutionTool _sqlExecutionTool;
+        private readonly ParallelSqlExecutionTool _parallelExecutionTool;
 
         // --- Advanced Analysis Tools ---
         private readonly DrilldownTool _drilldownTool;
@@ -66,6 +67,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         public SqlAgent(
              SqlGenerationTool sqlGenerationTool,
              SqlExecutionTool sqlExecutionTool,
+             ParallelSqlExecutionTool parallelExecutionTool,
              DrilldownTool drilldownTool,
              RootCauseAnalysisTool rootCauseTool,
              AnomalyDetectionTool anomalyTool,
@@ -83,6 +85,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
         {
             _sqlGenerationTool = sqlGenerationTool;
             _sqlExecutionTool = sqlExecutionTool;
+            _parallelExecutionTool = parallelExecutionTool;
             _drilldownTool = drilldownTool;
             _rootCauseTool = rootCauseTool;
             _anomalyTool = anomalyTool;
@@ -474,6 +477,26 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             };
         }
 
+        /// <summary>Last 30 days against the 30 before for a one-figure answer; null when there is nothing safe to compare.</summary>
+        private async Task<Dashboard.KpiComparison> CompareAnswerAsync(QueryModel query, OrchestrationContext context)
+        {
+            try
+            {
+                if (query.Output?.Rows?.Data?.Count != 1 || query.Output?.Columns?.Data?.Count != 1) return null;
+                var metric = Dashboard.KpiComparisonSql.AnswerMetric(query.ExecutedSql, context);
+                var sql = metric == null ? null : Dashboard.KpiComparisonSql.Build(metric, context);                if (sql == null) return null;
+                const string name = "__kpi_compare_answer";
+                var payloads = new List<SqlGenerationPayload> { new() { SuggestionTitle = name, Sql = sql, SqlTemplate = sql } };
+                var results = await _parallelExecutionTool.ExecuteAsync(new Dictionary<string, object> { { "queries", payloads } }, context) as List<ExecutedQueryContext>;
+                return Dashboard.KpiComparisonSql.Read(results?.FirstOrDefault(r => r.QueryResult?.Title == name), query.Title ?? query.Output.Columns.Data[0].Name);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Answer comparison failed; the figure is shown without it.");
+                return null;
+            }
+        }
+
         /// <summary>
         /// The visual for a query result: deterministic chart choice, axis mapping, the chart or map, and the table and
         /// SQL, as one payload the response mapper turns into tabs. Used by single answers and research steps alike.
@@ -493,6 +516,9 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             if (vizContext?.Directive != null && context.AnswerBasis?.Figures != null
                 && AnswerFiguresCheck.AlignChart(vizContext.Directive, context.AnswerBasis.Figures, queryModel.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new List<string>()))
                 _logger.LogInformation("Answer chart aligned to the tiles' measure: {Measure}", context.AnswerBasis.Figures.Measure);
+
+            // a single headline figure also gets the dashboard KPI card's recent movement, where it can be computed safely
+            if (vizContext != null) vizContext.Comparison = await CompareAnswerAsync(queryModel, context);
 
             // D. Visualization
             await context.ReportProgressAsync("Building visualizations...", "working", null);

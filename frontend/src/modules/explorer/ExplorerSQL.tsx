@@ -10,6 +10,7 @@ import { EntityPick } from "@elements/EntityPick";
 import { ResizePanels } from "@elements/ResizePanels";
 import { SQLWorkspace } from "@elements/SQLWorkspace";
 import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
+import { applyAgentLayout, pivotOnScreen } from "@elements/DataGrid/Pivot";
 import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { AddToDashboard } from "@modules/aichats/AddToDashboard";
 import type { ChartSpec } from "@elements/DataGrid/AutoChart";
@@ -442,6 +443,21 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
              * Warehouse mode: one of the grid's queries run in the source on all rows (the steps are translated to
              * its dialect by the backend), its rows back as Arrow.
              */
+            /** the source's own SQL for one of the grid's statements (translated and read-only checked, not run) */
+            sourceSql: async (transform: string) => {
+                const res = await fetch(
+                    `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid/sql`,
+                    {
+                        method: "POST",
+                        credentials: "include",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ sourceSql: withoutLeadingComments(shown.sql || getQueryInput()), transform }),
+                    },
+                );
+                const out = await res.json().catch(() => null);
+                if (!res.ok || !out?.sql) throw new Error(out?.message ?? res.statusText);
+                return String(out.sql);
+            },
             remote: async (transform: string, limit: number) => {
                 const res = await fetch(
                     `${$V.api.endpoints.root}/repository/${encodeURIComponent(currentRepositoryID!)}/query/grid`,
@@ -594,6 +610,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
             }
         },
         ask = (chunkAction?: VPTypeAIChats.ChunkAction, hiddenPrompt = "") => {
+            if (chunkAction?.type == "pivot") return applyAgentLayout(chunkAction.value, chunkAction.prompt as string | undefined);
             if (chunkAction?.type == "set") return setQueryValue(chunkAction.value);
             if (chunkAction?.type == "run") return runAnswer(chunkAction.value);
             const message = transient.html?.trim() || chunkAction?.prompt;
@@ -611,11 +628,16 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 // so the result and its chart are there as the answer is read
                 onResponse: (response: any) => {
                     const chunks = (response?.chunks ?? []) as Array<any>,
+                        pivot = chunks
+                            .find((c) => c.type == "buttons")
+                            ?.data?.find((b: any) => b.action?.type == "pivot")?.action,
                         run = chunks
                             .find((c) => c.type == "buttons")
                             ?.data?.find((b: any) => b.action?.type == "run")?.action,
                         insight = chunks.find((c) => c.type == "sql_insight"),
                         safe = !(insight?.checks ?? []).some((c: any) => c.status == "warn");
+                    // asked while the Pivot tab is open: the answer is a new layout, applied now (the pivot lists it as an agent change)
+                    if (pivot?.value) return applyAgentLayout(pivot.value, pivot.prompt);
                     if (run?.value && safe) {
                         const at = chunks.findIndex(
                             (c) => c.type == "list" && (c.data ?? []).some((i: any) => i.action?.type == "follow"),
@@ -632,6 +654,11 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         repoId: currentRepositoryID,
                         currentSql: editor.model.getValue().trim(),
                         source: getQuerySource(),
+                        // while the Pivot tab is open the request changes the pivot layout (the result's columns and the layout now shown)
+                        pivot: (() => {
+                            const p = pivotOnScreen();
+                            return p ? { columns: p.columns, layout: JSON.stringify(p.layout) } : undefined;
+                        })(),
                     },
                 ],
             });

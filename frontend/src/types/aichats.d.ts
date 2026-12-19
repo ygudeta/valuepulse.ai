@@ -59,7 +59,7 @@ declare global {
 
         type ChunkAction = {
             /** Fallback is "follow" for "buttons" & "cards" */
-            type?: "follow" | "set" | "run" | "upsert" | "delete" | "navigate" | "create_query" | "create_dashboard";
+            type?: "follow" | "set" | "run" | "upsert" | "delete" | "navigate" | "create_query" | "create_dashboard" | "pivot";
             /** Prompt alternative content, if type is "follow" */
             prompt?: VPTypeApp.HTMLMarkup;
             /** Prompt id reference, if type is "follow" */
@@ -91,7 +91,21 @@ declare global {
         type ChunkKPIs = {
             id: string;
             type: "kpis";
-            data: Array<VPTypeData.KPIView & { name: string; note?: string }>;
+            data: Array<
+                VPTypeData.KPIView & {
+                    name: string;
+                    note?: string;
+                    /** recent movement, as on the dashboard KPI widget */
+                    compare?: {
+                        current: number;
+                        previous: number;
+                        days?: number;
+                        betterWhen?: string;
+                        asOf?: string;
+                        format?: string;
+                    };
+                }
+            >;
             title?: string;
             symbol?: string;
             color?: string;
@@ -385,6 +399,8 @@ declare global {
             columns?: Array<string>;
             measures?: Array<string>;
             dimensions?: Array<string>;
+            /** KPI: the last-30-days comparison computed with the answer, kept by the pinned widget */
+            compare?: { current: number; previous: number; days?: number; betterWhen?: string; asOf?: string };
         };
 
         type ChunkCompound =

@@ -130,6 +130,9 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalNotifier, ValuePulse.Backend.API.Services.Approvals.ApprovalNotifier>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalEvidence, ValuePulse.Backend.API.Services.Approvals.ApprovalEvidence>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.ApprovalService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Notifications.NotificationCentre>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Notifications.NotificationEmitter>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Notifications.FailedJobNotifier>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Approvals.ApprovalExpiryWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
@@ -391,6 +394,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqComments>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAssistant>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiComments>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Memory.AgentMemoryService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.CodeMaps.CodeMapService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.CodeMaps.GitRepo>();

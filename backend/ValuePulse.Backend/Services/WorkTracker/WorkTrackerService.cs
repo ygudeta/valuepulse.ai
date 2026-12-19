@@ -64,8 +64,9 @@ public sealed partial class WorkTrackerService
     private readonly AccessEventLog _audit;
     private readonly IWorkLinkTargets _targets;
 
-    public WorkTrackerService(AppDbContext db, AccessEventLog audit, IWorkLinkTargets targets)
+    public WorkTrackerService(AppDbContext db, AccessEventLog audit, IWorkLinkTargets targets, Notifications.NotificationEmitter? centre = null)
     {
+        _centre = centre;
         _db = db;
         _audit = audit;
         _targets = targets;
@@ -418,6 +419,8 @@ public sealed partial class WorkTrackerService
             await _db.SaveChangesAsync(ct);
             return item;
         }, ct);
+        // after the transaction is committed: the centre reads the item from its own connection
+        await FlushCentreAsync();
         await AuditAsync(a, "workitem", item.Id, "work.item.create", true, $"{project.Key}-{item.Number}", ct);
         if (links.Count > 0) await AuditAsync(a, "workitem", item.Id, "work.link.add", true, string.Join(",", links.Select(l => l.Kind)), ct);
         return (await ViewsAsync(a, new() { item }, ct))[0];
@@ -535,6 +538,7 @@ public sealed partial class WorkTrackerService
         item.UpdatedAt = DateTime.UtcNow;
         await NotifyUpdateAsync(a, item, was.AssigneeId, was.Status, was.DueDate, ct);
         await _db.SaveChangesAsync(ct);
+        await FlushCentreAsync();
         await AfterChangeAsync(a, item, was.Status, was.DueDate, current?.StartDate, plan.Start, ct);
         if (changed.Count > 0) await AuditAsync(a, "workitem", item.Id, "work.item.update", true, string.Join(",", changed), ct);
         if (links.Count > 0) await AuditAsync(a, "workitem", item.Id, "work.link.add", true, string.Join(",", links.Select(l => l.Kind)), ct);
@@ -563,6 +567,7 @@ public sealed partial class WorkTrackerService
         Event(a, "comment", item.Id, item.ProjectId, newValue: comment.Text.Length > 120 ? Cut(comment.Text, 120) + "…" : comment.Text);
         await NotifyCommentAsync(a, item, comment.Text, ct);
         await _db.SaveChangesAsync(ct);
+        await FlushCentreAsync();
         await AuditAsync(a, "workitem", item.Id, "work.comment", true, null, ct);
         return new { id = comment.Id.ToString(), author = new { id = a.UserId.ToString(), name = a.Name, kind = a.Kind }, text = comment.Text, createdAt = Utc(comment.CreatedAt) };
     }

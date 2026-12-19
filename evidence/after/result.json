@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "failure": null,
+ "seconds": 53.1,
+ "steps": [
+  "Open dashboards",
+  "Open the first board that has a KPI card"
+ ],
+ "pageErrors": [],
+ "mp4": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-frontend-widget-polish/evidence/after/journey.mp4",
+ "gif": "/Users/yared.gudetavaluepulse.ai/Documents/valuepulse/valuepulse-ai-factory/worktrees/eng-frontend-widget-polish/evidence/after/journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-bi-boards.png",
+  "02-board-kpi-light.png"
+ ]
+}

@@ -460,7 +460,7 @@ const connect = () => {
         .configureLogging(LogLevel.Warning)
         .withAutomaticReconnect()
         .build();
-    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail"])
+    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail", "collabFollowUp", "notification"])
         hub.on(ev, (e) => {
             handlers[ev]?.forEach((h) => h(e));
             m.redraw();
@@ -471,11 +471,13 @@ const connect = () => {
 export const collabLive = {
     /** new or changed chat messages */
     on: (f: (e: Collab.ChatEvent) => void) => collabLive.listen("collabMessage", f),
-    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail", f: (e: any) => void) => {
+    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail" | "collabFollowUp" | "notification", f: (e: any) => void) => {
         (handlers[event] ??= new Set()).add(f);
         connect();
         return () => handlers[event]!.delete(f);
     },
+    /** is the live connection up right now (the notification centre polls while it is not) */
+    connected: () => hub?.state === "Connected",
     /** tell the conversation "…is typing" */
     typing: (channelId: string, parentId?: number) => {
         if (hub?.state == "Connected") hub.invoke("Typing", channelId, parentId ?? null).catch(() => {});

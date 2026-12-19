@@ -31,7 +31,9 @@ export const answerVisuals = (chunks: Array<any>): Array<AnswerVisual> => {
             const title = (/^\[\d+\]\s*(.*)$/.exec(c.title ?? "")?.[1] ?? c.title ?? c.widget.title ?? "").trim() || c.widget.title || "PulseIQ answer";
             if (seen.has(c.widget.sql)) return;
             seen.add(c.widget.sql);
-            out.push({ key: c.id ?? String(out.length), title, widget: { ...c.widget, title }, featured });
+            // a KPI keeps the "vs previous 30 days" computed with the answer, so the pinned card shows the same change
+            const compare = c.widget.chartType == "kpi" ? (c.data ?? []).find((x: any) => x?.type == "kpis")?.data?.[0]?.compare : undefined;
+            out.push({ key: c.id ?? String(out.length), title, widget: { ...c.widget, title, ...(compare ? { compare } : {}) }, featured });
         };
     chunks.forEach((c) => (c?.type == "evidence" ? (c.data ?? []).forEach((e: any) => take(e, false)) : take(c, true)));
     return out;

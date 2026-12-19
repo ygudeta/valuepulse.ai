@@ -112,6 +112,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiCommentDb> WikiComments { get; set; }
+        public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
+        public DbSet<WikiFollowDb> WikiFollows { get; set; }
+        public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
         public DbSet<AgentMemoryDb> AgentMemories { get; set; }
         public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
         public DbSet<CodeMapDb> CodeMaps { get; set; }
@@ -132,6 +136,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
         public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
         public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
+        public DbSet<CollabFollowUpDb> CollabFollowUps { get; set; }
+        public DbSet<CollabScheduledMessageDb> CollabScheduledMessages { get; set; }
+        public DbSet<CollabDraftDb> CollabDrafts { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -149,6 +156,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkNotificationDb> WorkNotifications { get; set; }
         public DbSet<WorkReactionDb> WorkReactions { get; set; }
         public DbSet<WorkChangeDb> WorkChanges { get; set; }
+        public DbSet<NotificationDb> Notifications { get; set; }
+        public DbSet<NotificationPreferenceDb> NotificationPreferences { get; set; }
         public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
         public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
         public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
@@ -237,6 +246,9 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
             modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
             modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
+            modelBuilder.Entity<CollabFollowUpDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.UserId, x.MessageId, x.Kind }); });
+            modelBuilder.Entity<CollabScheduledMessageDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.Status, x.SendAt }); });
+            modelBuilder.Entity<CollabDraftDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); });
             modelBuilder.Entity<CollabMeetingDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -313,6 +325,23 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiCommentDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.ParentId });
+            });
+            modelBuilder.Entity<WikiCommentReactionDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<WikiFollowDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiNotificationDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.UserId, e.ReadAt });
             });
             modelBuilder.Entity<WorkIqUserFileDb>(entity =>
             {
@@ -597,6 +626,22 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.Property(e => e.Emoji).HasMaxLength(16);
                 entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<NotificationDb>(entity =>
+            {
+                entity.Property(e => e.Type).HasMaxLength(24);
+                entity.Property(e => e.SourceKind).HasMaxLength(24);
+                entity.Property(e => e.SourceId).HasMaxLength(100);
+                entity.Property(e => e.EventKey).HasMaxLength(100);
+                entity.Property(e => e.Title).HasMaxLength(200);
+                entity.Property(e => e.Detail).HasMaxLength(300);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Id });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Type, e.SourceKind, e.SourceId, e.EventKey }).IsUnique();
+            });
+            modelBuilder.Entity<NotificationPreferenceDb>(entity =>
+            {
+                entity.Property(e => e.Type).HasMaxLength(24);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Type }).IsUnique();
             });
             modelBuilder.Entity<WorkChangeDb>(entity =>
             {

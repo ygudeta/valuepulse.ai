@@ -75,3 +75,66 @@ public class WikiPageVersionDb
     public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
     [MaxLength(64)] public string? Note { get; set; }
 }
+
+/// <summary>A comment on a wiki page. A thread is a comment with no parent; replies point at it. A passage comment keeps the quoted text (and a little context) so it survives edits of the page.</summary>
+public class WikiCommentDb
+{
+    public Guid Id { get; set; }
+    public long CompanyId { get; set; }
+    public long PageId { get; set; }
+    public Guid? ParentId { get; set; }
+    public long AuthorId { get; set; }
+    [MaxLength(8000)] public string Text { get; set; } = "";
+    /// <summary>Ids of the people mentioned (comma separated), parsed on the server.</summary>
+    [MaxLength(400)] public string? Mentions { get; set; }
+    /// <summary>The passage the thread is about (null: a comment on the whole page).</summary>
+    [MaxLength(600)] public string? Quote { get; set; }
+    [MaxLength(80)] public string? Prefix { get; set; }
+    [MaxLength(80)] public string? Suffix { get; set; }
+    /// <summary>Where the passage starts, counted in characters of the page text with whitespace dropped. Picks the right match when the quote repeats.</summary>
+    public int? Offset { get; set; }
+    public bool Resolved { get; set; }
+    public long? ResolvedBy { get; set; }
+    public DateTime? ResolvedAt { get; set; }
+    public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+    public DateTime? EditedAt { get; set; }
+    /// <summary>Soft delete; DeletedBy tells who (the author, or an owner removing someone else's comment).</summary>
+    public DateTime? DeletedAt { get; set; }
+    public long? DeletedBy { get; set; }
+}
+
+public class WikiCommentReactionDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public Guid CommentId { get; set; }
+    public long UserId { get; set; }
+    [MaxLength(16)] public string Emoji { get; set; } = "";
+}
+
+/// <summary>A person's own choice to follow (or stop following) a page. Without a row, the page's owner follows.</summary>
+public class WikiFollowDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long PageId { get; set; }
+    public long UserId { get; set; }
+    public bool Following { get; set; }
+}
+
+/// <summary>One in-app notification about a wiki page. Repeats while unread are folded into one entry (Count).</summary>
+public class WikiNotificationDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long UserId { get; set; }
+    public long PageId { get; set; }
+    public Guid? ThreadId { get; set; }
+    public long? ActorId { get; set; }
+    /// <summary>mention | reply | update</summary>
+    [MaxLength(16)] public string Kind { get; set; } = "";
+    [MaxLength(300)] public string Text { get; set; } = "";
+    public int Count { get; set; } = 1;
+    public DateTime AtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? ReadAt { get; set; }
+}

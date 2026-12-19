@@ -329,6 +329,24 @@ public sealed class AgentEventService
         await _db.SaveChangesAsync(ct);
         // the reason stays on the event, where it is removed with the rest of the text; the audit log is kept longer
         await Audit(e.CompanyId, e.AgentId, e.AgentId, state, $"event {e.Id}", state != "failed");
+        await NotifyRequesterAsync(e, state);
+    }
+
+    /// <summary>The person who asked hears that the agent finished, or why it failed (one short line, never a stack trace or data).</summary>
+    private async Task NotifyRequesterAsync(AgentEventDb e, string state)
+    {
+        if (state is not ("done" or "failed") || e.RequesterId is not long asked || asked == e.AgentId) return;
+        if (_services.GetService<Notifications.NotificationEmitter>() is not { } centre) return;
+        var name = await _db.Users.AsNoTracking().Where(u => u.Id == e.AgentId).Select(u => u.Name).FirstOrDefaultAsync() ?? "An agent";
+        string? detail;
+        if (state == "done") detail = e.Summary;
+        else
+        {
+            var line = (e.Error ?? "").Split('\n', 2)[0].Trim();
+            detail = line.Length > 160 ? line[..160] : line;
+        }
+        await centre.EmitAsync(new Notifications.NotifyEvent(e.CompanyId, state == "done" ? "agent_finished" : "agent_failed", "agent_event", e.Id.ToString(),
+            state, e.AgentId, state == "done" ? $"{name} finished" : $"{name} failed", detail, new[] { asked }));
     }
 
     public async Task DoneAsync(long agentId, long id, CancellationToken ct)

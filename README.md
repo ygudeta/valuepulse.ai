@@ -26,6 +26,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Spreadsheets linked to live warehouse queries that refresh](feat-eng-data-platform-spreadsheets-linked-to-live-warehouse-queries-th/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/77)
 - [Agent memory and a live code map in WorkIQ](feat-eng-docs-editor-agent-memory-codemap/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/55)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)
+- [Sprints and backlog with story points for Work](feat-eng-docs-editor-sprints-and-backlog-with-story-points-for-work/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/87)
 - [Turn meeting action items and chat messages into Work items](feat-eng-docs-editor-turn-meeting-action-items-and-chat-messages-into/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/83)
 - [Wiki autosaved drafts, who-is-editing and safe merge of simultaneous edits](feat-eng-docs-editor-wiki-autosaved-drafts-who-is-editing-and-safe-me/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/84)
 - [Wiki comments, mentions, following and page notifications](feat-eng-docs-editor-wiki-comments-mentions-following-and-page-notifi/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/68)

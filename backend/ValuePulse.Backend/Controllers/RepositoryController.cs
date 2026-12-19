@@ -80,10 +80,12 @@ namespace ValuePulse.Backend.API.Controllers
                         .ConnectionIdsAsync(HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, ct);
                     if (!string.IsNullOrWhiteSpace(tag))
                     {
-                        // a tag brought in from the source ("name" or "name:value"): only tables that carry it
-                        var tagged = await SourceCatalogController.TableKeysWithTagAsync(_context,
-                            HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, tag, ct);
-                        if (filter?.RepoIds is { Count: > 0 } already) tagged = tagged.Intersect(already).ToList();
+                        // a tag brought in from the source ("name" or "name:value"): only tables that carry it and that the
+                        // caller may read (same rule as the asset page and the tag options), so a restricted asset never shows
+                        var tagged = await ValuePulse.Backend.API.Services.Catalog.SourceCatalogAccess.TagFilterKeysAsync(_context,
+                            HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>(), User,
+                            HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, tag,
+                            filter?.RepoIds, ct);
                         filter ??= new RepositoryFilter();
                         filter.RepoIds = tagged.Count == 0 ? new List<string> { "-" } : tagged;
                     }

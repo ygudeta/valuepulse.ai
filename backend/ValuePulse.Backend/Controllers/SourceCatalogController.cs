@@ -29,17 +29,36 @@ public sealed class SourceCatalogController : ControllerBase
     private readonly IRecurringJobManager _jobs;
     private readonly AccessEventLog _audit;
     private readonly ITableAccessGuard _tables;
+    private readonly ICatalogTargets _targets;
 
     public SourceCatalogController(AppDbContext db, SourceCatalogSyncService sync, IResourceAccessEvaluator access, ICurrentUserContext me,
-        ArangoGraphService graph, IRecurringJobManager jobs, AccessEventLog audit, ITableAccessGuard tables)
-    { _db = db; _sync = sync; _access = access; _me = me; _graph = graph; _jobs = jobs; _audit = audit; _tables = tables; }
+        ArangoGraphService graph, IRecurringJobManager jobs, AccessEventLog audit, ITableAccessGuard tables, ICatalogTargets targets)
+    { _db = db; _sync = sync; _access = access; _me = me; _graph = graph; _jobs = jobs; _audit = audit; _tables = tables; _targets = targets; }
 
-    private static object Run(SourceSyncRunDb r) => new
+    private static object Run(SourceSyncRunDb r, List<Dictionary<string, string>> skips) => new
     {
         id = r.Id, trigger = r.Trigger, startedAt = r.StartedAt, finishedAt = r.FinishedAt, status = r.Status,
         added = r.Added, updated = r.Updated, unchanged = r.Unchanged, keptEdit = r.KeptEdit, skipped = r.Skipped,
-        skips = ParseSkips(r.SkipsJson),
+        skips,
     };
+
+    /// <summary>
+    /// Skips as this caller may see them: a skip naming a table the caller can't read (same rule as the asset page) is
+    /// folded into a count without the name. The catalog is loaded once, only when some skip names a table.
+    /// </summary>
+    private async Task<List<Dictionary<string, string>>> VisibleSkipsAsync(long connectionId, IReadOnlyList<Dictionary<string, string>> skips, CancellationToken ct)
+    {
+        Func<string, string, string?>? lookup = null;
+        return await SourceCatalogAccess.VisibleSkipsAsync(skips,
+            async () =>
+            {
+                if (lookup != null) return lookup;
+                var tables = await _targets.LoadAsync(connectionId, ct);
+                var byName = tables.GroupBy(t => (t.Schema.ToLowerInvariant(), t.Name.ToLowerInvariant())).ToDictionary(g => g.Key, g => g.First().Key);
+                return lookup = (schema, table) => byName.GetValueOrDefault((schema.ToLowerInvariant(), table.ToLowerInvariant()));
+            },
+            keys => SourceCatalogAccess.ReadableAsync(_tables, User, keys, ct));
+    }
 
     /// <summary>Stored skips use the serializer's default (PascalCase) keys; the screen reads area, reason and fix.</summary>
     public static List<Dictionary<string, string>> ParseSkips(string? json)
@@ -65,7 +84,9 @@ public sealed class SourceCatalogController : ControllerBase
             return Ok(new { supported, canManage = false, platform = c.PlatformName, frequency = "none", lastRunAt = (DateTime?)null, runs = Array.Empty<object>() });
         var setting = await _db.SourceSyncSettings.AsNoTracking().FirstOrDefaultAsync(s => s.ConnectionId == id, ct);
         var runs = await _db.SourceSyncRuns.AsNoTracking().Where(r => r.ConnectionId == id).OrderByDescending(r => r.StartedAt).Take(5).ToListAsync(ct);
-        return Ok(new { supported, canManage, platform = c.PlatformName, frequency = setting?.Frequency ?? "none", lastRunAt = setting?.LastRunAt, runs = runs.Select(Run) });
+        var shaped = new List<object>();
+        foreach (var r in runs) shaped.Add(Run(r, await VisibleSkipsAsync(id, ParseSkips(r.SkipsJson), ct)));
+        return Ok(new { supported, canManage, platform = c.PlatformName, frequency = setting?.Frequency ?? "none", lastRunAt = setting?.LastRunAt, runs = shaped });
     }
 
     [HttpPost("connections/{id:long}/sync")]
@@ -79,8 +100,9 @@ public sealed class SourceCatalogController : ControllerBase
             return BadRequest(new { message = "Catalog details can be synced from Databricks, Snowflake and BigQuery sources." });
         var summary = await _sync.SyncAsync(_me.CompanyId, id, "manual", _me.UserId, ct);
         if (summary == null) return BadRequest(new { message = "This source cannot be synced." });
+        var skips = await VisibleSkipsAsync(id, summary.Skips.Select(s => new Dictionary<string, string> { ["area"] = s.Area, ["reason"] = s.Reason, ["fix"] = s.Fix }).ToList(), ct);
         return Ok(new { run = summary.RunId, status = summary.Status, added = summary.Added, updated = summary.Updated, unchanged = summary.Unchanged,
-            keptEdit = summary.KeptEdit, skipped = summary.Skipped, skips = summary.Skips.Select(s => new { area = s.Area, reason = s.Reason, fix = s.Fix }) });
+            keptEdit = summary.KeptEdit, skipped = summary.Skipped, skips });
     }
 
     public sealed class SchedulePayload { public string? Frequency { get; set; } }
@@ -148,33 +170,22 @@ public sealed class SourceCatalogController : ControllerBase
         });
     }
 
-    /// <summary>Replaces the page's description with the source's. The text it replaces is kept in the history.</summary>
+    /// <summary>
+    /// Replaces the page's description with the source's. The text it replaces is saved in the history first; the page
+    /// changes only after that, and if changing the page fails the history entry is taken back out.
+    /// </summary>
     [HttpPost("tables/{id}/accept/{detailId:long}")]
     [TableAccess("repositoryDetailsUpdate")]
     public async Task<IActionResult> Accept(string id, long detailId, CancellationToken ct)
     {
-        var d = await _db.SourceDetails.FirstOrDefaultAsync(x => x.Id == detailId && x.CompanyId == _me.CompanyId && x.TableKey == id && x.Kind == "description" && x.RemovedAt == null, ct);
-        if (d == null) return NotFound(new { message = "That source description was not found." });
-        string previous;
-        if (d.ColumnKey == "")
+        var r = await SourceDescriptionAccept.AcceptAsync(_db, new ArangoSourceDescriptionStore(_graph), _me.CompanyId, _me.UserId, id, detailId, ct);
+        switch (r.Outcome)
         {
-            var t = await _graph.GetVertexByIdAsync<TableVertex>("Table/" + id);
-            previous = t?.Summary ?? "";
-            if (t == null) return NotFound(new { message = "Table not found." });
-            t.Summary = d.Value; t.LastUpdatedAt = DateTime.UtcNow;
-            await _graph.UpdateVertexAsync("Table", id, t);
+            case SourceDescriptionAccept.Outcome.DetailNotFound: return NotFound(new { message = "That source description was not found." });
+            case SourceDescriptionAccept.Outcome.TargetNotFound: return NotFound(new { message = r.Detail!.ColumnKey == "" ? "Table not found." : "Column not found." });
+            case SourceDescriptionAccept.Outcome.Failed: return StatusCode(503, new { message = "The description could not be changed. Nothing was changed; try again." });
         }
-        else
-        {
-            var c = await _graph.GetVertexByIdAsync<ColumnVertex>("Column/" + d.ColumnKey);
-            if (c == null) return NotFound(new { message = "Column not found." });
-            previous = c.Description ?? "";
-            c.Description = d.Value;
-            await _graph.UpdateVertexAsync("Column", d.ColumnKey, c);
-        }
-        d.AppliedText = d.Value;
-        _db.SourceDetailAccepts.Add(new SourceDetailAcceptDb { CompanyId = _me.CompanyId, DetailId = d.Id, TableKey = id, ColumnKey = d.ColumnKey, PreviousText = previous, AcceptedText = d.Value, ById = _me.UserId });
-        await _db.SaveChangesAsync(ct);
+        var d = r.Detail!;
         // the audit entry names the object, never the description text
         await _audit.WriteAsync(_me.CompanyId, "connection", d.ConnectionId.ToString(), _me.UserId, "catalog.source-accept", true, "catalog",
             detail: $"Accepted the source description of {d.TableName}{(d.ColumnName == "" ? "" : "." + d.ColumnName)}", collapse: false, ct: ct);
@@ -187,21 +198,11 @@ public sealed class SourceCatalogController : ControllerBase
     {
         var all = await _db.SourceDetails.AsNoTracking().Where(d => d.CompanyId == _me.CompanyId && d.Kind == "tag" && d.RemovedAt == null)
             .Select(d => new { d.Name, d.Value, d.TableKey }).Distinct().ToListAsync(ct);
-        var readable = await ReadableAsync(all.Select(x => x.TableKey), ct);
+        var readable = await SourceCatalogAccess.ReadableAsync(_tables, User, all.Select(x => x.TableKey), ct);
         var rows = all.Where(x => readable.Contains(x.TableKey))
             .GroupBy(d => new { d.Name, d.Value }).Select(g => new { name = g.Key.Name, value = g.Key.Value, tables = g.Select(x => x.TableKey).Distinct().Count() })
             .OrderBy(x => x.name).ThenBy(x => x.value).Take(500).ToList();
         return Ok(rows);
-    }
-
-    /// <summary>The table keys among these that the caller may read (same rule as the asset page); nothing else is counted or named.</summary>
-    private async Task<HashSet<string>> ReadableAsync(IEnumerable<string> keys, CancellationToken ct)
-    {
-        var hidden = await _tables.HiddenTableKeysAsync(User, ct);
-        var ok = new HashSet<string>();
-        foreach (var k in keys.Distinct())
-            if (!hidden.Contains(k) && await _tables.DenyReasonAsync(k, "repositoryDetailsRead", User, ct) == null) ok.Add(k);
-        return ok;
     }
 
     /// <summary>Keys of the tables that carry a tag ("name" or "name:value"); the tree keeps only those it already shows the caller.</summary>
@@ -209,19 +210,6 @@ public sealed class SourceCatalogController : ControllerBase
     public async Task<IActionResult> TagTables([FromQuery] string? tag, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(tag)) return Ok(Array.Empty<string>());
-        var keys = await TableKeysWithTagAsync(_db, _me.CompanyId, tag, ct);
-        var readable = await ReadableAsync(keys, ct);
-        return Ok(keys.Where(readable.Contains).ToList());
-    }
-
-    /// <summary>Table keys that carry a tag "name" or "name:value" (used by the catalog list filter).</summary>
-    public static async Task<List<string>> TableKeysWithTagAsync(AppDbContext db, long companyId, string tag, CancellationToken ct)
-    {
-        var parts = tag.Split(':', 2);
-        var name = parts[0].Trim();
-        var value = parts.Length > 1 ? parts[1].Trim() : null;
-        var q = db.SourceDetails.AsNoTracking().Where(d => d.CompanyId == companyId && d.Kind == "tag" && d.RemovedAt == null && d.Name == name);
-        if (value != null) q = q.Where(d => d.Value == value);
-        return await q.Select(d => d.TableKey).Distinct().ToListAsync(ct);
+        return Ok(await SourceCatalogAccess.TagFilterKeysAsync(_db, _tables, User, _me.CompanyId, tag, null, ct));
     }
 }

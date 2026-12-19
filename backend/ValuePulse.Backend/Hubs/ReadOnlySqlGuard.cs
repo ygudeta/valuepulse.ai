@@ -100,7 +100,8 @@ public static class ReadOnlySqlGuard
     /// <summary>
     /// ClickHouse statements and table functions that act outside the query: other statements that can follow a SELECT
     /// (attach/detach/rename/exchange/optimize/system/watch/kill), per-query SETTINGS, and table functions that read or write
-    /// files, URLs, object stores and other servers. Refused on ClickHouse connections (the server also runs the query with
+    /// files, URLs, object stores and other servers, or reach local tables the SQL doesn't name (merge('db', '^re$'), loop,
+    /// dictionary, mergeTreeIndex), which table-level access checks can't see. Refused on ClickHouse connections (the server also runs the query with
     /// readonly=1, so this is the second layer, and it names the cause in plain words).
     /// </summary>
     private static readonly HashSet<string> ClickHouseWords = new(StringComparer.Ordinal)
@@ -113,6 +114,9 @@ public static class ReadOnlySqlGuard
         "url", "urlcluster", "file", "filecluster", "s3", "s3cluster", "hdfs", "hdfscluster", "remote", "remotesecure",
         "cluster", "clusterallreplicas", "mysql", "postgresql", "mongodb", "redis", "jdbc", "odbc", "executable", "input",
         "azureblobstorage", "gcs", "deltalake", "iceberg", "hudi", "sqlite",
+        "azureblobstoragecluster", "deltalakecluster", "icebergs3", "icebergazure", "iceberghdfs", "iceberglocal",
+        "icebergcluster", "hudicluster", "arrowflight", "paimon", "ytsaurus",
+        "merge", "loop", "dictionary", "mergetreeindex", "mergetreeprojection",
     };
 
     private static bool IsDatabricks(string? platform) => string.Equals(platform?.Trim(), "databricks", StringComparison.OrdinalIgnoreCase);

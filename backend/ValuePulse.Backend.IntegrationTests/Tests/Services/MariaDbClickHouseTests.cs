@@ -384,4 +384,91 @@ public class MariaDbClickHouseTests
         (await MaskingPolicyGuard.CheckAsync(null, conn, "SELECT email FROM customers", systemRun: true)).Should().BeNull();
         (await MaskingPolicyGuard.CheckAsync(null, new ValuePulse.Backend.Models.DB.ConnectionDB { PlatformName = "postgresql" }, "SELECT 1", systemRun: false)).Should().BeNull();
     }
+
+    // ---- quotes and comments can't hide a restricted read; table functions can't name it in a string (A12 review) ----
+
+    private static readonly RestrictedColumn Ssn = new() { Table = "people", Schema = "default", Column = "ssn", Label = "National IDs" };
+
+    [Theory]
+    [InlineData("SELECT 1 -- it's\n, ssn FROM people WHERE x='a'")]
+    [InlineData("SELECT 1 /* it's */, ssn FROM people WHERE x='a'")]
+    [InlineData("SELECT 1 # it's\n, ssn FROM people WHERE x='a'")]
+    [InlineData("SELECT 1 AS `a'`, ssn, 2 AS `b'` FROM people")]
+    [InlineData("SELECT 1 AS \"a'\", ssn, 2 AS \"b'\" FROM people")]
+    [InlineData("SELECT 1 AS `a``'`, ssn, 2 AS `b'` FROM people")]
+    [InlineData("SELECT 'it''s', ssn, 'x' FROM people")]
+    [InlineData("SELECT 'a\\'b', ssn, 'c' FROM people")]
+    [InlineData("SELECT 'a\\', ssn, 'c' FROM people")]
+    [InlineData("SELECT '/*', ssn, '*/' FROM people")]
+    [InlineData("SELECT '--', ssn FROM people")]
+    [InlineData("SELECT 1 /* /* */ , ssn FROM people /* */ */")]
+    [InlineData("SELECT `ssn` FROM `default`.`people`")]
+    public void Quotes_inside_comments_and_names_do_not_hide_a_restricted_column(string sql)
+    {
+        foreach (var platform in new[] { "mariadb", "clickhouse" })
+            MaskingPolicyGuard.Check(platform, sql, new[] { Ssn }).Should().NotBeNull($"{sql} on {platform}");
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM merge('default','^people$')")]
+    [InlineData("SELECT * FROM merge(REGEXP('^def'), '^peo')")]
+    [InlineData("SELECT * FROM `merge`('default', 'people')")]
+    [InlineData("SELECT * FROM remote('localhost', 'default', 'people')")]
+    [InlineData("SELECT * FROM remoteSecure('localhost', default.people)")]
+    [InlineData("SELECT * FROM cluster('default', 'default', 'people')")]
+    [InlineData("SELECT * FROM clusterAllReplicas('default', default, people)")]
+    [InlineData("SELECT * FROM view(SELECT 1)")]
+    [InlineData("SELECT * FROM input('a String')")]
+    [InlineData("SELECT * FROM dictionary('people_dict')")]
+    [InlineData("SELECT dictGet('people_dict', 's' || 'sn', toUInt64(1))")]
+    [InlineData("SELECT dictGetString('people_dict', 'x', 1)")]
+    [InlineData("SELECT dictHas('people_dict', 1)")]
+    [InlineData("SELECT joinGet('people_join', 'x', 1)")]
+    [InlineData("SELECT * FROM loop('default', 'people') LIMIT 1")]
+    [InlineData("SELECT * FROM numbers(1), someNewTableFunction('default', 'people')")]
+    [InlineData("SELECT * FROM t1 JOIN someNewTableFunction('people') USING (id)")]
+    public void Clickhouse_table_functions_that_name_a_source_are_refused_when_columns_are_restricted(string sql)
+    {
+        var why = MaskingPolicyGuard.Check("clickhouse", sql, new[] { Ssn });
+        why.Should().NotBeNull(sql);
+        why.Should().Contain("masking policy").And.Contain("people.ssn").And.Contain("wasn't run");
+        MaskingPolicyGuard.Check("clickhouse", sql, Array.Empty<RestrictedColumn>()).Should().BeNull("no restricted column, nothing to refuse");
+    }
+
+    [Theory]
+    [InlineData("SELECT number FROM numbers(10)")]
+    [InlineData("SELECT * FROM zeros(3)")]
+    [InlineData("SELECT * FROM generateRandom('a UInt8', 1) LIMIT 5")]
+    [InlineData("SELECT id, name FROM people ARRAY JOIN arrayEnumerate(tags) AS i")]
+    [InlineData("SELECT id, lower(name), toDate(created) FROM people WHERE id IN (SELECT id FROM numbers(5))")]
+    [InlineData("SELECT id FROM people -- it's fine\nWHERE name = 'O''Brien'")]
+    public void Safe_clickhouse_reads_still_run(string sql)
+        => MaskingPolicyGuard.Check("clickhouse", sql, new[] { Ssn }).Should().BeNull(sql);
+
+    [Theory]
+    [InlineData("SELECT id FROM people WHERE name = 'x")]
+    [InlineData("SELECT id FROM people /* open")]
+    [InlineData("SELECT `id FROM people")]
+    [InlineData("SELECT \"id FROM people")]
+    [InlineData("SELECT /*! ssn, */ id FROM people")]
+    [InlineData("SELECT /*M!100000 ssn, */ id FROM people")]
+    [InlineData("SELECT 1 --it's\n, id FROM people")]
+    public void Sql_that_cannot_be_read_unambiguously_is_refused_when_columns_are_restricted(string sql)
+    {
+        foreach (var platform in new[] { "mariadb", "clickhouse" })
+        {
+            var why = MaskingPolicyGuard.Check(platform, sql, new[] { Ssn });
+            why.Should().NotBeNull($"{sql} on {platform}");
+            why.Should().Contain("people.ssn").And.Contain("masking policy").And.Contain("wasn't run");
+            MaskingPolicyGuard.Check(platform, sql, Array.Empty<RestrictedColumn>()).Should().BeNull();
+        }
+    }
+
+    [Theory]
+    [InlineData("SELECT * FROM merge('default', '^people$')")]
+    [InlineData("SELECT * FROM loop(default, people)")]
+    [InlineData("SELECT * FROM dictionary('d')")]
+    [InlineData("SELECT * FROM icebergS3('http://x/b')")]
+    public void Clickhouse_read_only_guard_refuses_functions_that_reach_unnamed_tables(string sql)
+        => ReadOnlySqlGuard.Check(sql, "clickhouse").Should().NotBeNull(sql);
 }

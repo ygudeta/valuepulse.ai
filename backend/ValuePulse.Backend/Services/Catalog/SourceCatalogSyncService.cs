@@ -296,6 +296,24 @@ public sealed class SourceCatalogSyncService
 
     public static string JobId(long connectionId) => $"connection-{connectionId}-catalog-details";
 
+    /// <summary>
+    /// When connections are deleted: stop their scheduled catalog-details job and mark everything the sync stored for them
+    /// (details with owner and grantee names, accept history, schedule setting, run history) for removal, only in the given
+    /// company. The rows are removed by the caller's next SaveChanges, together with the connections themselves.
+    /// </summary>
+    public static async Task ForgetConnectionsAsync(AppDbContext db, Hangfire.IRecurringJobManager jobs, long companyId, IReadOnlyCollection<long> connectionIds, CancellationToken ct = default)
+    {
+        if (connectionIds.Count == 0) return;
+        foreach (var id in connectionIds) jobs.RemoveIfExists(JobId(id));
+        var details = await db.SourceDetails.Where(d => d.CompanyId == companyId && connectionIds.Contains(d.ConnectionId)).ToListAsync(ct);
+        var detailIds = details.Select(d => d.Id).ToList();
+        if (detailIds.Count > 0)
+            db.SourceDetailAccepts.RemoveRange(await db.SourceDetailAccepts.Where(a => a.CompanyId == companyId && detailIds.Contains(a.DetailId)).ToListAsync(ct));
+        db.SourceDetails.RemoveRange(details);
+        db.SourceSyncSettings.RemoveRange(await db.SourceSyncSettings.Where(s => s.CompanyId == companyId && connectionIds.Contains(s.ConnectionId)).ToListAsync(ct));
+        db.SourceSyncRuns.RemoveRange(await db.SourceSyncRuns.Where(r => r.CompanyId == companyId && connectionIds.Contains(r.ConnectionId)).ToListAsync(ct));
+    }
+
     /// <summary>Cron for a frequency; null for none.</summary>
     public static string? Cron(string? frequency) => frequency switch { "daily" => "0 3 * * *", "weekly" => "0 3 * * 1", _ => null };
 

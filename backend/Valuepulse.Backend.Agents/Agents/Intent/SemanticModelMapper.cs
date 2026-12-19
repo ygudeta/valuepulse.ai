@@ -25,6 +25,20 @@ public static class SemanticModelMapper
                || tableId.EndsWith("/" + t.Key) || (t.Id ?? "").EndsWith("/" + tableId);
     }
 
+    /// <summary>
+    /// What warehouse catalogs say about the tables in scope (the synced description and tags, each note already starting
+    /// "From source (platform, synced date)"), as a block for an answer prompt; empty when no table has one.
+    /// </summary>
+    public static string SourceDetailsBlock(List<TableEmbeddingDto>? scopedMetadata)
+    {
+        var notes = (scopedMetadata ?? new List<TableEmbeddingDto>())
+            .Where(m => !string.IsNullOrWhiteSpace(m?.TableVertex?.SourceNote))
+            .Select(m => $"  - table: \"{Sanitize(m.TableVertex.Name)}\"\n    source_details: \"{Sanitize(m.TableVertex.SourceNote!, 400)}\"")
+            .Distinct().ToList();
+        if (notes.Count == 0) return "";
+        return "\n# Source details from the warehouse catalog. When you quote them, say they are \"From source\".\nsource_details:\n" + string.Join("\n", notes) + "\n";
+    }
+
     /// <summary>The graph's current column records for a view's table (a saved view keeps a copy from when it was built,
     /// which lacks later descriptions, certifications and value dictionaries).</summary>
     private static Dictionary<string, ColumnVertex> LiveColumns(SemanticViewVertex view, List<TableEmbeddingDto>? scopedMetadata)
@@ -455,6 +469,9 @@ public static class SemanticModelMapper
             sb.AppendLine($"    table_id: {view.TableId}");
             sb.AppendLine($"    name: \"{Sanitize(friendlyName)}\"");
             sb.AppendLine($"    type: {typeHint}");
+            // what the warehouse catalog says about the table (description, tags), synced as-is: quoted as "From source"
+            if (scopedMetadata?.FirstOrDefault(m => IsTable(m, view.TableId))?.TableVertex?.SourceNote is { Length: > 0 } sourceNote)
+                sb.AppendLine($"    source_details: \"{Sanitize(sourceNote, 400)}\"  # from the warehouse catalog; say \"From source\" when you quote it");
 
             // --- 2. GRAIN ---
             if (!string.IsNullOrWhiteSpace(view.RowGranularity))

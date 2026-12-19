@@ -46,6 +46,7 @@ namespace Valuepulse.Backend.Agents.Tools
 
             // Generate the YAML representation (Measures, Dimensions, Joins)
             var semanticContext = SemanticModelMapper.ToSemanticModelYaml(viewsWithProfiles, context.Datasets);
+            semanticContext += SemanticModelMapper.SourceDetailsBlock(context.ScopedMetadata);
 
             // 2. BUILD PROMPT
             var prompt = BuildChatPrompt(parameters, context, semanticContext);

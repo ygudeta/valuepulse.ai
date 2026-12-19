@@ -23,9 +23,8 @@ import {
 } from "@modules/bi/biSelection";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
-import { MapBoard } from "@elements/MapBoard";
 import { SeatMap } from "@elements/SeatMap";
-import { EditorText, ChartBoard } from "@elements/lazyViews";
+import { EditorText, ChartBoard, MapBoard } from "@elements/lazyViews";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIWidgetProfile } from "@modules/bi/BIWidgetProfile";

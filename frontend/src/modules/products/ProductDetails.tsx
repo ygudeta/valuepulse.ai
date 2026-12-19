@@ -9,7 +9,7 @@ import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { UserProfile } from "@modules/users/UserProfile";
 import { ProductProfile } from "@modules/products/ProductProfile";
-import { ProductOntology } from "@modules/products/ProductOntology";
+import { ProductOntology } from "@modules/products/lazyProductOntology";
 import { ProductCondition } from "@modules/products/ProductCondition";
 import { DeprecationNotice } from "@modules/products/Trust";
 import { RepositoryProfile } from "@modules/repositories/RepositoryProfile";

@@ -28,10 +28,12 @@ const navigate = (context: PaginateContext, nextSkip: number) =>
         context.isVirtual
             ? $U.routes.virtual(context.state, { skip: 0, limit: nextLimit })
             : m.route.set($U.routes.patch({ ...context.params, limit: nextLimit, skip: 0 })),
-    pageLink = (context: PaginateContext, page: number, label: m.Children, active?: boolean) =>
+    pageLink = (context: PaginateContext, page: number, label: m.Children, active?: boolean, name?: string) =>
         m(
             m.route.Link,
             {
+                "aria-label": name ?? $L.l4543.replace("%n%", String(page)),
+                "aria-current": active ? "page" : undefined,
                 disabled: context.isLoading || active,
                 href: context.isVirtual ? "" : $U.routes.patch({ ...context.params, skip: (page - 1) * context.limit }),
                 class: "vp:join-item vp:btn",
@@ -47,7 +49,7 @@ const navigate = (context: PaginateContext, nextSkip: number) =>
     navButton = (context: PaginateContext, page: number, icon: string, tooltip: string, active?: boolean) =>
         m(FloatingPopper, {
             options: { mode: "tooltip" },
-            anchor: pageLink(context, page, <i class={icon} />, active),
+            anchor: pageLink(context, page, <i class={icon} aria-hidden="true" />, active, tooltip),
             content: tooltip,
         });
 
@@ -95,7 +97,7 @@ export const ListPaginate: m.Component<ListPaginate> = {
                     <b>{total}</b>
                     {compact || <span>{$L.l482}</span>}
                 </p>
-                <div data-listpaginate-navigate class="vp:join">
+                <div data-listpaginate-navigate class="vp:join" role="navigation" aria-label={$L.l1183}>
                     {navButton(context, 1, $A.icons.ui.chevronLeftDouble, $L.l483, currentPage === 1)}
                     {pages.map((page) => pageLink(context, page, page, page === currentPage))}
                     {navButton(

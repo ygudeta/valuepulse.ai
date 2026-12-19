@@ -12,7 +12,7 @@ import { EntityProfile } from "@elements/EntityProfile";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { SyntaxHighlighter } from "@elements/lazyViews";
-import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
+import { RepositoryLineage } from "@modules/repositories/lazyRepositoryLineage";
 import {
     ChunkContext,
     AnswerBasis,

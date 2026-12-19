@@ -11,9 +11,9 @@ import { ProductStage } from "@modules/products/ProductStage";
 import { ProductDeprecate } from "@modules/products/ProductDeprecate";
 import { ProductUpsert } from "@modules/products/ProductUpsert";
 import { ProductRecords } from "@modules/products/ProductRecords";
-import { ProductOntology } from "@modules/products/ProductOntology";
+import { ProductOntology } from "@modules/products/lazyProductOntology";
 import { WorkflowRequest } from "@modules/workflows/WorkflowRequest";
-import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
+import { RepositoryLineage } from "@modules/repositories/lazyRepositoryLineage";
 
 export interface ProductOptions {
     entity: VPTypeProducts.CompoundLight;

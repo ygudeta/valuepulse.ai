@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/agents/130"
+ ],
+ "a11y": [
+  {
+   "name": "timeline",
+   "selector": "[data-agent-timeline]",
+   "violations": [],
+   "passes": 15
+  }
+ ],
+ "seconds": 17.1,
+ "steps": [
+  "Open the agent's page",
+  "Open the finished request from the Queue",
+  "Read each call: what it touched, how it ended, how long it took, and Not recorded for cost",
+  "Show only the failed steps",
+  "Use the keyboard: Tab to the list, arrow keys between steps",
+  "The owner can open the document a step touched",
+  "Bea Business (cannot manage this agent) sees no Timeline and no links"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-queue.png",
+  "02-timeline.png",
+  "03-steps.png",
+  "04-failed-only.png",
+  "05-keyboard.png",
+  "06-owner-open-link.png",
+  "07-viewer-no-timeline.png",
+  "failure.png"
+ ]
+}

@@ -405,6 +405,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaDriftService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();
@@ -650,6 +651,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
+            // the object explorer reads through the same scoped instance (same viewer, same engine)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Service.IObjectExplorerQueries>(sp => (OntologyGraphExplorerService)sp.GetRequiredService<IOntologyGraphExplorerService>());
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.ObjectExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.IExplorerReadCheck, ValuePulse.Backend.API.Services.ObjectExplorer.ExplorerReadCheck>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.McpApprovalService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();
@@ -725,6 +730,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IAgentRecordings, ValuePulse.Backend.API.Services.WorkTracker.AgentRecordings>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.AgentWorkService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkSourceService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Vault.VaultService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();

@@ -865,6 +865,45 @@
 [data-wiki-editing] {
     @apply vp:grid vp:gap-6 vp:grid-cols-[minmax(0,1fr)];
 }
+/* who else is editing, a restored draft, a page that moved on */
+[data-wiki-editors] {
+    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-4 vp:gap-y-1 vp:mt-3 vp:px-4 vp:py-2 vp:rounded-xl vp:bg-info/15 vp:text-sm;
+}
+[data-save-state] {
+    @apply vp:text-xs vp:opacity-70 vp:mr-2;
+    &[data-state="error"] {
+        @apply vp:text-error vp:opacity-100;
+    }
+}
+/* the conflict screen: mine and theirs side by side, three choices under each */
+[data-wiki-conflicts] {
+    @apply vp:grid vp:gap-5 vp:mt-4;
+    & [data-conflict] {
+        @apply vp:grid vp:gap-3 vp:p-4 vp:rounded-2xl vp:border vp:border-base-300;
+    }
+    & legend {
+        @apply vp:px-2 vp:font-semibold vp:text-sm;
+    }
+    & [data-conflict-sides] {
+        @apply vp:grid vp:gap-3 vp:grid-cols-1 vp:md:grid-cols-2;
+        & section {
+            @apply vp:grid vp:gap-1 vp:content-start vp:p-3 vp:rounded-xl vp:bg-base-200 vp:border-2 vp:border-transparent;
+            &[data-picked="true"] {
+                @apply vp:border-primary;
+            }
+            &:focus-visible {
+                @apply vp:outline-2 vp:outline-primary;
+            }
+        }
+    }
+    & [data-conflict-choices],
+    & [data-conflict-actions] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+    }
+    & [data-choice][aria-pressed="true"] {
+        @apply vp:btn-primary;
+    }
+}
 /* side by side only when both fit; otherwise Page settings goes under the editor instead of being cut off */
 @container (min-width: 58rem) {
     [data-wiki-editing] {

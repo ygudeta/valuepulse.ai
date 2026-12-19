@@ -32,7 +32,7 @@ public sealed class WorkTrackerBadRequestAttribute : ActionFilterAttribute
 [Authorize]
 [Route("work-tracker")]
 [WorkTrackerBadRequest]
-public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserContext current) : ControllerBase
+public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserContext current, WorkSourceService? sources = null) : ControllerBase
 {
     public sealed record CommentPayload(string? Text);
     public sealed record FollowPayload(bool Following);
@@ -73,7 +73,16 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
 
     /// <summary>By id, or by key (AIF-12) so a shared address opens the item.</summary>
     [HttpGet("items/{idOrKey}")]
-    public Task<IActionResult> Get(string idOrKey, CancellationToken ct) => Run(async a => await work.GetAsync(a, await work.ResolveItemAsync(a, idOrKey, ct), ct), ct);
+    public Task<IActionResult> Get(string idOrKey, CancellationToken ct) => Run(async a =>
+    {
+        var id = await work.ResolveItemAsync(a, idOrKey, ct);
+        var detail = await work.GetAsync(a, id, ct);
+        // where it came from: a field only when this viewer may open the source now, so a private source isn't revealed
+        if (sources == null || await sources.SourceOfAsync(a, id, ct) is not { } source) return detail;
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(detail, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.AsObject();
+        node["source"] = System.Text.Json.JsonSerializer.SerializeToNode(source, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        return node;
+    }, ct);
 
     [HttpPut("items/{id:long}/blocked")]
     public Task<IActionResult> Block(long id, [FromBody] BlockInput input, CancellationToken ct) => Run(a => work.BlockAsync(a, id, input, ct), ct);

@@ -272,7 +272,7 @@ namespace ValuePulse.Backend.API.Controllers
         {
             try
             {
-                var queryRequestModel = new QueryRequestModel { Input = payload.Input };
+                var queryRequestModel = _repositoryService.Attribute(new QueryRequestModel { Input = payload.Input }, id);
                 var result = await _repositoryService.ExecuteQueryAsync(id, queryRequestModel);
                 return Ok(result.Output);
             }

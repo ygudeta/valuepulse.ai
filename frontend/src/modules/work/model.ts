@@ -100,6 +100,8 @@ export type Detail = {
     comments: Array<Comment>;
     canEdit: boolean;
     canComment: boolean;
+    /** where the item came from; absent unless this viewer may open that source */
+    source?: { kind: "recording" | "message"; label: string; recordingId?: string; second?: number | null; channelId?: string; messageId?: string };
     following?: boolean;
     canDecide?: boolean;
     subtasks?: Array<Item>;

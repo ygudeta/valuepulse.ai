@@ -5,6 +5,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, copyText, duration, hue, initials, shortDate } from "./collab";
 import { openThread } from "./CollabMeetings";
+import { ActionItemChip, CreateItemsButton, recItems } from "./CollabWorkItems";
 
 const STATUS: Record<Collab.Recording["status"], string> = {
     uploaded: $L.l3314,
@@ -742,6 +743,7 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
         title: "",
         asks: [] as Array<{ q: string; a?: string }>,
         asking: "",
+        jumped: false,
     };
     let player: PlayerApi | null = null,
         poll: number | undefined;
@@ -751,6 +753,7 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
         } catch {
             attrs.back();
         }
+        void recItems.load(attrs.id);
         m.redraw();
     };
     const seek = (t: number) => player?.seek(t);
@@ -839,7 +842,9 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                 )}
                 {(n?.actionItems?.length ?? 0) > 0 && (
                     <section>
-                        <h4>{$L.l3428}</h4>
+                        <h4>
+                            {$L.l3428} {m(CreateItemsButton)}
+                        </h4>
                         <ul data-actions>
                             {n!.actionItems!.map((x) => (
                                 <li>
@@ -847,7 +852,8 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                                     <span>
                                         {x.task}
                                         {x.owner && <b> · {x.owner}</b>}
-                                        {x.due && <small> · {x.due}</small>}
+                                        {x.due && <small> · {x.due}</small>}{" "}
+                                        {m(ActionItemChip, { task: x.task })}
                                     </span>
                                     {x.at != null && (
                                         <button type="button" data-cite onclick={() => seek(x.at!)}>
@@ -1213,7 +1219,12 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                                     chapters: d.notes?.chapters ?? [],
                                     comments: d.comments,
                                     onTime: (t: number) => (s.t = t),
-                                    onReady: (api: PlayerApi) => (player = api),
+                                    onReady: (api: PlayerApi) => {
+                                        player = api;
+                                        // a link from a work item: /collab/recordings?r=<id>&t=<second>
+                                        const at = Number(new URLSearchParams(location.search).get("t"));
+                                        if (at > 0 && !s.jumped) ((s.jumped = true), api.seek(at, false));
+                                    },
                                     onWatched: (w: number) => !d.mine && collabApi.viewed(r.id, w),
                                 }),
                             ]}

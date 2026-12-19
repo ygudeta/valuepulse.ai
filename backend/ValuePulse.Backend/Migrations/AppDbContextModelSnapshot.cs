@@ -2341,6 +2341,85 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("Explorers");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.ExplorerSavedSetDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CreatedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("KeysJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("QueryJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ProductId", "CreatedById");
+
+                    b.ToTable("ExplorerSavedSets");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.ExplorerSavedSetShareDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("SavedSetId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("SharedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("SharedById")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("SavedSetId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ExplorerSavedSetShares");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.JobExecution", b =>
                 {
                     b.Property<long>("Id")
@@ -3705,6 +3784,74 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("WikiPages");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiPageDraftDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("BaseVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentHtml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("PageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SettingsJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WikiPageDrafts");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiPageEditorDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("LastSeen")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("PageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PageId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("WikiPageEditors");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiPageVersionDb", b =>
                 {
                     b.Property<long>("Id")
@@ -4847,6 +4994,54 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("WorkItemSchedules");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkItemSourceDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ItemId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("Second")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TextHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("CompanyId", "Kind", "SourceId", "TextHash")
+                        .IsUnique();
+
+                    b.ToTable("WorkItemSources");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WorkNotificationDb", b =>
                 {
                     b.Property<long>("Id")
@@ -5242,6 +5437,15 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.ExplorerSavedSetShareDb", b =>
+                {
+                    b.HasOne("ValuePulse.Backend.Models.DB.ExplorerSavedSetDb", null)
+                        .WithMany()
+                        .HasForeignKey("SavedSetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.JobExecution", b =>

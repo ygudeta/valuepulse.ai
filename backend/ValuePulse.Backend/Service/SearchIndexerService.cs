@@ -87,7 +87,7 @@ namespace ValuePulse.Backend.API.Service
 
                     TenantId = p.CompanyId,
                     Owner = p.Owner?.Name ?? "System",
-                    CertificationLevel = p.CertificationJson?.Contains("certified") == true ? "Certified" : "None",
+                    CertificationLevel = ValuePulse.Backend.Models.API.Products.Certification.IsCertifiedJson(p.CertificationJson) ? "Certified" : "None",
                     AdditionalPayload = new Dictionary<string, object>
                     {
                         { "department", p.Department },

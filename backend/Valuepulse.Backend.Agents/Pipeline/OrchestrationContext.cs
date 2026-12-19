@@ -185,6 +185,10 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
         /// <summary>Answer mode for the current question: null (one query) or "research" (deep research).</summary>
         public string? Mode { get; set; }
+        /// <summary>"Certified sources only" applies to the current question (company setting and chat toggle, resolved by the hub).</summary>
+        public bool CertifiedOnly { get; set; }
+        /// <summary>"Certified sources only": this answer's SQL, tables and metrics passed the certified check after the query ran.</summary>
+        public bool CertifiedChecked { get; set; }
         /// <summary>True for a benchmark run: the answer is not saved as a thread.</summary>
         public bool SkipPersist { get; set; }
         public bool AreRelationshipsInfered { get; set; } = false;

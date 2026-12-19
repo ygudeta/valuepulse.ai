@@ -72,7 +72,7 @@ public sealed class AssetLinksService
         await _db.AssetLinks.Where(x => x.CompanyId == companyId && x.TargetKind == targetKind && x.TargetId == targetId).ExecuteDeleteAsync(ct);
     }
 
-    private static long SourceProductId(SourceRecord s)
+    internal static long SourceProductId(SourceRecord s)
     {
         var from = s.From ?? (s.TryGetValue("from", out var f) ? f?.ToString() : null);
         if (!string.Equals(from, "product", StringComparison.OrdinalIgnoreCase) || !s.TryGetValue("entity", out var e) || e == null) return 0;

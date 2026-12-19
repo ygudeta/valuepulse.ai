@@ -9,6 +9,7 @@ import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
 import { LaterPanel, MoreActions, ScheduledPanel, SendLater, follow } from "./CollabFollowUps";
+import { MessageWork, WorkItemHost } from "./CollabWorkItems";
 import { OrgChatCard, openProfile } from "./CollabOrg";
 import { AgentReceipts } from "@elements/AgentReceipts";
 
@@ -1336,6 +1337,7 @@ export const CollabChat: m.ClosureComponent = () => {
                     {/* only a mention or one's own message (a direct message) can have woken an agent */}
                     {(mine || msg.body.includes("(user:")) && m(AgentReceipts, { kind: "chat", refId: String(msg.id) })}
                     {unfurls(msg.body)}
+                    {msg.userId != 0 && m(MessageWork, { channelId: s.current, msg })}
                     {msg.links && msg.links.length > 0 && (
                         <div data-msg-links>{msg.links.map((l) => linkChip(msg, l))}</div>
                     )}
@@ -1446,6 +1448,7 @@ export const CollabChat: m.ClosureComponent = () => {
                         {msg.userId != 0 &&
                             m(MoreActions, {
                                 msg,
+                                channelId: s.current,
                                 onUnread: (r: { channelId: string; unread: number; lastReadAt: string }) => {
                                     const c = s.channels?.find((x) => x.id == r.channelId);
                                     if (c) c.unread = r.unread;
@@ -2243,6 +2246,7 @@ export const CollabChat: m.ClosureComponent = () => {
                 </aside>
                 {main()}
                 {s.threadId > 0 && !s.results && threadPanel()}
+                {m(WorkItemHost)}
             </div>
         ),
     };

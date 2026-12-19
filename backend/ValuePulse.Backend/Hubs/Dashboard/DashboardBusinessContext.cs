@@ -612,13 +612,15 @@ public sealed class DashboardBusinessContextService
             else if (from is "product" or null && long.TryParse(entity, out var pid)) sourceIds.Add(pid);
         }
         var sources = await _db.Products.AsNoTracking().Where(p => sourceIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name, p.Kit, p.Assets, p.RepositoryId, p.Glossary }).ToListAsync();
+            .Select(p => new { p.Id, p.Name, p.Kit, p.Assets, p.RepositoryId, p.Glossary, p.GlossaryGovernanceJson }).ToListAsync();
         var assetIds = sources.SelectMany(p => p.Assets ?? new List<long>()).Distinct().ToList();
         var assets = await _db.Products.AsNoTracking().Where(p => assetIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name, p.Kit, p.Assets, p.RepositoryId, p.Glossary }).ToListAsync();
+            .Select(p => new { p.Id, p.Name, p.Kit, p.Assets, p.RepositoryId, p.Glossary, p.GlossaryGovernanceJson }).ToListAsync();
 
         foreach (var p in sources.Concat(assets))
         {
+            // "Certified sources only": a glossary without a current sign-off is not read
+            if (context.CertifiedOnly && !global::Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.IsCertifiedGlossaryJson(p.GlossaryGovernanceJson)) continue;
             var digest = GlossaryParser.Parse(p.Glossary);
             if (digest.IsEmpty) continue;
             var table = DashboardBusinessKnowledge.Key(p.RepositoryId);

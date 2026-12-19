@@ -115,6 +115,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiPageDraftDb> WikiPageDrafts { get; set; }
+        public DbSet<WikiPageEditorDb> WikiPageEditors { get; set; }
         public DbSet<WikiCommentDb> WikiComments { get; set; }
         public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
         public DbSet<WikiFollowDb> WikiFollows { get; set; }
@@ -164,10 +166,13 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
         public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
         public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
+        public DbSet<WorkItemSourceDb> WorkItemSources { get; set; }
 
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
         public DbSet<AgentLessonDb> AgentLessons { get; set; }
+        public DbSet<ExplorerSavedSetDb> ExplorerSavedSets { get; set; }
+        public DbSet<ExplorerSavedSetShareDb> ExplorerSavedSetShares { get; set; }
 
 
 
@@ -176,6 +181,22 @@ namespace ValuePulse.Backend.Repository
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<ExplorerSavedSetDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.EntityId).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<ExplorerSavedSetShareDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<ExplorerSavedSetDb>().WithMany().HasForeignKey(x => x.SavedSetId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.SavedSetId, x.UserId }).IsUnique();
+                e.HasIndex(x => x.UserId);
+            });
 
             var jsonOptions = new JsonSerializerOptions
             {
@@ -340,6 +361,16 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiPageDraftDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiPageEditorDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
             });
             modelBuilder.Entity<WikiCommentDb>(entity =>
             {
@@ -624,6 +655,14 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasIndex(e => new { e.ItemId, e.ProjectId }).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+            });
+            modelBuilder.Entity<WorkItemSourceDb>(entity =>
+            {
+                entity.Property(e => e.Kind).HasMaxLength(16);
+                entity.Property(e => e.SourceId).HasMaxLength(64);
+                entity.Property(e => e.TextHash).HasMaxLength(64);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind, e.SourceId, e.TextHash }).IsUnique();
+                entity.HasIndex(e => e.ItemId);
             });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {

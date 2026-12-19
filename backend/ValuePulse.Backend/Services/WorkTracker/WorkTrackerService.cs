@@ -167,6 +167,13 @@ public sealed partial class WorkTrackerService
     /// <summary>For the read views built on the tracker: refused callers are recorded like everywhere else.</summary>
     public Task RequireReadAsync(WorkActor a, CancellationToken ct = default) => NeedReadAsync(a, ct);
 
+    /// <summary>For the routes that make items from a source: a refused caller is recorded like everywhere else.</summary>
+    public async Task RequireWriteAsync(WorkActor a, string action, CancellationToken ct = default)
+    {
+        await NeedReadAsync(a, ct);
+        await NeedWriteAsync(a, action, null, null, ct);
+    }
+
     private async Task NeedWriteAsync(WorkActor a, string action, long? itemId, long? projectId, CancellationToken ct)
     {
         if (!a.CanWrite) await DenyAsync(a, action, "You can read work items but not change them.", itemId, projectId, ct);

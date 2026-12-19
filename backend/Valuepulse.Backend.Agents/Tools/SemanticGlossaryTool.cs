@@ -30,6 +30,7 @@ namespace Valuepulse.Backend.Agents.Tools
                         Type = "Table",
                         Definition = table.TableVertex.Comment ?? table.TableVertex.Summary ?? "No detailed definition available.",
                         TechnicalDetails = $"Schema: {table.TableVertex.SchemaName}, Row Count: {table.TableVertex.RowCount}"
+                            + (string.IsNullOrEmpty(table.TableVertex.SourceNote) ? "" : $". {table.TableVertex.SourceNote}")
                     });
                 }
 

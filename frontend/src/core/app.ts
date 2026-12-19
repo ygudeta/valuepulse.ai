@@ -48,6 +48,7 @@ import { AgentMemoryPage, CodeDrawingPage, CodeMapsPage } from "@modules/workiq/
 import { MfaPage } from "@modules/auth/MfaPage";
 import { HelpPage } from "@modules/help/HelpPage";
 import { McpApprovalsPage } from "@modules/access/McpApprovalsPage";
+import { AgentToolsReferencePage } from "@modules/access/AgentToolsReferencePage";
 
 await $U.bootstrapSQLColorizer();
 setupSQLAutocomplete();
@@ -83,6 +84,8 @@ m.route(document.body, routes.home, {
     /** Sharing that an outside AI client (MCP) asked for, waiting for its owner (before /approvals/:id, which would match it) */
     "/approvals/sharing": resolve(McpApprovalsPage, "Sharing approvals"),
     [routes.approvalsitem]: resolve(ApprovalsPage, "Approvals"),
+    /** The short API reference of the agent tool set (MCP and REST), generated from the endpoint's own catalogue */
+    "/developers/agent-tools": resolve(AgentToolsReferencePage, "Agent tools"),
     [routes.notifications]: resolve(NotificationsPage, "Notifications"),
     [routes.access]: resolve(AccessManagementPage, $L.l4395),
     [routes.accesssection]: resolve(AccessManagementPage, $L.l4395),

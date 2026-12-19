@@ -15,6 +15,8 @@ public sealed class WikiSavePayload
     public string? Summary { get; set; } public DateTime? ReviewBy { get; set; } public bool ClearReview { get; set; }
 }
 public sealed class WikiDraftPayload { public string? Title { get; set; } public string? Html { get; set; } public string? Settings { get; set; } public int? BaseVersion { get; set; } }
+public sealed class WikiSuggestPayload { public string? Html { get; set; } public string? Note { get; set; } public int? BaseVersion { get; set; } }
+public sealed class WikiAcceptPayload { public string? Verified { get; set; } }
 public sealed class WikiPublishPayload { public Dictionary<string, string>? Resolutions { get; set; } }
 public sealed class WikiMovePayload { public long? ParentId { get; set; } public int Position { get; set; } }
 public sealed class WikiVerifyPayload { public bool On { get; set; } = true; }
@@ -113,6 +115,19 @@ public class WikiController : ControllerBase
     [HttpDelete("pages/{id:long}")] public Task<ActionResult> Delete(long id, CancellationToken ct) => Run(async () => { await _svc.DeletePageAsync(_user.CompanyId, _user.UserId, Admin, id, ct); await _links.ForgetTargetAsync(_user.CompanyId, "wiki_page", id.ToString(), ct); return new { deleted = true }; });
     [HttpGet("pages/{id:long}/versions")] public Task<ActionResult> Versions(long id, CancellationToken ct) => Run(() => _svc.VersionsAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
     [HttpPost("pages/{id:long}/versions/{v:int}/restore")] public Task<ActionResult> Restore(long id, int v, CancellationToken ct) => Run(() => _svc.RestoreAsync(_user.CompanyId, _user.UserId, Admin, id, v, ct));
+
+    // ---- suggestions (anyone who can read may suggest; only editors and owners decide) and comparing two versions ----
+    [HttpPost("pages/{id:long}/suggestions")] public Task<ActionResult> Suggest(long id, [FromBody] WikiSuggestPayload p, CancellationToken ct) => Run(() => _svc.SuggestAsync(_user.CompanyId, _user.UserId, Admin, id, p.Html, p.Note, p.BaseVersion, ct));
+    [HttpGet("pages/{id:long}/suggestions")] public Task<ActionResult> Suggestions(long id, CancellationToken ct) => Run(() => _svc.SuggestionsAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
+    [HttpPost("pages/{id:long}/suggestions/{sid:guid}/changes/{cid:long}/accept")] public Task<ActionResult> AcceptChange(long id, Guid sid, long cid, [FromBody] WikiAcceptPayload? p, CancellationToken ct) => Run(async () =>
+    {
+        var r = await _svc.AcceptChangeAsync(_user.CompanyId, _user.UserId, Admin, id, sid, cid, p?.Verified, ct);
+        var page = await _svc.GetPageAsync(_user.CompanyId, _user.UserId, Admin, id, ct);
+        await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, page.Id, page.ContentHtml, ct);
+        return new { suggestion = r, page };
+    });
+    [HttpPost("pages/{id:long}/suggestions/{sid:guid}/changes/{cid:long}/reject")] public Task<ActionResult> RejectChange(long id, Guid sid, long cid, CancellationToken ct) => Run(() => _svc.RejectChangeAsync(_user.CompanyId, _user.UserId, Admin, id, sid, cid, ct));
+    [HttpGet("pages/{id:long}/compare")] public Task<ActionResult> Compare(long id, [FromQuery] int from, [FromQuery] int to, CancellationToken ct) => Run(() => _svc.CompareAsync(_user.CompanyId, _user.UserId, Admin, id, from, to, ct));
 
     // ---- comments, following and notifications (reading the page's space is the one gate) ----
     [HttpGet("pages/{id:long}/comments")] public Task<ActionResult> Comments(long id, CancellationToken ct) => Run(() => _comments.ListAsync(_user.CompanyId, _user.UserId, Admin, id, ct));

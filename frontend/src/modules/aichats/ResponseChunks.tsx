@@ -24,6 +24,7 @@ import {
 import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
+import { ChunkResearchPlan, wireFigureEvidence } from "@modules/aichats/ResearchPlan";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
@@ -924,6 +925,9 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                 // a question about work: the cards are read now, as whoever is looking
                 if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data, action })}</li>;
                 switch (chunk.type) {
+                    case "research_plan":
+                        wireFigureEvidence();
+                        return m(ChunkResearchPlan, { chunk, action });
                     case "investigation":
                         return m(ChunkInvestigation, { chunk, action });
                     case "introduction":

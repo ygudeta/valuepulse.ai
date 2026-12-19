@@ -393,7 +393,8 @@ public sealed partial class WikiService
     /// version the change was made from) a page that has moved on, even while this save is under way, is 409 and unchanged.
     /// </summary>
     public async Task<WikiPageDto> SavePageAsync(long companyId, long userId, bool admin, long pageId, string? title, string? html, string? type,
-        string? category, string? summary, DateTime? reviewBy, bool clearReview, CancellationToken ct, int? expectedVersion = null)
+        string? category, string? summary, DateTime? reviewBy, bool clearReview, CancellationToken ct, int? expectedVersion = null,
+        string? versionNote = null, bool keepVerified = false)
     {
         var (p, _, _) = await PageAsync(companyId, userId, admin, pageId, Editor, ct);
         if (expectedVersion != null && p.Version != expectedVersion) throw new WorkIqException(409, "The page changed.");
@@ -413,8 +414,8 @@ public sealed partial class WikiService
         if (changed)
         {
             p.Version++;
-            _db.WikiPageVersions.Add(new WikiPageVersionDb { PageId = p.Id, Version = p.Version, Title = p.Title, ContentHtml = p.ContentHtml, CreatedBy = userId, Note = "saved" });
-            if (p.Verified) VerificationResetOnEdit(p);
+            _db.WikiPageVersions.Add(new WikiPageVersionDb { PageId = p.Id, Version = p.Version, Title = p.Title, ContentHtml = p.ContentHtml, CreatedBy = userId, Note = versionNote ?? "saved" });
+            if (p.Verified && !keepVerified) VerificationResetOnEdit(p);
         }
         p.UpdatedBy = userId; p.UpdatedDate = DateTime.UtcNow;
         try { await _db.SaveChangesAsync(ct); }
@@ -490,7 +491,9 @@ public sealed partial class WikiService
         var rows = await _db.WikiPageVersions.AsNoTracking().Where(v => v.PageId == p.Id).OrderByDescending(v => v.Version).ToListAsync(ct);
         var ids = rows.Where(r => r.CreatedBy != null).Select(r => r.CreatedBy!.Value).Distinct().ToList();
         var names = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
-        return rows.Select(r => new VersionDto(r.Version, r.Title, r.CreatedDate, r.CreatedBy == userId ? "me" : names.GetValueOrDefault(r.CreatedBy ?? 0, ""), r.Note, r.Version == p.Version)).ToList();
+        var lines = await SuggestionLinesAsync(p.Id, ct);
+        return rows.Select(r => new VersionDto(r.Version, r.Title, r.CreatedDate, r.CreatedBy == userId ? "me" : names.GetValueOrDefault(r.CreatedBy ?? 0, ""),
+            r.Note == "suggestion" && lines.TryGetValue(r.Version, out var line) ? line : r.Note, r.Version == p.Version)).ToList();
     }
 
     public async Task<WikiPageDto> RestoreAsync(long companyId, long userId, bool admin, long pageId, int version, CancellationToken ct)

@@ -7,6 +7,7 @@ import { NoData } from "@elements/NoData";
 import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { UserProfile } from "@modules/users/UserProfile";
+import { SourceCatalogSync } from "@modules/connections/SourceCatalogSync";
 
 interface ConnectionDetails {
     entity: VPTypeConnections.ConnectionLight;
@@ -99,6 +100,7 @@ export const ConnectionDetails: m.ClosureComponent<ConnectionDetails> = ({ attrs
                             </p>
                         </div>
                     )}
+                    {connection.id != null && m(SourceCatalogSync, { connectionId: connection.id })}
                     <div class="vp:sh-row-info">
                         <small>{$L.l089}</small>
                         <p>{$U.date.local(connection.created)}</p>

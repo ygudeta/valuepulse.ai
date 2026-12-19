@@ -59,7 +59,7 @@ declare global {
 
         type ChunkAction = {
             /** Fallback is "follow" for "buttons" & "cards" */
-            type?: "follow" | "set" | "run" | "upsert" | "delete" | "navigate" | "create_query" | "create_dashboard";
+            type?: "follow" | "set" | "run" | "upsert" | "delete" | "navigate" | "create_query" | "create_dashboard" | "pivot";
             /** Prompt alternative content, if type is "follow" */
             prompt?: VPTypeApp.HTMLMarkup;
             /** Prompt id reference, if type is "follow" */

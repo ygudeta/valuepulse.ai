@@ -1,0 +1,81 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/collab/recordings",
+  "/collab/chat",
+  "/workiq/wiki/page/158",
+  "/workiq/file/8d2b1f2d-fba4-49b4-8d58-a4b70c059dfa"
+ ],
+ "a11y": [
+  {
+   "name": "cited answer",
+   "selector": "[data-cited-answer]",
+   "violations": [],
+   "passes": 10
+  },
+  {
+   "name": "cited answer with action items",
+   "selector": "[data-cited-answer]",
+   "violations": [],
+   "passes": 10
+  },
+  {
+   "name": "work card form",
+   "selector": "[role=dialog]",
+   "violations": [],
+   "passes": 14
+  }
+ ],
+ "seconds": 237.6,
+ "steps": [
+  "Open PulseIQ as the owner",
+  "Ask: what did we decide about the launch date",
+  "Open the recording citation: it opens at the second of the decision",
+  "Back to the answer, then open the chat citation: the channel opens at the message",
+  "The wiki citation opens the page at its heading",
+  "The deck citation opens the file at its slide",
+  "The owner's own mail is cited",
+  "Ask: what are my action items from this week",
+  "Add as work card: the review form opens, nothing is created before Confirm",
+  "Confirm creates exactly one card, a second press shows the existing key",
+  "Ask: summarise what I missed in the factory-test-launch channel",
+  "Ask about a topic no source mentions",
+  "A meeting that has chat but no transcript says so",
+  "A plain keyword question still gives the usual hit list (no cited sections)",
+  "Narrow screen (390 px): the cited answer fits without sideways scrolling"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-decision-answer.png",
+  "03-recording-at-4-12.png",
+  "04-chat-at-message.png",
+  "05-wiki-at-heading.png",
+  "06-deck-at-slide-2.png",
+  "07-mail-citation.png",
+  "08-action-items.png",
+  "08-mail-not-cited.png",
+  "09-action-items.png",
+  "09-work-card-form.png",
+  "10-work-card-already.png",
+  "10-work-card-created.png",
+  "10-work-card-form.png",
+  "11-missed-in-channel.png",
+  "11-work-card-already.png",
+  "11-work-card-created.png",
+  "12-missed-in-channel.png",
+  "12-not-found.png",
+  "13-chat-only.png",
+  "13-not-found.png",
+  "14-chat-only.png",
+  "14-keyword-search.png",
+  "15-keyword-search.png",
+  "15-narrow-390.png",
+  "16-narrow-390.png",
+  "failure.png"
+ ]
+}

@@ -9,7 +9,7 @@
   "/bi/68485455"
  ],
  "a11y": [],
- "seconds": 87.7,
+ "seconds": 88.5,
  "steps": [
   "Open the table and its Monitor tab",
   "Set freshness: older than 2 minutes, from the loaded_at column",

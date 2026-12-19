@@ -98,21 +98,27 @@ export const BacklogView: m.ClosureComponent<{ projectId: string; onopen: (i: It
     };
     const fail = (e: any) => (error = e?.response?.message || "Something went wrong. Try again.");
     /** One request at a time; failures are shown, never swallowed. */
-    const act = async (fn: () => Promise<void>, inDialog = false) => {
-        if (busy) return false;
+    let pending = 0,
+        queue: Promise<unknown> = Promise.resolve();
+    const act = (fn: () => Promise<void>, inDialog = false): Promise<boolean> => {
+        pending++;
         busy = true;
         error = dialogError = "";
-        try {
-            await fn();
-            return true;
-        } catch (e: any) {
-            if (inDialog) dialogError = e?.response?.message || "Something went wrong. Try again.";
-            else fail(e);
-            return false;
-        } finally {
-            busy = false;
-            m.redraw();
-        }
+        const next = queue.then(async () => {
+            try {
+                await fn();
+                return true;
+            } catch (e: any) {
+                if (inDialog) dialogError = e?.response?.message || "Something went wrong. Try again.";
+                else fail(e);
+                return false;
+            } finally {
+                busy = --pending > 0;
+                m.redraw();
+            }
+        });
+        queue = next;
+        return next;
     };
     const onChanged = (e: globalThis.Event) => {
         if ((e as CustomEvent).detail !== "backlog") reload().catch(() => {});
@@ -545,26 +551,19 @@ export const BacklogView: m.ClosureComponent<{ projectId: string; onopen: (i: It
         return shell(
             ids.length === 1 ? `Move ${byId().get(ids[0])?.key ?? "item"} to a sprint` : `Move ${ids.length} items to a sprint`,
             <form onsubmit={submit(go)}>
-                <label data-field>
-                    <span>Sprint</span>
-                    <select
-                        class="vp:select vp:select-sm"
-                        name="sprint"
-                        size={Math.min(8, options.length + 1)}
-                        value={moveTo}
-                        onchange={(e: globalThis.Event) => (moveTo = value(e))}
-                        onkeydown={(e: KeyboardEvent) => {
-                            if (e.key === "Enter") (e.preventDefault(), go());
-                        }}
-                    >
-                        {options.map((x) => (
-                            <option value={x.id}>
-                                {x.name} ({x.state})
-                            </option>
-                        ))}
-                        <option value="0">Backlog</option>
-                    </select>
-                </label>
+                <fieldset
+                    data-move-choices
+                    onkeydown={(e: KeyboardEvent) => {
+                        if (e.key === "Enter") (e.preventDefault(), go());
+                    }}
+                >
+                    <legend>Sprint</legend>
+                    {[...options.map((x) => [x.id, `${x.name} (${x.state})`] as const), ["0", "Backlog"] as const].map(([id, text]) => (
+                        <label data-check>
+                            <input type="radio" name="sprint" value={id} checked={moveTo === id} onchange={() => (moveTo = id)} /> <span>{text}</span>
+                        </label>
+                    ))}
+                </fieldset>
                 {send("Move")}
             </form>,
         );

@@ -125,6 +125,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
         public DbSet<WikiFollowDb> WikiFollows { get; set; }
         public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
+        public DbSet<WikiPagePinDb> WikiPagePins { get; set; }
+        public DbSet<WikiSpaceTemplateDb> WikiSpaceTemplates { get; set; }
         public DbSet<WikiSuggestionDb> WikiSuggestions { get; set; }
         public DbSet<WikiSuggestionChangeDb> WikiSuggestionChanges { get; set; }
         public DbSet<ImportRunDb> ImportRuns { get; set; }
@@ -161,6 +163,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabStarDb> CollabStars { get; set; }
         public DbSet<CollabSectionDb> CollabSections { get; set; }
         public DbSet<CollabSectionItemDb> CollabSectionItems { get; set; }
+        public DbSet<CollabWorkingHoursDb> CollabWorkingHours { get; set; }
+        public DbSet<CollabPollDb> CollabPolls { get; set; }
+        public DbSet<CollabPollSlotDb> CollabPollSlots { get; set; }
+        public DbSet<CollabPollVoteDb> CollabPollVotes { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -205,6 +211,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AppDb> Apps { get; set; }
         public DbSet<AppVersionDb> AppVersions { get; set; }
         public DbSet<AppShareDb> AppShares { get; set; }
+        public DbSet<OntologyBranchDb> OntologyBranches { get; set; }
+        public DbSet<OntologyVersionDb> OntologyVersions { get; set; }
 
 
 
@@ -221,6 +229,19 @@ namespace ValuePulse.Backend.Repository
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
                 e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
                 e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<OntologyBranchDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Status).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.Status });
+            });
+            modelBuilder.Entity<OntologyVersionDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.ProductId, x.Version }).IsUnique();
             });
             modelBuilder.Entity<AppDb>(e =>
             {
@@ -371,6 +392,22 @@ namespace ValuePulse.Backend.Repository
                             v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
+            modelBuilder.Entity<CollabWorkingHoursDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabPollDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.OrganizerUserId, e.Status });
+                entity.Property(e => e.People)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<CollabPollPerson>>(v, jsonOptions) ?? new List<CollabPollPerson>(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CollabPollPerson>>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<List<CollabPollPerson>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CollabPollSlotDb>(e => { e.HasIndex(x => x.PollId); });
+            modelBuilder.Entity<CollabPollVoteDb>(e => { e.HasIndex(x => new { x.SlotId, x.UserId }).IsUnique(); e.HasIndex(x => x.PollId); });
             modelBuilder.Entity<CeremonyDb>(entity =>
             {
                 entity.Property(e => e.State)
@@ -467,6 +504,16 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiPagePinDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SpaceId, e.PageId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiSpaceTemplateDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.SpaceId);
             });
             modelBuilder.Entity<WikiCommentDb>(entity =>
             {

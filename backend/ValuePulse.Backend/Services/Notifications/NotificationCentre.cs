@@ -179,6 +179,15 @@ public sealed class NotificationCentre
             foreach (var r in rows.Where(r => r.SourceKind == "data_monitor" && found.Contains(r.SourceId))) ok.Add(r.Id);
         }
 
+        // an availability poll is visible to the people on it (and its organizer)
+        var polls = Ids("poll").Select(i => Guid.TryParse(i, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToList();
+        if (polls.Count > 0)
+        {
+            var found = (await _db.CollabPolls.AsNoTracking().Where(p => p.CompanyId == company && polls.Contains(p.Id)).ToListAsync(ct))
+                .Where(p => p.OrganizerUserId == user || p.People.Any(x => x.UserId == user)).Select(p => p.Id.ToString()).ToHashSet();
+            foreach (var r in rows.Where(r => r.SourceKind == "poll" && found.Contains(r.SourceId))) ok.Add(r.Id);
+        }
+
         var jobs = Longs(Ids("job"));
         if (jobs.Count > 0)
         {
@@ -258,6 +267,7 @@ public sealed class NotificationCentre
         "work_item" => work?.GetValueOrDefault(r.SourceId) ?? "/workiq/work/inbox",
         "agent_event" => r.ActorId is long a ? $"/agents/{a}" : "/bi/agent-work",
         "job" => "/jobs",
+        "poll" => $"/collab/calendar?poll={r.SourceId}",
         "agent_budget" => $"/access/agents?open={r.SourceId}",
         "data_monitor" => "/notifications",
         _ => "/notifications",

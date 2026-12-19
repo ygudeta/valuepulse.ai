@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Services.Auth;
 using ValuePulse.Backend.Models.API.Semantic;
+using ValuePulse.Backend.Models.DB;
 using ValuePulse.Backend.Models.Graph.Semantic;
 using ValuePulse.Backend.Repository;
 using ValuePulse.Backend.Repository.Graph;
@@ -360,8 +361,8 @@ namespace ValuePulse.Backend.API.Service
             }
             ontology.Version = Math.Max(1, ontology.Version) + 1;
 
-            await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
-            await RebuildGraphNodesAsync(productId.ToString(), ontology, ct);
+            await PersistAsync(ontology, ct);
+            if (Branch == null) await RebuildGraphNodesAsync(productId.ToString(), ontology, ct);
             _logger.LogInformation("Ontology for product {ProductId} edited by user {UserId}: {Summary}", productId, who.Id, summary);
             return await ToGroundedGraphAsync(ontology);
         }
@@ -429,7 +430,7 @@ namespace ValuePulse.Backend.API.Service
             content.Actions = result;
             Record(ontology, who, "edit", $"Actions: {result.Count} action type(s) — {List(result.Select(x => x.Name).ToList())}.", now);
             ontology.Version = Math.Max(1, ontology.Version) + 1;
-            await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
+            await PersistAsync(ontology, ct);
             return result;
         }
 
@@ -525,7 +526,7 @@ namespace ValuePulse.Backend.API.Service
                 Record(ontology, who, "uncertify", "Certification removed because the decision rules changed.", now);
             }
             ontology.Version = Math.Max(1, ontology.Version) + 1;
-            await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
+            await PersistAsync(ontology, ct);
             _logger.LogInformation("Ontology rules for product {ProductId} edited by user {UserId}: {Summary}", productId, who.Id, summary);
             return await ToGroundedGraphAsync(ontology);
         }
@@ -673,6 +674,22 @@ namespace ValuePulse.Backend.API.Service
 
         // ---------------------------------------------------------------- helpers
 
+        /// <summary>When set (by the branch endpoints), edits load from and save to this branch and never touch the live ontology.</summary>
+        public OntologyBranchDb? Branch { get; set; }
+
+        private async Task PersistAsync(OntologyVertex ontology, CancellationToken ct)
+        {
+            if (Branch == null)
+            {
+                await _arango.UpsertVertexAsync("Ontology", ontology.Key, ontology);
+                return;
+            }
+            Branch.ContentJson = OntologyBranchService.Write(ontology.Content);
+            Branch.WorkVersion = Math.Max(1, ontology.Version);
+            Branch.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+        }
+
         private async Task<(OntologyVertex Ontology, (long Id, string Name) Who)> LoadForChangeAsync(long productId, int clientVersion, CancellationToken ct)
         {
             var product = await _db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId && p.CompanyId == _user.CompanyId, ct);
@@ -683,6 +700,21 @@ namespace ValuePulse.Backend.API.Service
             if (ontology?.Content == null)
                 throw new OntologyEditException(StatusCodes.Status404NotFound, "This product has no ontology yet.");
 
+            if (Branch != null)
+            {
+                // branch mode: the same checks and edits, on the branch's copy; the live document is never written
+                if (Branch.ProductId != productId || Branch.CompanyId != _user.CompanyId)
+                    throw new OntologyEditException(StatusCodes.Status404NotFound, "Branch not found.");
+                if (Branch.Status != "open")
+                    throw new OntologyEditException(StatusCodes.Status409Conflict, "This branch is read-only. Only an open branch can be edited.");
+                var copy = OntologyBranchService.Read(Branch.ContentJson);
+                ontology = new OntologyVertex
+                {
+                    Key = ontology.Key, ProductId = ontology.ProductId, Domain = ontology.Domain, Status = ontology.Status,
+                    TypeColors = ontology.TypeColors, Content = copy, Version = Branch.WorkVersion,
+                    Certification = new OntologyCertification { Status = "draft" },
+                };
+            }
             ontology.History ??= new();
             ontology.Content.Entities ??= new();
             ontology.Content.Relationships ??= new();

@@ -9,7 +9,8 @@ import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { OntologyData } from "@modules/products/OntologyData";
 import { OntologyEngineChip, ontologyEngine } from "@modules/products/OntologyEngine";
-import { OntologyActionsButton, OntologyActionsPanel } from "@modules/products/OntologyActions";
+import { OntologyActionsButton, OntologyActionsPanel, actionsOf } from "@modules/products/OntologyActions";
+import { branchScope } from "@modules/products/OntologyBranch";
 import { OntologyAutomationsButton, OntologyAutomationsPanel } from "@modules/products/OntologyAutomations";
 import { AppsButton } from "@modules/products/AppBuilder";
 import { OntologyGraph } from "@modules/products/OntologyGraph";
@@ -367,6 +368,35 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
             },
             reload: () => {
                 review.editing = null;
+                if (review.branch) return review.reloadBranch?.();
+                ontologyState.get().then((graph) => review.apply(graph));
+            },
+            /** Branch mode: the screen shows and edits the branch's copy; questions, MCP and automations keep reading the certified one. */
+            branch: null,
+            enterBranch: (branch) => {
+                review.editing = null;
+                review.branch = branch;
+                branchScope.id = branch.id;
+                actionsOf(product.id, true);
+                review.reloadBranch?.();
+            },
+            setBranch: (branch) => {
+                if (review.branch?.id == branch.id) review.branch = branch;
+                m.redraw();
+            },
+            reloadBranch: () => {
+                const b = review.branch;
+                if (!b) return;
+                $U.http
+                    .query<any>({ url: `/products/${product.id}/ontology/branches/${b.id}/graph`, background: true } as any)
+                    .then((r: any) => review.apply(r?.data ?? r))
+                    .catch(() => undefined);
+            },
+            leaveBranch: () => {
+                review.editing = null;
+                review.branch = null;
+                branchScope.id = null;
+                actionsOf(product.id, true);
                 ontologyState.get().then((graph) => review.apply(graph));
             },
         },
@@ -435,6 +465,7 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
 
     return {
         oncreate: () => onMount?.(setMode),
+        onremove: () => void (branchScope.id = null), // leaving the screen leaves branch mode
         onupdate: () => pendingDraw && tools && drawGraph(),
         view: ({ attrs: { mini, free, resize, navigation, focus, context } }) => {
             const inFocus = focus && new Set(focus.map((n) => n.toLowerCase())),
@@ -515,6 +546,7 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                             {/** Import (build from a file) & Export */}
                             {!attrs.readonly &&
                                 review.canEdit() &&
+                                !review.branch &&
                                 m(OntologyImportButton, { ctx: review, onApplied: () => review.reload() })}
                             {!noOntology && m(OntologyExportButton, { ctx: review, productName: product?.name })}
                             {/** View Mode, Filter & Choose Product */}

@@ -660,6 +660,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<OntologyPersistService>();
             builder.Services.AddScoped<OntologyGrounding>();
             builder.Services.AddScoped<OntologyEditService>();
+            builder.Services.AddScoped<OntologyBranchService>();
             builder.Services.AddScoped<PolicyRuleExtractor>();
             builder.Services.AddScoped<IOntologyIriService, OntologyIriService>();
             builder.Services.AddScoped<IOntologySerializationService, OntologySerializationService>();
@@ -732,6 +733,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Platform.PlatformServicesService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Data.QueryEstimateService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabAvailabilityService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabMailService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabOrgService>();

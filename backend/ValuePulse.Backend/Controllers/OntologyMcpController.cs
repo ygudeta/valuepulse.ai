@@ -62,7 +62,7 @@ public sealed partial class OntologyMcpController : ControllerBase
         .Concat(AgentToolCatalogue.New).ToArray();
 
     /// <summary>Every tool of the endpoint (the one catalogue behind /mcp and /api/agent-tools).</summary>
-    public static IEnumerable<(string Name, string Description, JsonObject Schema)> AllTools => Tools.Concat(DrawingTools);
+    public static IEnumerable<(string Name, string Description, JsonObject Schema)> AllTools => Tools.Concat(DrawingTools).Concat(WikiOrganiseTools);
 
     // no tool returns a value, so a value never enters a model conversation through ValuePulse
     private static (string Name, string Description, JsonObject Schema)[] VaultTools() => new (string, string, JsonObject)[]
@@ -175,7 +175,7 @@ public sealed partial class OntologyMcpController : ControllerBase
     /// <summary>Plain GET: a description, so a person who opens the URL sees what it is.</summary>
     [HttpGet("/mcp")]
     public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)",
-        tools = Tools.Concat(DrawingTools).Select(t => t.Name).Where(n => !AgentToolCatalogue.IsNew(n)),
+        tools = Tools.Concat(DrawingTools).Concat(WikiOrganiseTools).Select(t => t.Name).Where(n => !AgentToolCatalogue.IsNew(n)),
         // the cross-module tools (catalogue, queries, dashboards, documents, channels); tools/list returns all of them
         crossModuleTools = AgentToolCatalogue.New.Select(t => t.Name), reference = "/developers/agent-tools" });
 
@@ -200,7 +200,7 @@ public sealed partial class OntologyMcpController : ControllerBase
                 "ping" => new JsonObject(),
                 "tools/list" => new JsonObject
                 {
-                    ["tools"] = new JsonArray(Tools.Concat(DrawingTools).Select(t => (JsonNode)new JsonObject
+                    ["tools"] = new JsonArray(Tools.Concat(DrawingTools).Concat(WikiOrganiseTools).Select(t => (JsonNode)new JsonObject
                     {
                         ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Schema.DeepClone(),
                     }).ToArray()),
@@ -506,6 +506,13 @@ public sealed partial class OntologyMcpController : ControllerBase
                 throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
         }
         if (DrawingTools.Any(t => t.Name == name)) return await CallDrawingAsync(name!, args, ct);
+        if (IsWikiOrganiseTool(name))
+        {
+            // a call missing its ids is malformed whoever sends it; then WikiIQ access; then WikiService checks edit rights on both spaces
+            WikiOrganiseIds(args);
+            if (!JwtScopeClaims.HasScope(User, "workiq", "workiqAccess")) return Refused("Your role doesn't allow this in WorkIQ.", "denied");
+            return await CallWikiOrganiseAsync(name!, args, ct);
+        }
         if (AgentToolCatalogue.IsNew(name)) return await CallAgentToolAsync(name!, args, ct);
         try
         {

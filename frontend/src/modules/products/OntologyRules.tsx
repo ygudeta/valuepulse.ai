@@ -94,8 +94,8 @@ export const OntologyRules: m.ClosureComponent<OntologyRules> = ({ attrs }) => {
     const numericAttrs = (key: string) => (entities().find((e) => e.key == key)?.attributes ?? []).filter((a) => NUMERIC.includes((a.type ?? "").toLowerCase()));
     const subjectGuess = () =>
         (entities().find((e) => SUBJECT_WORDS.some((w) => e.name.toLowerCase() == w)) ?? entities().find((e) => SUBJECT_WORDS.some((w) => e.name.toLowerCase().includes(w))))?.key ?? "";
-    const canEdit = ctx.canEdit(),
-        entities = () => ctx.data?.entities ?? [],
+    const canEdit = ctx.canEdit() && (!ctx.branch || ctx.branch.status == "open"), // a proposed branch is read-only
+        entities =() => ctx.data?.entities ?? [],
         entityName = (key: string) => entities().find((e) => e.key == key)?.name ?? $L.l3961,
         touch = () => (dirty = true);
     loadCatalog()
@@ -308,7 +308,7 @@ export const OntologyRules: m.ClosureComponent<OntologyRules> = ({ attrs }) => {
         saving = true;
         $U.http
             .query<any>({
-                url: $V.api.endpoints.products.ontologyRules,
+                url: ctx.branch ? `/products/:id/ontology/branches/${ctx.branch.id}/rules` : $V.api.endpoints.products.ontologyRules,
                 method: "PUT",
                 params: { id: ctx.productId() },
                 body: { version: ctx.data?.version ?? 1, rules },
@@ -316,7 +316,7 @@ export const OntologyRules: m.ClosureComponent<OntologyRules> = ({ attrs }) => {
             })
             .then(async (r: any) => {
                 let graph = r?.data ?? r;
-                if (certify) {
+                if (certify && !ctx.branch) {
                     // the rules are what changed; entities keep their reviews, so the ontology can be certified again
                     const c: any = await $U.http.query<any>({
                         url: $V.api.endpoints.products.ontologyCertify,
@@ -988,7 +988,7 @@ export const OntologyRules: m.ClosureComponent<OntologyRules> = ({ attrs }) => {
                                 <i class={saving ? $A.icons.ui.spinnerRing : $A.icons.ui.save} />
                                 {$L.l047}
                             </button>
-                            {ctx.canCertify() && (
+                            {ctx.canCertify() && !ctx.branch && (
                                 <button type="button" class="vp:btn vp:btn-sm vp:btn-primary" disabled={!dirty || saving} onclick={() => save(true)} title={$L.l4075}>
                                     <i class={saving ? $A.icons.ui.spinnerRing : "vp:i-[hugeicons--checkmark-badge-01]"} />
                                     {$L.l4074}

@@ -1,0 +1,37 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/system-health"
+ ],
+ "a11y": [],
+ "seconds": 10.2,
+ "steps": [
+  "Add a factory-test connection to a closed local port",
+  "Open Admin, System health",
+  "Every row shows a state as text, last checked, a cause and a fix",
+  "The closed-port connection shows Failing, with a plain cause and a suggested fix",
+  "A feature that is not set up reads Not set up, with a Set it up link, and is not counted as failing",
+  "Recent failed jobs and agent events link to the connection behind them",
+  "Fix the cause: point the connection at a port that is listening, then Check now",
+  "Clean up the factory-test connection"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-system-health-rows.png",
+  "03-closed-port-failing.png",
+  "03-rows-state-text.png",
+  "04-closed-port-failing.png",
+  "04-not-set-up.png",
+  "05-not-set-up.png",
+  "05-recent-failures.png",
+  "06-check-now-healthy.png",
+  "06-check-now.png",
+  "06-recent-failures.png",
+  "07-check-now-healthy.png",
+  "failure.png"
+ ]
+}

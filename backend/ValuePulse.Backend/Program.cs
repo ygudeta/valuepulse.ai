@@ -405,6 +405,9 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqOrgTemplates>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaDriftService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
@@ -655,6 +658,7 @@ namespace ValuePulse.Backend
             // the object explorer reads through the same scoped instance (same viewer, same engine)
             builder.Services.AddScoped<ValuePulse.Backend.API.Service.IObjectExplorerQueries>(sp => (OntologyGraphExplorerService)sp.GetRequiredService<IOntologyGraphExplorerService>());
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.ObjectExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.AppBuilder.AppBuilderService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.IExplorerReadCheck, ValuePulse.Backend.API.Services.ObjectExplorer.ExplorerReadCheck>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.McpApprovalService>();
@@ -720,6 +724,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabChatService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabOrgService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Agents.AgentEventService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Agents.AgentScheduleWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AgentContentService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.AgentToolService>();

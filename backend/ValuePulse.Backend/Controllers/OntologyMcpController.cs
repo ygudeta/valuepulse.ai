@@ -445,7 +445,42 @@ public sealed partial class OntologyMcpController : ControllerBase
         });
     }
 
+    /// <summary>Set when a tool answers with a refusal ("denied") or a failure, so the run timeline can tell them apart.</summary>
+    private string? _refusal;
+
+    /// <summary>
+    /// Every tool call, for the agent run timeline: target, outcome, duration and a row count, written here by the server.
+    /// Never the arguments, the result or an error's text.
+    /// </summary>
     private async Task<JsonObject> CallAsync(JsonElement p, CancellationToken ct)
+    {
+        var recorder = HttpContext.RequestServices.GetService<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>();
+        if (recorder == null) return await CallCoreAsync(p, ct);
+        _refusal = null;
+        var tool = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+        var args = p.TryGetProperty("arguments", out var a) ? a : default;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var startedAt = DateTime.UtcNow;
+        string outcome = "ok", code = null;
+        JsonObject? result = null;
+        try
+        {
+            result = await CallCoreAsync(p, ct);
+            if (result["isError"]?.GetValue<bool>() == true)
+                (outcome, code) = _refusal == "denied" ? ("refused", "not_allowed") : ("failed", "failed");
+            return result;
+        }
+        catch (McpError) { (outcome, code) = ("failed", "invalid_input"); throw; }
+        catch (Exception) { (outcome, code) = ("failed", "failed"); throw; }
+        finally
+        {
+            var (kind, id, rows) = ValuePulse.Backend.API.Services.Agents.AgentToolMeta.Of(tool, args, result);
+            await recorder.RecordAsync(_user.CompanyId, _user.UserId, new ValuePulse.Backend.API.Services.Agents.AgentStep("call", outcome, Tool: tool ?? "unknown",
+                TargetKind: kind, TargetId: id, ErrorCode: code, DurationMs: (int)clock.ElapsedMilliseconds, Rows: rows, UsageFrom: startedAt));
+        }
+    }
+
+    private async Task<JsonObject> CallCoreAsync(JsonElement p, CancellationToken ct)
     {
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
@@ -574,6 +609,7 @@ public sealed partial class OntologyMcpController : ControllerBase
                     if (name == "list_secrets") return Result(await vault.MineAsync(_user.CompanyId, _user.UserId, support, ct));
                     var problem = await vault.RequestAsync(_user.CompanyId, _user.UserId, support, S("name"), S("purpose"),
                         int.TryParse(S("hours"), out var hours) ? hours : 0, ct);
+                    if (problem != null) _refusal = problem.Status == 403 ? "denied" : "failed";
                     return problem != null
                         ? Result(new { reason = problem.Reason, message = problem.Message }, isError: true)
                         : Result(new { message = ValuePulse.Backend.API.Services.Vault.VaultService.RequestSent });
@@ -615,14 +651,16 @@ public sealed partial class OntologyMcpController : ControllerBase
         catch (McpInputException e) { return Refused(e.Message, "failed"); }
         catch (UnauthorizedAccessException e) { return Refused(e.Message, "denied"); }
         catch (ActionException e) { return Refused(e.Message, "failed"); }
-        catch (DecisionIqException e) { return Refused(e.Message, "failed"); }
+        catch (DecisionIqException e) { return Refused(e.Message, e.Status == 403 ? "denied" : "failed"); }
         catch (WorkTrackerException e)
         {
+            _refusal = e.Status == 403 ? "denied" : "failed";
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status }, true);
         }
         catch (AgentContentException e)
         {
+            _refusal = e.Status == 403 ? "denied" : "failed";
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status, version = e.Version }, true);
         }
@@ -718,8 +756,9 @@ public sealed partial class OntologyMcpController : ControllerBase
     }
 
     /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>
-    private static JsonObject Refused(string message, string result)
+    private JsonObject Refused(string message, string result)
     {
+        _refusal = result;
         ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(result);
         return Result(new { error = message }, true);
     }

@@ -1,0 +1,69 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab",
+  "/collab/recordings",
+  "/workiq/work",
+  "/collab/chat"
+ ],
+ "a11y": [
+  {
+   "name": "review-table",
+   "selector": "[data-work-source-dialog]",
+   "violations": [],
+   "passes": 16
+  },
+  {
+   "name": "create-item-form",
+   "selector": "[data-work-source-dialog]",
+   "violations": [],
+   "passes": 13
+  },
+  {
+   "name": "key-preview",
+   "selector": "li[data-msg]:last-child [data-work-card]",
+   "violations": [],
+   "passes": 2
+  }
+ ],
+ "seconds": 23,
+ "steps": [
+  "Open the recording and its summary",
+  "Choose Create items on the action items",
+  "Nothing is created yet: Confirm stays disabled while a checked row has no project",
+  "Pick the project for each row; the row we are unsure about stays unchecked",
+  "Confirm: only the checked rows become work items",
+  "Open the first item and follow its source link back to the exact moment",
+  "Open the factory-test channel",
+  "Choose Create item on a message",
+  "Pick the project and confirm: the message gets a card with key and status",
+  "Type a key in the chat: a preview of the item appears"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-summary.png",
+  "02-review-table.png",
+  "03-confirm-disabled.png",
+  "03-projects-picked.png",
+  "04-keys-and-status.png",
+  "04-projects-picked.png",
+  "05-back-at-the-moment.png",
+  "05-item-with-source.png",
+  "05-keys-and-status.png",
+  "06-back-at-the-moment.png",
+  "06-channel.png",
+  "06-item-with-source.png",
+  "07-channel.png",
+  "07-create-item-form.png",
+  "08-create-item-form.png",
+  "08-message-card.png",
+  "09-key-preview.png",
+  "09-message-card.png",
+  "10-key-preview.png",
+  "failure.png"
+ ]
+}

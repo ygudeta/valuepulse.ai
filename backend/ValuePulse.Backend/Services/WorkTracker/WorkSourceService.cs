@@ -78,9 +78,22 @@ public sealed class WorkSourceService(AppDbContext db, WorkTrackerService work, 
         try
         {
             var r = await recordings.VisibleAsync(a.CompanyId, a.UserId, id, ct);
-            return (r, ParseNotes(r.NotesJson));
+            return (r, ParseNotes(await TrimmedNotesAsync(r, ct)));
         }
         catch (CollabException e) { throw new WorkTrackerException(e.Status, e.Status == 404 ? "Recording not found." : "This recording isn't shared with you."); }
+    }
+
+    /// <summary>
+    /// The notes action items may come from: the stored ones, or, when ranges of the recording are skipped (trimmed), only
+    /// the notes written from the trimmed transcript. While those are not (yet) written, nothing: cut minutes never reach
+    /// the work tracker (the same rule as the library and the meeting brief).
+    /// </summary>
+    private async Task<string?> TrimmedNotesAsync(CollabRecordingDb r, CancellationToken ct)
+    {
+        var cuts = await ValuePulse.Backend.API.Services.Collab.CollabTrims.ForAsync(db, new List<Guid> { r.Id }, ct);
+        if (!cuts.TryGetValue(r.Id, out var cut) || cut.Count == 0) return r.NotesJson;
+        var t = await db.CollabRecordingTrimSummaries.AsNoTracking().FirstOrDefaultAsync(x => x.RecordingId == r.Id, ct);
+        return t != null && t.TrimKey == ValuePulse.Backend.API.Services.Collab.CollabTrims.Key(cut) ? t.NotesJson : null;
     }
 
     /// <summary>The review table: one row per action item, with the item already made from it (if any), and the choices to pick from.</summary>

@@ -202,6 +202,43 @@ public class CollabRecordingViewDb
     public double WatchedSeconds { get; set; }
 }
 
+/// <summary>A range of a recording the player skips (non-destructive trim). Undo sets UndoneAt; nothing is deleted.</summary>
+public class CollabRecordingTrimDb
+{
+    public long Id { get; set; }
+    public Guid RecordingId { get; set; }
+    public double StartSeconds { get; set; }
+    public double EndSeconds { get; set; }
+    public long CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UndoneAt { get; set; }
+}
+
+/// <summary>A shared range of a recording. Only ids and the range are kept; title, text and media are read at view time
+/// through the recording's own visibility check, so a clip never widens access.</summary>
+public class CollabRecordingClipDb
+{
+    public Guid Id { get; set; }
+    public Guid RecordingId { get; set; }
+    public double StartSeconds { get; set; }
+    public double EndSeconds { get; set; }
+    public Guid? ChannelId { get; set; }
+    public long? MessageId { get; set; }
+    public long CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>The summary and notes of a recording written from its trimmed transcript (the original stays untouched).</summary>
+public class CollabRecordingTrimSummaryDb
+{
+    public Guid RecordingId { get; set; }
+    /// <summary>The active ranges this summary was written for, e.g. "10-20;40-50".</summary>
+    [MaxLength(2000)] public string TrimKey { get; set; } = "";
+    public string? Summary { get; set; }
+    [Column(TypeName = "jsonb")] public string? NotesJson { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>A Companion key (browser extension): stored hashed; shown to the user once.</summary>
 public class CollabCompanionKeyDb
 {

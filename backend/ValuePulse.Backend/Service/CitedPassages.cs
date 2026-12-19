@@ -175,11 +175,13 @@ namespace ValuePulse.Backend.API.Service
             var q = _db.CollabRecordings.AsNoTracking().Where(r => r.CompanyId == companyId && r.Transcript != null);
             if (since != null) q = q.Where(r => r.StartedAt >= since);
             var rows = await q.OrderByDescending(r => r.StartedAt).Take(150).ToListAsync(ct);
+            var cuts = await CollabTrims.ForAsync(_db, rows.Select(x => x.Id), ct);
             foreach (var r in rows)
             {
                 List<CollabSegment> segs;
                 try { segs = JsonSerializer.Deserialize<List<CollabSegment>>(r.Transcript!, Json) ?? new(); }
                 catch (JsonException) { continue; }
+                segs = CollabTrims.Apply(segs, cuts.GetValueOrDefault(r.Id) ?? new()); // skipped ranges never reach an answer
                 var hits = Enumerable.Range(0, segs.Count).Where(i => Hit(segs[i].Text, terms)).ToList();
                 if (hits.Count == 0) continue;
                 // the same rule as the recording's own page: the owner, company-wide sharing, or the meeting's people

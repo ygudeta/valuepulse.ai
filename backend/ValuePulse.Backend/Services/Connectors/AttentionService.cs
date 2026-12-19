@@ -498,13 +498,26 @@ public sealed class AttentionService
         }
         catch (Exception ex) { _log.LogInformation("Attention: CollabIQ mail not read ({Message})", ex.Message); }
 
-        // meeting notes from the last day with action items
+        items.AddRange(await MeetingNotesAsync(_db, userId, now, ct));
+        return items;
+    }
+
+    /// <summary>
+    /// Meeting notes from the last day with action items. Items from skipped (trimmed) minutes are never counted: a
+    /// trimmed recording counts only the notes written from its trimmed transcript, and nothing until those exist.
+    /// </summary>
+    public static async Task<List<AttentionItem>> MeetingNotesAsync(AppDbContext db, long userId, DateTime now, CancellationToken ct)
+    {
+        var items = new List<AttentionItem>();
         var since = now.AddDays(-1);
-        var notes = await _db.CollabRecordings.Where(r => r.UserId == userId && r.Status == "ready" && r.CreatedDate > since && r.NotesJson != null && r.MeetingId != null)
+        var notes = await db.CollabRecordings.Where(r => r.UserId == userId && r.Status == "ready" && r.CreatedDate > since && r.NotesJson != null && r.MeetingId != null)
             .OrderByDescending(r => r.CreatedDate).Take(1).ToListAsync(ct);
+        var cuts = await ValuePulse.Backend.API.Services.Collab.CollabTrims.ForAsync(db, notes.Select(r => r.Id), ct);
         foreach (var r in notes)
         {
-            var count = System.Text.RegularExpressions.Regex.Matches(r.NotesJson!, "\"task\"").Count;
+            var (_, json) = await ValuePulse.Backend.API.Services.Collab.CollabTrims.NotesAsync(db, r, cuts.GetValueOrDefault(r.Id) ?? new(), ct);
+            if (json == null) continue;
+            var count = System.Text.RegularExpressions.Regex.Matches(json, "\"task\"").Count;
             if (count == 0) continue;
             items.Add(new AttentionItem
             {

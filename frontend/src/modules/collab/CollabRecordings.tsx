@@ -492,6 +492,8 @@ interface PlayerAttrs {
     r: Collab.Recording;
     chapters: Array<Collab.Chapter>;
     comments: Array<Collab.Comment>;
+    /** ranges the owner trimmed out: the player jumps over them (the video file itself is untouched) */
+    cuts?: Array<{ start: number; end: number }>;
     onTime: (t: number) => void;
     onReady: (api: PlayerApi) => void;
     onWatched: (seconds: number) => void;
@@ -506,13 +508,32 @@ const Player: m.ClosureComponent<PlayerAttrs> = ({ attrs }) => {
         bubble: true,
         hover: -1,
         speedMenu: false,
+        help: false,
         watched: 0,
         reported: false,
     };
     let v: HTMLVideoElement | null = null,
         cam: HTMLVideoElement | null = null,
         box: HTMLElement | null = null,
+        skipper: number | undefined,
         a = attrs;
+    /** playing into a trimmed range jumps to its end (or stops at the end of the recording) */
+    const skipCuts = () => {
+        if (!v || !a.cuts?.length) return;
+        const t = v.currentTime;
+        const cut = a.cuts.find((c) => t >= c.start - 0.01 && t < c.end);
+        if (!cut) return;
+        if (s.dur && cut.end >= s.dur - 0.05) {
+            v.pause();
+            v.currentTime = Math.max(0, cut.start);
+        } else v.currentTime = cut.end;
+        sync();
+    };
+    const faster = (dir: 1 | -1) => {
+        const i = Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(s.speed) + dir));
+        s.speed = SPEEDS[i]!;
+        if (v) v.playbackRate = s.speed;
+    };
     const sync = () => {
         if (!cam || !v) return;
         cam.playbackRate = v.playbackRate;
@@ -550,6 +571,9 @@ const Player: m.ClosureComponent<PlayerAttrs> = ({ attrs }) => {
         else if (e.key == "ArrowRight" || e.key == "l")
             (e.preventDefault(), seek(s.t + (e.key == "l" ? 10 : 5), !v?.paused));
         else if (e.key == "f") box?.requestFullscreen?.();
+        else if (e.key == ">") faster(1);
+        else if (e.key == "<") faster(-1);
+        else if (e.key == "?") s.help = !s.help;
         else return;
         m.redraw();
     };
@@ -558,8 +582,14 @@ const Player: m.ClosureComponent<PlayerAttrs> = ({ attrs }) => {
         return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * (s.dur || 0);
     };
     return {
-        oncreate: () => document.addEventListener("keydown", key),
-        onremove: () => document.removeEventListener("keydown", key),
+        oncreate: () => {
+            document.addEventListener("keydown", key);
+            skipper = window.setInterval(skipCuts, 80);
+        },
+        onremove: () => {
+            document.removeEventListener("keydown", key);
+            clearInterval(skipper);
+        },
         view: ({ attrs: next }) => {
             a = next;
             const r = a.r;
@@ -625,6 +655,13 @@ const Player: m.ClosureComponent<PlayerAttrs> = ({ attrs }) => {
                             onmouseleave={() => (s.hover = -1)}
                         >
                             <div data-track>
+                                {(a.cuts ?? []).map((c) => (
+                                    <i
+                                        data-cut
+                                        title={`Trimmed out: ${duration(c.start)} – ${duration(c.end)}`}
+                                        style={`left:${pct(c.start)};width:${pct(c.end - c.start)}`}
+                                    />
+                                ))}
                                 {a.chapters.slice(1).map((c) => (
                                     <i data-chapter-gap style={`left:${pct(c.start)}`} />
                                 ))}
@@ -697,6 +734,33 @@ const Player: m.ClosureComponent<PlayerAttrs> = ({ attrs }) => {
                                     <i class={s.bubble ? "vp:i-[solar--camera-bold]" : "vp:i-[lucide--camera-off]"} />
                                 </button>
                             )}
+                            <div data-help>
+                                <button
+                                    type="button"
+                                    title="Keyboard shortcuts"
+                                    aria-label="Keyboard shortcuts"
+                                    aria-expanded={s.help}
+                                    onclick={() => (s.help = !s.help)}
+                                >
+                                    <i class="vp:i-[solar--keyboard-linear]" />
+                                </button>
+                                {s.help && (
+                                    <dl data-shortcuts role="dialog" aria-label="Keyboard shortcuts">
+                                        <dt>Space / K</dt>
+                                        <dd>Play or pause</dd>
+                                        <dt>← / →</dt>
+                                        <dd>Back or forward 5 seconds</dd>
+                                        <dt>J / L</dt>
+                                        <dd>Back or forward 10 seconds</dd>
+                                        <dt>&lt; / &gt;</dt>
+                                        <dd>Slower or faster</dd>
+                                        <dt>F</dt>
+                                        <dd>Full screen</dd>
+                                        <dt>?</dt>
+                                        <dd>Show or hide this list</dd>
+                                    </dl>
+                                )}
+                            </div>
                             <button type="button" title={$L.l3425} onclick={() => box?.requestFullscreen?.()}>
                                 <i class="vp:i-[solar--maximize-square-linear]" />
                             </button>
@@ -745,9 +809,100 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
         asks: [] as Array<{ q: string; a?: string }>,
         asking: "",
         jumped: false,
+        // trim
+        trimOpen: false,
+        trimMode: "middle" as "start" | "end" | "middle",
+        from: "0:00",
+        to: "0:10",
+        trimError: "",
+        // clip
+        picked: new Set<number>(),
+        clipOpen: false,
+        channels: [] as Array<Collab.Channel>,
+        channelId: "",
+        audience: null as Collab.ClipAudience | null,
+        note: "",
+        posting: false,
+        clipError: "",
     };
     let player: PlayerApi | null = null,
         poll: number | undefined;
+    /** "1:23", "1:02:03" or plain seconds → seconds (NaN when it isn't a time) */
+    const parseTime = (x: string) => {
+        const parts = x.trim().split(":").map(Number);
+        if (!parts.length || parts.length > 3 || parts.some((p) => !isFinite(p) || p < 0)) return NaN;
+        return parts.reduce((acc, p) => acc * 60 + p, 0);
+    };
+    const now = () => player?.time() ?? s.t;
+    const setMode = (mode: typeof s.trimMode) => {
+        s.trimMode = mode;
+        const end = s.d?.recording.durationSeconds ?? 0;
+        if (mode == "start") ((s.from = "0:00"), (s.to = duration(now())));
+        else if (mode == "end") ((s.from = duration(now())), (s.to = duration(end)));
+        else ((s.from = duration(now())), (s.to = duration(Math.min(end, now() + 10))));
+    };
+    const applyTrim = async () => {
+        if (!s.d) return;
+        const start = parseTime(s.from),
+            end = parseTime(s.to);
+        s.trimError = "";
+        if (!isFinite(start) || !isFinite(end) || end <= start) {
+            s.trimError = "The end must come after the start (use m:ss).";
+            return;
+        }
+        try {
+            await collabApi.addTrim(attrs.id, start, end);
+            await load();
+        } catch (e: any) {
+            s.trimError = e?.message ?? "The trim wasn't saved.";
+        }
+        m.redraw();
+    };
+    const undoTrim = async () => (await collabApi.undoTrim(attrs.id), await load());
+    const restoreTrims = async () => (await collabApi.restoreTrims(attrs.id), await load());
+    const pickedRange = () => {
+        const lines = [...s.picked].map((i) => s.d!.transcript[i]).filter(Boolean) as Array<Collab.Segment>;
+        return lines.length
+            ? { start: Math.min(...lines.map((x) => x.start)), end: Math.max(...lines.map((x) => x.end)) }
+            : null;
+    };
+    const openClip = async () => {
+        s.clipOpen = true;
+        s.clipError = "";
+        s.audience = null;
+        if (!s.channels.length) s.channels = (await collabApi.channels().catch(() => [])).filter((c) => c.kind != "meeting");
+        m.redraw();
+    };
+    const pickChannel = async (id: string) => {
+        s.channelId = id;
+        s.audience = null;
+        s.clipError = "";
+        if (!id) return;
+        try {
+            const a = await collabApi.clipAudience(attrs.id, id);
+            if (s.channelId == id) s.audience = a;
+        } catch (e: any) {
+            s.clipError = e?.message ?? "Couldn't check who can play it.";
+        }
+        m.redraw();
+    };
+    const postClip = async () => {
+        const range = pickedRange();
+        if (!range || !s.channelId || !s.audience) return;
+        s.posting = true;
+        s.clipError = "";
+        try {
+            await collabApi.createClip(attrs.id, { ...range, channelId: s.channelId, note: s.note });
+            $U.toast.open({ type: "success", message: `Clip posted in ${s.audience.channelName}` });
+            s.clipOpen = false;
+            s.picked = new Set();
+            s.note = "";
+        } catch (e: any) {
+            s.clipError = e?.message ?? "The clip wasn't posted.";
+        }
+        s.posting = false;
+        m.redraw();
+    };
     const load = async () => {
         try {
             s.d = await collabApi.recording(attrs.id);
@@ -896,8 +1051,22 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
             .map((x, i) => ({ x, i }))
             .filter(({ x }) => !words || x.text.toLowerCase().includes(words));
         const active = d.transcript.findIndex((x) => s.t >= x.start && s.t < x.end);
+        const range = pickedRange();
         return (
             <div data-transcript>
+                {range && (
+                    <div data-pick-bar>
+                        <span>
+                            {s.picked.size} line{s.picked.size == 1 ? "" : "s"} · {duration(range.start)}–{duration(range.end)}
+                        </span>
+                        <button type="button" data-primary data-share-clip onclick={openClip}>
+                            <i class="vp:i-[solar--scissors-square-linear]" /> Share clip
+                        </button>
+                        <button type="button" data-ghost onclick={() => (s.picked = new Set())}>
+                            Clear
+                        </button>
+                    </div>
+                )}
                 <label data-mail-search>
                     <i class="vp:i-[solar--magnifer-linear]" />
                     <input
@@ -918,6 +1087,15 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                                     i == active && !words && (dom as HTMLElement).scrollIntoView({ block: "nearest" })
                                 }
                             >
+                                <input
+                                    type="checkbox"
+                                    data-pick
+                                    aria-label={`Select the line at ${duration(x.start)} for a clip`}
+                                    checked={s.picked.has(i)}
+                                    onchange={(e: Event) =>
+                                        (e.target as HTMLInputElement).checked ? s.picked.add(i) : s.picked.delete(i)
+                                    }
+                                />
                                 <button type="button" onclick={() => seek(x.start)}>
                                     <time>{duration(x.start)}</time>
                                     <span>{x.text}</span>
@@ -926,6 +1104,145 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                         ))}
                     </ol>
                 )}
+            </div>
+        );
+    };
+
+    const trimPanel = (d: Collab.RecordingDetail) => (
+        <section data-trim-panel aria-label="Trim recording">
+            <header>
+                <b>Trim</b>
+                <small>
+                    The original recording is never changed. Trimmed parts are skipped when it plays and are left out of
+                    the transcript, search, Ask and the summary. You can undo.
+                </small>
+            </header>
+            <div data-trim-modes role="radiogroup" aria-label="What to trim">
+                {(
+                    [
+                        ["start", "Cut the start"],
+                        ["end", "Cut the end"],
+                        ["middle", "Cut a middle part"],
+                    ] as const
+                ).map(([k, label]) => (
+                    <label>
+                        <input type="radio" name="trim-mode" checked={s.trimMode == k} onchange={() => setMode(k)} />
+                        {label}
+                    </label>
+                ))}
+            </div>
+            <div data-trim-fields>
+                <label>
+                    From
+                    <input
+                        type="text"
+                        data-trim-from
+                        value={s.from}
+                        disabled={s.trimMode == "start"}
+                        oninput={(e: Event) => (s.from = (e.target as HTMLInputElement).value)}
+                    />
+                </label>
+                <button type="button" disabled={s.trimMode == "start"} onclick={() => (s.from = duration(now()))}>
+                    Use playhead
+                </button>
+                <label>
+                    To
+                    <input
+                        type="text"
+                        data-trim-to
+                        value={s.to}
+                        disabled={s.trimMode == "end"}
+                        oninput={(e: Event) => (s.to = (e.target as HTMLInputElement).value)}
+                    />
+                </label>
+                <button type="button" disabled={s.trimMode == "end"} onclick={() => (s.to = duration(now()))}>
+                    Use playhead
+                </button>
+                <button type="button" data-primary data-apply-trim onclick={applyTrim}>
+                    Trim out
+                </button>
+            </div>
+            {s.trimError && <p data-error role="alert">{s.trimError}</p>}
+            <div data-trim-list>
+                {(d.trims?.trims.length ?? 0) == 0 ? (
+                    <small>Nothing is trimmed.</small>
+                ) : (
+                    <ul>
+                        {d.trims!.trims.map((t) => (
+                            <li>
+                                Skipping {duration(t.start)} – {duration(t.end)}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <button type="button" data-undo-trim disabled={(d.trims?.trims.length ?? 0) == 0} onclick={undoTrim}>
+                    Undo last trim
+                </button>
+                <button type="button" data-restore-trim disabled={(d.trims?.trims.length ?? 0) == 0} onclick={restoreTrims}>
+                    Restore original
+                </button>
+            </div>
+        </section>
+    );
+
+    const clipDialog = (d: Collab.RecordingDetail) => {
+        const range = pickedRange();
+        const a = s.audience;
+        const names = (xs: Array<{ name: string }>) => (xs.length > 6 ? `${xs.slice(0, 6).map((x) => x.name).join(", ")} and ${xs.length - 6} more` : xs.map((x) => x.name).join(", "));
+        return (
+            <div data-clip-dialog role="dialog" aria-modal="true" aria-label="Share clip">
+                <div data-clip-card>
+                    <h3>Share clip</h3>
+                    <p>
+                        {duration(range?.start ?? 0)}–{duration(range?.end ?? 0)} of “{d.recording.title}”
+                    </p>
+                    <label>
+                        Channel
+                        <select
+                            data-clip-channel
+                            value={s.channelId}
+                            onchange={(e: Event) => pickChannel((e.target as HTMLSelectElement).value)}
+                        >
+                            <option value="">Choose a channel…</option>
+                            {s.channels.map((c) => (
+                                <option value={c.id} selected={c.id == s.channelId}>
+                                    {c.kind == "dm" ? c.name : `# ${c.name}`}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        Message (optional)
+                        <input type="text" value={s.note} oninput={(e: Event) => (s.note = (e.target as HTMLInputElement).value)} />
+                    </label>
+                    {a && (
+                        <div data-clip-audience aria-live="polite">
+                            <p>
+                                <b>Who can play it.</b> A clip never gives anyone access to the recording. The recording is{" "}
+                                {a.visibility == "company" ? "shared with the whole company" : "private (you and the people of its meeting)"}, so:
+                            </p>
+                            <p data-can>
+                                <i class="vp:i-[solar--check-circle-bold]" />{" "}
+                                {a.canPlay.length ? `Can play it: ${names(a.canPlay)}.` : "No one else in this conversation can play it yet."}
+                            </p>
+                            {a.cannotPlay.length > 0 && (
+                                <p data-cannot>
+                                    <i class="vp:i-[solar--lock-keyhole-minimalistic-bold]" /> Cannot play it (they will see “No access”): {names(a.cannotPlay)}.
+                                </p>
+                            )}
+                            {a.isPublic && <p><small>This channel is open to everyone in the company; only its current members are listed.</small></p>}
+                        </div>
+                    )}
+                    {s.clipError && <p data-error role="alert">{s.clipError}</p>}
+                    <div data-clip-actions>
+                        <button type="button" onclick={() => (s.clipOpen = false)}>
+                            Cancel
+                        </button>
+                        <button type="button" data-primary data-post-clip disabled={!a || s.posting || !range} onclick={postClip}>
+                            Post clip
+                        </button>
+                    </div>
+                </div>
             </div>
         );
     };
@@ -1030,7 +1347,10 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
     return {
         oninit: () => {
             load();
-            poll = window.setInterval(() => s.d && !["ready", "failed"].includes(s.d.recording.status) && load(), 4000);
+            poll = window.setInterval(
+                () => s.d && (!["ready", "failed"].includes(s.d.recording.status) || s.d.summaryPending) && load(),
+                4000,
+            );
         },
         onremove: () => clearInterval(poll),
         view: () => {
@@ -1219,12 +1539,15 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                                     r,
                                     chapters: d.notes?.chapters ?? [],
                                     comments: d.comments,
+                                    cuts: d.trims?.trims ?? [],
                                     onTime: (t: number) => (s.t = t),
                                     onReady: (api: PlayerApi) => {
                                         player = api;
                                         // a link from a work item: /collab/recordings?r=<id>&t=<second>
                                         const at = Number(new URLSearchParams(location.search).get("t"));
-                                        if (at > 0 && !s.jumped) ((s.jumped = true), api.seek(at, false));
+                                        // from a search hit (&play=1) the person asked for that moment: play it
+                                        const play = new URLSearchParams(location.search).get("play") == "1";
+                                        if (at >= 0 && !s.jumped && (at > 0 || play)) ((s.jumped = true), api.seek(at, play));
                                     },
                                     onWatched: (w: number) => !d.mine && collabApi.viewed(r.id, w),
                                 }),
@@ -1256,7 +1579,21 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                                 >
                                     <i class="vp:i-[solar--chat-square-linear]" /> {$L.l3432} {duration(s.t)}
                                 </button>
+                                {d.mine && (
+                                    <button
+                                        type="button"
+                                        data-open-trim
+                                        aria-expanded={s.trimOpen}
+                                        onclick={() => {
+                                            s.trimOpen = !s.trimOpen;
+                                            if (s.trimOpen) setMode(s.trimMode);
+                                        }}
+                                    >
+                                        <i class="vp:i-[solar--scissors-linear]" /> Trim
+                                    </button>
+                                )}
                             </div>
+                            {d.mine && s.trimOpen && trimPanel(d)}
                         </div>
                         <aside data-viewer-side>
                             <nav data-viewer-tabs>
@@ -1278,6 +1615,7 @@ const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
                             </div>
                         </aside>
                     </div>
+                    {s.clipOpen && clipDialog(d)}
                 </section>
             );
         },
@@ -1294,8 +1632,76 @@ export const CollabRecordings: m.ClosureComponent = () => {
         current: (m.route.param("r") as string) || "",
         filter: "",
         view: "all" as "all" | "mine" | "shared",
+        // search across every recording's titles, transcripts, notes and comments (press Enter)
+        found: null as Collab.RecordingSearch | null,
+        searching: false,
+        searchError: "",
     };
     let poll: number | undefined;
+    const runSearch = async () => {
+        const query = s.filter.trim();
+        if (query.length < 2) {
+            s.found = null;
+            return;
+        }
+        s.searching = true;
+        s.searchError = "";
+        try {
+            s.found = await collabApi.searchRecordings(query);
+        } catch (e: any) {
+            s.searchError = e?.message ?? "The search didn't work. Try again.";
+        }
+        s.searching = false;
+        m.redraw();
+    };
+    const WHERE = { title: "Title", transcript: "Transcript", notes: "Notes", comment: "Comment" } as const;
+    /** a matching line: open the recording at that second and play */
+    const openAt = (id: string, at?: number | null) => {
+        s.current = id;
+        history.pushState(null, "", `/collab/recordings?r=${id}${at != null ? `&t=${Math.floor(at)}&play=1` : ""}`);
+    };
+    const results = () => {
+        const f = s.found!;
+        return (
+            <div data-rec-results aria-live="polite">
+                <p data-results-head>
+                    {f.results.length == 0
+                        ? `No recording you can see matches “${f.query}”.`
+                        : `${f.results.length} recording${f.results.length == 1 ? "" : "s"} match “${f.query}”`}
+                    <button type="button" data-link onclick={() => ((s.found = null), (s.filter = ""))}>
+                        Clear search
+                    </button>
+                </p>
+                <ul>
+                    {f.results.map((r) => (
+                        <li key={r.id} data-result>
+                            <button type="button" data-result-title onclick={() => openAt(r.id)}>
+                                <b>{r.title}</b>
+                                <small>
+                                    {r.owner} · {shortDate(r.startedAt)} · {duration(r.durationSeconds)}
+                                </small>
+                            </button>
+                            <ul data-hits>
+                                {r.hits.map((h) => (
+                                    <li data-where={h.where}>
+                                        <em>{WHERE[h.where]}</em>
+                                        {h.at != null ? (
+                                            <button type="button" data-hit-time onclick={() => openAt(r.id, h.at)}>
+                                                {duration(h.at)}
+                                            </button>
+                                        ) : (
+                                            <span data-hit-time-none />
+                                        )}
+                                        <span data-hit-text>{h.text}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </li>
+                    ))}
+                </ul>
+            </div>
+        );
+    };
     const load = async () => {
         try {
             s.list = await collabApi.recordings();
@@ -1433,13 +1839,23 @@ export const CollabRecordings: m.ClosureComponent = () => {
                                 <i class="vp:i-[solar--magnifer-linear]" />
                                 <input
                                     type="search"
-                                    placeholder={$L.l3347}
+                                    placeholder="Search titles, transcripts, notes and comments (Enter)"
                                     value={s.filter}
-                                    oninput={(e: Event) => (s.filter = (e.target as HTMLInputElement).value)}
+                                    oninput={(e: Event) => {
+                                        s.filter = (e.target as HTMLInputElement).value;
+                                        if (!s.filter.trim()) s.found = null;
+                                    }}
+                                    onkeydown={(e: KeyboardEvent) => e.key == "Enter" && (e.preventDefault(), runSearch())}
+                                    aria-label="Search every recording (press Enter)"
                                 />
                             </label>
                         </nav>
-                        {s.list == null ? (
+                        {s.searchError && <p data-error role="alert">{s.searchError}</p>}
+                        {s.searching ? (
+                            <p data-collab-empty>Searching…</p>
+                        ) : s.found ? (
+                            results()
+                        ) : s.list == null ? (
                             <p data-collab-empty>{$L.l2811}</p>
                         ) : items.length == 0 ? (
                             <div data-rec-empty>

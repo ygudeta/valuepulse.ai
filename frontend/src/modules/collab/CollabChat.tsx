@@ -8,6 +8,7 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
+import { ClipCard } from "./CollabClip";
 import { LaterPanel, MoreActions, ScheduledPanel, SendLater, follow } from "./CollabFollowUps";
 import {
     ChannelMenu,
@@ -1231,6 +1232,7 @@ export const CollabChat: m.ClosureComponent = () => {
     };
 
     const linkChip = (msg: Collab.ChatMessage, l: Collab.Link) => {
+        if (l.kind == "clip") return m(ClipCard, { key: `clip${l.id}`, id: l.id });
         if (l.kind == "upload")
             return isImage(l) ? (
                 <a

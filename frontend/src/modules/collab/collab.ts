@@ -231,6 +231,40 @@ export namespace Collab {
         meeting?: { id: string; title: string } | null;
         comments: Array<Comment>;
         viewers: Array<{ name: string; at: string; watched: number }>;
+        trims?: TrimState;
+        summaryPending?: boolean;
+    };
+    export type TrimState = { trims: Array<{ id: number; start: number; end: number }>; canTrim: boolean };
+    export type RecordingSearch = {
+        query: string;
+        results: Array<{
+            id: string;
+            title: string;
+            startedAt: string;
+            durationSeconds: number;
+            owner?: string | null;
+            hits: Array<{ where: "title" | "transcript" | "notes" | "comment"; at?: number | null; text: string }>;
+        }>;
+    };
+    export type ClipAudience = {
+        canPlay: Array<{ id: number; name: string }>;
+        cannotPlay: Array<{ id: number; name: string }>;
+        visibility: string;
+        channelName: string;
+        isPublic: boolean;
+        kind: string;
+    };
+    export type Clip = {
+        id: string;
+        recordingId: string;
+        title: string;
+        start: number;
+        end: number;
+        durationSeconds: number;
+        hasCamera: boolean;
+        cuts: Array<{ start: number; end: number }>;
+        transcript: Array<Segment>;
+        sharedBy?: string | null;
     };
     export type Segment = { start: number; end: number; text: string };
 }
@@ -418,6 +452,17 @@ export const collabApi = {
     deleteMessage: (id: number) => q<Collab.ChatMessage>("DELETE", `/collab/chat/messages/${id}`),
     // recordings
     recordings: () => bg<Array<Collab.RecordingRow>>("/collab/recordings"),
+    searchRecordings: (query: string) => q<Collab.RecordingSearch>("GET", "/collab/recordings/search", { params: { q: query } }),
+    trims: (id: string) => q<Collab.TrimState>("GET", `/collab/recordings/${id}/trims`),
+    addTrim: (id: string, start: number, end: number) =>
+        q<Collab.TrimState>("POST", `/collab/recordings/${id}/trims`, { body: { start, end } }),
+    undoTrim: (id: string) => q<Collab.TrimState>("POST", `/collab/recordings/${id}/trims/undo`),
+    restoreTrims: (id: string) => q<Collab.TrimState>("POST", `/collab/recordings/${id}/trims/restore`),
+    clipAudience: (id: string, channelId: string) =>
+        q<Collab.ClipAudience>("GET", `/collab/recordings/${id}/clip-audience`, { params: { channelId } }),
+    createClip: (id: string, body: { start: number; end: number; channelId: string; note?: string }) =>
+        q<{ id: string; start: number; end: number }>("POST", `/collab/recordings/${id}/clips`, { body }),
+    clip: (id: string) => q<Collab.Clip>("GET", `/collab/clips/${id}`, { background: true }),
     recording: (id: string) => bg<Collab.RecordingDetail>(`/collab/recordings/${id}`),
     thumbUrl: (id: string) => `${root()}/collab/recordings/${id}/thumb`,
     cameraUrl: (id: string) => `${root()}/collab/recordings/${id}/camera`,

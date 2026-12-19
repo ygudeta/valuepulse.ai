@@ -275,6 +275,33 @@ public class CollabController : ControllerBase
     [HttpGet("recordings")]
     public Task<ActionResult> Recordings(CancellationToken ct) => Run(() => _rec.ListAsync(C, U, ct));
 
+    /// <summary>Search titles, transcripts, notes and comments of the recordings the caller may see.</summary>
+    [HttpGet("recordings/search")]
+    public Task<ActionResult> SearchRecordings([FromQuery] string? q, CancellationToken ct) => Run(() => _rec.SearchAsync(C, U, q, ct));
+
+    [HttpGet("recordings/{id:guid}/trims")]
+    public Task<ActionResult> Trims(Guid id, CancellationToken ct) => Run(() => _rec.TrimsAsync(C, U, id, ct));
+
+    [HttpPost("recordings/{id:guid}/trims")]
+    public Task<ActionResult> AddTrim(Guid id, [FromBody] CollabTrimInput p, CancellationToken ct) => Run(() => _rec.AddTrimAsync(C, U, id, p.Start, p.End, ct));
+
+    [HttpPost("recordings/{id:guid}/trims/undo")]
+    public Task<ActionResult> UndoTrim(Guid id, CancellationToken ct) => Run(() => _rec.UndoTrimAsync(C, U, id, ct));
+
+    [HttpPost("recordings/{id:guid}/trims/restore")]
+    public Task<ActionResult> RestoreTrims(Guid id, CancellationToken ct) => Run(() => _rec.RestoreTrimsAsync(C, U, id, ct));
+
+    /// <summary>Who in a conversation can and cannot play a clip of this recording (shown before posting).</summary>
+    [HttpGet("recordings/{id:guid}/clip-audience")]
+    public Task<ActionResult> ClipAudience(Guid id, [FromQuery] Guid channelId, CancellationToken ct) => Run(() => _rec.ClipAudienceAsync(C, U, id, channelId, ct));
+
+    [HttpPost("recordings/{id:guid}/clips")]
+    public Task<ActionResult> CreateClip(Guid id, [FromBody] CollabClipInput p, CancellationToken ct) => Run(() => _rec.CreateClipAsync(C, U, id, p.Start, p.End, p.ChannelId, p.Note, ct));
+
+    /// <summary>A clip's range, title and transcript, only for people who may see its recording.</summary>
+    [HttpGet("clips/{id:guid}")]
+    public Task<ActionResult> Clip(Guid id, CancellationToken ct) => Run(() => _rec.GetClipAsync(C, U, id, ct));
+
     [HttpGet("recordings/{id:guid}")]
     public Task<ActionResult> Recording(Guid id, CancellationToken ct) => Run(() => _rec.GetAsync(C, U, id, ct));
 
@@ -363,6 +390,8 @@ public sealed class CollabNotesSettings { public bool AutoNotes { get; set; } pu
 public sealed class CollabCommentInput { public double At { get; set; } public string? Body { get; set; } public string? Emoji { get; set; } }
 public sealed class CollabViewInput { public double Watched { get; set; } }
 public sealed class CollabRecordingUpdate { public string? Title { get; set; } public string? Visibility { get; set; } }
+public sealed class CollabTrimInput { public double Start { get; set; } public double End { get; set; } }
+public sealed class CollabClipInput { public double Start { get; set; } public double End { get; set; } public Guid ChannelId { get; set; } public string? Note { get; set; } }
 public sealed class CollabAskInput { public string Question { get; set; } = ""; }
 
 /// <summary>The CollabIQ Companion (browser extension) signs in with a personal key, not the app's session cookie.</summary>

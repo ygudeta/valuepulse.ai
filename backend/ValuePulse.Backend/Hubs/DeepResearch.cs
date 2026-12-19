@@ -230,7 +230,7 @@ public static class DeepResearchRules
         }
     }
 
-    private static bool TryParse(string value, out double number, out double tolerance, out bool percent)
+    internal static bool TryParse(string value, out double number, out double tolerance, out bool percent)
     {
         number = 0; tolerance = 0; percent = false;
         var m = System.Text.RegularExpressions.Regex.Match(value ?? "", @"(-?)\$?\s*(-?)(\d[\d,]*(?:\.(\d+))?)\s*([KMBkmb]|bn)?\s*(%)?");

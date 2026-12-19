@@ -6,6 +6,7 @@ import { DialogControls } from "@elements/DialogControls";
 import { FormSchedule } from "@elements/FormSchedule";
 import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { summarizeSchedules, type StoredSchedule } from "@core/schedule";
+import { viewsApi, type SavedView } from "./BIBoardViews";
 
 /**
  * A dashboard's email subscriptions and KPI alerts (Tableau "Subscribe" and "data-driven alerts"). Anyone who can
@@ -32,6 +33,8 @@ export type Subscription = {
     message?: string | null;
     /** the dashboard deck attached: pdf (PowerPoint when no PDF renderer) | pptx | none */
     attach?: "pdf" | "pptx" | "none";
+    /** the creator's saved view whose filters the deck uses (none: the board's default state) */
+    viewId?: string | null;
     createdById?: number;
     createdBy?: string;
     nextAt?: string | null;
@@ -51,6 +54,7 @@ export type Alert = {
     mode: "change" | "always";
     notify: Array<number>;
     notifyGroups?: Array<string>;
+    viewId?: string | null;
     createdById?: number;
     createdBy?: string;
     lastRunAt?: string | null;
@@ -225,6 +229,8 @@ export const BIBoardDeliveries: m.ClosureComponent<
         runs: Array<Run> = [],
         people: Array<Person> = [],
         groups: Array<Group> = [],
+        /** the signed-in person's own saved views of this board (the picker offers only these) */
+        views: Array<SavedView> = [],
         loading = true,
         busy = "",
         error = "",
@@ -362,6 +368,11 @@ export const BIBoardDeliveries: m.ClosureComponent<
         })
         .catch(() => undefined)
         .finally(m.redraw);
+    viewsApi
+        .list(board)
+        .then((v) => (views = v))
+        .catch(() => undefined)
+        .finally(m.redraw);
     load();
     if (attrs.widgetId) {
         alert = newAlert(attrs.widgetId);
@@ -391,6 +402,23 @@ export const BIBoardDeliveries: m.ClosureComponent<
                     {r.skipped?.length > 0 && <small>{$L.l5377.replace("%who%", r.skipped.join(", "))}</small>}
                 </li>
             ));
+
+    /** "Saved view": the person's own views; none chosen = the board's default state */
+    const viewPicker = (item: { viewId?: string | null }) => (
+        <label data-wide data-view-picker>
+            <span>{$L.l14426}</span>
+            <select
+                class="vp:select vp:select-sm"
+                value={item.viewId ?? ""}
+                onchange={(e: Event) => (item.viewId = (e.target as HTMLSelectElement).value || null)}
+            >
+                <option value="">{$L.l14427}</option>
+                {views.map((v) => (
+                    <option value={v.id}>{v.name}</option>
+                ))}
+            </select>
+        </label>
+    );
 
     const subEditor = (s: Subscription) => (
         <form
@@ -423,6 +451,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                     <option value="none">{$L.l5437}</option>
                 </select>
             </label>
+            {viewPicker(s)}
             <label data-wide>
                 <span>{$L.l5384}</span>
                 <textarea
@@ -532,6 +561,7 @@ export const BIBoardDeliveries: m.ClosureComponent<
                         onChange: (ids, g) => ((a.notify = ids), (a.notifyGroups = g)),
                     })}
                 </div>
+                {viewPicker(a)}
                 <p data-wide data-summary>
                     {$L.l5396
                         .replace("%kpi%", a.widgetName ?? "")

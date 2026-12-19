@@ -1,5 +1,4 @@
 import m from "mithril";
-import * as Marked from "marked";
 import * as htmlToImage from "html-to-image";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -8,7 +7,7 @@ import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { emphasize } from "@modules/aichats/AnswerContext";
 import PptxGenJS from "pptxgenjs";
 import { WorkIq } from "@modules/workiq/workiq";
-import { stripTags } from "@core/html";
+import { stripTags, safeHtml, literalMarkup, modelMarkdown } from "@core/html";
 
 
 /** Slides are laid out at a fixed 16:9 size and scaled to fit, so the screen and the PDF look the same. */
@@ -25,7 +24,8 @@ type Slide =
     | { kind: "text"; title: string; html: string }
     | { kind: "list"; title: string; items: Array<string> };
 
-const md = (text: string) => Marked.parse(text, { async: false }) as string;
+/** slide text is model text: its formatting renders, markup it quotes (warehouse values) shows as text */
+const md = (text: string) => modelMarkdown(text);
 /** "[3] Most impacted routes" → { step: "3", title: "Most impacted routes" } */
 const stepTitle = (title?: string) => {
     const s = /^\[(\d+)\]\s*(.*)$/.exec(title ?? "");
@@ -55,10 +55,13 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
         date = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
         coverOf = (title: string, html: string): Slide => {
             // the report's key-figure tiles go in their own row on the cover
-            const tiles = /<ul data-key-figures>[\s\S]*?<\/ul>/.exec(html)?.[0];
+            // (the on-screen "Evidence: step N" links are for the chat, not the deck)
+            const rawTiles = /<ul data-key-figures>[\s\S]*?<\/ul>/.exec(html)?.[0],
+                tiles = rawTiles?.replace(/<a [^>]*data-figure-step[^>]*>[\s\S]*?<\/a>/g, "");
             // a cover holds the headline, not the whole summary: a long summary keeps its first paragraph (the rest is on the findings slides)
-            let answer = tiles ? html.replace(tiles, "") : html;
-            const box = document.createElement("div");
+            let answer = rawTiles ? html.replace(rawTiles, "") : html;
+            // parsed inside a <template>: no pictures load and no handlers run
+            const box = document.createElement("template").content.appendChild(document.createElement("div"));
             box.innerHTML = answer;
             if ((box.textContent ?? "").length > 420) {
                 const first = Array.from(box.children).find((e) => (e.textContent ?? "").trim());
@@ -103,7 +106,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
             }
             // a quick answer: its summary is the cover, under the answer's title
             if (!slides.length && meta.title && !/^#{2,3}\s/.test(text.trim())) {
-                slides.push(coverOf(meta.title, c.type == "html" ? text : md(text)));
+                slides.push(coverOf(meta.title, c.type == "html" ? literalMarkup(text) : md(text)));
                 continue;
             }
             // "### Heading" blocks: a finding, with the visual that follows it
@@ -114,7 +117,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
                     body = head ? head[2].trim() : block.trim(),
                     next = chunks[i + 1] as any,
                     isLast = bi == blocks.length - 1;
-                if (/^(cross-checks|caveats)$/i.test(title)) {
+                if (/^(cross-checks|caveats|where sources disagree|what could not be checked)$/i.test(title)) {
                     // cross-checks and caveats share one slide of cards
                     const last = slides[slides.length - 1],
                         group = { title, items: checksOf(body) };
@@ -136,7 +139,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
                 .filter((d: any) => !/data-filter-chip/.test(d?.html ?? ""))
                 .map((d: any) => {
                     if (c.type != "cards") return d?.html;
-                    const div = document.createElement("div");
+                    const div = document.createElement("template").content.appendChild(document.createElement("div"));
                     div.innerHTML = String(d?.html ?? "").replace(/<span data-step-kind[^>]*>.*?<\/span>/, "");
                     const t = div.querySelector("b")?.textContent?.trim(),
                         q = div.querySelector("p")?.textContent?.trim() ?? d?.action?.prompt;
@@ -564,9 +567,9 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                             <h1 oncreate={fitText} onupdate={fitText}>
                                                 {slide.title}
                                             </h1>
-                                            {slide.figures && <div data-slide-figures>{m.trust(slide.figures)}</div>}
+                                            {slide.figures && <div data-slide-figures>{m.trust(safeHtml(slide.figures))}</div>}
                                             <div data-slide-answer oncreate={fitText} onupdate={fitText}>
-                                                {m.trust(slide.answer)}
+                                                {m.trust(safeHtml(slide.answer))}
                                             </div>
                                             <footer>
                                                 {slide.question && (
@@ -588,7 +591,7 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                             </small>
                                             {slide.lead ? (
                                                 <h2 data-slide-lead oncreate={fitText} onupdate={fitText}>
-                                                    {m.trust(slide.lead)}
+                                                    {m.trust(safeHtml(slide.lead))}
                                                 </h2>
                                             ) : (
                                                 <h2>{slide.title}</h2>
@@ -596,7 +599,7 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                             <div data-slide-body data-has-text={slide.html && slide.visual ? "on" : undefined}>
                                                 {slide.html && (
                                                     <div data-slide-text oncreate={fitText} onupdate={fitText}>
-                                                        {m.trust(slide.html)}
+                                                        {m.trust(safeHtml(slide.html))}
                                                     </div>
                                                 )}
                                                 {slide.visual && (
@@ -623,7 +626,7 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                                                                   : "vp:i-[hugeicons--information-circle]"
                                                                         }
                                                                     />
-                                                                    <div>{m.trust(item.text)}</div>
+                                                                    <div>{m.trust(safeHtml(item.text))}</div>
                                                                 </li>
                                                             ))}
                                                         </ul>
@@ -635,7 +638,7 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                         <>
                                             <h2>{slide.title}</h2>
                                             <div data-slide-text data-wide oncreate={fitText} onupdate={fitText}>
-                                                {m.trust(slide.html)}
+                                                {m.trust(safeHtml(slide.html))}
                                             </div>
                                         </>
                                     ) : (
@@ -643,7 +646,7 @@ export const ResearchSlides: m.ClosureComponent<ResearchSlides> = ({ attrs }) =>
                                             <h2>{slide.title}</h2>
                                             <ol data-slide-list>
                                                 {slide.items.map((item) => (
-                                                    <li>{m.trust(item)}</li>
+                                                    <li>{m.trust(safeHtml(item))}</li>
                                                 ))}
                                             </ol>
                                         </>

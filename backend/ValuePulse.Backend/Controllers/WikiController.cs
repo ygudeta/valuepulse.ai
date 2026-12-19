@@ -15,8 +15,13 @@ public sealed class WikiSavePayload
     public string? Summary { get; set; } public DateTime? ReviewBy { get; set; } public bool ClearReview { get; set; }
 }
 public sealed class WikiDraftPayload { public string? Title { get; set; } public string? Html { get; set; } public string? Settings { get; set; } public int? BaseVersion { get; set; } }
+public sealed class WikiSuggestPayload { public string? Html { get; set; } public string? Note { get; set; } public int? BaseVersion { get; set; } }
+public sealed class WikiAcceptPayload { public string? Verified { get; set; } }
 public sealed class WikiPublishPayload { public Dictionary<string, string>? Resolutions { get; set; } }
 public sealed class WikiMovePayload { public long? ParentId { get; set; } public int Position { get; set; } }
+public sealed class WikiTemplatePayload { public string? Name { get; set; } public string? Description { get; set; } }
+public sealed class WikiPinPayload { public bool On { get; set; } = true; }
+public sealed class WikiRelocatePayload { public long TargetSpaceId { get; set; } public long? ParentId { get; set; } public bool Copy { get; set; } public bool WithChildren { get; set; } public bool Confirm { get; set; } }
 public sealed class WikiVerifyPayload { public bool On { get; set; } = true; }
 public sealed class WikiCommentTextPayload { public string Text { get; set; } = ""; }
 public sealed class WikiResolvePayload { public bool Resolved { get; set; } = true; }
@@ -109,10 +114,51 @@ public class WikiController : ControllerBase
         return await _links.SourcesAsync(_user.CompanyId, User, "wiki_page", id.ToString(), ct);
     });
     [HttpPut("pages/{id:long}/move")] public Task<ActionResult> Move(long id, [FromBody] WikiMovePayload p, CancellationToken ct) => Run(() => _svc.MoveAsync(_user.CompanyId, _user.UserId, Admin, id, p.ParentId, p.Position, ct));
+
+    // ---- organisation: space home, pins, own templates, search in a space, move and copy between spaces, export ----
+    [HttpGet("spaces/{id:long}/home")] public Task<ActionResult> Home(long id, CancellationToken ct) => Run(() => _svc.HomeAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
+    [HttpGet("spaces/{id:long}/search")] public Task<ActionResult> SearchSpace(long id, [FromQuery] string? q, CancellationToken ct) => Run(() => _svc.SearchInSpaceAsync(_user.CompanyId, _user.UserId, Admin, id, q, ct));
+    [HttpGet("spaces/{id:long}/templates")] public Task<ActionResult> Templates(long id, CancellationToken ct) => Run(() => _svc.TemplatesAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
+    [HttpDelete("spaces/{id:long}/templates/{tid:long}")] public Task<ActionResult> DeleteTemplate(long id, long tid, CancellationToken ct) => Run(async () => { await _svc.DeleteTemplateAsync(_user.CompanyId, _user.UserId, Admin, id, tid, ct); return new { deleted = true }; });
+    [HttpPost("pages/{id:long}/template")] public Task<ActionResult> SaveTemplate(long id, [FromBody] WikiTemplatePayload p, CancellationToken ct) => Run(() => _svc.SaveTemplateAsync(_user.CompanyId, _user.UserId, Admin, id, p.Name, p.Description, ct));
+    [HttpPut("pages/{id:long}/pin")] public Task<ActionResult> Pin(long id, [FromBody] WikiPinPayload p, CancellationToken ct) => Run(() => _svc.PinAsync(_user.CompanyId, _user.UserId, Admin, id, p.On, ct));
+    [HttpPost("pages/{id:long}/move-preview")] public Task<ActionResult> MovePreview(long id, [FromBody] WikiRelocatePayload p, CancellationToken ct) => Run(() => _svc.PreviewAsync(_user.CompanyId, _user.UserId, Admin, id, p.TargetSpaceId, p.ParentId, p.Copy, p.WithChildren, ct));
+    [HttpPost("pages/{id:long}/move-to")] public Task<ActionResult> MoveTo(long id, [FromBody] WikiRelocatePayload p, CancellationToken ct) => Run(() => _svc.MoveToSpaceAsync(_user.CompanyId, _user.UserId, Admin, id, p.TargetSpaceId, p.ParentId, p.Confirm, ct));
+    [HttpPost("pages/{id:long}/copy")] public Task<ActionResult> CopyTo(long id, [FromBody] WikiRelocatePayload p, CancellationToken ct) => Run(async () =>
+    {
+        var r = await _svc.CopyToSpaceAsync(_user.CompanyId, _user.UserId, Admin, id, p.TargetSpaceId, p.ParentId, p.WithChildren, p.Confirm, ct);
+        foreach (var (pid, html) in r.Created) await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, pid, html, ct);
+        return r;
+    });
+    [HttpGet("pages/{id:long}/export")]
+    public async Task<ActionResult> Export(long id, [FromQuery] string? format, [FromQuery] bool subtree = false, CancellationToken ct = default)
+    {
+        try
+        {
+            var f = await _svc.ExportAsync(_user.CompanyId, _user.UserId, Admin, id, format, subtree, WikiService.RunnerFor(HttpContext.RequestServices, User, _user.CompanyId, ct), ct);
+            Response.Headers["X-Wiki-Export-Pages"] = f.Pages.ToString();
+            Response.Headers["X-Wiki-Export-Omitted"] = f.Omitted.ToString();
+            return File(f.Bytes, f.ContentType, f.FileName);
+        }
+        catch (WorkIqException ex) { return StatusCode(ex.Status, new { message = ex.Message }); }
+    }
     [HttpPut("pages/{id:long}/verify")] public Task<ActionResult> Verify(long id, [FromBody] WikiVerifyPayload p, CancellationToken ct) => Run(() => _svc.VerifyAsync(_user.CompanyId, _user.UserId, Admin, id, p.On, ct));
     [HttpDelete("pages/{id:long}")] public Task<ActionResult> Delete(long id, CancellationToken ct) => Run(async () => { await _svc.DeletePageAsync(_user.CompanyId, _user.UserId, Admin, id, ct); await _links.ForgetTargetAsync(_user.CompanyId, "wiki_page", id.ToString(), ct); return new { deleted = true }; });
     [HttpGet("pages/{id:long}/versions")] public Task<ActionResult> Versions(long id, CancellationToken ct) => Run(() => _svc.VersionsAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
     [HttpPost("pages/{id:long}/versions/{v:int}/restore")] public Task<ActionResult> Restore(long id, int v, CancellationToken ct) => Run(() => _svc.RestoreAsync(_user.CompanyId, _user.UserId, Admin, id, v, ct));
+
+    // ---- suggestions (anyone who can read may suggest; only editors and owners decide) and comparing two versions ----
+    [HttpPost("pages/{id:long}/suggestions")] public Task<ActionResult> Suggest(long id, [FromBody] WikiSuggestPayload p, CancellationToken ct) => Run(() => _svc.SuggestAsync(_user.CompanyId, _user.UserId, Admin, id, p.Html, p.Note, p.BaseVersion, ct));
+    [HttpGet("pages/{id:long}/suggestions")] public Task<ActionResult> Suggestions(long id, CancellationToken ct) => Run(() => _svc.SuggestionsAsync(_user.CompanyId, _user.UserId, Admin, id, ct));
+    [HttpPost("pages/{id:long}/suggestions/{sid:guid}/changes/{cid:long}/accept")] public Task<ActionResult> AcceptChange(long id, Guid sid, long cid, [FromBody] WikiAcceptPayload? p, CancellationToken ct) => Run(async () =>
+    {
+        var r = await _svc.AcceptChangeAsync(_user.CompanyId, _user.UserId, Admin, id, sid, cid, p?.Verified, ct);
+        var page = await _svc.GetPageAsync(_user.CompanyId, _user.UserId, Admin, id, ct);
+        await _links.SyncWikiLinksAsync(_user.CompanyId, _user.UserId, page.Id, page.ContentHtml, ct);
+        return new { suggestion = r, page };
+    });
+    [HttpPost("pages/{id:long}/suggestions/{sid:guid}/changes/{cid:long}/reject")] public Task<ActionResult> RejectChange(long id, Guid sid, long cid, CancellationToken ct) => Run(() => _svc.RejectChangeAsync(_user.CompanyId, _user.UserId, Admin, id, sid, cid, ct));
+    [HttpGet("pages/{id:long}/compare")] public Task<ActionResult> Compare(long id, [FromQuery] int from, [FromQuery] int to, CancellationToken ct) => Run(() => _svc.CompareAsync(_user.CompanyId, _user.UserId, Admin, id, from, to, ct));
 
     // ---- comments, following and notifications (reading the page's space is the one gate) ----
     [HttpGet("pages/{id:long}/comments")] public Task<ActionResult> Comments(long id, CancellationToken ct) => Run(() => _comments.ListAsync(_user.CompanyId, _user.UserId, Admin, id, ct));

@@ -26,14 +26,15 @@ const kindOf = (html: string): Kind => {
             : "drill";
 };
 const parts = (html: string) => {
-    const div = document.createElement("div");
+    // a <template> parses inertly: no pictures load and no handlers run
+    const div = document.createElement("template").content.appendChild(document.createElement("div"));
     div.innerHTML = html.replace(/<span data-step-kind[^>]*>.*?<\/span>/, "");
     const title = div.querySelector("b")?.textContent?.trim() ?? "",
         text = div.querySelector("p")?.textContent?.trim() ?? (div.textContent ?? "").replace(title, "").trim();
     return { title, text };
 };
 const plain = (html: string) => {
-    const div = document.createElement("div");
+    const div = document.createElement("template").content.appendChild(document.createElement("div"));
     div.innerHTML = html;
     return (div.textContent ?? "").trim();
 };

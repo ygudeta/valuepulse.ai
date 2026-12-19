@@ -1,7 +1,7 @@
 import m from "mithril";
+import { safeHtml, modelHtml, modelMarkdown } from "@core/html";
 import { WorkFileCard, parseDoc } from "@modules/home/WorkPreview";
 import { VizSnapshot } from "@elements/DataGrid/VizSnapshot";
-import * as Marked from "marked";
 import { KpiCompare, KpiEmptyNote, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -21,9 +21,10 @@ import {
     highlightFigures,
     emphasize,
 } from "@modules/aichats/AnswerContext";
-import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn, plainText } from "@modules/aichats/TraceableNumber";
+import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
+import { ChunkResearchPlan, wireFigureEvidence } from "@modules/aichats/ResearchPlan";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { QualityInsights } from "@modules/repositories/QualityInsights";
 
@@ -113,7 +114,7 @@ const fixTextResponse = (text?: string) =>
                         onupdate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
                         onremove={({ dom }) => traceTextFigures(dom as HTMLElement, undefined)}
                     >
-                        {m.trust(highlightFigures(fixTextResponse(data)))}
+                        {m.trust(safeHtml(highlightFigures(fixTextResponse(data))))}
                     </div>
                 </li>
             );
@@ -136,7 +137,7 @@ const fixTextResponse = (text?: string) =>
                         onupdate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
                         onremove={({ dom }) => traceTextFigures(dom as HTMLElement, undefined)}
                     >
-                        {m.trust(emphasize(Marked.parse(fixTextResponse(data), { async: false }) as string))}
+                        {m.trust(safeHtml(emphasize(modelMarkdown(fixTextResponse(data)))))}
                     </div>
                 </li>
             );
@@ -248,10 +249,10 @@ const fixTextResponse = (text?: string) =>
                                     >
                                         {isNavigation && <i class={$A.icons.ui.external} />}
                                         {symbol && <i class={symbol} />}
-                                        <span>{m.trust(truncate ? $U.text.ellipsis(html, 32) : html)}</span>
+                                        <span>{m.trust(modelHtml(truncate ? $U.text.ellipsis(html, 32) : html))}</span>
                                     </button>
                                 ),
-                                content: action.prompt || <div>{m.trust(html)}</div>,
+                                content: action.prompt || <div>{m.trust(modelHtml(html))}</div>,
                             });
                         })}
                     </div>
@@ -288,7 +289,7 @@ const fixTextResponse = (text?: string) =>
                                 <thead>
                                     <tr>
                                         {data.columns.map((column) => (
-                                            <th>{m.trust(column)}</th>
+                                            <th>{String(column ?? "")}</th>
                                         ))}
                                     </tr>
                                 </thead>
@@ -296,12 +297,14 @@ const fixTextResponse = (text?: string) =>
                                     {data.rows.map((row) => (
                                         <tr>
                                             {row.map((cell, at) => {
-                                                const text = plainText(String(cell ?? "")).trim();
+                                                // warehouse values are data: always text nodes, never markup
+                                                const raw = String(cell ?? ""),
+                                                    text = raw.trim();
                                                 return (
                                                     <td>
                                                         {measure[at] && /^[-+$€£]?[\d.,]+\s?(%|[KMB])?$/.test(text)
-                                                            ? m(TraceableNumber, { provenance: traced!, text }, m.trust(cell))
-                                                            : m.trust(cell)}
+                                                            ? m(TraceableNumber, { provenance: traced!, text }, raw)
+                                                            : raw}
                                                     </td>
                                                 );
                                             })}
@@ -377,7 +380,7 @@ const fixTextResponse = (text?: string) =>
                                 {symbol && (
                                     <div data-icon-header>{m(EntityAvatar, { symbol, color, border: true })}</div>
                                 )}
-                                <div>{m.trust(html)}</div>
+                                <div>{m.trust(modelHtml(html))}</div>
                                 <i data-icon-footer class={$A.icons.ui.arrowRight} />
                             </button>
                         ))}
@@ -419,9 +422,11 @@ const fixTextResponse = (text?: string) =>
                                     {isDecimal && <b>{`${index + 1}.`}</b>}
                                     <div data-chunk-list-item>
                                         {m.trust(
-                                            isNavigation
-                                                ? `<a data-chunk-list-navigate target="_blank" href="${action.value || "#"}">${html} <i class="${$A.icons.ui.external}"/></a>`
-                                                : html,
+                                            modelHtml(
+                                                isNavigation
+                                                    ? `<a data-chunk-list-navigate target="_blank" href="${String(action.value || "#").replace(/"/g, "&quot;")}">${html} <i class="${$A.icons.ui.external}"></i></a>`
+                                                    : html,
+                                            ),
                                         )}
                                         {!!chunks?.length &&
                                             m(ResponseChunks, {
@@ -920,6 +925,9 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                 // a question about work: the cards are read now, as whoever is looking
                 if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data, action })}</li>;
                 switch (chunk.type) {
+                    case "research_plan":
+                        wireFigureEvidence();
+                        return m(ChunkResearchPlan, { chunk, action });
                     case "investigation":
                         return m(ChunkInvestigation, { chunk, action });
                     case "introduction":

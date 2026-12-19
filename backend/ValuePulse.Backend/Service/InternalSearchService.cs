@@ -44,7 +44,8 @@ namespace ValuePulse.Backend.API.Service
         }
 
         /// <summary>WorkIQ files appear only for people who can open them (userId null: none appear).</summary>
-        public async Task<List<UniversalSearchDocument>> ExecuteInternalSearchAsync(RouterDecision decision, long companyId, long? userId = null, int passagesPerFile = 1)
+        /// <param name="maxResults">how many hits to return (default 10); a larger number also widens the vector over-fetch</param>
+        public async Task<List<UniversalSearchDocument>> ExecuteInternalSearchAsync(RouterDecision decision, long companyId, long? userId = null, int passagesPerFile = 1, int maxResults = 10)
         {
             try
             {
@@ -114,7 +115,7 @@ namespace ValuePulse.Backend.API.Service
                     CollectionName,
                     embedding.ToArray(),
                     effectiveFilter,
-                    limit: (ulong)(passagesPerFile > 1 ? 30 : 20) // over-fetch: removed tables are dropped below
+                    limit: (ulong)Math.Max(passagesPerFile > 1 ? 30 : 20, maxResults + 20) // over-fetch: removed tables are dropped below
                 );
 
                 var documents = await WithoutRemovedTablesAsync(points.Select(MapPointToDocument).ToList());
@@ -124,7 +125,7 @@ namespace ValuePulse.Backend.API.Service
                 // 5. IN-MEMORY RERANKING
                 documents = RerankResults(documents, decision);
 
-                return documents.Take(10).ToList();
+                return documents.Take(Math.Max(1, maxResults)).ToList();
             }
             catch (Exception ex)
             {

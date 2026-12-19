@@ -409,6 +409,12 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.ICatalogTargets, ValuePulse.Backend.API.Services.Catalog.ArangoCatalogTargets>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.ISourceCatalogReaderFactory>(sp =>
+                new ValuePulse.Backend.API.Services.Catalog.DevFixtureSourceCatalogReaderFactory(
+                    new ValuePulse.Backend.API.Services.Catalog.LiveSourceCatalogReaderFactory(),
+                    sp.GetRequiredService<IHostEnvironment>().IsDevelopment() ? Environment.GetEnvironmentVariable("VP_SOURCE_CATALOG_FIXTURE") : null));
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.SourceCatalogSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();
@@ -556,6 +562,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.Dashboard.DashboardBusinessContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Hubs.DeepResearchStore>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.DeepResearchAccess>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.VerifiedAnswerService>();
             // scheduled PulseIQ questions that send their answer (one Hangfire recurring job per task)
@@ -727,6 +735,7 @@ namespace ValuePulse.Backend
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Agents.AgentScheduleWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AgentContentService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.AgentToolService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.CollabAgentService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabAgentWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Collab.IAgentMemory, ValuePulse.Backend.API.Services.Collab.CeremonyAgentMemory>();

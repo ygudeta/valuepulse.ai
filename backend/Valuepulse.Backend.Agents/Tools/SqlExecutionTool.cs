@@ -63,7 +63,7 @@ namespace Valuepulse.Backend.Agents.Tools
             // Execute via Repository
             // NOTE: Requires Repositories to capture exceptions and return QueryModel with Success=false
             var readOnly = parameters.TryGetValue(ReadOnlyParam, out var ro) && ro is true;
-            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, CancellationToken.None, readOnly);
+            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, context.Cancellation, readOnly);
 
             //  Fail Early Logic ---
             if (queryModel.Success == false)

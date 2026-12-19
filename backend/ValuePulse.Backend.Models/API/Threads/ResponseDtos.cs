@@ -38,6 +38,7 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
     [JsonDerivedType(typeof(FormatDocumentDto), "document")]
     [JsonDerivedType(typeof(FormatWorkDto), "work")]
     [JsonDerivedType(typeof(FormatInvestigationDto), "investigation")]
+    [JsonDerivedType(typeof(FormatResearchPlanDto), "research_plan")]
     public abstract class FormatCompoundBaseDto
     {
         [JsonPropertyName("id")]
@@ -843,5 +844,19 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
 
         [JsonPropertyName("data")]
         public ValuePulse.Backend.Models.API.Semantic.InvestigationResult Data { get; set; } = new();
+    }
+
+    /// <summary>
+    /// Deep research: the plan to review (steps with their sources, editable, nothing run yet), or, once a report is
+    /// written, the save-to-WorkIQ control. Data is the plan state (id, steps, phase).
+    /// </summary>
+    public class FormatResearchPlanDto : FormatCompoundBaseDto
+    {
+        /// <summary>plan | saved</summary>
+        [JsonPropertyName("mode")]
+        public string Mode { get; set; } = "plan";
+
+        [JsonPropertyName("data")]
+        public object? Data { get; set; }
     }
 }

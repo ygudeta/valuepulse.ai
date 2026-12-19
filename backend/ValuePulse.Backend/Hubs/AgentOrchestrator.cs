@@ -22,6 +22,8 @@ using ValuePulse.Backend.Models.Graph;
 using ValuePulse.Backend.Repository.Graph;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using ValuePulse.Backend.API.Services.Auth;
+using ValuePulse.Backend.API.Services.Catalog;
+using Microsoft.Extensions.DependencyInjection;
 
 public class AgentOrchestrator
 {
@@ -188,6 +190,18 @@ public class AgentOrchestrator
                 result = await _research.RunAsync(context);
                 if (result.Success && result.Output != null)
                     await PersistThreadAsync(context, result);
+                return await FinalizeOutput(result, context);
+            }
+
+            // 0b. A question about a table's catalog details (description, tags, owner) is answered from what the catalog
+            // sync stored, marked "From source", under the caller's read check: no routing model, no SQL engine.
+            var sourceDetails = await SourceDetailsAnswerAsync(context);
+            if (sourceDetails != null)
+            {
+                Mark("path_source_details", 1);
+                context.IntentInfo = new IntentAgentResponse { Intent = Intent.SchemaExploration, Confidence = 1, Reasoning = "Catalog details of a table, from the source" };
+                result = CertifiedUnchecked(context, sourceDetails);
+                if (result.Success && result.Output != null) await PersistThreadAsync(context, result);
                 return await FinalizeOutput(result, context);
             }
 
@@ -681,6 +695,40 @@ public class AgentOrchestrator
             .WithSuggestions(o.Questions.Select(q => new SuggestedAction { DisplayText = q, Payload = q }), "Try asking")
             .Build();
         return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+    }
+
+    /// <summary>
+    /// "What is the description / what are the tags / who owns table X?" about a table in this chat's scope: the synced
+    /// catalog details (SourceDetailsAnswer), read with the asker's existing permission: the chat's data product
+    /// (productDetailsRead) or the table itself (repositoryDetailsRead, the asset page's rule). Null when the question
+    /// isn't one, nothing is synced for the table, or the asker isn't known (the usual route answers then).
+    /// </summary>
+    private async Task<OrchestrationResult?> SourceDetailsAnswerAsync(OrchestrationContext context)
+    {
+        if (SourceDetailsAnswer.Asks(context.Message) == SourceDetailsAnswer.Wants.None) return null;
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var sp = scope.ServiceProvider;
+            var user = CurrentUserContext.HubUser.Value ?? sp.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext?.User;
+            if (user?.Identity?.IsAuthenticated != true) return null;
+            if (!long.TryParse(user.FindFirst("company_id")?.Value, out var companyId) || companyId <= 0) return null;
+            if (context.TenantId > 0 && context.TenantId != companyId) return null;
+            var access = sp.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
+            var tables = sp.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
+            var productId = ProductOf(context);
+            var answer = await SourceDetailsAnswer.TryAnswerAsync(sp.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>(), companyId,
+                context.Message, context.ScopedMetadata, SourceDetailsAnswer.ReadCheck(access, tables, productId, user));
+            if (answer == null) return null;
+            await context.ReportProgressAsync(answer.Denied ? "Checking access to the table..." : $"Reading the catalog details of {answer.TableName}...", answer.Denied ? "error" : "success", null);
+            var chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = answer.Html } };
+            return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogInformation(ex, "Catalog details answer skipped; routing as usual");
+            return null;
+        }
     }
 
     /// <summary>Text for an HTML chunk: markup escaped, but apostrophes and quotes kept as they are (the chat renders

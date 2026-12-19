@@ -69,6 +69,7 @@ namespace ValuePulse.Backend.API.Controllers
             [FromQuery] Query? query,
             [FromQuery(Name = "")] RepositoryFilter? filter,
             [FromQuery] bool deep = false,
+            [FromQuery] string? tag = null,
             CancellationToken ct = default)
         {
             try
@@ -77,6 +78,17 @@ namespace ValuePulse.Backend.API.Controllers
                 {
                     var companyConnections = await HttpContext.RequestServices.GetRequiredService<TenantScope>()
                         .ConnectionIdsAsync(HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, ct);
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        // a tag brought in from the source ("name" or "name:value"): only tables that carry it and that the
+                        // caller may read (same rule as the asset page and the tag options), so a restricted asset never shows
+                        var tagged = await ValuePulse.Backend.API.Services.Catalog.SourceCatalogAccess.TagFilterKeysAsync(_context,
+                            HttpContext.RequestServices.GetRequiredService<ITableAccessGuard>(), User,
+                            HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, tag,
+                            filter?.RepoIds, ct);
+                        filter ??= new RepositoryFilter();
+                        filter.RepoIds = tagged.Count == 0 ? new List<string> { "-" } : tagged;
+                    }
                     var catalog = await _repositoryService.GetRepositoryCatalogAsync(query, filter, deep, companyConnections);
                     var catalogIds = new List<string>();
                     foreach (var row in catalog.Data)

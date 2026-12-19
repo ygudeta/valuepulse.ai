@@ -15,6 +15,14 @@ public static class AgentRules
     public const string RolePrefix = "Agent · ";
     public const string NameSeparator = " · ";
 
+    /// <summary>
+    /// Who may see agents (Access Management → Agents: the list, an agent's page and its Tools panel): people who can
+    /// list users or roles. Changing agents needs more (AgentsController.CanEdit).
+    /// </summary>
+    public static bool CanViewAgents(System.Security.Claims.ClaimsPrincipal user) =>
+        ValuePulse.Backend.API.Services.ResourceGrants.DirectoryGuard.Has(user, "users", "usersList")
+        || ValuePulse.Backend.API.Services.ResourceGrants.DirectoryGuard.Has(user, "roles", "rolesList");
+
     public static bool IsAgentName(string? name) => name != null && name.TrimEnd().EndsWith(Suffix, StringComparison.OrdinalIgnoreCase);
     public static bool IsAgent(UserDB user) => string.Equals(user.Kind, "service", StringComparison.OrdinalIgnoreCase) && IsAgentName(user.Name);
     public static bool IsAgentRole(string? roleName) => roleName != null && roleName.StartsWith(RolePrefix, StringComparison.OrdinalIgnoreCase);

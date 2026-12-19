@@ -350,6 +350,9 @@ GROUP BY 1, 2, 3, 4, 5, 6, 7, 8";
             }).Where(f => f.SourceTable != null && f.TargetTable != null).ToList();
         }
 
+        /// <summary>Runs one read-only statement (the catalog-details sync passes it through its read-only guard first).</summary>
+        public Task<List<Dictionary<string, string>>> QuerySqlAsync(string sql, CancellationToken cancellationToken = default) => RunQueryAsync(sql, cancellationToken);
+
         private async Task<List<Dictionary<string, string>>> RunQueryAsync(string sql, CancellationToken cancellationToken = default)
         {
             var statementBody = new { statement = sql, warehouse_id = _warehouseId };

@@ -43,6 +43,8 @@ public sealed class BoardAlertDoc : ArangoVertex
     [JsonPropertyName("notify")] public List<long> Notify { get; set; } = new();
     /// <summary>Groups to email ("team:&lt;key&gt;" incl. its sub-teams, "role:&lt;id&gt;"), expanded to their members at send time.</summary>
     [JsonPropertyName("notifyGroups")] public List<string> NotifyGroups { get; set; } = new();
+    /// <summary>The creator's saved view whose filters the check uses (none: the board's default state).</summary>
+    [JsonPropertyName("viewId")] public string? ViewId { get; set; }
     [JsonPropertyName("createdById")] public long CreatedById { get; set; }
     [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -86,6 +88,8 @@ public sealed class BoardSubscriptionDoc : ArangoVertex
     [JsonPropertyName("message")] public string? Message { get; set; }
     /// <summary>The dashboard deck attached to the email: pdf (needs the renderer; else the .pptx is sent) | pptx | none</summary>
     [JsonPropertyName("attach")] public string Attach { get; set; } = "pdf";
+    /// <summary>The creator's saved view whose filters the deck uses (none: the board's default state).</summary>
+    [JsonPropertyName("viewId")] public string? ViewId { get; set; }
     [JsonPropertyName("createdById")] public long CreatedById { get; set; }
     [JsonPropertyName("createdBy")] public string? CreatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -126,6 +130,7 @@ public sealed class BoardAlertInput
     [JsonPropertyName("mode")] public string? Mode { get; set; }
     [JsonPropertyName("notify")] public List<long>? Notify { get; set; }
     [JsonPropertyName("notifyGroups")] public List<string>? NotifyGroups { get; set; }
+    [JsonPropertyName("viewId")] public string? ViewId { get; set; }
 }
 
 public sealed class BoardSubscriptionInput
@@ -141,6 +146,7 @@ public sealed class BoardSubscriptionInput
     [JsonPropertyName("recipientGroups")] public List<string>? RecipientGroups { get; set; }
     [JsonPropertyName("message")] public string? Message { get; set; }
     [JsonPropertyName("attach")] public string? Attach { get; set; }
+    [JsonPropertyName("viewId")] public string? ViewId { get; set; }
 }
 
 public sealed class DeliveryException(int status, string message) : Exception(message)
@@ -148,7 +154,7 @@ public sealed class DeliveryException(int status, string message) : Exception(me
     public int Status { get; } = status;
 }
 
-public sealed class BoardDeliveryService
+public sealed partial class BoardDeliveryService
 {
     public const string AlertCollection = "BoardAlert";
     public const string SubscriptionCollection = "BoardSubscription";
@@ -291,6 +297,7 @@ public sealed class BoardDeliveryService
         doc.Notify = (input.Notify ?? new()).Distinct().Take(20).ToList();
         await CheckPeopleAsync(doc.Notify, ct);
         doc.NotifyGroups = await CheckGroupsAsync(input.NotifyGroups);
+        doc.ViewId = await CheckViewAsync(boardId, input.ViewId);
         doc.UpdatedAt = DateTime.UtcNow;
         if (key == null || doc.State == "error") doc.State = null;
         await _arango.UpsertVertexAsync(AlertCollection, doc.Key, doc);
@@ -327,6 +334,7 @@ public sealed class BoardDeliveryService
         await CheckPeopleAsync(doc.Recipients, ct);
         doc.Message = string.IsNullOrWhiteSpace(input.Message) ? null : input.Message.Trim()[..Math.Min(input.Message.Trim().Length, 1000)];
         doc.Attach = input.Attach is "pptx" or "none" ? input.Attach : "pdf";
+        doc.ViewId = await CheckViewAsync(boardId, input.ViewId);
         doc.UpdatedAt = DateTime.UtcNow;
         doc.NextAt = NextSend(doc, DateTime.UtcNow);
         doc.LastError = null;
@@ -427,7 +435,7 @@ public sealed class BoardDeliveryService
         var wasFiring = a.State == "firing";
         try
         {
-            var (value, format, board) = await KpiValueAsync(a.BoardId, a.WidgetId);
+            var (value, format, board) = await KpiValueAsync(a.BoardId, a.WidgetId, await ViewFiltersAsync(a.ViewId, a.CreatedById, a.BoardId));
             if (value == null) throw new DeliveryException(400, $"\"{a.WidgetName}\" returned no number.");
             a.Format = format ?? a.Format;
             run.Value = value;
@@ -459,10 +467,10 @@ public sealed class BoardDeliveryService
     }
 
     /// <summary>A KPI widget's number from its saved query, run again now (no filters, no AI).</summary>
-    private async Task<(double? Value, string? Format, BoardVertex Board)> KpiValueAsync(string boardId, string widgetId)
+    private async Task<(double? Value, string? Format, BoardVertex Board)> KpiValueAsync(string boardId, string widgetId, Dictionary<string, List<string>>? filters = null)
     {
         BoardVertex board;
-        try { board = await _boards.ApplyFiltersAndGetBoardAsync(boardId, new(), widgetId); }
+        try { board = await _boards.ApplyFiltersAndGetBoardAsync(boardId, filters ?? new(), widgetId); }
         catch (KeyNotFoundException) { throw new DeliveryException(404, "The dashboard no longer exists."); }
         var kpi = (board.Widgets ?? new()).OfType<WidgetKpi>().FirstOrDefault(w => w.Id == widgetId)
                   ?? throw new DeliveryException(404, "The KPI is no longer on the dashboard.");
@@ -480,7 +488,7 @@ public sealed class BoardDeliveryService
         {
             BoardVertex board;
             // every widget's saved query run again, so the email has today's numbers
-            try { board = await _boards.ApplyFiltersAndGetBoardAsync(s.BoardId, new()); }
+            try { board = await _boards.ApplyFiltersAndGetBoardAsync(s.BoardId, await ViewFiltersAsync(s.ViewId, s.CreatedById, s.BoardId) ?? new()); }
             catch (KeyNotFoundException) { throw new DeliveryException(404, "The dashboard no longer exists."); }
             s.BoardName = board.Name ?? s.BoardName;
             var subject = $"{s.BoardName} · {Cadence(s)}";
@@ -779,7 +787,7 @@ public sealed class BoardDeliveryService
     private async Task EnsureAsync()
     {
         if (_ready) return;
-        foreach (var c in new[] { AlertCollection, SubscriptionCollection, RunCollection })
+        foreach (var c in new[] { AlertCollection, SubscriptionCollection, RunCollection, ViewCollection })
         {
             try { await _arango.CreateCollectionAsync(c); }
             catch (ArangoDBNetStandard.ApiErrorException ex) when (ex.ApiError?.ErrorNum == 1207) { }

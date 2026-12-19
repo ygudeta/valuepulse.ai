@@ -12,6 +12,7 @@ import { DefinitionUpdate } from "@modules/repositories/DefinitionUpdate";
 import { ColumnValues } from "@modules/repositories/ColumnValues";
 import { ClassificationChips, needsReview } from "@modules/repositories/ClassificationChips";
 import { FormTextarea } from "@elements/FormTextarea";
+import { SourceDetailsPanel } from "@modules/repositories/SourceDetailsPanel";
 
 interface RepositoryDetails {
     entity: VPTypeRepositories.RepositoryCompound;
@@ -232,6 +233,7 @@ export const RepositoryDetails: m.ClosureComponent<RepositoryDetails> = ({ attrs
                             </div>
                         </div>
                     </div>
+                    {m(SourceDetailsPanel, { tableId: entity.id, onAccepted: () => state.get() })}
                     <div data-repository-defintions>
                         <table class="vp:table">
                             {/** Path */}

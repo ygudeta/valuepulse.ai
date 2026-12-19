@@ -904,6 +904,107 @@
         @apply vp:btn-primary;
     }
 }
+/* suggest edit, review of a suggestion, compare two versions */
+[data-sg-editor],
+[data-sg-review],
+[data-sg-compare] {
+    @apply vp:grid vp:gap-4 vp:mt-4;
+}
+[data-sg-hint],
+[data-sg-sent] {
+    @apply vp:px-4 vp:py-2 vp:rounded-xl vp:bg-info/15 vp:text-sm;
+}
+[data-sg-sent] {
+    @apply vp:flex vp:items-center vp:gap-2 vp:mt-3 vp:bg-success/15;
+}
+[data-sg-note-box] {
+    @apply vp:grid vp:gap-1 vp:text-sm;
+    & span {
+        @apply vp:text-xs vp:opacity-70;
+    }
+}
+[data-sg-error] {
+    @apply vp:text-error vp:text-sm;
+}
+[data-sg-changes] {
+    @apply vp:grid vp:gap-3 vp:list-none vp:p-0;
+}
+[data-sg-change] {
+    @apply vp:grid vp:gap-2 vp:p-4 vp:rounded-2xl vp:border vp:border-base-300 vp:border-l-4;
+    &[data-kind="added"] {
+        @apply vp:border-l-success;
+    }
+    &[data-kind="removed"] {
+        @apply vp:border-l-error;
+    }
+    &[data-kind="changed"] {
+        @apply vp:border-l-warning;
+    }
+    &:focus-visible {
+        @apply vp:outline-2 vp:outline-primary;
+    }
+    &[data-status="accepted"],
+    &[data-status="rejected"] {
+        @apply vp:opacity-70;
+    }
+    & > header {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:text-sm;
+    }
+    & [data-sg-status] {
+        @apply vp:px-2 vp:rounded-full vp:bg-base-200 vp:text-xs;
+    }
+    &[data-status="needs-review"] [data-sg-status] {
+        @apply vp:bg-warning/30;
+    }
+    & [data-sg-reason] {
+        @apply vp:text-warning-content vp:bg-warning/20 vp:px-2 vp:py-1 vp:rounded-lg;
+    }
+}
+[data-sg-same] {
+    @apply vp:px-4 vp:py-1 vp:text-xs vp:opacity-60 vp:border-y vp:border-dashed vp:border-base-300;
+}
+[data-sg-actions] {
+    @apply vp:flex vp:gap-2;
+}
+[data-diff-text] {
+    white-space: pre-wrap;
+    & ins[data-diff] {
+        @apply vp:text-success;
+        background: color-mix(in oklab, var(--color-success) 18%, transparent);
+        text-decoration: underline;
+        text-decoration-thickness: 2px;
+    }
+    & del[data-diff] {
+        @apply vp:text-error;
+        background: color-mix(in oklab, var(--color-error) 18%, transparent);
+        text-decoration: line-through;
+        text-decoration-thickness: 2px;
+    }
+}
+[data-sg-titlechange] ins[data-diff],
+[data-sg-titlechange] del[data-diff] {
+    text-decoration-thickness: 2px;
+}
+[data-sg-titlechange] ins[data-diff] {
+    @apply vp:text-success;
+    text-decoration: underline;
+}
+[data-sg-titlechange] del[data-diff] {
+    @apply vp:text-error;
+    text-decoration: line-through;
+}
+[data-sg-ai] {
+    @apply vp:px-2 vp:rounded-full vp:bg-secondary/20 vp:text-xs vp:not-italic;
+}
+[data-sg-verify] {
+    @apply vp:grid vp:gap-3 vp:p-4 vp:rounded-2xl vp:border-2 vp:border-primary vp:bg-base-100;
+    &:focus-visible {
+        @apply vp:outline-2 vp:outline-primary;
+    }
+}
+[data-sg-count] {
+    @apply vp:ml-1;
+}
 /* side by side only when both fit; otherwise Page settings goes under the editor instead of being cut off */
 @container (min-width: 58rem) {
     [data-wiki-editing] {
@@ -998,6 +1099,80 @@
         & p {
             @apply vp:opacity-70;
         }
+    }
+}
+/* space home: pinned, recently updated, due for review, my drafts, search in the space */
+[data-space-home] {
+    @apply vp:max-w-5xl vp:mx-auto vp:p-8 vp:grid vp:gap-6;
+    & h1 {
+        @apply vp:text-3xl vp:font-bold;
+    }
+    & [data-home-search] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:px-3 vp:h-10 vp:rounded-lg vp:bg-base-200;
+        & input {
+            @apply vp:grow vp:bg-transparent vp:outline-none;
+        }
+    }
+    & [data-home-sections] {
+        @apply vp:grid vp:gap-5 vp:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))];
+    }
+    & section {
+        @apply vp:grid vp:gap-2 vp:content-start vp:p-4 vp:rounded-2xl vp:border vp:border-base-300;
+        & h2 {
+            @apply vp:font-semibold;
+        }
+        & ul {
+            @apply vp:grid vp:gap-1;
+        }
+        & li {
+            @apply vp:flex vp:items-center vp:gap-2 vp:text-sm;
+            & a {
+                @apply vp:grow vp:truncate vp:cursor-pointer vp:underline-offset-2;
+                &:hover {
+                    @apply vp:underline;
+                }
+            }
+            & small {
+                @apply vp:opacity-70 vp:shrink-0;
+            }
+        }
+        & p[data-hint] {
+            @apply vp:text-sm vp:opacity-70;
+        }
+    }
+    & [data-search-hits] li {
+        @apply vp:grid vp:gap-0.5;
+    }
+    & mark {
+        @apply vp:bg-warning/40 vp:text-base-content vp:rounded-sm;
+    }
+}
+[data-wiki-tree] [data-tree-row]:focus-visible {
+    @apply vp:outline-2 vp:outline-primary;
+}
+[data-wiki-tree] [data-tree-row] [data-row-menu] {
+    @apply vp:invisible vp:btn vp:btn-ghost vp:btn-xs vp:btn-circle;
+}
+[data-wiki-tree] [data-tree-row]:hover [data-row-menu],
+[data-wiki-tree] [data-tree-row]:focus-within [data-row-menu] {
+    @apply vp:visible;
+}
+[data-reloc] {
+    @apply vp:grid vp:gap-3 vp:px-4 vp:pb-4 vp:content-start;
+    & label {
+        @apply vp:grid vp:gap-1 vp:text-sm;
+    }
+    & select {
+        @apply vp:select vp:select-sm vp:w-full;
+    }
+    & [data-reloc-warn] {
+        @apply vp:grid vp:gap-1 vp:p-3 vp:rounded-lg vp:bg-warning/15 vp:text-sm;
+        & ul {
+            @apply vp:list-disc vp:pl-5;
+        }
+    }
+    & footer {
+        @apply vp:flex vp:gap-2 vp:justify-end;
     }
 }
 [data-space-cards] {

@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 27.1,
+ "steps": [
+  "Clean up earlier factory-test runs (channels, extra sections, test event)",
+  "Open Chat and Set status",
+  "Emoji, text, clear after 4 hours, Do not disturb for 1 hour",
+  "Make a private test channel with the colleague (user 15)",
+  "Channel menu: All messages, Mentions only, Muted, each with its rule",
+  "Channel menu at 390 px wide",
+  "Choose Muted; reload: the choice is kept",
+  "Star the channel: it moves to Starred; unstar: it leaves",
+  "Put the channel into the 'Release work' section (made once, reused after)",
+  "Settings: the In a meeting switch, off then on"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-status-dialog.png",
+  "03-status-filled.png",
+  "03-status-set.png",
+  "05-channel-menu-dark.png",
+  "05-channel-menu.png",
+  "06-channel-menu-390.png",
+  "07-muted-kept-after-reload.png",
+  "07-muted.png",
+  "08-starred.png",
+  "09-in-section.png",
+  "10-calendar-switch-off.png",
+  "10-calendar-switch-on.png"
+ ]
+}

@@ -423,6 +423,19 @@ public class CollabChatService
         return await AddAsync(c, agentUserId, body.Length > 8000 ? body[..8000] : body, null, null, ct, saved);
     }
 
+    /// <summary>What an agent is told after posting. The same words whoever is on Do not disturb or has the conversation
+    /// muted, so an agent can never learn a person's settings from it.</summary>
+    public const string AgentDeliveryNote = "Delivered. Each person's own notification settings apply, so it may have been delivered silently.";
+
+    /// <summary>An agent's post and what it is told about delivery. Notifications follow each person's own settings
+    /// (Do not disturb, level): the live message carries no sound of its own, so it reaches a person silently when they
+    /// asked for that, and it never moves the launcher count (see <see cref="UnreadTotalAsync"/>).</summary>
+    public async Task<object> PostAsAgentReportedAsync(long companyId, Guid channelId, long agentUserId, string body, CancellationToken ct, Func<Task>? saved = null)
+    {
+        var message = await PostAsAgentAsync(companyId, channelId, agentUserId, body, ct, saved);
+        return new { message, delivery = "silent-aware", note = AgentDeliveryNote };
+    }
+
     private async Task<object> AddAsync(CollabChannelDb c, long userId, string body, long? parentId, List<CollabLink>? links, CancellationToken ct, Func<Task>? saved = null)
     {
         CollabMessageDb? parent = null;
@@ -590,10 +603,22 @@ public class CollabChatService
 
     public async Task<int> UnreadTotalAsync(long companyId, long userId, CancellationToken ct)
     {
+        // the launcher count follows the person's own focus settings: nothing on Do not disturb; on a muted or
+        // mentions-only conversation only what mentions them (a direct message counts every message)
         var mine = await _db.CollabChannelMembers.Where(m => m.UserId == userId).ToListAsync(ct);
+        var f = await _db.CollabFocus.AsNoTracking().FirstOrDefaultAsync(x => x.UserId == userId, ct);
+        if (f != null && FocusRules.DndActive(f.Dnd, f.DndUntil, DateTime.UtcNow)) return 0;
+        var levels = await _db.CollabChannelLevels.AsNoTracking().Where(l => l.UserId == userId).ToDictionaryAsync(l => l.ChannelId, l => l.Level, ct);
+        var dms = await _db.CollabChannels.Where(c => c.Kind == "dm" && mine.Select(m => m.ChannelId).Contains(c.Id)).Select(c => c.Id).ToListAsync(ct);
+        var tag = $",{userId},";
         var n = 0;
         foreach (var m in mine)
-            n += await _db.CollabMessages.CountAsync(x => x.ChannelId == m.ChannelId && x.CreatedAt > m.LastReadAt && x.UserId != userId && !x.Deleted && x.ParentId == null, ct);
+        {
+            var q = _db.CollabMessages.Where(x => x.ChannelId == m.ChannelId && x.CreatedAt > m.LastReadAt && x.UserId != userId && !x.Deleted && x.ParentId == null);
+            var level = levels.GetValueOrDefault(m.ChannelId, "all");
+            if (level == "all" || dms.Contains(m.ChannelId) && level != "muted") n += await q.CountAsync(ct);
+            else n += await q.CountAsync(x => x.MentionsAll || (x.MentionIds != null && x.MentionIds.Contains(tag)), ct);
+        }
         return n;
     }
 

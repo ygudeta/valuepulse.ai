@@ -1398,6 +1398,36 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("CollabChannels");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabChannelLevelDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChannelId")
+                        .IsUnique();
+
+                    b.ToTable("CollabChannelLevels");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabChannelMemberDb", b =>
                 {
                     b.Property<long>("Id")
@@ -1503,6 +1533,51 @@ namespace ValuePulse.Backend.API.Migrations
                         .IsUnique();
 
                     b.ToTable("CollabDrafts");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabFocusDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("CalendarStatus")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Dnd")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("DndUntil")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("StatusText")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("StatusUntil")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("CollabFocus");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabFollowUpDb", b =>
@@ -1996,6 +2071,68 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("CollabScheduledMessages");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabSectionDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Collapsed")
+                        .HasColumnType("boolean");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("CollabSections");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabSectionItemDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SectionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SectionId");
+
+                    b.HasIndex("UserId", "ChannelId")
+                        .IsUnique();
+
+                    b.ToTable("CollabSectionItems");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabSnoozeDb", b =>
                 {
                     b.Property<long>("Id")
@@ -2038,6 +2175,31 @@ namespace ValuePulse.Backend.API.Migrations
                     b.HasIndex("DoneAt", "Until");
 
                     b.ToTable("CollabSnoozes");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabStarDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ChannelId")
+                        .IsUnique();
+
+                    b.ToTable("CollabStars");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CompanyDB", b =>

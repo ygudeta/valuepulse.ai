@@ -396,10 +396,11 @@ public sealed class CollabAgentService
                 reply = await AnswerAsync(companyId, ag, work, question, ct);
                 await _audit.WriteAsync(companyId, "meeting", m.Id.ToString(), ag.Id, "meeting.agent.answer", true, "collabiq", detail: AuditDetail(m.Title), collapse: false, ct: ct);
             }
-            await _chat.PostAsAgentAsync(companyId, channel, ag.Id, reply, ct);
+            await _chat.PostAsAgentReportedAsync(companyId, channel, ag.Id, reply, ct);
             answered.Add(first);
         }
-        return new { ok = true, channelId = channel, answered };
+        // each person's own notification settings apply to the agent's reply, so say it may have arrived silently
+        return new { ok = true, channelId = channel, answered, note = answered.Count > 0 ? CollabChatService.AgentDeliveryNote : null };
     }
 
     public const int MaxQuestionLength = 500;

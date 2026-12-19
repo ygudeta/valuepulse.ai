@@ -4288,3 +4288,84 @@
         }
     }
 }
+
+/* ===== chat focus: channel level menu, section headers, Unreads ===== */
+[data-collab-app="chat"] [data-channel-menu] {
+    @apply vp:absolute vp:top-full vp:right-0 vp:z-40 vp:mt-1 vp:flex vp:w-80 vp:flex-col vp:gap-0.5 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:p-1.5 vp:text-left vp:font-normal vp:whitespace-normal vp:text-base-content vp:shadow-lg;
+    max-width: calc(100vw - 1.5rem);
+    & [role="radiogroup"] {
+        @apply vp:flex vp:flex-col vp:gap-0.5;
+    }
+    & button[data-level],
+    & button[data-star-toggle],
+    & button[data-section-new] {
+        @apply vp:flex vp:h-auto vp:w-full vp:items-start vp:justify-start vp:gap-2 vp:rounded-lg vp:border-0 vp:bg-transparent vp:px-2 vp:py-1.5 vp:text-left vp:text-sm vp:font-normal vp:whitespace-normal vp:text-base-content;
+        &:hover:not(:disabled),
+        &:focus-visible {
+            @apply vp:bg-base-200;
+        }
+    }
+    & button[data-level][aria-checked="true"] {
+        @apply vp:bg-primary/10;
+    }
+    & [data-level-check] {
+        @apply vp:w-4 vp:shrink-0 vp:pt-px vp:text-center vp:font-semibold vp:text-primary;
+    }
+    & [data-level-text] {
+        @apply vp:flex vp:min-w-0 vp:flex-col vp:gap-0.5;
+        & b {
+            @apply vp:font-semibold vp:leading-5;
+        }
+        & small {
+            @apply vp:block vp:text-xs vp:leading-4 vp:text-base-content/72;
+        }
+    }
+    & hr {
+        @apply vp:my-1 vp:border-base-300;
+    }
+    & [data-section-field] {
+        @apply vp:flex vp:flex-col vp:gap-1 vp:px-2 vp:py-1 vp:text-sm;
+    }
+}
+[data-collab-app="chat"] [data-chat-side] h4 [data-section-toggle] {
+    @apply vp:min-w-0 vp:grow vp:justify-start vp:gap-1.5 vp:px-0 vp:text-xs vp:font-semibold vp:tracking-wide vp:text-base-content/72 vp:uppercase;
+    & [data-section-unread] {
+        @apply vp:ml-auto vp:h-5 vp:min-w-5 vp:rounded-full vp:bg-error vp:px-1.5 vp:text-center vp:text-[11px] vp:leading-5 vp:tracking-normal vp:text-error-content;
+    }
+}
+[data-collab-app="chat"] [data-unreads-panel] {
+    & [data-unread-group] > h4 {
+        @apply vp:mt-3 vp:mb-1 vp:px-1 vp:text-xs vp:font-semibold vp:tracking-wide vp:text-base-content/72 vp:uppercase;
+    }
+    & [data-unread-row] {
+        @apply vp:my-1 vp:flex vp:items-center vp:gap-2 vp:rounded-lg vp:border vp:border-base-300 vp:p-1.5;
+        &[data-current="true"] {
+            @apply vp:border-primary vp:bg-primary/5;
+        }
+        & [data-unread-open] {
+            @apply vp:min-w-0 vp:grow vp:justify-start vp:gap-2 vp:rounded-md vp:border-0 vp:bg-transparent vp:px-2 vp:py-1 vp:text-left;
+            & b {
+                @apply vp:truncate;
+            }
+        }
+        & [data-mention-count],
+        & [data-unread-count] {
+            @apply vp:shrink-0 vp:rounded-full vp:px-2 vp:text-xs vp:leading-5;
+        }
+        & [data-mention-count] {
+            @apply vp:bg-error vp:text-error-content;
+        }
+        & [data-unread-count] {
+            @apply vp:bg-base-300 vp:text-base-content;
+        }
+        & [data-mark-read] {
+            @apply vp:shrink-0 vp:px-3 vp:py-1 vp:text-xs;
+        }
+    }
+}
+/* narrow windows: the menu spans the screen instead of hanging off the button (which may sit near the left edge) */
+@media (max-width: 640px) {
+    [data-collab-app="chat"] [data-channel-menu] {
+        @apply vp:fixed vp:top-28 vp:right-3 vp:left-3 vp:w-auto vp:max-w-none;
+    }
+}

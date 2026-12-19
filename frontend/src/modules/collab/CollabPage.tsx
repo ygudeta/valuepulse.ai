@@ -118,9 +118,19 @@ const Launcher: m.ClosureComponent = () => {
             .then(set("channels"))
             .catch(() => {});
     };
+    // the chat count is the server's (it follows Do not disturb, Muted and Mentions only), so a new message re-reads it
+    let recount: number | undefined;
     const off = collabLive.on((e) => {
         if (e.changed || e.message.userId == myId()) return;
-        if (s.o) s.o.unreadChat++;
+        clearTimeout(recount);
+        recount = window.setTimeout(
+            () =>
+                collabApi
+                    .overview()
+                    .then((o) => (s.o && (s.o.unreadChat = o.unreadChat), m.redraw()))
+                    .catch(() => {}),
+            400,
+        );
         const c = s.channels.find((x) => x.id == e.channelId);
         if (c && !e.message.parentId) c.unread++;
     });
@@ -361,7 +371,7 @@ const Launcher: m.ClosureComponent = () => {
             load();
             tick = window.setInterval(() => ((s.now = Date.now()), m.redraw()), 30000);
         },
-        onremove: () => (off(), clearInterval(tick)),
+        onremove: () => (off(), clearInterval(tick), clearTimeout(recount)),
         view: () => (
             <div data-collab-launcher>
                 {hero()}
@@ -423,8 +433,12 @@ export const CollabPage: m.ClosureComponent = () => {
             .then((o) => ((counts.mail = o.unreadMail ?? 0), (counts.chat = o.unreadChat), m.redraw()))
             .catch(() => {});
     let timer: number | undefined;
+    // re-read rather than count up: the server's count leaves out what Do not disturb, Muted or Mentions only silence
+    let recount: number | undefined;
     const off = collabLive.on((e) => {
-        if (m.route.param("app") != "chat" && !e.changed && e.message.userId != myId()) counts.chat++;
+        if (m.route.param("app") == "chat" || e.changed || e.message.userId == myId()) return;
+        clearTimeout(recount);
+        recount = window.setTimeout(refresh, 400);
     });
     return {
         oninit: () => {
@@ -432,7 +446,7 @@ export const CollabPage: m.ClosureComponent = () => {
             refresh();
             timer = window.setInterval(() => !document.hidden && refresh(), 60000);
         },
-        onremove: () => (clearInterval(timer), off()),
+        onremove: () => (clearInterval(timer), clearTimeout(recount), off()),
         view: () => {
             const key = m.route.param("app") as string | undefined;
             const app = APPS.find((a) => a.key == key);

@@ -9,6 +9,15 @@ import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
 import { LaterPanel, MoreActions, ScheduledPanel, SendLater, follow } from "./CollabFollowUps";
+import {
+    ChannelMenu,
+    StatusButton,
+    StatusDialog,
+    UnreadsPanel,
+    focus,
+    unreadChannels,
+    type Section,
+} from "./CollabFocus";
 import { MessageWork, WorkItemHost } from "./CollabWorkItems";
 import { OrgChatCard, openProfile } from "./CollabOrg";
 import { AgentReceipts } from "@elements/AgentReceipts";
@@ -617,6 +626,7 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
                                             <i class="vp:i-[solar--bell-bing-bold-duotone]" />
                                         )}
                                         <b>{x.kind == "all" ? `@${x.name}` : x.name}</b>
+                                        {x.kind == "user" && focus.badge(Number(x.id))}
                                         {x.online && <i data-online />}
                                         <small>{x.sub}</small>
                                     </button>
@@ -913,7 +923,9 @@ const NewConversation: m.ClosureComponent<PickAttrs> = ({ attrs }) => {
                                         type="checkbox"
                                         checked={f.picked.has(a.id)}
                                         onchange={(e: Event) =>
-                                            (e.target as HTMLInputElement).checked ? f.picked.add(a.id) : f.picked.delete(a.id)
+                                            (e.target as HTMLInputElement).checked
+                                                ? f.picked.add(a.id)
+                                                : f.picked.delete(a.id)
                                         }
                                     />
                                     <span data-avatar style={`--h:${hue(a.name)}`}>
@@ -994,7 +1006,8 @@ export const CollabChat: m.ClosureComponent = () => {
         tab: "messages" as "messages" | "files" | "pins",
         files: null as null | Awaited<ReturnType<typeof collabApi.channelFiles>>,
         pins: null as null | Array<Collab.ChatMessage>,
-        panel: ((m.route.param("v") as string) || "chat") as "chat" | "threads" | "activity" | "later" | "scheduled",
+        panel: ((m.route.param("v") as string) || "chat") as
+            "chat" | "threads" | "activity" | "later" | "scheduled" | "unreads",
         threadList: null as null | Awaited<ReturnType<typeof collabApi.threads>>,
         activity: null as null | Awaited<ReturnType<typeof collabApi.activity>>,
         activitySeen: (() => {
@@ -1007,6 +1020,7 @@ export const CollabChat: m.ClosureComponent = () => {
         unreadsOnly: false,
         newBelow: 0,
     };
+    let starsCollapsed = false;
     let scroller: HTMLElement | null = null;
     const toBottom = () => requestAnimationFrame(() => scroller && (scroller.scrollTop = scroller.scrollHeight));
     const online = (id: number) => s.people.find((p) => p.id == id)?.online ?? false;
@@ -1157,7 +1171,15 @@ export const CollabChat: m.ClosureComponent = () => {
             if (!here && !msg.parentId) c.unread++;
             if (!here && (mentionsMe(msg) || c.kind == "dm")) c.mentions++;
             c.lastMessageAt = msg.createdAt;
-            if ((mentionsMe(msg) || c.kind == "dm") && (document.hidden || !here))
+            // Do not disturb, Muted and Mentions only decide here (one rule, the server's too); a mention stays marked above either way
+            if (
+                (mentionsMe(msg) || c.kind == "dm") &&
+                (document.hidden || !here) &&
+                !focus.silent(
+                    e.channelId,
+                    mentionsMe(msg) || (c.kind == "dm" && focus.level(e.channelId) == "mentions"),
+                )
+            )
                 notify(
                     c.kind == "dm" ? msg.author : `${msg.author} in #${c.name}`,
                     plain(msg.body) || $L.l3360,
@@ -1178,6 +1200,8 @@ export const CollabChat: m.ClosureComponent = () => {
             $U.toast.open({ type: "info", message: tx("A reminder is due. Open Later to see it.") } as any);
             follow.refresh();
         }),
+        // someone's status or Do not disturb changed (maybe this person's own, in another browser)
+        collabLive.listen("collabStatus", () => void focus.refresh()),
         collabLive.listen("collabPresence", (e: { userId: number; online: boolean }) => {
             const p = s.people.find((x) => x.id == e.userId);
             if (p) p.online = e.online;
@@ -1304,6 +1328,7 @@ export const CollabChat: m.ClosureComponent = () => {
                             >
                                 <b>{msg.author}</b>
                             </button>
+                            {focus.badge(msg.userId)}
                             <time title={at.toLocaleString()}>{clock(at)}</time>
                         </div>
                     )}
@@ -1597,31 +1622,77 @@ export const CollabChat: m.ClosureComponent = () => {
         </main>
     );
 
-    const side = (title: string, kind: Collab.Channel["kind"], add?: () => void) => {
+    // what the sidebar marks for a conversation: a muted or mentions-only one shows only mentions
+    const marks = (c: Collab.Channel) => {
+        const l = focus.level(c.id);
+        return { unread: l == "all" ? c.unread : 0, mentions: c.mentions, level: l };
+    };
+    const placed = (c: Collab.Channel) => focus.isStarred(c.id) || !!focus.sectionOf(c.id);
+    const side = (
+        title: string,
+        kind: Collab.Channel["kind"],
+        add?: () => void,
+        group?: { pick: (c: Collab.Channel) => boolean; section?: Section; key: string },
+    ) => {
         const items = (s.channels ?? []).filter(
-            (c) => c.kind == kind && (!s.unreadsOnly || c.unread > 0 || c.mentions > 0 || c.id == s.current),
+            (c) =>
+                (group ? group.pick(c) : c.kind == kind && !placed(c)) &&
+                (!s.unreadsOnly || c.unread > 0 || c.mentions > 0 || c.id == s.current),
         );
-        if (kind == "meeting" && !items.length) return null;
+        if (group ? items.length == 0 && !group.section : kind == "meeting" && !items.length) return null;
+        const collapsed = group ? (group.section ? group.section.collapsed : starsCollapsed) : false;
+        const head = items.reduce((n, c) => n + marks(c).mentions + marks(c).unread, 0);
         return (
-            <section>
+            <section data-side-section={group?.key ?? kind}>
                 <h4>
-                    {title}
+                    {group ? (
+                        <button
+                            type="button"
+                            data-section-toggle
+                            aria-expanded={String(!collapsed)}
+                            onclick={() =>
+                                group.section
+                                    ? focus.collapse(group.section, !collapsed)
+                                    : ((starsCollapsed = !starsCollapsed), m.redraw())
+                            }
+                        >
+                            {collapsed ? "▸" : "▾"} {title}
+                            {collapsed && head > 0 && <b data-section-unread>{head}</b>}
+                        </button>
+                    ) : (
+                        title
+                    )}
+                    {group?.section && (
+                        <button
+                            type="button"
+                            data-section-delete
+                            title={tx("Remove this section (its conversations go back to the lists)")}
+                            onclick={() =>
+                                confirm(`${tx("Remove section")} ${group.section!.name}?`) &&
+                                focus.removeSection(group.section!)
+                            }
+                        >
+                            ×
+                        </button>
+                    )}
                     {add && (
                         <button type="button" title={kind == "channel" ? $L.l3297 : $L.l3261} onclick={add}>
                             <i class="vp:i-[solar--add-circle-linear]" />
                         </button>
                     )}
                 </h4>
-                <ul>
+                <ul hidden={collapsed}>
                     {items.map((c) => (
                         <li>
                             <button
                                 type="button"
                                 data-active={s.current == c.id && !s.results && s.panel == "chat"}
-                                data-unread={c.unread > 0 || c.mentions > 0}
+                                data-unread={marks(c).unread > 0 || marks(c).mentions > 0}
+                                data-level={marks(c).level}
+                                class={marks(c).level == "muted" ? "vp:opacity-60" : undefined}
                                 onclick={() => open(c.id)}
                             >
-                                {kind == "channel" ? (
+                                {c.kind == "channel" ? (
                                     <i
                                         class={
                                             c.private
@@ -1629,7 +1700,7 @@ export const CollabChat: m.ClosureComponent = () => {
                                                 : "vp:i-[solar--hashtag-linear]"
                                         }
                                     />
-                                ) : kind == "dm" ? (
+                                ) : c.kind == "dm" ? (
                                     <span
                                         data-avatar
                                         data-small
@@ -1641,7 +1712,15 @@ export const CollabChat: m.ClosureComponent = () => {
                                 ) : (
                                     <i class="vp:i-[solar--videocamera-linear]" />
                                 )}
-                                <span>{c.name}</span>
+                                <span>
+                                    {c.name}
+                                    {c.kind == "dm" && c.people?.length == 1 && focus.badge(c.people[0]!)}
+                                </span>
+                                {marks(c).level == "muted" && (
+                                    <i data-muted-mark role="img" aria-label={tx("Muted")} title={tx("Muted")}>
+                                        🔕
+                                    </i>
+                                )}
                                 {follow.marked(c.id) && (
                                     <i
                                         data-draft-mark
@@ -1651,10 +1730,10 @@ export const CollabChat: m.ClosureComponent = () => {
                                         class="vp:i-[solar--pen-new-square-linear] vp:text-xs"
                                     />
                                 )}
-                                {c.mentions > 0 ? (
-                                    <b data-mention-count>{c.mentions}</b>
-                                ) : c.unread > 0 ? (
-                                    <b data-unread-count>{c.unread}</b>
+                                {marks(c).mentions > 0 ? (
+                                    <b data-mention-count>{marks(c).mentions}</b>
+                                ) : marks(c).unread > 0 ? (
+                                    <b data-unread-count>{marks(c).unread}</b>
                                 ) : null}
                             </button>
                         </li>
@@ -1718,11 +1797,12 @@ export const CollabChat: m.ClosureComponent = () => {
             )}
         </div>
     );
-    const openPanel = async (p: "threads" | "activity" | "later" | "scheduled") => {
+    const openPanel = async (p: "threads" | "activity" | "later" | "scheduled" | "unreads") => {
         s.panel = p;
         s.results = null;
         history.replaceState(null, "", `/collab/chat?v=${p}`);
         if (p == "later" || p == "scheduled") return void m.redraw();
+        if (p == "unreads") return void (await loadChannels(), m.redraw());
         if (p == "threads") s.threadList = await collabApi.threads().catch(() => []);
         else {
             s.activity = await collabApi.activity().catch(() => []);
@@ -1740,7 +1820,13 @@ export const CollabChat: m.ClosureComponent = () => {
             <header>
                 <div>
                     <h3>
-                        <i class={s.panel == "later" ? "vp:i-[solar--bookmark-linear]" : "vp:i-[solar--clock-circle-linear]"} />
+                        <i
+                            class={
+                                s.panel == "later"
+                                    ? "vp:i-[solar--bookmark-linear]"
+                                    : "vp:i-[solar--clock-circle-linear]"
+                            }
+                        />
                         {s.panel == "later" ? tx("Later") : tx("Scheduled")}
                     </h3>
                     <small>
@@ -1882,6 +1968,18 @@ export const CollabChat: m.ClosureComponent = () => {
 
     const main = () => {
         if ((s.panel == "later" || s.panel == "scheduled") && !s.results) return followView();
+        if (s.panel == "unreads" && !s.results)
+            return m(UnreadsPanel, {
+                channels: s.channels ?? [],
+                labels: { channels: $L.l3312, dms: $L.l3313, meetings: $L.l3234 },
+                onOpen: (c: Collab.Channel) => void open(c.id),
+                onMarkRead: async (c: Collab.Channel) => {
+                    c.unread = 0;
+                    c.mentions = 0;
+                    m.redraw();
+                    await collabApi.read(c.id).catch(() => {});
+                },
+            });
         if (s.panel != "chat" && !s.results) return panelView();
         if (s.results) return searchResults();
         if (!s.current)
@@ -1934,6 +2032,9 @@ export const CollabChat: m.ClosureComponent = () => {
                             ) : (
                                 title
                             )}
+                            {c.channel.kind == "dm" &&
+                                c.members.filter((x: any) => x.id != myId()).length == 1 &&
+                                focus.badge(c.members.find((x: any) => x.id != myId())?.id ?? 0)}
                         </h3>
                         {c.channel.kind == "channel" ? (
                             <button
@@ -1962,6 +2063,7 @@ export const CollabChat: m.ClosureComponent = () => {
                         )}
                     </div>
                     <div data-head-tools>
+                        {m(ChannelMenu, { channelId: c.channel.id })}
                         <button
                             type="button"
                             data-catchup-btn
@@ -1994,7 +2096,9 @@ export const CollabChat: m.ClosureComponent = () => {
                         </button>
                         <span
                             data-faces
-                            title={c.members.map((x: any) => `${x.name}${x.online ? " ●" : ""}`).join("\n")}
+                            title={c.members
+                                .map((x: any) => `${x.name}${x.online ? " ●" : ""} ${focus.line(x.id)}`.trim())
+                                .join("\n")}
                         >
                             {c.members.slice(0, 3).map((x: any) => (
                                 <button
@@ -2016,7 +2120,9 @@ export const CollabChat: m.ClosureComponent = () => {
                         </span>
                         <span
                             data-members
-                            title={c.members.map((x: any) => `${x.name}${x.online ? " ●" : ""}`).join("\n")}
+                            title={c.members
+                                .map((x: any) => `${x.name}${x.online ? " ●" : ""} ${focus.line(x.id)}`.trim())
+                                .join("\n")}
                         >
                             <i class="vp:i-[solar--users-group-rounded-linear]" /> {c.members.length}
                             {onlineCount > 0 && (
@@ -2141,6 +2247,12 @@ export const CollabChat: m.ClosureComponent = () => {
                     </button>
                 )}
                 {typingLine(c.channel.id)}
+                {c.channel.kind == "dm" &&
+                    c.members.filter((x: any) => x.id != myId()).length == 1 &&
+                    focus.banner(
+                        c.members.find((x: any) => x.id != myId())?.id ?? 0,
+                        c.members.find((x: any) => x.id != myId())?.name ?? "",
+                    )}
                 {[
                     m(Composer, {
                         key: `c${c.channel.id}`,
@@ -2159,10 +2271,12 @@ export const CollabChat: m.ClosureComponent = () => {
     };
 
     let tick: number | undefined;
+    let expiry: number | undefined;
     return {
         oninit: async () => {
             loadChannels();
             follow.refresh();
+            void focus.refresh();
             if (s.panel != "chat") openPanel(s.panel);
             // from search: /collab/chat?with=<user id> opens (or starts) the direct message with that person
             const withId = Number(m.route.param("with") || 0);
@@ -2172,13 +2286,19 @@ export const CollabChat: m.ClosureComponent = () => {
                     .then(async (dm) => (await loadChannels(), open(dm.id)))
                     .catch(() => {});
             s.people = await collabApi.people().catch(() => []);
-            tick = window.setInterval(() => s.typing.size && m.redraw(), 2000);
+            // typing lines fade, and a status that has run out leaves the screen without a reload
+            tick = window.setInterval(() => {
+                if (s.typing.size) m.redraw();
+            }, 2000);
+            expiry = window.setInterval(() => m.redraw(), 15000);
             m.redraw();
         },
-        onremove: () => (offs.forEach((f) => f()), clearInterval(tick)),
+        onremove: () => (offs.forEach((f) => f()), clearInterval(tick), clearInterval(expiry)),
         view: () => (
             <div data-collab-app="chat" data-has-thread={!!s.threadId} data-side-open={s.sideOpen}>
                 <aside data-chat-side>
+                    {m(StatusButton)}
+                    {m(StatusDialog)}
                     <label data-mail-search>
                         <i class="vp:i-[solar--magnifer-linear]" />
                         <input
@@ -2208,7 +2328,22 @@ export const CollabChat: m.ClosureComponent = () => {
                                 <b>{follow.later.filter((x) => x.status == "fired").length}</b>
                             )}
                         </button>
-                        <button type="button" data-active={s.panel == "scheduled"} onclick={() => openPanel("scheduled")}>
+                        <button
+                            type="button"
+                            data-unreads-btn
+                            data-active={s.panel == "unreads"}
+                            onclick={() => openPanel("unreads")}
+                        >
+                            <i class="vp:i-[solar--inbox-unread-linear]" /> {tx("Unreads")}
+                            {unreadChannels(s.channels ?? []).length > 0 && (
+                                <b>{unreadChannels(s.channels ?? []).length}</b>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            data-active={s.panel == "scheduled"}
+                            onclick={() => openPanel("scheduled")}
+                        >
                             <i class="vp:i-[solar--clock-circle-linear]" /> {tx("Scheduled")}
                         </button>
                         <label data-unreads title={$L.l3563}>
@@ -2225,6 +2360,18 @@ export const CollabChat: m.ClosureComponent = () => {
                         <p data-collab-empty>{$L.l2811}</p>
                     ) : (
                         <>
+                            {(s.channels ?? []).some((c) => focus.isStarred(c.id)) &&
+                                side(tx("Starred"), "channel", undefined, {
+                                    pick: (c) => focus.isStarred(c.id),
+                                    key: "starred",
+                                })}
+                            {(focus.mine?.sections ?? []).map((sec) =>
+                                side(sec.name, "channel", undefined, {
+                                    pick: (c) => !focus.isStarred(c.id) && sec.channels.includes(c.id),
+                                    section: sec,
+                                    key: `section-${sec.id}`,
+                                }),
+                            )}
                             {side($L.l3312, "channel", () => start("channel"))}
                             {side($L.l3313, "dm", () => start("dm"))}
                             {side($L.l3234, "meeting")}

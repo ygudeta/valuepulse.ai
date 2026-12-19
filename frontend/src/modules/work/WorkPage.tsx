@@ -1385,6 +1385,14 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         {blockSection(d)}
                         {projectsSection(d)}
                         {attachmentsSection(d)}
+                        {d.source && (
+                            <p data-item-source>
+                                <i class="vp:i-[solar--link-round-linear]" aria-hidden="true" />{" "}
+                                <a href={d.source.kind === "recording" ? `/collab/recordings?r=${d.source.recordingId}&t=${d.source.second ?? 0}` : `/collab/chat?c=${d.source.channelId}&m=${d.source.messageId}`}>
+                                    {d.source.label}
+                                </a>
+                            </p>
+                        )}
                         {linksSection(d)}
                         {commentsSection(d)}
                     </div>

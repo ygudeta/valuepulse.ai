@@ -161,6 +161,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
         public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
         public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
+        public DbSet<WorkItemSourceDb> WorkItemSources { get; set; }
 
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
@@ -627,6 +628,14 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasIndex(e => new { e.ItemId, e.ProjectId }).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+            });
+            modelBuilder.Entity<WorkItemSourceDb>(entity =>
+            {
+                entity.Property(e => e.Kind).HasMaxLength(16);
+                entity.Property(e => e.SourceId).HasMaxLength(64);
+                entity.Property(e => e.TextHash).HasMaxLength(64);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind, e.SourceId, e.TextHash }).IsUnique();
+                entity.HasIndex(e => e.ItemId);
             });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {

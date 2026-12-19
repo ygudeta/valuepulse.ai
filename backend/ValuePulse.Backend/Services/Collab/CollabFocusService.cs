@@ -128,7 +128,19 @@ public class CollabFocusService
         return View(userId, f, false, null, now);
     }
 
-    public Task<object> ClearStatusAsync(long companyId, long userId, CancellationToken ct) => SetStatusAsync(companyId, userId, new CollabStatusInput(), ct);
+    /// <summary>Clears the emoji, text and expiry only; Do not disturb is left as it is.</summary>
+    public async Task<object> ClearStatusAsync(long companyId, long userId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var f = await GetOrAddAsync(companyId, userId, ct);
+        f.Emoji = null;
+        f.StatusText = null;
+        f.StatusUntil = null;
+        f.UpdatedAt = now;
+        await _db.SaveChangesAsync(ct);
+        await ChangedAsync(companyId, userId, ct);
+        return View(userId, f, false, null, now);
+    }
 
     public async Task<object> SetCalendarStatusAsync(long companyId, long userId, bool on, CancellationToken ct)
     {

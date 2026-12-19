@@ -92,6 +92,19 @@ public class CollabFocusTests
     }
 
     [Fact]
+    public async Task Clearing_the_status_keeps_do_not_disturb_on()
+    {
+        await Open().Svc.SetStatusAsync(Company, Owner, new CollabStatusInput { Emoji = "🏠", Text = "Home", ClearAfterMinutes = 30, Dnd = true, DndMinutes = 60 }, default);
+        await Open().Svc.ClearStatusAsync(Company, Owner, default);
+        var row = await Open().Db.CollabFocus.SingleAsync();
+        row.Emoji.Should().BeNull();
+        row.StatusText.Should().BeNull();
+        row.StatusUntil.Should().BeNull();
+        row.Dnd.Should().BeTrue();
+        row.DndUntil.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task A_status_longer_than_allowed_or_a_bad_time_is_refused()
     {
         var svc = Open().Svc;

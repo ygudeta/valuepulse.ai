@@ -1,0 +1,46 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/connections",
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 115,
+ "steps": [
+  "Open the warehouse source",
+  "Choose Sync catalog details",
+  "Skipped items name the missing privilege and the fix",
+  "Set a daily schedule",
+  "Sync again: nothing was added or updated",
+  "Open the repository of the source: tags can be filtered",
+  "The table page shows descriptions, tags and owner marked From source",
+  "Source access is read-only and informational",
+  "A person's own text stays, with the source text beside it",
+  "Accept source value",
+  "Open PulseIQ and pick the data product that holds the synced table",
+  "Ask PulseIQ for the description and tags of REVENUE_BY_SEGMENT"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-source.png",
+  "02-summary.png",
+  "03-skipped.png",
+  "04-schedule.png",
+  "05-second-run.png",
+  "06-tag-filter.png",
+  "07-debug-after-details.png",
+  "07-debug-menu.png",
+  "07-from-source.png",
+  "08-source-access.png",
+  "09-conflict.png",
+  "10-accepted.png",
+  "11-pulseiq-mention.png",
+  "11-pulseiq.png",
+  "12-pulseiq-answer.png",
+  "failure.png"
+ ]
+}

@@ -267,6 +267,24 @@ public sealed class WikiComments
         _db.WikiNotifications.Add(new WikiNotificationDb { CompanyId = companyId, UserId = to, PageId = pageId, ThreadId = threadId, ActorId = actorId, Kind = kind, Text = Cut(text, 300) });
     }
 
+    /// <summary>A suggestion event (arrived, accepted, rejected) for one person; never fails the action it follows.</summary>
+    public async Task NotifySuggestionAsync(long companyId, WikiSpaceDb space, long actorId, long pageId, string kind, string text, IEnumerable<long> to, CancellationToken ct)
+    {
+        try
+        {
+            foreach (var u in to.Distinct()) await NotifyAsync(companyId, space, actorId, pageId, null, kind, text, u, ct);
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _db.ChangeTracker.Clear();
+            _log?.LogWarning(ex, "Could not notify about a suggestion on wiki page {PageId}", pageId);
+        }
+    }
+
+    /// <summary>The people who follow the page (its owner and creator unless they stopped).</summary>
+    public Task<HashSet<long>> FollowersOfAsync(WikiPageDb page, CancellationToken ct) => FollowersAsync(page, ct);
+
     public Task<int> VersionOfAsync(long pageId, CancellationToken ct) =>
         _db.WikiPages.AsNoTracking().Where(p => p.Id == pageId).Select(p => p.Version).FirstOrDefaultAsync(ct);
 

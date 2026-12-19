@@ -16,10 +16,11 @@ import { stripTags } from "@core/html";
 import { WikiComments, type WikiAnchor, type WikiThread } from "@modules/workiq/WikiComments";
 import { DataBlockNode, insertDataBlock, mountDataBlocks } from "@modules/workiq/WikiDataBlock";
 import { WikiImport } from "@modules/workiq/WikiImport";
+import { CompareView, ReviewView, SuggestEditor, SuggestionsPanel, type SgList } from "@modules/workiq/WikiSuggestions";
 
 type WikiNote = {
     id: number;
-    kind: "mention" | "reply" | "update";
+    kind: "mention" | "reply" | "update" | "sg-new" | "sg-accepted" | "sg-rejected";
     text: string;
     count: number;
     at: string;
@@ -213,7 +214,17 @@ export const WikiPage: m.ClosureComponent = () => {
         collapsed: new Set<number>(),
         filter: "",
         dragging: 0,
-        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments" | "import",
+        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments" | "import" | "suggestions",
+        /** suggestions: the page's list, the one being reviewed, writing one, a confirmation, and the two versions picked to compare */
+        sg: {
+            list: null as SgList | null,
+            review: "",
+            suggesting: false,
+            base: 0,
+            sent: false,
+            compare: null as null | { from: number; to: number },
+            pick: [] as Array<number>,
+        },
         /** page discussion: threads, whether I follow the page, the selected passage, and my notifications */
         cm: {
             threads: [] as Array<WikiThread>,
@@ -296,6 +307,29 @@ export const WikiPage: m.ClosureComponent = () => {
         if (!r) return;
         state.cm.unread = r.unread;
         state.cm.notes = r.entries;
+        m.redraw();
+    };
+    const loadSuggestions = async () => {
+        const id = state.page?.id;
+        if (!id) return;
+        const r = await q<SgList>("GET", "/wiki/pages/:id/suggestions", { id }).catch(() => null);
+        if (!r || state.page?.id != id) return;
+        state.sg.list = r;
+        m.redraw();
+    };
+    const resetSuggest = () => {
+        state.sg.review = "";
+        state.sg.suggesting = false;
+        state.sg.sent = false;
+        state.sg.compare = null;
+        state.sg.pick = [];
+    };
+    const startSuggest = () => {
+        if (!state.page) return;
+        resetSuggest();
+        state.sg.base = state.page.version;
+        state.sg.suggesting = true;
+        state.panel = "";
         m.redraw();
     };
     const follow = async (on: boolean) => {
@@ -410,6 +444,8 @@ export const WikiPage: m.ClosureComponent = () => {
         if (unsaved()) await saveDraft(); // moving to another page: typed text is sent first
         endEdit();
         state.panel = "";
+        resetSuggest();
+        state.sg.list = null;
         state.cm.sig = "";
         m.redraw();
         await loadSpaces();
@@ -429,6 +465,7 @@ export const WikiPage: m.ClosureComponent = () => {
                     await q("POST", "/wiki/notifications/read", undefined, { pageId: state.page.id, threadId: r.comment }).catch(() => null);
                 }
                 void loadNotes();
+                void loadSuggestions();
             } catch {
                 state.page = null;
             }
@@ -859,6 +896,15 @@ export const WikiPage: m.ClosureComponent = () => {
     );
 
     const sidePanel = () => {
+        if (state.panel == "suggestions" && state.page)
+            return m(SuggestionsPanel, {
+                list: state.sg.list,
+                onOpen: (id: string) => {
+                    resetSuggest();
+                    state.sg.review = id;
+                },
+                onClose: () => (state.panel = ""),
+            });
         if (state.panel == "comments" && state.page)
             return m(WikiComments, {
                 pageId: state.page.id,
@@ -932,9 +978,36 @@ export const WikiPage: m.ClosureComponent = () => {
                             <i class="vp:i-[solar--close-circle-linear]" />
                         </button>
                     </header>
+                    <div data-sg-compare-bar class="vp:flex vp:items-center vp:gap-2 vp:px-3">
+                        <button
+                            type="button"
+                            class="vp:btn vp:rounded-full vp:btn-primary vp:btn-xs"
+                            data-sg-compare
+                            disabled={state.sg.pick.length != 2}
+                            onclick={() => {
+                                const [a, b] = [...state.sg.pick].sort((x, y) => x - y);
+                                resetSuggest();
+                                state.sg.compare = { from: a!, to: b! };
+                            }}
+                        >
+                            Compare
+                        </button>
+                        <small>{state.sg.pick.length == 2 ? "Two versions chosen" : "Tick two versions to compare"}</small>
+                    </div>
                     <ol>
                         {state.versions.map((v) => (
                             <li data-current={v.current}>
+                                <input
+                                    type="checkbox"
+                                    data-sg-pick
+                                    aria-label={`Compare version ${v.version}`}
+                                    checked={state.sg.pick.includes(v.version)}
+                                    disabled={state.sg.pick.length >= 2 && !state.sg.pick.includes(v.version)}
+                                    onchange={(e: Event) => {
+                                        const on = (e.target as HTMLInputElement).checked;
+                                        state.sg.pick = on ? [...state.sg.pick, v.version].slice(-2) : state.sg.pick.filter((x) => x != v.version);
+                                    }}
+                                />
                                 <span class="vp:grid vp:grow">
                                     <b>
                                         {$L.l2087} {v.version} {v.current && <em>{$L.l2236}</em>}
@@ -1220,6 +1293,50 @@ export const WikiPage: m.ClosureComponent = () => {
     const pageView = () => {
         const p = state.page!;
         const contents = toc();
+        /** suggest edit, review of one suggestion, or comparing two versions: shown in place of the page text */
+        const special = state.sg.suggesting
+            ? m(SuggestEditor, {
+                  pageId: p.id,
+                  content: p.contentHtml,
+                  baseVersion: state.sg.base,
+                  onDone: (sent: boolean) => {
+                      state.sg.suggesting = false;
+                      state.sg.sent = sent;
+                      if (sent) {
+                          $U.toast.open({ type: "success", message: "Suggestion sent. The editors will review it." });
+                          say("Suggestion sent. The editors will review it.");
+                      }
+                      void loadSuggestions();
+                      m.redraw();
+                  },
+              })
+            : state.sg.review
+              ? m(ReviewView, {
+                    pageId: p.id,
+                    suggestionId: state.sg.review,
+                    verified: () => !!state.page?.verified,
+                    onPage: (page: Page) => {
+                        state.page = page;
+                        void reloadTree();
+                        void loadComments();
+                    },
+                    onChanged: () => void loadSuggestions(),
+                    onClose: () => {
+                        state.sg.review = "";
+                        m.redraw();
+                    },
+                })
+              : state.sg.compare
+                ? m(CompareView, {
+                      pageId: p.id,
+                      from: state.sg.compare.from,
+                      to: state.sg.compare.to,
+                      onClose: () => {
+                          state.sg.compare = null;
+                          m.redraw();
+                      },
+                  })
+                : null;
         return (
             <article data-wiki-article>
                 <nav data-wiki-crumbs>
@@ -1313,7 +1430,17 @@ export const WikiPage: m.ClosureComponent = () => {
                         {state.baseVersion != p.version && <span data-draft-behind>{$L.l14160}</span>}
                     </div>
                 )}
-                {state.editing && state.conflicts ? (
+                {state.sg.sent && !special && (
+                    <div data-sg-sent role="status">
+                        <i class="vp:i-[solar--check-circle-linear]" aria-hidden="true" /> Suggestion sent. The editors will review it; the page has not changed.
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" onclick={() => (state.sg.sent = false)}>
+                            Dismiss
+                        </button>
+                    </div>
+                )}
+                {special ? (
+                    special
+                ) : state.editing && state.conflicts ? (
                     <div
                         data-wiki-conflicts
                         role="region"
@@ -1598,7 +1725,7 @@ export const WikiPage: m.ClosureComponent = () => {
                         )}
                     </div>
                 )}
-                {!state.editing && (
+                {!state.editing && !special && (
                     <footer>
                         {!!p.children.length && (
                             <section>
@@ -1638,6 +1765,7 @@ export const WikiPage: m.ClosureComponent = () => {
                 if (document.hidden || state.editing) return;
                 void loadNotes();
                 void loadComments();
+                void loadSuggestions();
             }, 20000);
             return load();
         },
@@ -1826,6 +1954,41 @@ export const WikiPage: m.ClosureComponent = () => {
                                         <i class="vp:i-[solar--pen-new-square-linear]" /> {$L.l2227}
                                     </button>
                                 )}
+                                {!state.editing && !state.sg.suggesting && !canEdit() && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                                        data-wiki-suggest
+                                        onclick={startSuggest}
+                                    >
+                                        <i class="vp:i-[solar--pen-new-square-linear]" aria-hidden="true" /> Suggest edit
+                                    </button>
+                                )}
+                                {(state.sg.list?.canReview || (state.sg.list?.suggestions.length ?? 0) > 0) && (
+                                    <button
+                                        type="button"
+                                        data-wiki-suggestions
+                                        class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                                        aria-pressed={state.panel == "suggestions"}
+                                        aria-label={
+                                            state.sg.list?.canReview
+                                                ? `Suggestions, ${state.sg.list.openCount} open`
+                                                : "Your suggestions"
+                                        }
+                                        onclick={() => {
+                                            state.panel = state.panel == "suggestions" ? "" : "suggestions";
+                                            void loadSuggestions();
+                                        }}
+                                    >
+                                        <i class="vp:i-[solar--pen-2-linear] vp:text-lg" aria-hidden="true" />
+                                        {state.sg.list?.canReview ? "Suggestions" : "My suggestions"}
+                                        {state.sg.list?.canReview && state.sg.list.openCount > 0 && (
+                                            <span data-count data-sg-count aria-hidden="true">
+                                                {state.sg.list.openCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                )}
                                 {!state.editing && (
                                     <button
                                         type="button"
@@ -1924,6 +2087,11 @@ export const WikiPage: m.ClosureComponent = () => {
                                             close,
                                             flip: true,
                                             items: [
+                                                canEdit() && {
+                                                    label: "Suggest an edit",
+                                                    icon: "vp:i-[solar--pen-2-linear]",
+                                                    run: startSuggest,
+                                                },
                                                 canEdit() && {
                                                     label: $L.l2312,
                                                     icon: "vp:i-[solar--add-circle-linear]",

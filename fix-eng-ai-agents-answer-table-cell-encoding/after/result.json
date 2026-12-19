@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/workiq"
+ ],
+ "a11y": [],
+ "seconds": 148.5,
+ "steps": [
+  "Set up factory-test data with a markup row",
+  "Open PulseIQ and pick the factory-test product",
+  "Ask for the odd row, with a markup column alias",
+  "A1-A4: the cell and the header are literal text; nothing ran",
+  "A5: the measure value opens the traceable-number popover",
+  "A6: the KPI card shows the value, nothing ran",
+  "A8: download the answer as csv; the literal text is in the file",
+  "A7: the slides built from the same data show literal text",
+  "A5: a date cell and a measure in a fresh table keep their formatting",
+  "A12: WorkIQ - ask PulseIQ about the same product, the answer table shows the odd row"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "03-answer-table.png",
+  "03-prompt-typed.png",
+  "04-literal-text.png",
+  "05-traceable-popover.png",
+  "06-kpi-card.png",
+  "07-csv-downloaded.png",
+  "08-slides.png",
+  "09-date-cells.png",
+  "10-workiq-answer.png",
+  "10-workiq-literal-text.png",
+  "failure.png"
+ ]
+}

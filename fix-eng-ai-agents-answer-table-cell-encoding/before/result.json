@@ -1,0 +1,28 @@
+{
+ "ok": false,
+ "failure": "Stored XSS (S3): window.__xss=1 set by <img onerror> from a warehouse cell; 1 <img src=x> element(s) rendered in table cells; column alias <b>bold</b> rendered as a <b> element in the header; literal cell text '<img src=x onerror=window.__xss=1>' not shown; payload ran again when the stored thread was reopened",
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 56.7,
+ "steps": [
+  "Set up factory-test data with a markup row",
+  "Open PulseIQ and pick the factory-test product",
+  "Ask for the odd row, with a markup column alias",
+  "Check the table: did the warehouse markup render as HTML and run?",
+  "Reload the stored thread: the payload runs again for anyone who opens it",
+  "FAILED: Stored XSS (S3): window.__xss=1 set by <img onerror> from a warehouse cell; 1 <img src=x> element(s) rendered in table c"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-pulseiq-home.png",
+  "03-answer-table.png",
+  "04-xss-fired.png",
+  "05-xss-fired-on-reopen.png",
+  "failure.png"
+ ]
+}

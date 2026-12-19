@@ -118,6 +118,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
         public DbSet<WikiFollowDb> WikiFollows { get; set; }
         public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
+        public DbSet<ImportRunDb> ImportRuns { get; set; }
+        public DbSet<ImportRunItemDb> ImportRunItems { get; set; }
         public DbSet<AgentMemoryDb> AgentMemories { get; set; }
         public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
         public DbSet<CodeMapDb> CodeMaps { get; set; }
@@ -395,6 +397,15 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<WikiNotificationDb>(entity =>
             {
                 entity.HasIndex(e => new { e.UserId, e.ReadAt });
+            });
+            modelBuilder.Entity<ImportRunDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind, e.TargetId });
+            });
+            modelBuilder.Entity<ImportRunItemDb>(entity =>
+            {
+                entity.HasIndex(e => e.RunId);
             });
             modelBuilder.Entity<WorkIqUserFileDb>(entity =>
             {

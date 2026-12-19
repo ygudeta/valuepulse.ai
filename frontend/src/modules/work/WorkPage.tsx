@@ -2,6 +2,7 @@ import m from "mithril";
 import { api, avatar, blockedNote, cardBody, kindMark, moment, pointsChip, priorityChip, progressBar, shortDay, sprintChip, STATUS_ICON, waitingNote } from "./cards";
 import { BacklogView, SprintBar } from "./Sprints";
 import { WorkAnswer } from "./WorkAnswer";
+import { WorkImport } from "./WorkImport";
 import { WorkShell } from "./WorkShell";
 import { MyWork } from "./MyWork";
 import { Inbox } from "./Inbox";
@@ -57,7 +58,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         status = "",
         agentLog = false,
         tab: "details" | "history" = "details",
-        dialog: "" | "project" | "item" = "",
+        dialog: "" | "project" | "item" | "import" = "",
         busy = false,
         comment = "",
         opener = "",
@@ -816,6 +817,14 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             </form>,
         );
 
+    const importDialog = () => {
+        const project = projects.find((p) => p.id === projectId());
+        return panel(
+            "Import work items from a CSV",
+            project ? m(WorkImport, { projectId: project.id, projectName: project.name, onChanged: () => run(loadItems), onClose: close }) : <p>Choose a project first.</p>,
+        );
+    };
+
     const itemDialog = () =>
         panel(
             "New work item",
@@ -1495,7 +1504,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                     }}
                 />
                 {canWrite && project && !project.sprints && button("Plan sprints", () => planSprints(project), { "data-plan-sprints": true })}
-                {canAdmin && button("New project", () => ((opener = ""), (error = ""), (projectForm = { name: "", key: "" }), (dialog = "project")))}
+                {canAdmin && project && button("Import CSV", () => ((opener = ""), (error = ""), (dialog = "import")), { "data-import-csv": true })}
+                {canAdmin && button("New project",() => ((opener = ""), (error = ""), (projectForm = { name: "", key: "" }), (dialog = "project")))}
                 {canWrite && button("New work item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
                 {button("Ask PulseIQ", () => (asking = !asking), { "aria-pressed": asking ? "true" : "false", "data-ask-work": true })}
             </header>
@@ -1628,7 +1638,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                     </div>
                     )}
                     {asking && askPanel()}
-                    {dialog === "project" ? projectDialog() : dialog === "item" ? itemDialog() : detail ? itemPanel(detail) : null}
+                    {dialog === "project" ? projectDialog() : dialog === "import" ? importDialog() : dialog === "item" ? itemDialog() : detail ? itemPanel(detail) : null}
                 </section>,
             ),
     };

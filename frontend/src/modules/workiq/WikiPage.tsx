@@ -15,6 +15,7 @@ import { CodeMapBanner } from "@modules/workiq/AgentKnowledge";
 import { stripTags } from "@core/html";
 import { WikiComments, type WikiAnchor, type WikiThread } from "@modules/workiq/WikiComments";
 import { DataBlockNode, insertDataBlock, mountDataBlocks } from "@modules/workiq/WikiDataBlock";
+import { WikiImport } from "@modules/workiq/WikiImport";
 
 type WikiNote = {
     id: number;
@@ -212,7 +213,7 @@ export const WikiPage: m.ClosureComponent = () => {
         collapsed: new Set<number>(),
         filter: "",
         dragging: 0,
-        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments",
+        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments" | "import",
         /** page discussion: threads, whether I follow the page, the selected passage, and my notifications */
         cm: {
             threads: [] as Array<WikiThread>,
@@ -955,6 +956,27 @@ export const WikiPage: m.ClosureComponent = () => {
                             </li>
                         ))}
                     </ol>
+                </aside>
+            );
+        if (state.panel == "import" && state.space)
+            return (
+                <aside data-wiki-panel data-import-panel aria-label="Import pages">
+                    <header>
+                        <b>Import pages</b>
+                        <button type="button" aria-label="Close" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    {m(WikiImport, {
+                        spaceId: state.space.id,
+                        canUndoAny: canManage(),
+                        onChanged: async () => {
+                            await loadSpaces();
+                            await reloadTree();
+                            m.redraw();
+                        },
+                        onClose: () => (state.panel = ""),
+                    })}
                 </aside>
             );
         if (state.panel == "members" && state.space)
@@ -1748,6 +1770,16 @@ export const WikiPage: m.ClosureComponent = () => {
                                     >
                                         <i class="vp:i-[solar--users-group-rounded-linear]" /> {$L.l2314}
                                     </button>
+                                    {["owner", "editor"].includes(s.role) && (
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                                            data-wiki-import
+                                            onclick={() => (state.panel = "import")}
+                                        >
+                                            <i class="vp:i-[solar--import-linear]" /> Import
+                                        </button>
+                                    )}
                                     {canManage() && (
                                         <button
                                             type="button"

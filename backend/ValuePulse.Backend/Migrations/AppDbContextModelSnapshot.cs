@@ -4815,6 +4815,37 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("WikiPageEditors");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiPagePinDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("PageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PinnedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SpaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpaceId", "PageId")
+                        .IsUnique();
+
+                    b.ToTable("WikiPagePins");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiPageVersionDb", b =>
                 {
                     b.Property<long>("Id")
@@ -4938,6 +4969,43 @@ namespace ValuePulse.Backend.API.Migrations
                         .IsUnique();
 
                     b.ToTable("WikiSpaceMembers");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiSpaceTemplateDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedDate")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Html")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<long>("SpaceId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SpaceId");
+
+                    b.ToTable("WikiSpaceTemplates");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.WikiSuggestionChangeDb", b =>

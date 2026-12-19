@@ -122,6 +122,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
         public DbSet<WikiFollowDb> WikiFollows { get; set; }
         public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
+        public DbSet<WikiPagePinDb> WikiPagePins { get; set; }
+        public DbSet<WikiSpaceTemplateDb> WikiSpaceTemplates { get; set; }
         public DbSet<WikiSuggestionDb> WikiSuggestions { get; set; }
         public DbSet<WikiSuggestionChangeDb> WikiSuggestionChanges { get; set; }
         public DbSet<ImportRunDb> ImportRuns { get; set; }
@@ -466,6 +468,16 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiPagePinDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.SpaceId, e.PageId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiSpaceTemplateDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => e.SpaceId);
             });
             modelBuilder.Entity<WikiCommentDb>(entity =>
             {

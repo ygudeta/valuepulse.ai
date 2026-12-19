@@ -104,6 +104,47 @@ type Member = {
     people?: number | null;
 };
 type Group = { id: number; name: string; description?: string | null; people: number };
+type HomeItem = { id: number; title: string; type: string; verified: boolean; stale: boolean; updatedDate: string; reviewBy?: string | null };
+type Home = {
+    spaceId: number;
+    spaceName: string;
+    role: string;
+    canPin: boolean;
+    pinned: Array<HomeItem>;
+    recent: Array<HomeItem>;
+    due: Array<HomeItem>;
+    drafts: Array<HomeItem>;
+};
+type Hit = { id: number; title: string; type: string; snippetHtml: string };
+type SpaceTemplate = { id: number; name: string; description?: string | null; html: string };
+type Audience = { group: string; people: number };
+type Preview = {
+    action: string;
+    pages: number;
+    sourceSpace: string;
+    targetSpace: string;
+    sameSpace: boolean;
+    audienceChanges: boolean;
+    gain: Array<Audience>;
+    lose: Array<Audience>;
+    dataBlockPages: number;
+    linkedFrom: number;
+};
+/** The Move to / Copy to dialog: what is moved, where to, and the audience preview the server returned. */
+type Reloc = {
+    id: number;
+    title: string;
+    copy: boolean;
+    space: number;
+    parent: number | null;
+    withChildren: boolean;
+    tree: Array<TreeItem>;
+    preview: Preview | null;
+    busy: boolean;
+    error: string;
+};
+const countWord = (n: number, one: string, many: string) => `${n} ${n == 1 ? one : many}`;
+const audienceText = (a: Array<Audience>) => a.map((g) => `${g.group}: ${g.people}`).join(", ");
 
 const q = <T,>(method: string, url: string, params?: Record<string, unknown>, body?: object | null) =>
     $U.http.query<T>({ method: method as any, url, params, body, background: method == "GET" });
@@ -214,7 +255,27 @@ export const WikiPage: m.ClosureComponent = () => {
         collapsed: new Set<number>(),
         filter: "",
         dragging: 0,
-        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments" | "import" | "suggestions",
+        panel: "" as
+            | ""
+            | "versions"
+            | "members"
+            | "templates"
+            | "space"
+            | "ai"
+            | "comments"
+            | "import"
+            | "suggestions"
+            | "relocate",
+        /** space home (pinned, recent, due, my drafts), the search in the space, the space's own templates */
+        home: null as Home | null,
+        homeQ: "",
+        hits: null as Array<Hit> | null,
+        templates: [] as Array<SpaceTemplate>,
+        /** Move to / Copy to dialog (null: closed) */
+        reloc: null as Reloc | null,
+        /** the tree row that is the tab stop (roving tabindex) and the row to focus after the next redraw */
+        treeStop: 0,
+        focusRow: 0,
         /** suggestions: the page's list, the one being reviewed, writing one, a confirmation, and the two versions picked to compare */
         sg: {
             list: null as SgList | null,
@@ -291,6 +352,13 @@ export const WikiPage: m.ClosureComponent = () => {
     const openSpace = async (id: number) => {
         state.space = state.spaces.find((s) => s.id == id) ?? null;
         state.tree = await q<Array<TreeItem>>("GET", "/wiki/spaces/:id/tree", { id }).catch(() => []);
+        state.templates = await q<Array<SpaceTemplate>>("GET", "/wiki/spaces/:id/templates", { id }).catch(() => []);
+        await loadHome(id);
+    };
+    const loadHome = async (id: number) => {
+        state.home = await q<Home>("GET", "/wiki/spaces/:id/home", { id }).catch(() => null);
+        state.homeQ = "";
+        state.hits = null;
     };
     const keyOf = (r: Record<string, string>) => `${r.id ?? ""}|${r.space ?? ""}|${r.comment ?? ""}`;
     const loadComments = async () => {
@@ -470,9 +538,9 @@ export const WikiPage: m.ClosureComponent = () => {
                 state.page = null;
             }
         } else if (r.space) {
+            // a space opens on its home: pinned, recently updated, due for review and my drafts
             await openSpace(Number(r.space));
-            const first = state.tree.filter((t) => !t.parentId).sort((a, b) => a.order - b.order)[0];
-            if (first) return m.route.set("/workiq/wiki/page/:id", { id: first.id }, { replace: true });
+            document.title = state.space?.name ?? document.title;
             state.page = null;
         } else {
             state.page = null;
@@ -504,6 +572,253 @@ export const WikiPage: m.ClosureComponent = () => {
         state.panel = "";
         await reloadTree();
         m.route.set("/workiq/wiki/page/:id", { id: p.id, edit: 1 });
+    };
+    // ---------- organisation: pins, own templates, search in the space, move and copy, export ----------
+    const fail = (e: any) =>
+        $U.toast.open({ type: "warning", message: e?.response?.message ?? e?.message ?? "That did not work. Nothing was changed." });
+    /** Moves keyboard focus to a tree row once it is on the screen (after a dialog closes or a page moved). */
+    const focusTree = (id: number) => {
+        state.treeStop = id;
+        state.focusRow = id;
+        m.redraw();
+    };
+    const isPinned = (id: number) => !!state.home?.pinned.some((p) => p.id == id);
+    const searchHome = async () => {
+        const text = state.homeQ.trim();
+        if (text.length < 2 || !state.space) {
+            state.hits = null;
+            return;
+        }
+        state.hits = await q<Array<Hit>>("GET", "/wiki/spaces/:id/search", { id: state.space.id, q: text }).catch(() => []);
+        state.cm.said = `${state.hits.length} ${state.hits.length == 1 ? "page matches" : "pages match"} in this space`;
+        m.redraw();
+    };
+    const pin = async (id: number, on: boolean) => {
+        try {
+            const h = await q<Home>("PUT", "/wiki/pages/:id/pin", { id }, { on });
+            if (h.spaceId == state.space?.id) state.home = h;
+            say(on ? "Pinned to the space home" : "Unpinned from the space home");
+            m.redraw();
+        } catch (e) {
+            fail(e);
+        }
+    };
+    const saveTemplate = async (id: number, title: string) => {
+        const name = await WorkIqDialog.ask({ title: "Save as template", value: title });
+        if (!name) return;
+        try {
+            await q("POST", "/wiki/pages/:id/template", { id }, { name });
+            state.templates = await q<Array<SpaceTemplate>>("GET", "/wiki/spaces/:id/templates", { id: state.space!.id });
+            $U.toast.open({ type: "success", message: `Template “${name}” saved in this space.` });
+            say(`Template ${name} saved`);
+        } catch (e) {
+            fail(e);
+        }
+    };
+    const deleteTemplate = async (t: SpaceTemplate) => {
+        if (!(await WorkIqDialog.confirm({ title: "Delete template", message: `Delete the template “${t.name}”? Pages made from it stay.`, ok: "Delete", danger: true }))) return;
+        try {
+            await q("DELETE", "/wiki/spaces/:id/templates/:tid", { id: state.space!.id, tid: t.id });
+            state.templates = state.templates.filter((x) => x.id != t.id);
+            say(`Template ${t.name} deleted`);
+        } catch (e) {
+            fail(e);
+        }
+        m.redraw();
+    };
+    const exportPage = async (id: number, title: string, format: "pdf" | "md", subtree: boolean) => {
+        try {
+            const res = await fetch(`${$V.api.endpoints.root}/wiki/pages/${id}/export?format=${format}&subtree=${subtree}`, { credentials: "include" });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? res.statusText);
+            const blob = await res.blob();
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `${title.replace(/[^\p{L}\p{N}\- _]+/gu, "").trim() || "page"}.${format == "pdf" ? "pdf" : "zip"}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+            $U.toast.open({ type: "success", message: format == "pdf" ? "PDF exported." : "Markdown zip exported." });
+            say("Export finished");
+        } catch (e) {
+            fail(e);
+        }
+    };
+    /** Every page action, for the tree row's menu and the page's menu (the keyboard keys M and C open the same dialogs). */
+    const pageActions = (id: number, title: string): Array<any> => [
+        canEdit() && {
+            label: isPinned(id) ? "Unpin from space home" : "Pin to space home",
+            icon: "vp:i-[solar--pin-linear]",
+            run: () => pin(id, !isPinned(id)),
+        },
+        canEdit() && { label: "Move to…", icon: "vp:i-[solar--move-to-folder-linear]", run: () => openReloc(id, false) },
+        canEdit() && { label: "Copy to…", icon: "vp:i-[solar--copy-linear]", run: () => openReloc(id, true) },
+        canEdit() && { label: "Save as template", icon: "vp:i-[solar--bookmark-linear]", run: () => saveTemplate(id, title) },
+        "divider",
+        { label: "Export as PDF", icon: "vp:i-[solar--file-download-linear]", run: () => exportPage(id, title, "pdf", true) },
+        { label: "Export as Markdown (zip)", icon: "vp:i-[solar--file-download-linear]", run: () => exportPage(id, title, "md", true) },
+    ];
+    const relocSpaces = () => state.spaces.filter((x) => ["owner", "editor"].includes(x.role));
+    const previewReloc = async () => {
+        const r = state.reloc;
+        if (!r) return;
+        r.busy = true;
+        r.error = "";
+        r.preview = null;
+        m.redraw();
+        try {
+            r.preview = await q<Preview>("POST", "/wiki/pages/:id/move-preview", { id: r.id }, {
+                targetSpaceId: r.space,
+                parentId: r.parent,
+                copy: r.copy,
+                withChildren: r.withChildren,
+            });
+        } catch (e: any) {
+            r.error = e?.response?.message ?? "This can't be checked right now. Nothing was changed.";
+        } finally {
+            r.busy = false;
+            m.redraw();
+        }
+    };
+    const openReloc = async (id: number, copy: boolean) => {
+        const t = state.tree.find((x) => x.id == id);
+        if (!t || !state.space || !canEdit()) return;
+        state.reloc = {
+            id,
+            title: t.title,
+            copy,
+            space: state.space.id,
+            parent: null,
+            withChildren: true,
+            tree: state.tree,
+            preview: null,
+            busy: false,
+            error: "",
+        };
+        state.panel = "relocate";
+        m.redraw();
+        await previewReloc();
+    };
+    const relocSpace = async (id: number) => {
+        const r = state.reloc!;
+        r.space = id;
+        r.parent = null;
+        r.tree = id == state.space?.id ? state.tree : await q<Array<TreeItem>>("GET", "/wiki/spaces/:id/tree", { id }).catch(() => []);
+        await previewReloc();
+    };
+    const closeReloc = () => {
+        const id = state.reloc?.id;
+        state.reloc = null;
+        state.panel = "";
+        if (id) focusTree(id);
+        else m.redraw();
+    };
+    const runReloc = async () => {
+        const r = state.reloc;
+        if (!r?.preview || r.busy) return;
+        r.busy = true;
+        r.error = "";
+        m.redraw();
+        const body = { targetSpaceId: r.space, parentId: r.parent, withChildren: r.withChildren, confirm: r.preview.audienceChanges };
+        const pagesWord = (n: number) => `${n} ${n == 1 ? "page" : "pages"}`;
+        try {
+            if (r.copy) {
+                const res = await q<{ pages: number; spaceName: string; pageId: number }>("POST", "/wiki/pages/:id/copy", { id: r.id }, body);
+                state.reloc = null;
+                state.panel = "";
+                say(`Copied ${pagesWord(res.pages)} to ${res.spaceName}`);
+                $U.toast.open({ type: "success", message: `Copied ${pagesWord(res.pages)} to ${res.spaceName}.` });
+                await loadSpaces();
+                await reloadTree();
+                focusTree(res.pageId);
+                go(res.pageId);
+            } else {
+                const res = await q<{ pages: number; spaceId: number; spaceName: string; pageId: number; tree: Array<TreeItem> }>(
+                    "POST",
+                    "/wiki/pages/:id/move-to",
+                    { id: r.id },
+                    body,
+                );
+                state.reloc = null;
+                state.panel = "";
+                say(`Moved ${pagesWord(res.pages)} to ${res.spaceName}`);
+                $U.toast.open({ type: "success", message: `Moved ${pagesWord(res.pages)} to ${res.spaceName}.` });
+                await loadSpaces();
+                focusTree(res.pageId);
+                if (res.spaceId == state.space?.id) state.tree = res.tree;
+                else go(res.pageId); // the page opens in its new space, and its row takes the focus there
+            }
+        } catch (e: any) {
+            if (state.reloc) {
+                state.reloc.busy = false;
+                state.reloc.error = e?.response?.message ?? "That did not work. Nothing was changed.";
+            }
+        }
+        m.redraw();
+    };
+    /** Tree keys (the tree-view pattern): arrows move and open or close, Enter opens, M / C move or copy, Alt+Shift+Up/Down reorder. */
+    const treeKey = async (e: KeyboardEvent) => {
+        const li = e.target as HTMLElement;
+        if (li.getAttribute("role") != "treeitem") return; // a key inside a button belongs to the button
+        const id = Number(li.dataset.treeId);
+        const t = state.tree.find((x) => x.id == id);
+        if (!t) return;
+        const items = [...(li.closest("[data-wiki-tree]")?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
+        const i = items.indexOf(li);
+        const kids = children(id);
+        const open = !state.collapsed.has(id) || !!state.filter;
+        const to = (el?: HTMLElement) => {
+            if (!el) return;
+            e.preventDefault();
+            state.treeStop = Number(el.dataset.treeId);
+            el.focus();
+            m.redraw();
+        };
+        if (e.altKey && e.shiftKey && (e.key == "ArrowUp" || e.key == "ArrowDown")) {
+            e.preventDefault();
+            if (!canEdit()) return;
+            const sibs = children(t.parentId ?? null);
+            const at = sibs.findIndex((x) => x.id == id);
+            const next = at + (e.key == "ArrowUp" ? -1 : 1);
+            if (next < 0 || next >= sibs.length) return say(next < 0 ? `${t.title} is already first` : `${t.title} is already last`);
+            try {
+                await move(id, t.parentId ?? null, next);
+                say(`Moved ${t.title} ${e.key == "ArrowUp" ? "up" : "down"}, position ${next + 1} of ${sibs.length}`);
+                focusTree(id);
+            } catch (err) {
+                fail(err);
+            }
+            return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        switch (e.key) {
+            case "ArrowDown":
+                return to(items[i + 1]);
+            case "ArrowUp":
+                return to(items[i - 1]);
+            case "Home":
+                return to(items[0]);
+            case "End":
+                return to(items[items.length - 1]);
+            case "ArrowRight":
+                if (kids.length && !open) (e.preventDefault(), state.collapsed.delete(id), m.redraw());
+                else if (kids.length) to(li.parentElement?.querySelector<HTMLElement>('ul [role="treeitem"]') ?? undefined);
+                return;
+            case "ArrowLeft":
+                if (kids.length && open) (e.preventDefault(), state.collapsed.add(id), m.redraw());
+                else to((li.closest('ul[role="group"]')?.previousElementSibling as HTMLElement | null) ?? undefined);
+                return;
+            case "Enter":
+            case " ":
+                e.preventDefault();
+                return go(id);
+            case "m":
+            case "M":
+                if (canEdit()) (e.preventDefault(), void openReloc(id, false));
+                return;
+            case "c":
+            case "C":
+                if (canEdit()) (e.preventDefault(), void openReloc(id, true));
+                return;
+        }
     };
     // ---------- private draft: autosave, who is editing, publish with merge ----------
     const unsaved = () => state.editing && (state.save == "dirty" || state.save == "saving" || state.save == "error");
@@ -799,13 +1114,37 @@ export const WikiPage: m.ClosureComponent = () => {
         state.tree.filter((t) => (t.parentId ?? null) == parent).sort((a, b) => a.order - b.order);
     const matches = (t: TreeItem): boolean =>
         !state.filter || t.title.toLowerCase().includes(state.filter.toLowerCase()) || children(t.id).some(matches);
+    /** Exactly one row is in the tab order (roving tabindex): the last focused row, else the open page, else the first. */
+    const fixTabStop = () => {
+        const ids: Array<number> = [];
+        const walk = (p: number | null) =>
+            children(p)
+                .filter(matches)
+                .forEach((t) => {
+                    ids.push(t.id);
+                    if (!state.collapsed.has(t.id) || state.filter) walk(t.id);
+                });
+        walk(null);
+        if (!ids.includes(state.treeStop)) state.treeStop = (state.page && ids.includes(state.page.id) ? state.page.id : ids[0]) ?? 0;
+        return null;
+    };
     const node = (t: TreeItem, depth: number): m.Children => {
         const kids = children(t.id),
             open = !state.collapsed.has(t.id) || !!state.filter;
         if (!matches(t)) return null;
         return (
-            <li>
+            <li role="none">
                 <div
+                    role="treeitem"
+                    data-tree-id={t.id}
+                    aria-label={`${t.title}${t.verified ? ", verified" : ""}${t.stale ? ", due for review" : ""}`}
+                    aria-level={depth + 1}
+                    aria-expanded={kids.length ? open : undefined}
+                    aria-selected={state.page?.id == t.id}
+                    tabindex={state.treeStop == t.id ? 0 : -1}
+                    onfocus={(e: FocusEvent) => {
+                        if (e.target == e.currentTarget) state.treeStop = t.id;
+                    }}
                     data-tree-row
                     data-active={state.page?.id == t.id}
                     data-drop={!!state.dragging && state.dragging != t.id}
@@ -826,12 +1165,16 @@ export const WikiPage: m.ClosureComponent = () => {
                         if (e.clientY < r.top + r.height / 2) move(id, t.parentId ?? null, t.order);
                         else move(id, t.id, kids.length);
                     }}
-                    onclick={() => go(t.id)}
+                    onclick={(e: Event) => {
+                        if (!(e.target as HTMLElement).closest("button")) go(t.id);
+                    }}
                 >
                     {kids.length ? (
                         <button
                             type="button"
                             data-twisty
+                            aria-label={open ? `Collapse ${t.title}` : `Expand ${t.title}`}
+                            tabindex={-1}
                             onclick={(e: Event) => (
                                 e.stopPropagation(),
                                 state.collapsed.has(t.id) ? state.collapsed.delete(t.id) : state.collapsed.add(t.id)
@@ -857,6 +1200,8 @@ export const WikiPage: m.ClosureComponent = () => {
                             type="button"
                             data-add
                             title={$L.l2312}
+                            aria-label={`${$L.l2312}: ${t.title}`}
+                            tabindex={state.treeStop == t.id ? 0 : -1}
                             onclick={(e: Event) => (
                                 e.stopPropagation(),
                                 (state.newParent = t.id),
@@ -866,8 +1211,24 @@ export const WikiPage: m.ClosureComponent = () => {
                             <i class="vp:i-[solar--add-circle-linear]" />
                         </button>
                     )}
+                    {m(FloatingPopper, {
+                        options: { placement: "bottom-end" },
+                        anchor: (
+                            <button
+                                type="button"
+                                data-row-menu
+                                aria-label={`Actions for ${t.title}`}
+                                title="Actions"
+                                tabindex={state.treeStop == t.id ? 0 : -1}
+                            >
+                                <i class="vp:i-[solar--menu-dots-bold] vp:rotate-90" aria-hidden="true" />
+                            </button>
+                        ),
+                        content: (close: () => void) =>
+                            m(WorkIqMenu, { close, flip: true, items: pageActions(t.id, t.title) }),
+                    })}
                 </div>
-                {open && kids.length > 0 && <ul>{kids.map((k) => node(k, depth + 1))}</ul>}
+                {open && kids.length > 0 && <ul role="group">{kids.map((k) => node(k, depth + 1))}</ul>}
             </li>
         );
     };
@@ -950,6 +1311,7 @@ export const WikiPage: m.ClosureComponent = () => {
                 },
             });
         }
+        if (state.panel == "relocate" && state.reloc) return relocPanel();
         if (state.panel == "templates")
             return (
                 <aside data-wiki-panel>
@@ -960,6 +1322,42 @@ export const WikiPage: m.ClosureComponent = () => {
                         </button>
                     </header>
                     <div data-template-list>
+                        {state.templates.length > 0 && <b data-space-templates-title>This space's templates</b>}
+                        {state.templates.map((t) => (
+                            <div data-space-template style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                                <button
+                                    type="button"
+                                    class="vp:grow"
+                                    data-space-template-use
+                                    onclick={() =>
+                                        newPage({
+                                            id: `space-${t.id}`,
+                                            title: t.name,
+                                            type: "guide",
+                                            html: t.html,
+                                            icon: "vp:i-[solar--bookmark-linear]",
+                                        })
+                                    }
+                                >
+                                    <i class="vp:i-[solar--bookmark-linear]" aria-hidden="true" />
+                                    <span>
+                                        {t.name}
+                                        {t.description && <small class="vp:block vp:opacity-70">{t.description}</small>}
+                                    </span>
+                                </button>
+                                {canManage() && (
+                                    <button
+                                        type="button"
+                                        class="vp:btn vp:btn-ghost vp:btn-xs vp:btn-circle"
+                                        aria-label={`Delete template ${t.name}`}
+                                        onclick={() => deleteTemplate(t)}
+                                    >
+                                        <i class="vp:i-[solar--trash-bin-trash-linear]" aria-hidden="true" />
+                                    </button>
+                                )}
+                            </div>
+                        ))}
+                        {state.templates.length > 0 && <b data-space-templates-title>Starting points</b>}
                         {TEMPLATES.map((t) => (
                             <button type="button" onclick={() => newPage(t)}>
                                 <i class={t.icon} />
@@ -1231,6 +1629,248 @@ export const WikiPage: m.ClosureComponent = () => {
                 </aside>
             );
         return null;
+    };
+
+    /** "Move to…" and "Copy to…": rights are checked on both spaces by the server; the preview says who gains and loses access. */
+    const relocPanel = () => {
+        const r = state.reloc!;
+        const pv = r.preview;
+        const word = r.copy ? "Copy" : "Move";
+        // a page can't go under itself or its own pages
+        const banned = new Set<number>();
+        if (r.space == state.space?.id) {
+            const walk = (id: number) => (banned.add(id), children(id).forEach((k) => walk(k.id)));
+            walk(r.id);
+        }
+        const people = (a: Array<Audience>) => a.reduce((n, g) => n + g.people, 0);
+        return (
+            <aside
+                data-wiki-panel
+                data-reloc-panel
+                role="dialog"
+                aria-labelledby="wiki-reloc-title"
+                onkeydown={(e: KeyboardEvent) => {
+                    if (e.key == "Escape") closeReloc();
+                }}
+            >
+                <header>
+                    <b id="wiki-reloc-title">
+                        {word} “{r.title}” to…
+                    </b>
+                    <button type="button" aria-label="Close" onclick={closeReloc}>
+                        <i class="vp:i-[solar--close-circle-linear]" aria-hidden="true" />
+                    </button>
+                </header>
+                <div data-reloc>
+                    <label>
+                        <span>Space</span>
+                        <select
+                            data-reloc-space
+                            oncreate={({ dom }: { dom: Element }) => (dom as HTMLElement).focus()}
+                            onchange={(e: Event) => relocSpace(Number((e.target as HTMLSelectElement).value))}
+                        >
+                            {relocSpaces().map((s) => (
+                                <option value={String(s.id)} selected={s.id == r.space}>
+                                    {s.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        <span>Place under</span>
+                        <select
+                            data-reloc-parent
+                            onchange={(e: Event) => {
+                                const v = (e.target as HTMLSelectElement).value;
+                                r.parent = v ? Number(v) : null;
+                                void previewReloc();
+                            }}
+                        >
+                            <option value="" selected={r.parent == null}>
+                                Top level of the space
+                            </option>
+                            {r.tree
+                                .filter((t) => !banned.has(t.id))
+                                .map((t) => (
+                                    <option value={String(t.id)} selected={r.parent == t.id}>
+                                        {t.title}
+                                    </option>
+                                ))}
+                        </select>
+                    </label>
+                    {r.copy && (
+                        <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                            <input
+                                type="checkbox"
+                                checked={r.withChildren}
+                                onchange={(e: Event) => {
+                                    r.withChildren = (e.target as HTMLInputElement).checked;
+                                    void previewReloc();
+                                }}
+                            />
+                            <span>Include the pages below it</span>
+                        </label>
+                    )}
+                    <div data-reloc-preview aria-live="polite">
+                        {r.busy && !pv && <p>Checking who can read the pages…</p>}
+                        {r.error && (
+                            <p role="alert" data-reloc-error>
+                                {r.error}
+                            </p>
+                        )}
+                        {pv && (
+                            <>
+                                <p>
+                                    <b>{countWord(pv.pages, "page", "pages")}</b> {r.copy ? "will be copied" : "will move"} from {pv.sourceSpace}
+                                    {pv.sameSpace ? "" : ` to ${pv.targetSpace}`}.
+                                </p>
+                                {pv.audienceChanges ? (
+                                    <div data-reloc-warn data-audience-changes>
+                                        <b>Who can read these pages changes</b>
+                                        <ul>
+                                            {pv.gain.length > 0 && (
+                                                <li data-gain>
+                                                    {countWord(people(pv.gain), "person gains", "people gain")} access ({audienceText(pv.gain)})
+                                                </li>
+                                            )}
+                                            {pv.lose.length > 0 && (
+                                                <li data-lose>
+                                                    {countWord(people(pv.lose), "person loses", "people lose")} access ({audienceText(pv.lose)})
+                                                    {r.copy ? " to the copy" : ""}
+                                                </li>
+                                            )}
+                                        </ul>
+                                    </div>
+                                ) : (
+                                    <p>Nobody gains or loses access.</p>
+                                )}
+                                {pv.dataBlockPages > 0 && (
+                                    <p>
+                                        {countWord(pv.dataBlockPages, "page has", "pages have")} live data blocks. Each reader sees the data their own access allows.
+                                    </p>
+                                )}
+                                {!r.copy && pv.linkedFrom > 0 && (
+                                    <p>Links from {countWord(pv.linkedFrom, "other page", "other pages")} keep working.</p>
+                                )}
+                                {r.copy && <p>The copy has no comments, is not verified and starts at version 1.</p>}
+                            </>
+                        )}
+                    </div>
+                    <footer>
+                        <button type="button" class="vp:btn vp:btn-ghost vp:btn-sm" data-reloc-cancel onclick={closeReloc}>
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            class="vp:btn vp:btn-primary vp:btn-sm"
+                            data-reloc-go
+                            disabled={!pv || r.busy || !!r.error}
+                            onclick={runReloc}
+                        >
+                            {pv?.audienceChanges ? `${word} anyway` : word}
+                        </button>
+                    </footer>
+                </div>
+            </aside>
+        );
+    };
+
+    const homeList = (key: string, title: string, items: Array<HomeItem>, hint: string, kind: "updated" | "review" | "none") => (
+        <section aria-labelledby={`wiki-home-${key}`} data-home-section={key}>
+            <h2 id={`wiki-home-${key}`}>{title}</h2>
+            {items.length == 0 ? (
+                <p data-hint>{hint}</p>
+            ) : (
+                <ul>
+                    {items.map((it) => (
+                        <li>
+                            {m(m.route.Link, { href: `/workiq/wiki/page/${it.id}` }, it.title)}
+                            {kind == "updated" && <small>{new Date(it.updatedDate).toLocaleDateString()}</small>}
+                            {kind == "review" && it.reviewBy && (
+                                <small>
+                                    {it.stale ? "overdue since " : "due "}
+                                    {new Date(it.reviewBy).toLocaleDateString()}
+                                </small>
+                            )}
+                            {key == "pinned" && state.home?.canPin && (
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-ghost vp:btn-xs"
+                                    aria-label={`Unpin ${it.title}`}
+                                    onclick={() => pin(it.id, false)}
+                                >
+                                    Unpin
+                                </button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
+    );
+
+    /** A space opens here: pinned pages, recently updated, due for review, my drafts, and a search inside the space. */
+    const spaceHome = () => {
+        const s = state.space!;
+        const h = state.home;
+        return (
+            <div data-space-home>
+                <header>
+                    <h1>{s.name}</h1>
+                    {s.description && <p class="vp:opacity-70">{s.description}</p>}
+                </header>
+                <form
+                    data-home-search
+                    role="search"
+                    onsubmit={(e: Event) => {
+                        e.preventDefault();
+                        void searchHome();
+                    }}
+                >
+                    <i class="vp:i-[solar--magnifer-linear]" aria-hidden="true" />
+                    <input
+                        type="search"
+                        aria-label="Search this space"
+                        placeholder="Search this space"
+                        value={state.homeQ}
+                        oninput={(e: Event) => {
+                            state.homeQ = (e.target as HTMLInputElement).value;
+                            if (state.homeQ.trim().length < 2) state.hits = null;
+                        }}
+                    />
+                    <button type="submit" class="vp:btn vp:btn-ghost vp:btn-sm">
+                        Search
+                    </button>
+                </form>
+                {state.hits && (
+                    <section data-search-hits aria-labelledby="wiki-home-hits">
+                        <h2 id="wiki-home-hits">Search results</h2>
+                        {state.hits.length == 0 ? (
+                            <p data-hint>No page in this space matches “{state.homeQ.trim()}”.</p>
+                        ) : (
+                            <ul>
+                                {state.hits.map((hit) => (
+                                    <li>
+                                        {m(m.route.Link, { href: `/workiq/wiki/page/${hit.id}` }, hit.title)}
+                                        <span data-snippet>{m.trust(hit.snippetHtml)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                )}
+                {h ? (
+                    <div data-home-sections>
+                        {homeList("pinned", "Pinned", h.pinned, h.canPin ? "Nothing is pinned yet. Use a page's menu to pin it here." : "Nothing is pinned in this space.", "none")}
+                        {homeList("recent", "Recently updated", h.recent, "No pages yet.", "updated")}
+                        {homeList("due", "Due for review", h.due, "Nothing is due for review.", "review")}
+                        {homeList("drafts", "My drafts", h.drafts, "You have no drafts in this space.", "updated")}
+                    </div>
+                ) : (
+                    <div class="vp:h-40 vp:skeleton vp:rounded-xl" />
+                )}
+            </div>
+        );
     };
 
     const spacesHome = () => (
@@ -1880,7 +2520,36 @@ export const WikiPage: m.ClosureComponent = () => {
                                         oninput={(e: Event) => (state.filter = (e.target as HTMLInputElement).value)}
                                     />
                                 </label>
-                                <ul data-wiki-tree>{children(null).map((t) => node(t, 0))}</ul>
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-ghost vp:btn-sm vp:justify-start"
+                                    data-wiki-space-home
+                                    aria-current={!state.page ? "page" : undefined}
+                                    onclick={() => m.route.set("/workiq/wiki", { space: s.id })}
+                                >
+                                    <i class="vp:i-[solar--home-2-linear]" aria-hidden="true" /> Space home
+                                </button>
+                                <ul
+                                    data-wiki-tree
+                                    role="tree"
+                                    aria-label={`Pages in ${s.name}`}
+                                    onkeydown={treeKey}
+                                    onupdate={({ dom }: { dom: Element }) => {
+                                        // a requested row takes the focus once it is drawn
+                                        if (state.focusRow) {
+                                            const el = [...dom.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+                                                (r) => Number(r.dataset.treeId) == state.focusRow,
+                                            );
+                                            if (el) {
+                                                state.focusRow = 0;
+                                                el.focus();
+                                            }
+                                        }
+                                    }}
+                                >
+                                    {fixTabStop()}
+                                    {children(null).map((t) => node(t, 0))}
+                                </ul>
                                 <div data-wiki-sidebar-actions>
                                     {canEdit() && (
                                         <button
@@ -2107,6 +2776,8 @@ export const WikiPage: m.ClosureComponent = () => {
                                                         run: () => verify(false),
                                                     },
                                                 "divider",
+                                                ...pageActions(state.page!.id, state.page!.title),
+                                                "divider",
                                                 {
                                                     label: $L.l161,
                                                     icon: "vp:i-[solar--routing-3-linear]",
@@ -2136,10 +2807,7 @@ export const WikiPage: m.ClosureComponent = () => {
                         ) : state.page ? (
                             pageView()
                         ) : s ? (
-                            <div data-workiq-empty>
-                                <i class="vp:i-[solar--document-add-bold-duotone]" />
-                                <b>{$L.l2345}</b>
-                            </div>
+                            spaceHome()
                         ) : (
                             spacesHome()
                         )}

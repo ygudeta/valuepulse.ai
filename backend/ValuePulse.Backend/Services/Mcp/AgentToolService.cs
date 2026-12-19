@@ -89,6 +89,7 @@ public class AgentToolService
                 "read_document" => await ReadDocumentAsync(args, user, detail, ct),
                 "list_channels" => await ChannelsAsync(user, detail, ct),
                 "post_message" => await PostMessageAsync(args, user, detail, ct),
+                "export_wiki_page" => await WikiExportAsync(args, user, detail, ct),
                 _ => throw NotFound($"Unknown tool: {name}"),
             };
             return new AgentToolOutcome(value, "ok", null, Detail("ok", detail));
@@ -647,6 +648,21 @@ public class AgentToolService
             .OrderBy(c => c.Name).Take(100).Select(c => new { id = c.Id.ToString(), name = c.Name, topic = c.Topic, @private = c.Private }).ToListAsync(ct);
         detail.Add($"channels {channels.Count}");
         return new { count = channels.Count, channels };
+    }
+
+    // ---- wiki export: the same service method the screen uses, with this caller's rights ----
+
+    private async Task<object> WikiExportAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
+    {
+        if (!JwtScopeClaims.HasScope(user, "workiq", "workiqAccess")) throw Denied("This agent's role cannot use WorkIQ.");
+        if (!long.TryParse(Required(a, "page_id"), out var pageId)) throw Invalid("page_id must be a wiki page number.");
+        var subtree = string.Equals(Text(a, "subtree"), "true", StringComparison.OrdinalIgnoreCase);
+        detail.Add($"page {pageId}");
+        var set = await Svc<WikiService>().BuildExportAsync(_me.CompanyId, _me.UserId, false, pageId, subtree, WikiService.RunnerFor(_services, user, _me.CompanyId, ct), ct);
+        var text = string.Join("\n\n---\n\n", set.Pages.Select(p => p.Markdown));
+        var fitted = AgentToolCaps.FitJson(text, AgentToolCatalogue.MaxDocumentBytes - 2048);
+        detail.Add($"pages {set.Pages.Count}"); detail.Add($"omitted {set.Omitted}");
+        return new { pages = set.Pages.Count, omitted = set.Omitted, truncated = fitted.Length < text.Length, manifest = set.Manifest, markdown = fitted };
     }
 
     private async Task<object> PostMessageAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)

@@ -492,8 +492,9 @@ namespace ValuePulse.Backend.API.Hubs
                                 {
                                     Id = $"T{list.Count + 1}",
                                     Title = Regex.Replace(tb.Title ?? title ?? $"Table {list.Count + 1}", @"^\[\d+\]\s*", ""),
-                                    Columns = tb.Data.Columns.Select(x => Regex.Replace(x ?? "", "<[^>]+>", "").Trim()).ToList(),
-                                    Rows = tb.Data.Rows.Take(500).Select(r => r.Select(v => System.Net.WebUtility.HtmlDecode(Regex.Replace(v ?? "", "<[^>]+>", "")).Trim()).ToList()).ToList(),
+                                    // cells and column names are plain text end to end: keep them literally (no tag stripping, no entity decoding)
+                                    Columns = tb.Data.Columns.Select(x => (x ?? "").Trim()).ToList(),
+                                    Rows = tb.Data.Rows.Take(500).Select(r => r.Select(v => (v ?? "").Trim()).ToList()).ToList(),
                                 });
                             Walk(tb.Chunks, title);
                             break;

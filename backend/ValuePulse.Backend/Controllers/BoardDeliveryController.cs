@@ -76,6 +76,27 @@ public sealed class BoardDeliveryController : ControllerBase
     public Task<IActionResult> Send(string id, string key, CancellationToken ct) =>
         Guard(id, async () => Ok(await _delivery.SendNowAsync(id, key, ct)));
 
+    // ---- personal saved views: each belongs to its creator; another user's view is "not found" ----
+
+    [HttpGet("/bi/{id}/views")]
+    public Task<IActionResult> Views(string id) => Guard(id, async () => Ok(await _delivery.ListViewsAsync(id)));
+
+    [HttpPost("/bi/{id}/views")]
+    public Task<IActionResult> CreateView(string id, [FromBody] BoardViewInput body) =>
+        Guard(id, async () => Ok(await _delivery.SaveViewAsync(id, null, body)));
+
+    [HttpPut("/bi/{id}/views/{key}")]
+    public Task<IActionResult> UpdateView(string id, string key, [FromBody] BoardViewInput body) =>
+        Guard(id, async () => Ok(await _delivery.SaveViewAsync(id, key, body)));
+
+    [HttpGet("/bi/{id}/views/{key}/usage")]
+    public Task<IActionResult> ViewUsage(string id, string key) =>
+        Guard(id, async () => Ok(await _delivery.ViewUsageAsync(id, key)));
+
+    [HttpDelete("/bi/{id}/views/{key}")]
+    public Task<IActionResult> DeleteView(string id, string key) =>
+        Guard(id, async () => { await _delivery.DeleteViewAsync(id, key); return NoContent(); });
+
     private async Task<IActionResult> Guard(string boardId, Func<Task<IActionResult>> action)
     {
         if (!await _access.HasBiBoardPermissionAsync(boardId, "biBoardDetailsRead", User))

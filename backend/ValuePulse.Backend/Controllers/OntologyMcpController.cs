@@ -628,6 +628,7 @@ public sealed partial class OntologyMcpController : ControllerBase
                     if (name == "list_secrets") return Result(await vault.MineAsync(_user.CompanyId, _user.UserId, support, ct));
                     var problem = await vault.RequestAsync(_user.CompanyId, _user.UserId, support, S("name"), S("purpose"),
                         int.TryParse(S("hours"), out var hours) ? hours : 0, ct);
+                    if (problem != null) _refusal = problem.Status == 403 ? "denied" : "failed";
                     return problem != null
                         ? Result(new { reason = problem.Reason, message = problem.Message }, isError: true)
                         : Result(new { message = ValuePulse.Backend.API.Services.Vault.VaultService.RequestSent });
@@ -668,7 +669,7 @@ public sealed partial class OntologyMcpController : ControllerBase
         catch (McpInputException e) { return Refused(e.Message, "failed"); }
         catch (UnauthorizedAccessException e) { return Refused(e.Message, "denied"); }
         catch (ActionException e) { return Refused(e.Message, "failed"); }
-        catch (DecisionIqException e) { return Refused(e.Message, "failed"); }
+        catch (DecisionIqException e) { return Refused(e.Message, e.Status == 403 ? "denied" : "failed"); }
         catch (WorkTrackerException e)
         {
             _refusal = e.Status == 403 ? "denied" : "failed";

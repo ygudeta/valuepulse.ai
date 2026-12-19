@@ -35,35 +35,103 @@ public sealed class SourceWriteRefusedException : InvalidOperationException
 }
 
 /// <summary>
-/// Wraps a source connection so only read statements (SELECT / SHOW / DESCRIBE) get through, and keeps the list of what
-/// was sent (the tests and the audit read it). Nothing a sync does can write, run DDL, grant or set a tag.
+/// Wraps a source connection so only single read statements (SELECT, or WITH ... SELECT) get through, and keeps the list of
+/// what was sent (the tests and the audit read it). Nothing a sync does can write, run DDL, grant or set a tag.
+/// <para>
+/// The statements are the catalog queries the readers build themselves: fixed text plus the connection's configured catalog
+/// or database name, quoted as an identifier or a literal. No user text goes in. The check is still deny-by-default: one
+/// statement only (no ';' at all), no comments, no write or session keyword outside string literals and quoted names (so a writable
+/// CTE such as WITH x AS (DELETE ... RETURNING *) is refused), and no function calls at all (the catalog queries call none,
+/// so no side-effect function can slip through). When the API wires in the shared read-only SQL guard as
+/// <c>extraCheck</c>, every statement must pass that too.
+/// </para>
 /// </summary>
 public sealed class ReadOnlySql : ISourceSql
 {
-    private static readonly Regex Literals = new(@"'(?:[^'\\]|\\.|'')*'", RegexOptions.Compiled);
     private static readonly Regex Forbidden = new(
-        @"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|SET|UNSET|CALL|EXECUTE|COPY|PUT|REPLACE|OPTIMIZE|VACUUM)\b",
+        @"\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|INTO|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|SET|UNSET|CALL|EXEC|EXECUTE|COPY|PUT|GET|REMOVE|REPLACE|OPTIMIZE|VACUUM|BEGIN|COMMIT|ROLLBACK|LOCK|USE|DECLARE|PREPARE|REFRESH|UNDROP|RETURNING)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // a name (bare or quoted, masked to qn) followed by "(": a function call. IN (...) and AS (...) are the only parentheses
+    // after a word that the catalog queries use (a list, a CTE body).
+    private static readonly Regex Call = new(@"([A-Za-z_][A-Za-z0-9_]*)\s*\(", RegexOptions.Compiled);
 
     private readonly ISourceSql _inner;
+    private readonly Func<string, string?>? _extraCheck;
     public List<string> Sent { get; } = new();
 
-    public ReadOnlySql(ISourceSql inner) { _inner = inner; }
+    /// <param name="extraCheck">Optional second check (the shared read-only SQL guard); returns why the SQL is refused, or null.</param>
+    public ReadOnlySql(ISourceSql inner, Func<string, string?>? extraCheck = null) { _inner = inner; _extraCheck = extraCheck; }
 
+    private static SourceWriteRefusedException Refuse(string why) => new($"Only read statements are sent to the source ({why}).");
+
+    /// <summary>Throws <see cref="SourceWriteRefusedException"/> unless <paramref name="sql"/> is one plain read statement.</summary>
     public static void Check(string sql)
     {
         var s = (sql ?? "").Trim();
+        if (s.Length == 0) throw Refuse("empty statement");
         var first = Regex.Match(s, @"^[A-Za-z]+").Value.ToUpperInvariant();
-        if (first is not ("SELECT" or "SHOW" or "DESCRIBE" or "WITH"))
-            throw new SourceWriteRefusedException("Only read statements are sent to the source.");
-        var bare = Literals.Replace(s, "''");
-        if (bare.Contains(';') || Forbidden.IsMatch(bare))
-            throw new SourceWriteRefusedException("Only read statements are sent to the source.");
+        if (first is not ("SELECT" or "WITH")) throw Refuse("it must start with SELECT or WITH");
+        // string literals are read both ways engines read them: with backslash escapes ('a\'b') and without ('a\' is a
+        // whole literal), so a quote can't hide part of the statement from one of the readings
+        CheckReading(Mask(s, backslash: true));
+        CheckReading(Mask(s, backslash: false));
+    }
+
+    /// <summary>
+    /// The statement with every string literal replaced by '' and every quoted name ("..." or `...`) by qn, read left to
+    /// right the way the engine does; a quote that is never closed is refused.
+    /// </summary>
+    private static string Mask(string s, bool backslash)
+    {
+        var sb = new System.Text.StringBuilder(s.Length);
+        var i = 0;
+        while (i < s.Length)
+        {
+            var c = s[i];
+            if (c is '\'' or '"' or '`')
+            {
+                var j = i + 1;
+                var closed = false;
+                while (j < s.Length)
+                {
+                    if (backslash && s[j] == '\\' && c != '`') { j += 2; continue; }
+                    if (s[j] == c)
+                    {
+                        if (j + 1 < s.Length && s[j + 1] == c) { j += 2; continue; }
+                        closed = true;
+                        break;
+                    }
+                    j++;
+                }
+                if (!closed) throw Refuse(c == '\'' ? "a quote is never closed" : "a quoted name is never closed");
+                sb.Append(c == '\'' ? " '' " : " qn ");
+                i = j + 1;
+                continue;
+            }
+            sb.Append(c);
+            i++;
+        }
+        return sb.ToString();
+    }
+
+    private static void CheckReading(string bare)
+    {
+        if (bare.Contains(';')) throw Refuse("one statement only");
+        if (bare.Contains("--") || bare.Contains("/*") || bare.Contains('#')) throw Refuse("no comments");
+        if (bare.Contains('$')) throw Refuse("no dollar-quoted text");
+        if (Forbidden.Match(bare) is { Success: true } m) throw Refuse($"'{m.Value}' isn't allowed");
+        foreach (Match c in Call.Matches(bare))
+        {
+            var word = c.Groups[1].Value.ToUpperInvariant();
+            if (word is "IN" or "AS") continue;
+            throw Refuse($"function calls aren't allowed ('{c.Groups[1].Value}(')");
+        }
     }
 
     public Task<List<Dictionary<string, string?>>> QueryAsync(string sql, CancellationToken ct)
     {
         Check(sql);
+        if (_extraCheck?.Invoke(sql) is { } why) throw new SourceWriteRefusedException(why);
         Sent.Add(sql);
         return _inner.QueryAsync(sql, ct);
     }

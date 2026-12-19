@@ -37,6 +37,12 @@ public sealed class LiveSourceCatalogReaderFactory : ISourceCatalogReaderFactory
 {
     public static bool Supports(string? platform) => (platform ?? "").ToLowerInvariant() is "databricks" or "snowflake" or "bigquery";
 
+    /// <summary>
+    /// The shared read-only SQL guard (the one verified answers use) for this platform, as the source guard's second check:
+    /// every catalog statement must pass both.
+    /// </summary>
+    public static Func<string, string?> SharedGuard(string platform) => sql => ValuePulse.Backend.API.Hubs.ReadOnlySqlGuard.Check(sql, platform);
+
     public (ISourceCatalogReader Reader, ReadOnlySql? Guard)? Create(ConnectionDB c)
     {
         switch ((c.PlatformName ?? "").ToLowerInvariant())
@@ -44,12 +50,12 @@ public sealed class LiveSourceCatalogReaderFactory : ISourceCatalogReaderFactory
             case "databricks":
             {
                 var x = new DatabricksSqlMetadataExtractor(c.Resource.Host, c.Auth.Credentials.Password, c.Resource.Cluster);
-                var guard = new ReadOnlySql(new DatabricksSourceSql(x));
+                var guard = new ReadOnlySql(new DatabricksSourceSql(x), SharedGuard("databricks"));
                 return (new DatabricksCatalogReader(guard, c.Resource.Catalog ?? ""), guard);
             }
             case "snowflake":
             {
-                var guard = new ReadOnlySql(new SnowflakeSourceSql(SnowflakeRepository.ConnectionStringOf(c)));
+                var guard = new ReadOnlySql(new SnowflakeSourceSql(SnowflakeRepository.ConnectionStringOf(c)), SharedGuard("snowflake"));
                 return (new SnowflakeCatalogReader(guard, c.Resource.Database ?? ""), guard);
             }
             case "bigquery":

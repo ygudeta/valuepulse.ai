@@ -48,7 +48,7 @@ public class SourceCatalogTests
     {
         var guard = new ReadOnlySql(new FakeSql(_ => new()));
         await guard.QueryAsync("SELECT comment FROM t WHERE tag_name = 'set drop grant'", CancellationToken.None);
-        await guard.QueryAsync("SHOW TABLES", CancellationToken.None);
+        await guard.QueryAsync("WITH x AS (SELECT a FROM t) SELECT a FROM x", CancellationToken.None);
         guard.Sent.Should().HaveCount(2);
     }
 

@@ -58,6 +58,10 @@ const CHANGE: Record<Change, string> = {
 };
 const OUTCOME = { ok: "OK", failed: "Failed", refused: "Refused" } as const;
 
+/** The server's marker for practice text removed after 30 days (AgentEventService.Purged). */
+const PURGED = "(removed after 30 days)";
+const unpurged = (s: string) => (s == PURGED ? "" : s);
+
 const blank = (): { id?: number; name: string; request: string; checks: Check[] } => ({ name: "", request: "", checks: [{ kind: "mentions", text: "" }] });
 
 export const AgentPractice: m.ClosureComponent<{ id: string; canRun: boolean }> = ({ attrs }) => {
@@ -251,10 +255,11 @@ export const AgentPractice: m.ClosureComponent<{ id: string; canRun: boolean }> 
                         <li key={c.id} class="vp:my-2 vp:rounded-box vp:border vp:border-base-300 vp:p-3">
                             <strong>{c.name}</strong>
                             <p class="vp:whitespace-pre-wrap vp:break-words">{c.request}</p>
+                            {c.request == PURGED && <small data-purged class="vp:block">Not used for 30 days, so its text was removed. Edit it to type the request again.</small>}
                             <small class="vp:block">Checks: {c.checks.map(checkLabel).join("; ")}</small>
                             {attrs.canRun && (
                                 <div class="vp:mt-2 vp:flex vp:gap-2">
-                                    {button("Edit", () => ((form = { id: c.id, name: c.name, request: c.request, checks: c.checks.map((x) => ({ ...x })) }), (formError = "")))}
+                                    {button("Edit", () => ((form = { id: c.id, name: c.name, request: unpurged(c.request), checks: c.checks.map((x) => ({ ...x, text: x.text == null ? x.text : unpurged(x.text) })) }), (formError = "")))}
                                     {button("Delete", () => remove(c))}
                                 </div>
                             )}

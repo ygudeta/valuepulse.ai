@@ -596,6 +596,7 @@ public sealed class AgentEventService
         foreach (var e in stale) Redact(e, Purged);
         if (stale.Count > 0) await _db.SaveChangesAsync(ct);
         await AgentRunRecorder.PurgeAsync(_db, ct); // the run timeline keeps 30 days too
+        await AgentPracticeService.PurgeAsync(_db, ct); // and so does practice text (results and idle sample requests)
     }
 
     public static bool SignatureOk(string secret, byte[] body, string? header)

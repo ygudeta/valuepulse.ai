@@ -74,6 +74,8 @@ public sealed class AgentPracticeService
         {
             var result = new AgentPracticeResultDb { CompanyId = companyId, AgentId = agentId, RunId = run.Id, CaseId = c.Id, CaseName = c.Name, ChecksJson = c.ChecksJson };
             if (blocked != null) (result.State, result.Reason, result.FinishedAt) = (NotRun, blocked, DateTime.UtcNow);
+            // a case whose text was purged has nothing to ask; the owner types it again to run it
+            else if (c.Request == AgentEventService.Purged) (result.State, result.Reason, result.FinishedAt) = (NotRun, PurgedReason, DateTime.UtcNow);
             else
             {
                 var e = new AgentEventDb
@@ -162,6 +164,62 @@ public sealed class AgentPracticeService
         r.Reply = e.Reply is { Length: > 8000 } text ? text[..8000] : e.Reply;
         r.RefusedJson = JsonSerializer.Serialize(steps.Where(s => s.ErrorCode == PracticeMode.Code).Select(s => s.Tool ?? "request").ToList());
         Settle(r, results.All(x => x.Passed) ? Passed : Failed, null);
+    }
+
+    // ---- 30-day purge ----
+
+    /// <summary>The words a purged case gives as its reason when a run reaches it.</summary>
+    public const string PurgedReason = "sample text removed after 30 days";
+
+    /// <summary>
+    /// Practice text keeps 30 days, like the event text it came from. A result's reply and check texts go 30 days after
+    /// its run; its verdict, check kinds and pass/fail, refused tools and times stay, so the history still reads. A saved
+    /// case is the owner's test input: its request and check texts go once it has been neither edited nor run for 30 days.
+    /// Its name and check kinds stay, so the owner sees which case it was and can type the text again. A batch at a time,
+    /// oldest first; a purged row (text equal to the marker) is never picked again.
+    /// </summary>
+    public static async Task<int> PurgeAsync(AppDbContext db, CancellationToken ct, int batch = 500)
+    {
+        var old = DateTime.UtcNow.AddDays(-30);
+        var marker = AgentEventService.Purged;
+        var results = await db.AgentPracticeResults.Where(r => r.CreatedAt < old && (r.Reply == null || r.Reply != marker))
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Take(batch).ToListAsync(ct);
+        foreach (var r in results)
+        {
+            r.Reply = marker;
+            r.ChecksJson = Redact(r.ChecksJson);
+            if (r.CheckResultsJson != null) r.CheckResultsJson = Redact(r.CheckResultsJson);
+        }
+        var cases = await db.AgentPracticeCases.Where(c => c.UpdatedAt < old && c.Request != marker
+                && !db.AgentPracticeResults.Any(r => r.CaseId == c.Id && r.CreatedAt >= old))
+            .OrderBy(c => c.UpdatedAt).ThenBy(c => c.Id).Take(batch).ToListAsync(ct);
+        foreach (var c in cases)
+        {
+            c.Request = marker;
+            c.ChecksJson = Redact(c.ChecksJson);
+        }
+        if (results.Count + cases.Count > 0) await db.SaveChangesAsync(ct);
+        return results.Count + cases.Count;
+    }
+
+    /// <summary>Check texts (and the reasons that quote them) become the marker; kinds and pass/fail stay.</summary>
+    private static string Redact(string json)
+    {
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<Dictionary<string, JsonElement>>>(json, AgentPracticeChecks.Web);
+            if (list == null) return "[]";
+            var marker = JsonSerializer.SerializeToElement(AgentEventService.Purged);
+            foreach (var item in list)
+            {
+                // only a check with owner text has text to lose; an approval check's reason is fixed words and stays
+                if (!item.TryGetValue("text", out var text) || text.ValueKind != JsonValueKind.String) continue;
+                item["text"] = marker;
+                if (item.ContainsKey("reason")) item["reason"] = marker;
+            }
+            return JsonSerializer.Serialize(list, AgentPracticeChecks.Web);
+        }
+        catch (JsonException) { return "[]"; }
     }
 
     // ---- reading ----

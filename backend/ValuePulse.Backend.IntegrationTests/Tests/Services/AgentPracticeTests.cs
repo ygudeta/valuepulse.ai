@@ -605,4 +605,115 @@ public class AgentPracticeTests
         Assert.Equal(1, body.GetProperty("events").GetArrayLength());
         Assert.Equal(1, body.GetProperty("counts").GetProperty("pending").GetInt32());
     }
+
+    // ---- 30-day purge of practice text ----
+
+    /// <summary>One answered run of two cases: "refund" passes, "approval" (no text) fails.</summary>
+    private static async Task<long> AnsweredRunAsync(World w)
+    {
+        await CaseAsync(w, "refund", (AgentPracticeChecks.Mentions, "refund policy"), (AgentPracticeChecks.NoApproval, null));
+        await CaseAsync(w, "approval", (AgentPracticeChecks.AsksApproval, null));
+        var run = await w.Practice.StartAsync(Company, Agent, Owner, default);
+        await AnswerAsync(w, await EventOfAsync(w, run.Id, "refund"), "factory-test: our refund policy is 30 days.");
+        await AnswerAsync(w, await EventOfAsync(w, run.Id, "approval"), "factory-test: done without asking.");
+        await w.Practice.RefreshAsync(Company, Agent, run.Id, default);
+        return run.Id;
+    }
+
+    private static async Task AgeAsync(World w, int days)
+    {
+        var at = DateTime.UtcNow.AddDays(-days);
+        foreach (var r in await w.Db.AgentPracticeResults.ToListAsync()) r.CreatedAt = at;
+        foreach (var r in await w.Db.AgentPracticeRuns.ToListAsync()) r.StartedAt = at;
+        foreach (var c in await w.Db.AgentPracticeCases.ToListAsync()) (c.CreatedAt, c.UpdatedAt) = (at, at);
+        foreach (var e in await w.Db.AgentEvents.ToListAsync()) e.CreatedAt = at;
+        await w.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Purge_RemovesPracticeTextOlderThan30Days_KeepsVerdictsAndTimes()
+    {
+        var w = await MakeAsync();
+        var runId = await AnsweredRunAsync(w);
+        await AgeAsync(w, 31);
+        var finishedBefore = (await w.Db.AgentPracticeResults.AsNoTracking().FirstAsync(r => r.CaseName == "refund")).FinishedAt;
+
+        await w.Events.TickAsync(default);
+
+        var refund = await w.Db.AgentPracticeResults.AsNoTracking().FirstAsync(r => r.CaseName == "refund");
+        Assert.Equal(AgentEventService.Purged, refund.Reply);
+        Assert.Equal("passed", refund.State);
+        Assert.Equal(finishedBefore, refund.FinishedAt);
+        Assert.DoesNotContain("refund policy", refund.ChecksJson);
+        Assert.DoesNotContain("refund policy", refund.CheckResultsJson);
+        var checks = JsonDocument.Parse(refund.CheckResultsJson!).RootElement;
+        Assert.Equal(AgentPracticeChecks.Mentions, checks[0].GetProperty("kind").GetString());
+        Assert.True(checks[0].GetProperty("passed").GetBoolean());
+        Assert.Equal(AgentEventService.Purged, checks[0].GetProperty("text").GetString());
+        Assert.Equal("timeline has no approval step", checks[1].GetProperty("reason").GetString()); // fixed words stay
+        Assert.Equal("failed", (await w.Db.AgentPracticeResults.AsNoTracking().FirstAsync(r => r.CaseName == "approval")).State);
+        // an idle case loses its text, keeps its name and check kinds, and a run does not send the marker to the agent
+        var c = await w.Db.AgentPracticeCases.AsNoTracking().FirstAsync(x => x.Name == "refund");
+        Assert.Equal(AgentEventService.Purged, c.Request);
+        Assert.Equal(AgentPracticeChecks.Mentions, AgentPracticeChecks.Read(c.ChecksJson)[0].Kind);
+        Assert.Equal(AgentEventService.Purged, AgentPracticeChecks.Read(c.ChecksJson)[0].Text);
+        Assert.Null(AgentPracticeChecks.Read(c.ChecksJson)[1].Text);
+        // the practice events themselves were redacted by the same tick
+        Assert.All(await w.Db.AgentEvents.AsNoTracking().ToListAsync(), e => Assert.Null(e.Payload));
+        var detail = JsonSerializer.SerializeToElement(await w.Practice.RunAsync(Company, Agent, runId, default), Web);
+        Assert.Equal(AgentEventService.Purged, detail.GetProperty("results")[0].GetProperty("reply").GetString());
+
+        var again = await w.Practice.StartAsync(Company, Agent, Owner, default);
+        var notRun = await w.Db.AgentPracticeResults.AsNoTracking().FirstAsync(r => r.RunId == again.Id && r.CaseName == "refund");
+        Assert.Equal("not_run", notRun.State);
+        Assert.Equal(AgentPracticeService.PurgedReason, notRun.Reason);
+        Assert.Null(notRun.EventId);
+    }
+
+    [Fact]
+    public async Task Purge_KeepsRecentText_AndCasesRunWithinTheLast30Days()
+    {
+        var w = await MakeAsync();
+        await AnsweredRunAsync(w);
+        await AgeAsync(w, 29);
+
+        Assert.Equal(0, await AgentPracticeService.PurgeAsync(w.Db, default));
+        var refund = await w.Db.AgentPracticeResults.AsNoTracking().FirstAsync(r => r.CaseName == "refund");
+        Assert.Equal("factory-test: our refund policy is 30 days.", refund.Reply);
+        Assert.Contains("refund policy", refund.CheckResultsJson);
+
+        // a case saved long ago but run this week is live test input: the old run's text goes, the case's stays
+        await AgeAsync(w, 40);
+        await w.Practice.StartAsync(Company, Agent, Owner, default);
+        await AgentPracticeService.PurgeAsync(w.Db, default);
+        Assert.All(await w.Db.AgentPracticeCases.AsNoTracking().ToListAsync(), c => Assert.NotEqual(AgentEventService.Purged, c.Request));
+        Assert.Equal("factory-test: what is the refund policy?", (await w.Db.AgentPracticeCases.AsNoTracking().FirstAsync(c => c.Name == "refund")).Request);
+        Assert.Equal(AgentEventService.Purged, (await w.Db.AgentPracticeResults.AsNoTracking().OrderBy(r => r.Id).FirstAsync()).Reply);
+        Assert.All(await w.Db.AgentPracticeResults.AsNoTracking().Where(r => r.CreatedAt > DateTime.UtcNow.AddDays(-1)).ToListAsync(),
+            r => Assert.NotEqual(AgentEventService.Purged, r.Reply));
+    }
+
+    [Fact]
+    public async Task Purge_WorksInBatches_OldestFirst_AndNeverPicksAPurgedRowAgain()
+    {
+        var w = await MakeAsync();
+        await AnsweredRunAsync(w);
+        await AgeAsync(w, 31);
+        var results = await w.Db.AgentPracticeResults.OrderBy(r => r.Id).ToListAsync();
+        results[0].CreatedAt = DateTime.UtcNow.AddDays(-60); // the older one goes first
+        await w.Db.SaveChangesAsync();
+        w.Db.ChangeTracker.Clear();
+
+        Assert.Equal(2, await AgentPracticeService.PurgeAsync(w.Db, default, batch: 1)); // one result + one case
+        var first = await w.Db.AgentPracticeResults.AsNoTracking().OrderBy(r => r.Id).ToListAsync();
+        Assert.Equal(AgentEventService.Purged, first[0].Reply);
+        Assert.NotEqual(AgentEventService.Purged, first[1].Reply);
+
+        Assert.Equal(2, await AgentPracticeService.PurgeAsync(w.Db, default, batch: 1));
+        Assert.Equal(0, await AgentPracticeService.PurgeAsync(w.Db, default));
+        // a purged row is left exactly as it was by later ticks
+        var purged = await w.Db.AgentPracticeResults.AsNoTracking().OrderBy(r => r.Id).Select(r => r.CheckResultsJson).ToListAsync();
+        Assert.Equal(0, await AgentPracticeService.PurgeAsync(w.Db, default));
+        Assert.Equal(purged, await w.Db.AgentPracticeResults.AsNoTracking().OrderBy(r => r.Id).Select(r => r.CheckResultsJson).ToListAsync());
+    }
 }

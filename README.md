@@ -27,6 +27,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
 - [Recordings library: search every meeting, jump to the moment, trim and share clips](feat-eng-collab-recordings-library-search-every-meeting-jump-to/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/91)
 - [App builder on the ontology: operational screens without code](feat-eng-data-platform-app-builder-on-the-ontology-operational-screens/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/95)
+- [Bring in descriptions, tags, owners and lineage from warehouse catalogs](feat-eng-data-platform-bring-in-descriptions-tags-owners-and-lineage-fr/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/101)
 - [Catalog trust signals: popularity and deprecation with a replacement](feat-eng-data-platform-catalog-trust-signals-popularity-and-deprecation/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/81)
 - [Explorer: pivot tables over every row, computed in the source](feat-eng-data-platform-explorer-pivot-tables-over-every-row-computed-in/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/62)
 - [Object explorer: search, filter, save and act on business objects](feat-eng-data-platform-object-explorer-search-filter-save-and-act-on-bu/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/79)

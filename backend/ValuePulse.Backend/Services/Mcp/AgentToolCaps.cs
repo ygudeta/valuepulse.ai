@@ -211,7 +211,26 @@ public sealed class AgentQueryBudget
     {
         Columns = columns.ToList();
         Used = AgentToolCaps.Bytes(Answer(Array.Empty<List<object?>>())) + Reserve;
-        if (Used > MaxBytes) { Columns = Columns.Select(c => c.Length > 64 ? c[..64] : c).ToList(); Cut($"over {MaxBytes / 1024} KB"); }
+        if (Used > MaxBytes)
+        {
+            Columns = Columns.Select(c => c.Length > 64 ? AgentToolCaps.FitJson(c, 64) : c).ToList();
+            // still too big (very many columns): keep the longest start of the list that fits, so the hard cap always holds
+            Used = AgentToolCaps.Bytes(Answer(Array.Empty<List<object?>>())) + Reserve;
+            if (Used > MaxBytes)
+            {
+                int lo = 0, hi = Columns.Count;
+                var all = Columns;
+                while (lo < hi)
+                {
+                    var mid = (lo + hi + 1) / 2;
+                    Columns = all.Take(mid).ToList();
+                    if (AgentToolCaps.Bytes(Answer(Array.Empty<List<object?>>())) + Reserve <= MaxBytes) lo = mid; else hi = mid - 1;
+                }
+                Columns = all.Take(lo).ToList();
+                Used = AgentToolCaps.Bytes(Answer(Array.Empty<List<object?>>())) + Reserve;
+            }
+            Cut($"over {MaxBytes / 1024} KB");
+        }
     }
 
     /// <summary>Offers one row. Returns false (and sets <see cref="Done"/>) when it was not kept or nothing more is wanted.</summary>

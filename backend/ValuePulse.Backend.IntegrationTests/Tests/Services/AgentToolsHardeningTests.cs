@@ -433,6 +433,19 @@ public class AgentToolsHardeningTests
         (r.Code, r.Result).Should().Be(("not_permitted", "denied"));
     }
 
+    [Theory]
+    [InlineData(5000, 200)]   // many very long names: truncating each to 64 characters is not enough
+    [InlineData(10, 100000)]  // a few enormous names: truncating is enough
+    public void Column_names_alone_never_push_the_answer_over_the_byte_cap(int count, int nameLength)
+    {
+        var names = Enumerable.Range(0, count).Select(i => i.ToString() + new string('c', nameLength));
+        var budget = new AgentQueryBudget();
+        budget.Start(names);
+        budget.Done.Should().BeTrue();
+        budget.Truncated.Should().BeTrue();
+        AgentToolCaps.Bytes(budget.Answer(budget.Rows)).Should().BeLessThanOrEqualTo(budget.MaxBytes);
+    }
+
     // ---- the Tools panel: the Agents page's rule ----
 
     private sealed class Me : ICurrentUserContext

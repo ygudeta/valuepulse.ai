@@ -19,7 +19,7 @@
    "passes": 15
   }
  ],
- "seconds": 72.1,
+ "seconds": 71.2,
  "steps": [
   "The owner opens the certified ontology and starts a branch",
   "On the branch the owner renames Molecule; the certified version is untouched",

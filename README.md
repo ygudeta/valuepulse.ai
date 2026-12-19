@@ -18,6 +18,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Org chart view in CollabIQ for people and AI agents](feat-eng-collab-collab-org-chart/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/64)
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
 - [Explorer: pivot tables over every row, computed in the source](feat-eng-data-platform-explorer-pivot-tables-over-every-row-computed-in/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/62)
+- [Object explorer: search, filter, save and act on business objects](feat-eng-data-platform-object-explorer-search-filter-save-and-act-on-bu/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/79)
 - [Spreadsheets linked to live warehouse queries that refresh](feat-eng-data-platform-spreadsheets-linked-to-live-warehouse-queries-th/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/77)
 - [Agent memory and a live code map in WorkIQ](feat-eng-docs-editor-agent-memory-codemap/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/55)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)

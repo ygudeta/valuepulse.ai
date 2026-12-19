@@ -68,6 +68,9 @@ public sealed class CatalogTrustController : ControllerBase
         });
     }
 
+    /// <summary>The longest reason kept; a longer one is refused rather than cut.</summary>
+    public const int MaxReason = 500;
+
     public sealed class DeprecatePayload
     {
         public string? Reason { get; set; }
@@ -84,28 +87,27 @@ public sealed class CatalogTrustController : ControllerBase
             return StatusCode(403, new { message = "You don't have permission to deprecate this product." });
         var reason = (payload?.Reason ?? "").Trim();
         if (reason.Length == 0) return BadRequest(new { message = "Say why it is deprecated." });
-        if (reason.Length > 500) reason = reason[..500];
+        if (reason.Length > MaxReason) return BadRequest(new { message = $"The reason is too long: at most {MaxReason} characters." });
+        // the journey asks for all three: why, by when, and what to use instead
+        if (payload?.RetireOn is not { } retireOn) return BadRequest(new { message = "Give the date it will be retired." });
+        if (payload.ReplacementId is not { } rid) return BadRequest(new { message = "Pick the asset to use instead." });
         var cert = p.Certification ?? new Certification { Status = "pending" };
         if (cert.Deprecated != null) return BadRequest(new { message = "It is already deprecated. Restore it first to change the details." });
 
-        string? replacementName = null;
-        if (payload?.ReplacementId is { } rid)
-        {
-            if (rid == id) return BadRequest(new { message = "The replacement must be a different asset." });
-            var r = await _db.Products.AsNoTracking().Where(x => x.Id == rid && x.CompanyId == _me.CompanyId && x.Status != "archived").Select(x => new { x.Name }).FirstOrDefaultAsync(ct);
-            if (r == null || !await _access.HasProductPermissionAsync(rid, "productsList", User, ct)) return BadRequest(new { message = "The replacement was not found." });
-            replacementName = r.Name;
-        }
+        if (rid == id) return BadRequest(new { message = "The replacement must be a different asset." });
+        var r = await _db.Products.AsNoTracking().Where(x => x.Id == rid && x.CompanyId == _me.CompanyId && x.Status != "archived").Select(x => new { x.Name }).FirstOrDefaultAsync(ct);
+        if (r == null || !await _access.HasProductPermissionAsync(rid, "productsList", User, ct)) return BadRequest(new { message = "The replacement was not found." });
+        var replacementName = r.Name;
 
         cert.Deprecated = new Deprecation
         {
             At = DateTime.UtcNow, ById = _me.UserId.ToString(), Reason = reason,
-            RetireOn = payload?.RetireOn?.Date, ReplacementId = payload?.ReplacementId, ReplacementName = replacementName,
+            RetireOn = retireOn.Date, ReplacementId = rid, ReplacementName = replacementName,
         };
         p.Certification = cert;
         await _db.SaveChangesAsync(ct);
         await _audit.WriteAsync(_me.CompanyId, "product", id.ToString(), _me.UserId, "product.deprecate", true, "catalog",
-            detail: $"Deprecated: {reason}" + (replacementName == null ? "" : $" · use {replacementName} instead"), collapse: false, ct: ct);
+            detail: $"Deprecated: {reason} · use {replacementName} instead", collapse: false, ct: ct);
         return await One(id, ct);
     }
 

@@ -46,13 +46,21 @@ namespace ValuePulse.Backend.API.Service
                     sb.Append("</span></a>");
                     // "Use this instead" sits next to the card, not inside it (a link cannot hold a link)
                     if (h.Trust?.Deprecated is { ReplacementId: { } rid } dep)
-                        sb.Append($"<a data-use-instead href=\"/products/{E(rid)}\">Use this instead: {E(dep.ReplacementName ?? "replacement")}</a>");
+                        sb.Append($"<a data-use-instead {UseInsteadLink(rid, dep.ReplacementName)}>Use this instead: {E(dep.ReplacementName ?? "replacement")}</a>");
                     sb.Append("</li>");
                 }
                 sb.Append("</ul></section>");
             }
             return sb.Append("</div>").ToString();
         }
+
+        /// <summary>
+        /// The replacement link's attributes, the way every in-app link of a rendered answer is made: data-open / data-id /
+        /// data-name / data-tab, which the answer list's click handler opens inside the app (the product dialog, as a
+        /// search hit does); the href is the app route (no prefix) for a new tab.
+        /// </summary>
+        public static string UseInsteadLink(string id, string? name) =>
+            $"href=\"/products/{E(id)}\" data-open=\"product\" data-id=\"{E(id)}\" data-name=\"{E(name ?? "")}\" data-tab=\"details\"";
 
         /// <summary>The deprecated assets a question names (the whole name, or every word of it, is in the question).</summary>
         public static List<EverythingHit> DeprecatedNamed(EverythingResults r, string query)
@@ -75,7 +83,7 @@ namespace ValuePulse.Backend.API.Service
                 var d = h.Trust!.Deprecated!;
                 sb.Append($"<div data-deprecation-warning role=\"alert\"><b>{E(h.Name)} is deprecated</b> (since {d.At:d MMM yyyy}). Reason: {E(d.Reason)}.");
                 if (d.RetireOn is { } ro) sb.Append($" It is meant to be retired by {ro:d MMM yyyy}.");
-                if (d.ReplacementId != null) sb.Append($" Use this instead: <a data-use-instead href=\"/products/{E(d.ReplacementId)}\">{E(d.ReplacementName ?? "the replacement")}</a>.");
+                if (d.ReplacementId != null) sb.Append($" Use this instead: <a data-use-instead {UseInsteadLink(d.ReplacementId, d.ReplacementName)}>{E(d.ReplacementName ?? "the replacement")}</a>.");
                 sb.Append("</div>");
             }
             return sb.ToString();

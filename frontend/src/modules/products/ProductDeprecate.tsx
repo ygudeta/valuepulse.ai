@@ -24,7 +24,7 @@ type Detail = {
 };
 
 /**
- * Deprecate (reason, optional retire date, optional replacement) or Restore an asset. Shows what still uses it, as
+ * Deprecate (reason, retire date and replacement, all required) or Restore an asset. Shows what still uses it, as
  * counts and the boards the person may open, before they confirm. Needs the same right as certifying.
  */
 export const ProductDeprecate: m.ClosureComponent<ProductDeprecate> = ({ attrs }) => {
@@ -114,10 +114,11 @@ export const ProductDeprecate: m.ClosureComponent<ProductDeprecate> = ({ attrs }
                                     )}
                                 </section>
                                 {m(FormTextarea, { title: $L.l14237, required: true, target: payload, field: "reason" })}
-                                {m(FormInput, { type: "date", title: $L.l14238, target: payload, field: "retireOn" })}
+                                {m(FormInput, { type: "date", title: $L.l14238, required: true, target: payload, field: "retireOn" })}
                                 {m(EntityPick, {
                                     title: $L.l14239,
-                                    placeholder: $L.l14251,
+                                    placeholder: $L.l14250,
+                                    required: true,
                                     store: picks,
                                     path: $V.api.endpoints.products.collection,
                                     params: { rank: "trust" },
@@ -132,7 +133,7 @@ export const ProductDeprecate: m.ClosureComponent<ProductDeprecate> = ({ attrs }
                     <footer class={busy ? "vp:skeleton" : undefined}>
                         <button
                             data-deprecate-confirm
-                            disabled={busy || (!restore && !payload.reason.trim())}
+                            disabled={busy || (!restore && (!payload.reason.trim() || !payload.retireOn || !payload.replacement?.id))}
                             class="vp:btn vp:btn-warning vp:ml-auto"
                             onclick={save}
                         >

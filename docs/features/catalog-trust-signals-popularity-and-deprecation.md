@@ -25,6 +25,13 @@ Expected at the end: the asset is marked deprecated everywhere, and nobody is pu
 5. Only people who already hold certify rights can deprecate or undo; PulseIQ gives the same status, reason, replacement and usage answer as the screens.
 (Scout notes: .factory/intel-A20-market.md, local only. Some competitor facts there are from search summaries and unverified.)
 
+## Engineering notes
+- Tenancy: the query log has no company field, so usage counts only entries run by a user of the asset's company (users belong to one company). Background reads and anonymous runs count for nobody.
+- One query, one product: an entry logged with a product id counts for that product only. An entry with only a table counts for the table's owner product (its asset product, the oldest if several; else the oldest product on that table) and for no other product built on the same table. Search shows a table hit with its asset product's signals.
+- Pickers (`?rank=trust`): only the first 200 products of the usual order (newest first) are scored and reordered per request; from position 200 on the usual order continues, so pages never repeat or skip a product. Deprecated last therefore holds within those first 200.
+- Catalog search: deprecated assets are placed below every other hit after any AI rerank, in their group and in score (so lists flattened by score put them last too).
+- Deprecating requires a reason (at most 500 characters; longer is refused, not cut), a retire date and a replacement.
+
 ## Acceptance criteria
 Mirrors `.factory/acceptance.json`. CUJs and mockups: `.factory/cuj/cuj.md`.
 

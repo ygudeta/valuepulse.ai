@@ -47,7 +47,8 @@ public sealed class CatalogTrustService
         public string? CertificationJson { get; set; }
     }
 
-    private sealed class LogRow
+    /// <summary>One group of query-log entries: table, product and user as logged, and how many queries.</summary>
+    public sealed class LogRow
     {
         public string? T { get; set; }
         public string? P { get; set; }
@@ -89,36 +90,40 @@ public sealed class CatalogTrustService
     {
         var usage = rows.ToDictionary(r => r.Id, _ => (Queries: 0, People: new HashSet<string>(), Boards: 0));
         var tables = rows.Select(r => TableKey(r.RepositoryId)).Where(t => t != "").Distinct().ToList();
-        var byTable = rows.Where(r => TableKey(r.RepositoryId) != "").GroupBy(r => TableKey(r.RepositoryId)).ToDictionary(g => g.Key, g => g.Select(r => r.Id).ToList());
         var ids = rows.Select(r => r.Id).ToList();
 
-        // queries and people: the existing query log, last 30 days, grouped in the database (never a row per query)
+        // queries and people: the existing query log, last 30 days, grouped in the database (never a row per query).
+        // The log has no company, so it is scoped by who ran the query: only this company's people count (a user
+        // belongs to one company). Background reads and anonymous runs have no such user and never count as use.
         try
         {
-            var logs = await _graph.QueryAsync<LogRow>(@"
-                FOR d IN QueryLog
-                    FILTER DATE_TIMESTAMP(d.timestamp || d.Timestamp) >= DATE_TIMESTAMP(@since)
-                    LET tid = TO_STRING(d.tableId || d.TableId || '')
-                    LET pid = TO_STRING(d.productId || d.ProductId || '')
-                    FILTER tid IN @tables OR pid IN @ids
-                    COLLECT t = tid, p = pid, u = TO_STRING(d.userId || d.UserId || '') AGGREGATE n = COUNT(1)
-                    RETURN { T: t, P: p, U: u, N: n }",
-                new Dictionary<string, object>
-                {
-                    ["since"] = DateTime.UtcNow.AddDays(-Days).ToString("o"),
-                    ["tables"] = tables.Concat(tables.Select(t => "Table/" + t)).ToList(),
-                    ["ids"] = ids.Select(i => i.ToString()).ToList(),
-                });
-            foreach (var l in logs)
+            var people = (await _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId).Select(u => u.Id).ToListAsync(ct))
+                .Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+            var owners = await TableOwnersAsync(companyId, tables, ct);
+            if (people.Count > 0)
             {
-                var hit = new HashSet<long>();
-                if (!string.IsNullOrEmpty(l.T) && byTable.TryGetValue(TableKey(l.T), out var byT)) foreach (var i in byT) hit.Add(i);
-                if (long.TryParse(l.P, out var pid) && usage.ContainsKey(pid)) hit.Add(pid);
-                foreach (var i in hit)
+                var logs = await _graph.QueryAsync<LogRow>(@"
+                    FOR d IN QueryLog
+                        FILTER DATE_TIMESTAMP(d.timestamp || d.Timestamp) >= DATE_TIMESTAMP(@since)
+                        LET u = TO_STRING(d.userId || d.UserId || '')
+                        FILTER u IN @users
+                        LET tid = TO_STRING(d.tableId || d.TableId || '')
+                        LET pid = TO_STRING(d.productId || d.ProductId || '')
+                        FILTER tid IN @tables OR pid IN @ids
+                        COLLECT t = tid, p = pid, uu = u AGGREGATE n = COUNT(1)
+                        RETURN { T: t, P: p, U: uu, N: n }",
+                    new Dictionary<string, object>
+                    {
+                        ["since"] = DateTime.UtcNow.AddDays(-Days).ToString("o"),
+                        ["users"] = people.ToList(),
+                        ["tables"] = tables.Concat(tables.Select(t => "Table/" + t)).ToList(),
+                        ["ids"] = ids.Select(i => i.ToString()).ToList(),
+                    });
+                foreach (var (id, c) in Credit(ids, logs, people, owners))
                 {
-                    var u = usage[i];
-                    u.People.Add(l.U ?? "");
-                    usage[i] = (u.Queries + l.N, u.People, u.Boards);
+                    var u = usage[id];
+                    u.People.UnionWith(c.People);
+                    usage[id] = (u.Queries + c.Queries, u.People, u.Boards);
                 }
             }
         }
@@ -133,9 +138,51 @@ public sealed class CatalogTrustService
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "Catalog trust: boards could not be read"); }
 
-        return usage.ToDictionary(kv => kv.Key, kv => new TrustUsage(kv.Value.Queries,
-            kv.Value.Boards,
-            kv.Value.People.Count(p => p != "" && !string.Equals(p, "anonymous", StringComparison.OrdinalIgnoreCase))));
+        return usage.ToDictionary(kv => kv.Key, kv => new TrustUsage(kv.Value.Queries, kv.Value.Boards, kv.Value.People.Count));
+    }
+
+    /// <summary>
+    /// Which product each group of query-log entries counts for, so a query is credited once:
+    /// <list type="bullet">
+    /// <item>only entries run by one of the company's people count (<paramref name="companyUsers"/>); others are skipped;</item>
+    /// <item>an entry with a product id counts for that product only (and for nothing else on the same table);</item>
+    /// <item>an entry with only a table counts for the table's owner product (<paramref name="tableOwners"/>: its asset
+    /// product, the oldest if several) and for no other product built on the same table.</item>
+    /// </list>
+    /// Products not in <paramref name="productIds"/> are left out.
+    /// </summary>
+    public static Dictionary<long, (int Queries, HashSet<string> People)> Credit(IReadOnlyCollection<long> productIds, IEnumerable<LogRow> logs,
+        IReadOnlySet<string> companyUsers, IReadOnlyDictionary<string, long> tableOwners)
+    {
+        var wanted = productIds.ToHashSet();
+        var result = new Dictionary<long, (int Queries, HashSet<string> People)>();
+        foreach (var l in logs)
+        {
+            if (string.IsNullOrEmpty(l.U) || !companyUsers.Contains(l.U)) continue;
+            long? to = !string.IsNullOrEmpty(l.P)
+                ? (long.TryParse(l.P, out var pid) ? pid : null)
+                : !string.IsNullOrEmpty(l.T) && tableOwners.TryGetValue(TableKey(l.T), out var owner) ? owner : null;
+            if (to is not { } id || !wanted.Contains(id)) continue;
+            (int Queries, HashSet<string> People) c = result.TryGetValue(id, out var x) ? x : (0, new HashSet<string>());
+            c.People.Add(l.U);
+            result[id] = (c.Queries + l.N, c.People);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The one product a table's own queries are credited to: its asset product when there is one, else the oldest
+    /// product on that table (archived ones left out). Keyed by table key.
+    /// </summary>
+    public async Task<Dictionary<string, long>> TableOwnersAsync(long companyId, IReadOnlyCollection<string> tableKeys, CancellationToken ct)
+    {
+        if (tableKeys.Count == 0) return new();
+        var wanted = tableKeys.Concat(tableKeys.Select(k => "Table/" + k)).ToList();
+        var rows = await _db.Products.AsNoTracking()
+            .Where(p => p.CompanyId == companyId && p.RepositoryId != null && wanted.Contains(p.RepositoryId) && (p.Status == null || p.Status != "archived"))
+            .Select(p => new { p.Id, p.Kit, p.RepositoryId }).ToListAsync(ct);
+        return rows.GroupBy(r => TableKey(r.RepositoryId))
+            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Kit == "asset" ? 0 : 1).ThenBy(r => r.Id).First().Id);
     }
 
     private async Task<Dictionary<long, List<TrustBoard>>> BoardsAsync(long companyId, ClaimsPrincipal user, List<Row> rows, CancellationToken ct)
@@ -182,6 +229,38 @@ public sealed class CatalogTrustService
         // best effort: if the boards cannot be read the screen still opens, with the counts it has
         try { return (await BoardsAsync(companyId, user, rows, ct)).GetValueOrDefault(productId) ?? new(); }
         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "Catalog trust: boards could not be read"); return new(); }
+    }
+
+    /// <summary>
+    /// The trust-ranked list (pickers) reorders only the first <see cref="RankCandidates"/> products of the usual order
+    /// (newest first): their signals are read once per request, never the whole catalog. Past that head the usual
+    /// order goes on unchanged, so paging stays a stable permutation of the same list.
+    /// </summary>
+    public const int RankCandidates = 200;
+
+    /// <summary>
+    /// One page of the trust-ranked list. <paramref name="head"/> is the first (at most <paramref name="cap"/>) ids in the
+    /// usual order; within it: not deprecated before deprecated, certified first, more queries first, then the usual
+    /// order. Returns the page's ids from the head and, when the page runs past a full head, which rows of the usual
+    /// order fill the rest (skip and take over the whole usual list).
+    /// </summary>
+    public static (List<long> Head, int TailSkip, int TailTake) RankedPage(IReadOnlyList<long> head, IReadOnlyDictionary<long, TrustSignals> signals,
+        int skip, int limit, int cap = RankCandidates)
+    {
+        skip = Math.Max(0, skip);
+        limit = Math.Max(0, limit);
+        var capped = head.Take(cap).ToList();
+        TrustSignals? S(long id) => signals.GetValueOrDefault(id);
+        var ranked = capped.Select((id, i) => (id, i))
+            .OrderBy(x => S(x.id)?.Deprecated != null ? 1 : 0).ThenByDescending(x => S(x.id)?.Certified == true ? 1 : 0)
+            .ThenByDescending(x => S(x.id)?.Usage.Queries ?? 0).ThenBy(x => x.i)
+            .Select(x => x.id).ToList();
+        var page = ranked.Skip(skip).Take(limit).ToList();
+        // a head shorter than the cap is the whole list: nothing follows it
+        if (capped.Count < cap) return (page, 0, 0);
+        var tailSkip = Math.Max(skip, cap);
+        var tailTake = Math.Max(0, skip + limit - tailSkip);
+        return (page, tailSkip, tailTake);
     }
 
     /// <summary>

@@ -192,9 +192,8 @@ namespace ValuePulse.Backend.API.Service
                     if (authority.TryGetValue((h.Kind, h.Id ?? ""), out var boost)) h.Score *= boost;
             }
 
-            // trust: certified and much-used assets rank first; deprecated ones are placed after the others of their group
+            // trust: certified and much-used assets rank first; deprecated ones go last (PlaceDeprecatedLast, after any rerank)
             await ApplyTrustAsync(all, companyId, ct);
-            static List<EverythingHit> DeprecatedLast(List<EverythingHit> hits) => hits.OrderBy(h => h.Trust?.Deprecated != null ? 1 : 0).ToList();
 
             var groups = new List<(string Key, string Title, string[] Kinds, int Max)>
             {
@@ -237,7 +236,7 @@ namespace ValuePulse.Backend.API.Service
                 // the model's choice and order replace the score cut-offs; a group it left out keeps the usual cut-offs
                 if (reranked != null && reranked.TryGetValue(g.Key, out var chosen))
                 {
-                    if (chosen.Count > 0) result.Groups.Add((g.Key, g.Title, DeprecatedLast(chosen).Take(g.Max).ToList()));
+                    if (chosen.Count > 0) result.Groups.Add((g.Key, g.Title, chosen.Take(g.Max).ToList()));
                     continue;
                 }
                 var hits = all.Where(h => g.Kinds.Contains(h.Kind)).OrderByDescending(h => h.Score).ThenBy(h => h.Name).ToList();
@@ -246,8 +245,10 @@ namespace ValuePulse.Backend.API.Service
                 // three or more words: a hit with only one of them is about something else ("results" for "laboratory test results")
                 if (terms.Count >= 3)
                     hits = hits.Where(h => Score(terms, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1), (string.Join(" ", h.Matches), 1)).Matched >= 2).ToList();
-                if (hits.Count > 0) result.Groups.Add((g.Key, g.Title, DeprecatedLast(hits)));
+                if (hits.Count > 0) result.Groups.Add((g.Key, g.Title, hits));
             }
+            // last of all, after the model's rerank and the cut-offs: deprecated assets go below every other hit
+            PlaceDeprecatedLast(result);
             // which words were found at all (in a name or text of any kept hit)
             foreach (var t in terms)
                 if (result.Groups.SelectMany(x => x.Hits).Any(h => Score(new List<string> { t }, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1)).Matched > 0 || h.Matches.Any(m => m.Contains(t, StringComparison.OrdinalIgnoreCase))))
@@ -320,6 +321,34 @@ namespace ValuePulse.Backend.API.Service
             {
                 _logger.LogWarning(ex, "Search reranking failed; using score cut-offs");
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Deprecated assets rank below every non-deprecated hit of the whole result: last within their group, and with a
+        /// score under the lowest other score, so a list flattened across groups by score (the JSON API, the Work picker)
+        /// puts them last too. Their order among themselves is kept. Runs after the rerank, whose scores (100 - rank) would
+        /// otherwise lift a deprecated pick to the top.
+        /// </summary>
+        public static void PlaceDeprecatedLast(EverythingResults result)
+        {
+            static bool Dep(EverythingHit h) => h.Trust?.Deprecated != null;
+            for (var i = 0; i < result.Groups.Count; i++)
+            {
+                var (key, title, hits) = result.Groups[i];
+                if (hits.Any(Dep)) result.Groups[i] = (key, title, hits.Where(h => !Dep(h)).Concat(hits.Where(Dep)).ToList());
+            }
+            var all = result.Groups.SelectMany(g => g.Hits).ToList();
+            var deprecated = all.Where(Dep).ToList();
+            var live = all.Where(h => !Dep(h)).ToList();
+            if (deprecated.Count == 0 || live.Count == 0) return;
+            var floor = live.Min(h => h.Score);
+            var top = deprecated.Max(h => h.Score);
+            // strictly under the lowest other score, keeping their order among themselves (ratio 0..1)
+            foreach (var h in deprecated)
+            {
+                var ratio = top > 0 && h.Score > 0 ? h.Score / top : 0;
+                h.Score = floor > 0 ? floor * (0.5 + 0.4 * ratio) : floor - 1 + 0.5 * ratio;
             }
         }
 

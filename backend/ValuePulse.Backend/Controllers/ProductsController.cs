@@ -182,13 +182,20 @@ namespace ValuePulse.Backend.API.Controllers
             List<long>? rankedPage = null;
             if (rankByTrust)
             {
-                var light = await dbQuery.Select(p => new { p.Id, p.CreatedDate }).ToListAsync();
-                rankedSignals = await trustService.SignalsAsync(_currentUser.CompanyId, User, light.Select(x => x.Id).ToList(), HttpContext.RequestAborted);
-                ValuePulse.Backend.API.Services.Catalog.TrustSignals? S(long id) => rankedSignals.GetValueOrDefault(id);
-                rankedPage = light.OrderBy(x => S(x.Id)?.Deprecated != null ? 1 : 0).ThenByDescending(x => S(x.Id)?.Certified == true ? 1 : 0)
-                    .ThenByDescending(x => S(x.Id)?.Usage.Queries ?? 0).ThenByDescending(x => x.CreatedDate)
-                    .Skip(query?.Skip ?? 0).Take(query?.Limit ?? 10).Select(x => x.Id).ToList();
+                // bounded: only the first RankCandidates of the usual order (newest first) are scored and reordered
+                var cap = ValuePulse.Backend.API.Services.Catalog.CatalogTrustService.RankCandidates;
+                var usual = dbQuery.OrderByDescending(p => p.CreatedDate).ThenByDescending(p => p.Id);
+                var (rSkip, rLimit) = (query?.Skip ?? 0, query?.Limit ?? 10);
+                var head = rSkip < cap ? await usual.Select(p => p.Id).Take(cap).ToListAsync() : new List<long>();
+                rankedSignals = head.Count > 0 ? await trustService.SignalsAsync(_currentUser.CompanyId, User, head, HttpContext.RequestAborted) : new();
+                var (pageHead, tailSkip, tailTake) = head.Count > 0
+                    ? ValuePulse.Backend.API.Services.Catalog.CatalogTrustService.RankedPage(head, rankedSignals, rSkip, rLimit, cap)
+                    : (new List<long>(), rSkip, rLimit);
+                var tail = tailTake > 0 ? await usual.Select(p => p.Id).Skip(tailSkip).Take(tailTake).ToListAsync() : new List<long>();
+                rankedPage = pageHead.Concat(tail).ToList();
                 dbQuery = dbQuery.Where(p => rankedPage.Contains(p.Id));
+                // only the page's signals are kept: the tail's are read below with the page
+                rankedSignals = rankedSignals.Where(kv => rankedPage.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
             }
 
             // --- SORTING ---
@@ -219,7 +226,10 @@ namespace ValuePulse.Backend.API.Controllers
                 productLightList.Add(await MapProductDbToLight(p));
             }
             // use over the last 30 days, as counts only (the card and the picker show them)
-            rankedSignals ??= await trustService.SignalsAsync(_currentUser.CompanyId, User, productDbList.Select(p => p.Id).ToList(), HttpContext.RequestAborted);
+            var unread = productDbList.Select(p => p.Id).Where(id => rankedSignals?.ContainsKey(id) != true).ToList();
+            rankedSignals ??= new();
+            if (unread.Count > 0)
+                foreach (var (id, sig0) in await trustService.SignalsAsync(_currentUser.CompanyId, User, unread, HttpContext.RequestAborted)) rankedSignals[id] = sig0;
             for (var i = 0; i < productLightList.Count; i++)
                 if (rankedSignals.TryGetValue(productDbList[i].Id, out var sig)) productLightList[i].Usage = new ProductUsage { Queries = sig.Usage.Queries, Boards = sig.Usage.Boards, People = sig.Usage.People };
 

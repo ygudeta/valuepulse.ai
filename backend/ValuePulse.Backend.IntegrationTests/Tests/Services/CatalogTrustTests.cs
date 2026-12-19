@@ -108,7 +108,7 @@ public class CatalogTrustTests
         d.ById.Should().Be(Steward.ToString());
 
         // already deprecated: restore it first
-        ((await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "again" }, default)) as ObjectResult)!.StatusCode.Should().Be(400);
+        ((await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "again", RetireOn = new DateTime(2027, 3, 1), ReplacementId = New }, default)) as ObjectResult)!.StatusCode.Should().Be(400);
 
         await c.Restore(Old, default);
         (await db.Products.AsNoTracking().FirstAsync(p => p.Id == Old)).Certification!.Deprecated.Should().BeNull();
@@ -116,11 +116,36 @@ public class CatalogTrustTests
     }
 
     [Fact]
+    public async Task Deprecating_needs_a_retire_date_and_a_replacement()
+    {
+        var (db, c) = Setup(Steward, "productsList", "productCertify");
+        var noDate = await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "old", ReplacementId = New }, default);
+        (noDate as ObjectResult)!.StatusCode.Should().Be(400);
+        Json(noDate).Should().Contain("retired");
+        var noReplacement = await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "old", RetireOn = new DateTime(2027, 3, 1) }, default);
+        (noReplacement as ObjectResult)!.StatusCode.Should().Be(400);
+        Json(noReplacement).Should().Contain("instead");
+        (await db.Products.AsNoTracking().FirstAsync(p => p.Id == Old)).Certification?.Deprecated.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_reason_over_500_characters_is_refused_not_cut()
+    {
+        var (db, c) = Setup(Steward, "productsList", "productCertify");
+        var r = await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = new string('x', 501), RetireOn = new DateTime(2027, 3, 1), ReplacementId = New }, default);
+        (r as ObjectResult)!.StatusCode.Should().Be(400);
+        Json(r).Should().Contain("500");
+        (await db.Products.AsNoTracking().FirstAsync(p => p.Id == Old)).Certification?.Deprecated.Should().BeNull();
+        var ok = await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = new string('x', 500), RetireOn = new DateTime(2027, 3, 1), ReplacementId = New }, default);
+        ((ok as ObjectResult)!.StatusCode ?? 200).Should().Be(200);
+    }
+
+    [Fact]
     public async Task The_replacement_must_be_another_visible_asset()
     {
         var (_, c) = Setup(Steward, "productsList", "productCertify");
-        ((await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "x", ReplacementId = Old }, default)) as ObjectResult)!.StatusCode.Should().Be(400);
-        ((await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "x", ReplacementId = 99999 }, default)) as ObjectResult)!.StatusCode.Should().Be(400);
+        ((await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "x", RetireOn = new DateTime(2027, 3, 1), ReplacementId = Old }, default)) as ObjectResult)!.StatusCode.Should().Be(400);
+        ((await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "x", RetireOn = new DateTime(2027, 3, 1), ReplacementId = 99999 }, default)) as ObjectResult)!.StatusCode.Should().Be(400);
     }
 
     [Fact]
@@ -138,7 +163,7 @@ public class CatalogTrustTests
     {
         var (_, c) = Setup(Steward, "productsList", "productCertify");
         Json(await c.One(Old, default)).Should().Contain("\"canDeprecate\":true").And.Contain("\"canRestore\":false");
-        await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "retired" }, default);
+        await c.Deprecate(Old, new CatalogTrustController.DeprecatePayload { Reason = "retired", RetireOn = new DateTime(2027, 3, 1), ReplacementId = New }, default);
         Json(await c.One(Old, default)).Should().Contain("\"canDeprecate\":false").And.Contain("\"canRestore\":true");
     }
 

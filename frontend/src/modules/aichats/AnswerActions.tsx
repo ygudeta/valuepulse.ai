@@ -34,7 +34,7 @@ const answerParts = (conversation: any) => {
     };
 };
 
-const csv = (table: { columns: Array<string>; rows: Array<Array<string>> }) =>
+export const csv = (table: { columns: Array<string>; rows: Array<Array<string>> }) =>
     [table.columns, ...table.rows]
         .map((row) => row.map((v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ""))).join(","))
         .join("\n");

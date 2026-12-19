@@ -21,7 +21,7 @@ import {
     highlightFigures,
     emphasize,
 } from "@modules/aichats/AnswerContext";
-import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn, plainText } from "@modules/aichats/TraceableNumber";
+import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
 import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
@@ -288,7 +288,7 @@ const fixTextResponse = (text?: string) =>
                                 <thead>
                                     <tr>
                                         {data.columns.map((column) => (
-                                            <th>{m.trust(column)}</th>
+                                            <th>{String(column ?? "")}</th>
                                         ))}
                                     </tr>
                                 </thead>
@@ -296,12 +296,14 @@ const fixTextResponse = (text?: string) =>
                                     {data.rows.map((row) => (
                                         <tr>
                                             {row.map((cell, at) => {
-                                                const text = plainText(String(cell ?? "")).trim();
+                                                // warehouse values are data: always text nodes, never markup
+                                                const raw = String(cell ?? ""),
+                                                    text = raw.trim();
                                                 return (
                                                     <td>
                                                         {measure[at] && /^[-+$€£]?[\d.,]+\s?(%|[KMB])?$/.test(text)
-                                                            ? m(TraceableNumber, { provenance: traced!, text }, m.trust(cell))
-                                                            : m.trust(cell)}
+                                                            ? m(TraceableNumber, { provenance: traced!, text }, raw)
+                                                            : raw}
                                                     </td>
                                                 );
                                             })}

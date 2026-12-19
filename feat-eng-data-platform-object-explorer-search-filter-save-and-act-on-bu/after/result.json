@@ -1,0 +1,108 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/products/470",
+  "/products/495",
+  "/products/498",
+  "/products",
+  "/access/audit"
+ ],
+ "a11y": [
+  {
+   "name": "object page",
+   "selector": "[data-object-explorer]",
+   "violations": [],
+   "passes": 20
+  },
+  {
+   "name": "object page with history",
+   "selector": "[data-object-explorer]",
+   "violations": [],
+   "passes": 21
+  },
+  {
+   "name": "explorer",
+   "selector": "[data-object-explorer]",
+   "violations": [],
+   "passes": 22
+  },
+  {
+   "name": "toxicology explorer",
+   "selector": "[data-object-explorer]",
+   "violations": [],
+   "passes": 21
+  },
+  {
+   "name": "a14 explorer after approval",
+   "selector": "[data-object-explorer]",
+   "violations": [],
+   "passes": 18
+  }
+ ],
+ "seconds": 137.3,
+ "steps": [
+  "Prepare factory-test setup: restricted fields and one action",
+  "Open the data product and its ontology",
+  "Open the Data tab and choose Explore objects",
+  "Pick Account and search by text",
+  "Add a filter on a number property",
+  "Filter on linked objects: accounts with more than 3 orders over 3000",
+  "Open a property panel, choose a bar by keyboard, show it as a table",
+  "Open an object page",
+  "Save the filtered set as a live filter and as a snapshot, then reopen it",
+  "Sharing with someone who cannot read this product is refused",
+  "Select 3 rows and request an action",
+  "The approvals screen lists exactly those 3 objects",
+  "The object page shows the pending request in its action history",
+  "A large object type pages on the server: Transaction (1,056,320 rows)",
+  "Large type paged (page change on 1M rows took 1762 ms including a 1.2 s wait)",
+  "Toxicology product: save two sets and share them with Bea, who can read it",
+  "A14 setup: factory-test work orders; the action's key is Order Code, the identity is Order ID",
+  "Bea opens the factory-test work orders in the object explorer",
+  "Bea selects 3 work orders and requests 'factory-test: mark reviewed'",
+  "The owner opens the approvals screen: 3 requests from Bea",
+  "The owner approves the 3 requests",
+  "Each of the 3 objects shows the approved run in its action history",
+  "The audit log shows each run's request by Bea and approval by the owner",
+  "Done"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "03-data-tab-with-explore.png",
+  "03-explorer-account.png",
+  "04-searched.png",
+  "05-two-filters.png",
+  "06-link-filter-applied.png",
+  "06-link-filter-dialog.png",
+  "07-bar-filter-added.png",
+  "07-property-as-table.png",
+  "07-property-panel.png",
+  "08-object-page.png",
+  "09-set-reopened.png",
+  "09-sets-saved.png",
+  "10-share-refused.png",
+  "11-run-panel.png",
+  "11-run-sent.png",
+  "12-approval-screen.png",
+  "13-object-history.png",
+  "14-large-type.png",
+  "16-shared-with-bea.png",
+  "16-toxicology-explorer.png",
+  "18-a14-bea-explorer.png",
+  "19-a14-bea-requested.png",
+  "19-a14-bea-run-panel.png",
+  "20-a14-approvals-pending.png",
+  "21-a14-approvals-applied.png",
+  "22-a14-object-1-history.png",
+  "22-a14-object-2-history.png",
+  "22-a14-object-3-history.png",
+  "23-a14-audit-approval-detail.png",
+  "23-a14-audit-log.png",
+  "23-a14-audit-request-detail.png"
+ ]
+}

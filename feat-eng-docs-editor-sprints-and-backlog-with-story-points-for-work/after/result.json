@@ -1,0 +1,75 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/work"
+ ],
+ "a11y": [
+  {
+   "name": "backlog view",
+   "selector": "[data-backlog-view]",
+   "violations": [],
+   "passes": 19
+  },
+  {
+   "name": "start dialog",
+   "selector": "[data-sprint-dialog]",
+   "violations": [],
+   "passes": 12
+  },
+  {
+   "name": "sprint board",
+   "selector": "[data-work]",
+   "violations": [],
+   "passes": 19
+  },
+  {
+   "name": "complete dialog",
+   "selector": "[data-sprint-dialog]",
+   "violations": [],
+   "passes": 13
+  }
+ ],
+ "seconds": 20.1,
+ "steps": [
+  "Open Work and create a factory-test project",
+  "Add six factory-test items, two for an AI agent",
+  "Plan sprints: the Backlog tab appears",
+  "Rank the backlog: Alt+Up on one row, Move to top from the row menu",
+  "Set story points 3, 5, 8 and 13 from the rows",
+  "Create the sprint factory-test Sprint 1 with a goal and dates",
+  "Drag one item into the sprint, move one with the M key",
+  "Bulk move three items with the checkboxes",
+  "Start the sprint",
+  "The board is filtered to the sprint, with totals per person and agent",
+  "Search sprint:active and sprint:none",
+  "A second sprint cannot start while one is active",
+  "Complete the sprint and send the unfinished items to a new sprint",
+  "Undo the completion with Work's Undo, then complete again to the backlog",
+  "A project that never planned sprints looks as before"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-board-before-sprints.png",
+  "03-backlog-first-view.png",
+  "04-backlog-ranked.png",
+  "05-points-on-rows.png",
+  "06-create-sprint-dialog.png",
+  "07-move-with-m-key.png",
+  "07-moved-with-m-key.png",
+  "08-bulk-move-dialog.png",
+  "09-start-sprint-dialog.png",
+  "10-board-sprint-totals.png",
+  "10-board-two-done.png",
+  "11-search-sprint-active.png",
+  "11-search-sprint-none.png",
+  "12-second-start-refused.png",
+  "13-complete-dialog.png",
+  "13-sprint-completed.png",
+  "14-backlog-after-complete.png",
+  "15-other-project-unchanged.png"
+ ]
+}

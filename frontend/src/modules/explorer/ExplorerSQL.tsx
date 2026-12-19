@@ -1179,11 +1179,13 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         .catch(() => null);
                     name = t?.data?.friendlyName || t?.data?.name || t?.friendlyName || t?.name || "";
                 }
+                // the server reads the saved query (or builds the table's SELECT) itself: it never runs SQL typed here
+                if (!savedQuery && !plain) return $U.toast.open({ type: "info", message: $L.linkedSaveFirst });
                 openAsLinkedSheet({
                     tableId: currentRepositoryID!,
-                    sql,
+                    queryId: savedQuery ? String(query.id) : undefined,
                     name: (savedQuery || plain ? name : "") || query.name || "Query result",
-                    kind: plain && !savedQuery ? "table" : "query",
+                    kind: savedQuery ? "query" : "table",
                 });
             };
             historyItem.input = runSql;

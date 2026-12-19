@@ -1888,14 +1888,17 @@ export const $L = {
     linkedOpen: "Open as linked sheet",
     linkedBanner: "Linked data",
     linkedNoticeTitle: "Link live data",
+    linkedNotLocked: "The data was loaded, but the sheet could not be protected, so the linked cells are not locked yet. Refresh again to lock them.",
+    linkedSaveFirst: "Save this query first, then open it as a linked sheet. A linked sheet reads a saved query or a table, not unsaved SQL.",
     linkedNoticeShared:
-        "This file is shared with %n%. They will see the stored values even if they cannot read the source.",
+        "This file is shared with %n%. Everyone who can open it sees the stored values, even if they cannot read the source.",
     linkedNoticeAlone:
-        "This file isn't shared with anyone yet. If you share it later, the people it is shared with will see the stored values even if they cannot read the source.",
+        "This file isn't shared with anyone. Everyone who can open it, now or if you share it later, sees the stored values even if they cannot read the source.",
     linkedShareList: "See who has access",
     linkedReadOnly: "Read-only range",
     linkedReadOnlyHint:
         "The linked cells can't be typed over: the sheet is protected, with only these cells locked. Cells beside the range stay editable, and Refresh replaces the range.",
+    linkedRefused: "Not changed: this range is linked to %s% and is read-only. Use Refresh to update it, or type in the cells beside it.",
     linkedRowLimit: "Row limit",
     linkedLimit: "At most %n% rows can be stored. If the source has more than the limit, the banner says so.",
     linkedLink: "Link data",

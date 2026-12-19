@@ -16,7 +16,14 @@ import type { WorkIq } from "@modules/workiq/workiq";
  */
 
 type Ed = { execute: (c: string, p?: any) => Promise<any> };
-export type LinkCtx = { file: WorkIq.File; rank: number; editor: () => Ed | undefined; ready: () => boolean };
+export type LinkCtx = {
+    file: WorkIq.File;
+    rank: number;
+    editor: () => Ed | undefined;
+    ready: () => boolean;
+    /** the editor's own window (its keys and clicks never reach this page's document) */
+    win?: () => Window | null | undefined;
+};
 
 export type Link = {
     key: string;
@@ -42,7 +49,60 @@ export type Link = {
     stopFix?: string;
 };
 type Data = { columns: Array<string>; rows: Array<Array<unknown>> };
-type Source = { tableId: string; sql: string; name: string; kind: "query" | "table"; rows?: number };
+/** What is linked: a saved query (queryId) or a catalog table (tableId). Never SQL: the server writes the statement itself. */
+type Source = { tableId: string; queryId?: string; name: string; kind: "query" | "table"; rows?: number };
+
+/**
+ * Sheet protection for the linked range: every edit option off, so typing in, inserting into, deleting from, clearing and
+ * formatting the locked range are refused. Only pivots stay on (they are read-only over the range). Cells beside the range are
+ * unlocked, so the analyst's own cells stay editable.
+ */
+export const PROTECT_OPTIONS = {
+    formatCells: false,
+    formatColumns: false,
+    formatRows: false,
+    insertColumns: false,
+    insertRows: false,
+    insertHyperlinks: false,
+    deleteColumns: false,
+    deleteRows: false,
+    sort: false,
+    autoFilter: false,
+    pivotTables: true,
+    selectLockedCells: true,
+    selectUnlockedCells: true,
+};
+
+/**
+ * Protects the active sheet; the strict options first, the engine's defaults (also closed to edits) when it does not know them.
+ * With the file's lock key as the password, the sheet's own Unprotect asks for a password nobody types: the engine refuses it,
+ * and every edit inside the locked range is refused before it lands. Only an editor's browser gets the key from the server
+ * (edit rights checked on each request), to write a refresh.
+ */
+const protect = async (ex: (c: string, p?: any) => Promise<any>, password?: string) => {
+    const pw = password ? { password } : {};
+    for (const options of [PROTECT_OPTIONS, {}]) {
+        try {
+            await ex("review.protectSheet", { ...options, ...pw });
+            return true;
+        } catch {
+            /* try the next */
+        }
+    }
+    return false;
+};
+
+/** Unprotects the active sheet to write it: with the lock key, else (a sheet locked before keys existed) without a password. */
+const unprotect = async (ex: (c: string, p?: any) => Promise<any>, password?: string) => {
+    if (password && (await ex("review.unprotectSheet", { password }).then(() => true, () => false))) return true;
+    return ex("review.unprotectSheet").then(() => true, () => false);
+};
+
+/** Where formula columns are filled down from, and whether a fill is needed (zero old rows: the first data row is the template). */
+export const fillPlan = (oldRows: number, nRows: number): { from: number; to: number } | null => {
+    const from = oldRows > 0 ? oldRows + 1 : 2;
+    return nRows + 1 > from ? { from, to: nRows + 1 } : null;
+};
 
 const root = () => $V.api.endpoints.root;
 const call = async (fileId: string, path: string, method = "GET", body?: unknown) => {
@@ -68,7 +128,44 @@ const state = {
     waited: 0,
     intentDone: false,
     sheetMissing: {} as Record<string, number>,
+    /** announced message: an edit in the locked range was refused */
+    notice: "",
+    noticeTimer: 0,
+    /** links whose sheet was checked this session to be locked with the key (not an older lock without a password) */
+    secured: new Set<string>(),
 };
+
+/**
+ * The password the file's linked sheets are protected with. The server hands it to editors only (403 for everyone else),
+ * checking edit rights on every call, so it is asked for each time a write needs it and never kept.
+ */
+export const lockKey = async (ctx: LinkCtx): Promise<string> => ((await call(ctx.file.id, "/lock")) as { key: string }).key;
+
+/** a key or clipboard action that would change a cell */
+export const isEditAttempt = (e: { type: string; key?: string; ctrlKey?: boolean; metaKey?: boolean }) =>
+    e.type == "paste" ||
+    e.type == "cut" ||
+    e.type == "beforeinput" ||
+    (e.type == "keydown" &&
+        (e.key == "Delete" || e.key == "Backspace" || e.key == "F2" || (e.key?.length == 1 && !e.ctrlKey && !e.metaKey)));
+
+/** Does the selection (like "B3" or "A1:C4") touch the table range (like "A1:D40")? */
+export const touchesRange = (selection: unknown, range: string) => {
+    const a = parseRange(/:/.test(String(selection)) ? String(selection) : `${selection}:${selection}`);
+    const b = parseRange(range);
+    return !!a && !!b && a.c1 <= b.c2 && a.c2 >= b.c1 && a.r1 <= b.r2 && a.r2 >= b.r1;
+};
+
+/** Said aloud (and shown) when an edit lands in a locked linked range. */
+const notify = (msg: string) => {
+    state.notice = msg;
+    window.clearTimeout(state.noticeTimer);
+    state.noticeTimer = window.setTimeout(() => ((state.notice = ""), m.redraw()), 6000);
+    m.redraw();
+};
+
+/** the banner polls the link list every this many 1.5 s ticks */
+export const POLL_TICKS = 4;
 
 const when = (iso?: string) =>
     iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -88,22 +185,25 @@ const parseRange = (r: string) => {
  * a new sheet. Later: the table's old extent is replaced, formula columns beside it are filled down to the new rows,
  * pivots are refreshed and charts follow. The sheet is protected afterwards with only the linked cells locked.
  */
-const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
+export const apply = async (ed: Ed, link: Link, data: Data, first: boolean, lock?: string) => {
     const ex = (c: string, p: any = {}) => ed.execute(c, p);
     const S = q(link.sheet),
         nCols = data.columns.length,
         nRows = data.rows.length;
+    if (!nCols) throw new Error("The source returned no columns, so there is nothing to put in the sheet.");
     const before = await ex("document.inspect");
     const sheet = (before.sheets as Array<any>).find((s) => s.name == link.sheet);
     if (first) await ex("home.insertSheet", { name: link.sheet });
     else if (!sheet) throw new Error($L.linkedSheetGone.replace("%s%", link.sheet));
     await ex("sheet.activate", { sheet: link.sheet });
-    await ex("review.unprotectSheet").catch(() => undefined);
+    await unprotect(ex, lock);
+    let locked = false;
     try {
         const tname = tableName(link.key);
         const table = sheet?.tables?.find((t: any) => t.name == tname);
         const old = table ? parseRange(table.range) : null;
-        const oldCols = old?.c2 ?? 0,
+        // a range that had no rows has no table yet, only its header: it is as wide as this result
+        const oldCols = old?.c2 ?? (first ? 0 : nCols),
             oldRows = old ? old.r2 - 1 : 0;
         // formula (and other) columns the analyst added beside the range
         const ext: Array<{ c: number; formula: boolean }> = [];
@@ -117,8 +217,17 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
         if (oldCols && ext.length && nCols != oldCols)
             throw new Error($L.linkedColumnsChanged.replace("%a%", String(oldCols)).replace("%b%", String(nCols)));
         const lastCol = ext.length ? ext[ext.length - 1]!.c : Math.max(oldCols, nCols);
-        if (oldRows > nRows)
-            await ex("edit.clearContents", { range: `${S}!A${nRows + 2}:${colName(lastCol)}${oldRows + 1}` });
+        if (oldRows > nRows) {
+            // fewer rows: the tail goes, formula cells beside it too. With no rows left, the first data row's formulas stay as the template.
+            await ex("edit.clearContents", { range: `${S}!A${nRows + 2}:${colName(Math.max(nCols, oldCols))}${oldRows + 1}` });
+            if (ext.length) {
+                const keep = nRows == 0 ? 3 : nRows + 2;
+                if (oldRows + 1 >= keep)
+                    await ex("edit.clearContents", {
+                        range: `${S}!${colName(ext[0]!.c)}${keep}:${colName(lastCol)}${oldRows + 1}`,
+                    });
+            }
+        }
         if (oldCols > nCols)
             await ex("edit.clearContents", {
                 range: `${S}!${colName(nCols + 1)}1:${colName(oldCols)}${Math.max(oldRows, nRows) + 1}`,
@@ -131,14 +240,15 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
             if (table) await ex("table.resize", { table: tname, range: full });
             else await ex("insert.table", { range: full, name: tname, header: true });
         }
-        // formula columns: the formula of the last old row is carried down to the new rows
-        if (nRows > oldRows && oldRows > 0)
+        // formula columns: the formula of the last old row (the first data row when there were none) is carried down to the new rows
+        const fill = fillPlan(oldRows, nRows);
+        if (fill && nRows > oldRows)
             for (const e of ext.filter((x) => x.formula))
-                await ex("edit.fillDown", { range: `${colName(e.c)}${oldRows + 1}:${colName(e.c)}${nRows + 1}` });
+                await ex("edit.fillDown", { range: `${colName(e.c)}${fill.from}:${colName(e.c)}${fill.to}` });
         await ex("data.refreshAll", {}).catch(() => undefined);
         if (!first && nRows != oldRows)
             await extendCharts(ed, link.sheet, oldRows + 1, nRows + 1, before).catch(() => undefined);
-        // read-only: every cell unlocked, the linked ones locked, the sheet protected (no password: a person can unprotect)
+        // read-only: every cell unlocked, the linked ones locked, then the sheet protected with every edit option off
         if (first) {
             // a readable first look: columns fit their values, the header row stays in view
             await ex("home.autofitColumnWidth", { cols: `A:${colName(nCols)}` }).catch(() => undefined);
@@ -147,13 +257,10 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
         await ex("home.lockCell", { range: "A1:XFD1048576", on: false });
         await ex("home.lockCell", { range: full, on: true });
     } finally {
-        await ex("review.protectSheet", {
-            formatCells: true,
-            formatColumns: true,
-            formatRows: true,
-            insertColumns: true,
-        }).catch(() => undefined);
+        locked = await protect(ex, lock);
     }
+    // never leave the range looking locked when it is not: say so
+    if (!locked) throw new Error($L.linkedNotLocked);
     if (!first && before.activeSheet != null)
         await ex("sheet.activate", { sheet: before.activeSheet }).catch(() => undefined);
     else await ex("selection.set", { range: "A1" }).catch(() => undefined);
@@ -214,7 +321,7 @@ const applyPending = async (ctx: LinkCtx, link: Link) => {
             if ((state.sheetMissing[link.key] = (state.sheetMissing[link.key] ?? 0) + 1) < 6) return;
             throw new Error($L.linkedSheetGone.replace("%s%", link.sheet));
         }
-        await apply(ed, d.link, d, false);
+        await apply(ed, d.link, d, false, await lockKey(ctx));
         Object.assign(link, d.link);
         await markApplied(ctx, link);
         delete state.errors[link.key];
@@ -236,7 +343,7 @@ const refresh = async (ctx: LinkCtx, link: Link) => {
     try {
         const r = await call(ctx.file.id, `/${link.key}/refresh`, "POST");
         try {
-            await apply(ed, r.link, r, false);
+            await apply(ed, r.link, r, false, await lockKey(ctx));
         } catch (e: any) {
             state.failed[link.key] = r.link.version;
             Object.assign(link, r.link);
@@ -284,13 +391,13 @@ export const linkSources = async (ctx: LinkCtx, sources: Array<Source>) => {
             const sheet = await sheetNameFor(ed, s.name);
             const res = await call(ctx.file.id, "", "POST", {
                 sheet,
-                tableId: s.tableId,
                 sourceKind: s.kind,
+                // an id only: the server loads the saved query, or builds the table's SELECT, and checks it as this person
+                ...(s.kind == "query" ? { queryId: s.queryId } : { tableId: s.tableId }),
                 sourceName: s.name,
-                sql: s.sql,
                 rowCap: cap,
             });
-            await apply(ed, res.link, res, true);
+            await apply(ed, res.link, res, true, await lockKey(ctx));
             await markApplied(ctx, res.link);
             // a refresh of the list may have brought it in already
             state.links = [...state.links.filter((l) => l.key != res.link.key), res.link];
@@ -310,9 +417,9 @@ export const insertLiveData = async (ctx: LinkCtx) => {
         ctx,
         pick.tables.map((t) => ({
             tableId: String(t.id).replace(/^Table\//, ""),
-            sql: t.sql ?? `select * from ${t.path}`,
+            queryId: t.queryId,
             name: t.friendlyName || t.name || t.path.split(".").at(-1) || "Data",
-            kind: t.sql ? "query" : "table",
+            kind: t.queryId ? "query" : "table",
             rows: pick.rows,
         })),
     );
@@ -549,18 +656,61 @@ const LineageDialog: m.ClosureComponent<LinkAttrs> = ({ attrs }) => {
     };
 };
 
+/**
+ * The safety net behind the password: once per session each linked sheet is checked to be locked with the file's key (a sheet
+ * locked before keys existed can be unprotected without a password, so it is locked again with the key), and a linked sheet
+ * found unprotected (an older copy of the file, or someone who had the key) is locked again with its stored values restored.
+ */
+const reprotect = async (ctx: LinkCtx) => {
+    const ed = ctx.editor();
+    if (!ed) return;
+    const doc = await ed.execute("document.inspect");
+    const active = doc?.activeSheet;
+    let moved = false;
+    for (const l of state.links) {
+        const s = ((doc?.sheets ?? []) as Array<any>).find((x) => x.name == l.sheet);
+        const open = s?.protected === false;
+        if (!s || state.busy.has(l.key) || (!open && state.secured.has(l.key))) continue;
+        state.busy.add(l.key);
+        try {
+            // the key first: a sheet is never unprotected without the means to lock it again
+            const key = await lockKey(ctx);
+            await ed.execute("sheet.activate", { sheet: l.sheet });
+            moved = true;
+            // locked with the key: Unprotect without it is refused, and nothing needs doing
+            if (!open && !(await ed.execute("review.unprotectSheet", {}).then(() => true, () => false))) {
+                state.secured.add(l.key);
+                continue;
+            }
+            // anything typed while the sheet was open is replaced by the stored values again, and the range is locked with the key
+            const d = await call(ctx.file.id, `/${l.key}/data`);
+            await apply(ed, d.link, d, false, key);
+            Object.assign(l, d.link);
+            state.secured.add(l.key);
+            if (open) notify($L.linkedRefused.replace("%s%", l.sourceName));
+        } catch {
+            /* the next check tries again */
+        } finally {
+            state.busy.delete(l.key);
+        }
+    }
+    if (moved && active != null) await ed.execute("sheet.activate", { sheet: active }).catch(() => undefined);
+};
+
 // ---- the banner ----
 
 const unlink = async (ctx: LinkCtx, link: Link) => {
     const ok = confirm($L.linkedUnlinkAsk.replace("%s%", link.sourceName));
     if (!ok) return;
     try {
+        // the key is read before the link goes (the last link of a file takes the key with it)
+        const key = await lockKey(ctx).catch(() => undefined);
         await call(ctx.file.id, `/${link.key}`, "DELETE");
         const ed = ctx.editor();
         // the range becomes ordinary cells: the sheet is unprotected, the table stays
         if (ed) {
             await ed.execute("sheet.activate", { sheet: link.sheet }).catch(() => undefined);
-            await ed.execute("review.unprotectSheet").catch(() => undefined);
+            await unprotect((c, p) => ed.execute(c, p ?? {}), key);
         }
         state.links = state.links.filter((l) => l.key != link.key);
     } catch (e: any) {
@@ -624,7 +774,7 @@ const Row: m.Component<{ ctx: LinkCtx; link: Link }> = {
                     </p>
                 )}
                 {link.stoppedAt && (
-                    <p data-linked-stopped class="vp:mt-1 vp:rounded vp:bg-error/15 vp:px-2 vp:py-0.5">
+                    <p data-linked-stopped role="status" aria-live="polite" class="vp:mt-1 vp:rounded vp:bg-error/15 vp:px-2 vp:py-0.5">
                         <i class="vp:i-[solar--close-circle-linear]" />{" "}
                         <b>{$L.linkedStopped.replace("%t%", when(link.stoppedAt))}</b>: {link.stopReason} {link.stopFix} {$L.linkedStoredKept}
                     </p>
@@ -648,6 +798,7 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
         if (state.fileId == c.file.id) return;
         Object.assign(state, { fileId: c.file.id, links: [], errors: {}, failed: {}, intentDone: false, sheetMissing: {} });
         state.busy.clear();
+        state.secured.clear();
         ticks = 0;
         refreshList(c).catch(() => undefined);
     };
@@ -655,6 +806,7 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
         const c = ctx();
         ensureFile(c);
         if (!c.ready()) return;
+        listen(c.win?.());
         ticks++;
         // Explorer's "Open as linked sheet": the new file links its source once its editor is up
         if (!state.intentDone) {
@@ -670,14 +822,90 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
                 } catch {}
             }
         }
-        if (ticks % 8 == 0) await refreshList(c).catch(() => undefined);
+        // one cheap list call every 6 s, for readers as well as editors: a scheduled run that stopped shows in the banner at once
+        if (ticks % POLL_TICKS == 0 && !document.hidden) await refreshList(c).catch(() => undefined);
         if (c.rank >= 3)
             for (const l of state.links) if (l.version > l.appliedVersion) await applyPending(c, l);
+        // the sheet's own Unprotect asks for the lock key, which nobody types: this is only the safety net for sheets locked
+        // before keys existed or opened from an older copy (edit rights only)
+        if (c.rank >= 3 && state.links.length && state.busy.size == 0) await reprotect(c).catch(() => undefined);
     };
     ensureFile(attrs.ctx);
+    /** an edit attempt while the selection is inside a linked range: tell the person it is refused */
+    let watching = false;
+    const onEdit = (e: Event) => {
+        if (watching || !isEditAttempt(e as any)) return;
+        const c = ctx();
+        const ed = c.editor();
+        if (!ed || !state.links.length) return;
+        watching = true;
+        ed.execute("document.inspect")
+            .then((doc: any) => {
+                const name = (doc?.sheets ?? [])[doc?.activeSheet]?.name ?? doc?.activeSheet;
+                const sel = doc?.selection ?? doc?.activeCell ?? "A1";
+                for (const l of state.links) {
+                    if (l.sheet != name) continue;
+                    const t = ((doc.sheets as Array<any>) ?? []).find((s) => s.name == l.sheet)?.tables?.find((x: any) => x.name == tableName(l.key));
+                    if (t?.range && touchesRange(sel, t.range)) return notify($L.linkedRefused.replace("%s%", l.sourceName));
+                }
+            })
+            .catch(() => undefined)
+            .finally(() => (watching = false));
+    };
+    const events = ["keydown", "paste", "cut", "beforeinput"];
+    /** a menu click (like Unprotect) is followed by an immediate check instead of waiting for the next tick */
+    let recheck = 0;
+    const onClick = () => {
+        window.clearTimeout(recheck);
+        recheck = window.setTimeout(() => {
+            const c = ctx();
+            if (c.rank >= 3 && c.ready() && state.links.length && state.busy.size == 0) reprotect(c).catch(() => undefined);
+        }, 150);
+    };
+    /** the editor's window too (a new one after each reload of the frame): typing happens there */
+    let frameWin: Window | null = null;
+    const unlisten = () => {
+        if (!frameWin) return;
+        try {
+            frameWin.removeEventListener("click", onClick, true);
+            for (const t of events) frameWin.removeEventListener(t, onEdit, true);
+        } catch {
+            /* the frame is gone */
+        }
+        frameWin = null;
+    };
+    const listen = (w: Window | null | undefined) => {
+        if (!w || w == frameWin) return;
+        unlisten();
+        try {
+            w.addEventListener("click", onClick, true);
+            for (const t of events) w.addEventListener(t, onEdit, true);
+            frameWin = w;
+        } catch {
+            /* not reachable */
+        }
+    };
     return {
-        oncreate: () => (timer = window.setInterval(() => tick().catch(() => undefined), 1500)),
-        onremove: () => window.clearInterval(timer),
-        view: () => (state.links.length ? <div data-linked>{state.links.map((l) => m(Row, { key: l.key, ctx: attrs.ctx, link: l }))}</div> : null),
+        oncreate: () => {
+            document.addEventListener("click", onClick, true);
+            timer = window.setInterval(() => tick().catch(() => undefined), 1500);
+            for (const t of events) document.addEventListener(t, onEdit, true);
+        },
+        onremove: () => {
+            window.clearInterval(timer);
+            window.clearTimeout(recheck);
+            document.removeEventListener("click", onClick, true);
+            for (const t of events) document.removeEventListener(t, onEdit, true);
+            unlisten();
+        },
+        view: () =>
+            state.links.length ? (
+                <div data-linked>
+                    {state.links.map((l) => m(Row, { key: l.key, ctx: attrs.ctx, link: l }))}
+                    <p data-linked-refused role="status" aria-live="polite" class={state.notice ? "vp:bg-warning/20 vp:px-3 vp:py-0.5 vp:text-sm" : "vp:sr-only"}>
+                        {state.notice}
+                    </p>
+                </div>
+            ) : null,
     };
 };

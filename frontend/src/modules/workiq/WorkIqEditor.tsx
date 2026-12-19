@@ -451,6 +451,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         rank,
         editor: () => editor() as any,
         ready: () => !!editor() && state.save != "loading",
+        win: () => frame?.contentWindow,
     });
     const exec = async (command: string, params?: unknown) => {
         try {

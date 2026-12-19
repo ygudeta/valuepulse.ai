@@ -27,6 +27,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Chat focus: status, do not disturb, mute, notification levels and sidebar sections](feat-eng-collab-chat-focus-status-do-not-disturb-mute-notificati/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/90)
 - [Chat follow-ups: save for later, reminders, mark unread, scheduled send and synced drafts](feat-eng-collab-chat-follow-ups-save-for-later-reminders-mark-un/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/74)
 - [Org chart view in CollabIQ for people and AI agents](feat-eng-collab-collab-org-chart/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/64)
+- [Find a time: suggested meeting slots and availability polls](feat-eng-collab-find-a-time-suggested-meeting-slots-and-availabi/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/113)
 - [Natural voices for agents in videos and meetings](feat-eng-collab-natural-voices/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/30)
 - [Recordings library: search every meeting, jump to the moment, trim and share clips](feat-eng-collab-recordings-library-search-every-meeting-jump-to/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/91)
 - [App builder on the ontology: operational screens without code](feat-eng-data-platform-app-builder-on-the-ontology-operational-screens/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/95)

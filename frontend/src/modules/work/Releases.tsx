@@ -195,8 +195,10 @@ export const ReleasesView: m.ClosureComponent<{ projectId: string; onopen: (i: I
             {control}
         </label>
     );
+    // handlers below return void: Mithril reads a returned `false` as preventDefault + stopPropagation, which would cancel
+    // every click (the submit buttons) and every key (typing) inside the dialog
     const shell = (title: string, body: m.Children) => (
-        <div data-backdrop onclick={(e: MouseEvent) => e.target === e.currentTarget && closeDialog()}>
+        <div data-backdrop onclick={(e: MouseEvent) => void (e.target === e.currentTarget && closeDialog())}>
             <section
                 data-panel
                 data-sprint-dialog
@@ -206,7 +208,7 @@ export const ReleasesView: m.ClosureComponent<{ projectId: string; onopen: (i: I
                 aria-label={title}
                 tabindex={-1}
                 oncreate={(v: m.VnodeDOM) => (v.dom.querySelector<HTMLElement>("input, select, textarea, button") ?? (v.dom as HTMLElement)).focus()}
-                onkeydown={(e: KeyboardEvent) => e.key === "Escape" && closeDialog()}
+                onkeydown={(e: KeyboardEvent) => void (e.key === "Escape" && closeDialog())}
             >
                 <header>
                     <h2>{title}</h2>
@@ -258,7 +260,7 @@ export const ReleasesView: m.ClosureComponent<{ projectId: string; onopen: (i: I
                                             name="pick"
                                             checked={chosen.has(c.id)}
                                             disabled={!!there}
-                                            onchange={(e: globalThis.Event) => ((e.target as HTMLInputElement).checked ? chosen.add(c.id) : chosen.delete(c.id))}
+                                            onchange={(e: globalThis.Event) => void ((e.target as HTMLInputElement).checked ? chosen.add(c.id) : chosen.delete(c.id))}
                                         />{" "}
                                         <span>
                                             {c.key} {c.title} · {STATUS_NAME[c.status] ?? c.status}
@@ -336,7 +338,7 @@ export const ReleasesView: m.ClosureComponent<{ projectId: string; onopen: (i: I
             </td>
             {write && (
                 <td>
-                    <button type="button" class="vp:btn vp:btn-sm" data-take-out={i.key} aria-label={`Take ${i.key} out of the release`} onclick={() => takeOut([i.id])}>
+                    <button type="button" class="vp:btn vp:btn-sm" data-take-out={i.key} aria-label={`Take out ${i.key}`} onclick={() => takeOut([i.id])}>
                         Take out
                     </button>
                 </td>

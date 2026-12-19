@@ -54,6 +54,9 @@ type VRow = {
 type Velocity = { sprints: VRow[]; completedSprints: number; shown: number; average: number | null; averageOf: number; hidden: number; items: Record<string, Card> };
 type Drill = { title: string; refs: Ref[]; total: number; cards: Record<string, Card> };
 
+const TABS = ["burndown", "velocity"] as const;
+type Tab = (typeof TABS)[number];
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const pts = (n: number) => plural(n, "point");
 
@@ -162,7 +165,7 @@ const burndownChart = (b: Burndown, pick: (kind: string, day: Day) => void) => {
                         aria-label={`Day ${d.n}, ${d.date}: ${pts(d.remaining ?? 0)} remaining, ideal ${d.ideal}. Open the items.`}
                         style="cursor:pointer"
                         onclick={() => pick("remaining", d)}
-                        onkeydown={(e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick("remaining", d))}
+                        onkeydown={(e: KeyboardEvent) => void ((e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick("remaining", d)))}
                     />
                 ))}
                 {marks.map(({ d, i, kind, up }) => {
@@ -177,7 +180,7 @@ const burndownChart = (b: Burndown, pick: (kind: string, day: Day) => void) => {
                             aria-label={`Day ${d.n}: ${kind === "added" ? `${pts(d.addedPoints)} added` : `${pts(d.removedPoints)} removed`}. Open the items.`}
                             style="cursor:pointer"
                             onclick={() => pick(kind, d)}
-                            onkeydown={(e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(kind, d))}
+                            onkeydown={(e: KeyboardEvent) => void ((e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick(kind, d)))}
                         >
                             <path d={up ? `M${cx},${cy - 7} l7,13 h-14 z` : `M${cx},${cy + 7} l7,-13 h-14 z`} fill="currentColor" />
                             <text x={cx} y={up ? cy - 11 : cy + 20} text-anchor="middle" font-size="11" fill="currentColor">
@@ -193,7 +196,7 @@ const burndownChart = (b: Burndown, pick: (kind: string, day: Day) => void) => {
 
 export const ReportView: m.ClosureComponent<{ projectId: string; onopen: (i: Item) => void }> = (initial) => {
     let board: SprintBoard | null = null,
-        tab: "burndown" | "velocity" = "burndown",
+        tab: Tab = "burndown",
         sprintId = "",
         burndown: Burndown | null = null,
         velocity: Velocity | null = null,
@@ -397,7 +400,7 @@ export const ReportView: m.ClosureComponent<{ projectId: string; onopen: (i: Ite
                                 aria-label={`${r.sprint.name}: ${kind} ${pts(value)}. Open the items.`}
                                 style="cursor:pointer"
                                 onclick={() => showVelocity(r, kind)}
-                                onkeydown={(e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), showVelocity(r, kind))}
+                                onkeydown={(e: KeyboardEvent) => void ((e.key === "Enter" || e.key === " ") && (e.preventDefault(), showVelocity(r, kind)))}
                             >
                                 <rect x={cx + dx} y={y(value)} width={bar} height={Math.max(1, y(0) - y(value))} fill={kind === "completed" ? "currentColor" : "none"} stroke="currentColor" stroke-width="2" stroke-dasharray={kind === "committed" ? "4 3" : undefined} />
                                 <text x={cx + dx + bar / 2} y={y(value) - 4} text-anchor="middle" font-size="11" fill="currentColor">
@@ -488,6 +491,22 @@ export const ReportView: m.ClosureComponent<{ projectId: string; onopen: (i: Ite
         );
     };
 
+    const pickTab = (t: Tab) => {
+        tab = t;
+        drill = null;
+    };
+    // arrow keys move between the report tabs (Home/End jump to the ends) and focus follows the choice
+    const tabKey = (e: KeyboardEvent) => {
+        const at = TABS.indexOf(tab);
+        const next = e.key === "ArrowRight" ? (at + 1) % TABS.length : e.key === "ArrowLeft" ? (at + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
+        if (next < 0) return;
+        e.preventDefault();
+        pickTab(TABS[next]);
+        const list = (e.currentTarget as HTMLElement).parentElement;
+        m.redraw.sync();
+        (list?.querySelector(`[data-report-tab="${TABS[next]}"]`) as HTMLElement | null)?.focus();
+    };
+
     return {
         oninit: () => {
             start();
@@ -497,12 +516,25 @@ export const ReportView: m.ClosureComponent<{ projectId: string; onopen: (i: Ite
             const sprints = board?.sprints ?? [];
             return (
                 <section data-report>
-                    <div role="tablist" aria-label="Report" data-report-tabs>
-                        {(["burndown", "velocity"] as const).map((t) => (
-                            <button type="button" role="tab" class="vp:btn vp:btn-sm" data-report-tab={t} aria-selected={tab === t ? "true" : "false"} onclick={() => ((tab = t), (drill = null))}>
-                                {t === "burndown" ? "Burndown" : "Velocity"}
-                            </button>
-                        ))}
+                    <div data-report-bar style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+                        <div role="tablist" aria-label="Report" data-report-tabs style="display:flex;gap:.25rem">
+                            {TABS.map((t) => (
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    class="vp:btn vp:btn-sm"
+                                    id={`report-tab-${t}`}
+                                    data-report-tab={t}
+                                    aria-selected={tab === t ? "true" : "false"}
+                                    aria-controls="report-panel"
+                                    tabindex={tab === t ? 0 : -1}
+                                    onclick={() => pickTab(t)}
+                                    onkeydown={tabKey}
+                                >
+                                    {t === "burndown" ? "Burndown" : "Velocity"}
+                                </button>
+                            ))}
+                        </div>
                         {tab === "burndown" && sprints.length > 0 && (
                             <label>
                                 <span data-sr>Sprint</span>
@@ -530,7 +562,7 @@ export const ReportView: m.ClosureComponent<{ projectId: string; onopen: (i: Ite
                             {error}
                         </p>
                     )}
-                    <div data-report-body style="display:flex;gap:1rem;flex-wrap:wrap">
+                    <div data-report-body id="report-panel" role="tabpanel" aria-labelledby={`report-tab-${tab}`} style="display:flex;gap:1rem;flex-wrap:wrap">
                         <div data-report-main style="flex:1 1 420px;min-width:0">
                             {board && sprints.length === 0 && tab === "burndown" ? <p data-report-state="no-sprint">No sprints yet. Make one in the Backlog to see its burndown.</p> : tab === "burndown" ? burndownView() : velocityView()}
                         </div>

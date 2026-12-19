@@ -77,8 +77,20 @@ FOR d IN Database
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogWarning(ex, "Schema drift check failed for connection {Connection}", connection.Id);
-            try { _db.ChangeTracker.Clear(); await RecordRefreshAsync(connection, "failed", "The change check could not run.", 0, 0, ct); } catch { /* nothing more to do */ }
+            try { DiscardPendingDriftEntities(); await RecordRefreshAsync(connection, "failed", "The change check could not run.", 0, 0, ct); } catch { /* nothing more to do */ }
         }
+    }
+
+    /// <summary>
+    /// Drops only this feature's unsaved rows from the shared scoped context. The context is also held by the
+    /// running job (JobExecution, the connection), so it must never be cleared as a whole.
+    /// </summary>
+    private void DiscardPendingDriftEntities()
+    {
+        foreach (var e in _db.ChangeTracker.Entries().ToList())
+            if (e.Entity is SchemaSnapshotDb or SchemaChangeDb or SchemaRefreshDb
+                && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                e.State = EntityState.Detached;
     }
 
     private async Task RecordRefreshAsync(ConnectionDB c, string status, string? error, int tables, int changes, CancellationToken ct)

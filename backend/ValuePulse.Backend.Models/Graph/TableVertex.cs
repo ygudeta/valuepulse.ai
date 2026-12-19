@@ -39,5 +39,12 @@ namespace ValuePulse.Backend.Models.Graph
 
         [JsonPropertyName("friendlyName")]
         public string? FriendlyName { get; set; }
+
+        /// <summary>
+        /// What the warehouse catalog says about the table, as one line marked "From source" (description and tags; never
+        /// owners or grants). Written by the catalog-details sync; PulseIQ reads it and cites it as from the source.
+        /// </summary>
+        [JsonPropertyName("sourceNote")]
+        public string? SourceNote { get; set; }
     } 
 }

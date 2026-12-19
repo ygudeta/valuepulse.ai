@@ -190,15 +190,24 @@ const columnIcon = (type?: string) => {
     return "vp:i-[solar--code-square-linear]";
 };
 
-function filterRepositoriesTree(repositories?: TypeRepositoriesList, search?: string): TypeRepositoriesList {
+/** `keys`: when set (a source tag was chosen), only tables with these keys stay, and the folders that hold them. */
+function filterRepositoriesTree(repositories?: TypeRepositoriesList, search?: string, keys?: Set<string>): TypeRepositoriesList {
     const lowerCaseQuery = search?.toLowerCase().trim();
-    if (!(lowerCaseQuery && repositories)) return repositories;
+    if (!((lowerCaseQuery || keys) && repositories)) return repositories;
     const filtered = [];
     for (const item of repositories) {
-        if (item.name.toLowerCase().includes(lowerCaseQuery) || item.path?.toLowerCase().includes(lowerCaseQuery)) {
-            filtered.push({ ...item, _expanded: true });
-        } else if (!$U.data.isTabular(item)) {
-            const items = filterRepositoriesTree(item.items, lowerCaseQuery);
+        const nameMatch =
+            !lowerCaseQuery || item.name.toLowerCase().includes(lowerCaseQuery) || !!item.path?.toLowerCase().includes(lowerCaseQuery);
+        if (!keys) {
+            if (nameMatch) filtered.push({ ...item, _expanded: true });
+            else if (!$U.data.isTabular(item)) {
+                const items = filterRepositoriesTree(item.items, lowerCaseQuery);
+                items?.length && filtered.push({ ...item, _expanded: true, items });
+            }
+        } else if ($U.data.isTabular(item)) {
+            nameMatch && keys.has(String(item.id)) && filtered.push({ ...item, _expanded: true });
+        } else {
+            const items = filterRepositoriesTree(item.items, nameMatch ? "" : lowerCaseQuery, keys);
             items?.length && filtered.push({ ...item, _expanded: true, items });
         }
     }
@@ -234,12 +243,41 @@ export const RepositoriesTree: m.ClosureComponent<RepositoriesTree> = ({
 }) => {
     let filtered: TypeRepositoriesList,
         expandInitialized = false,
-        listInitialItems = false;
+        listInitialItems = false,
+        sourceTags: Array<{ name: string; value: string; tables: number }> = [],
+        tagKeys: Set<string> | undefined,
+        tagChoice = "";
     const prepareData = () => {
             state.data && onRawData?.(state.data); //Comes before filtering
             filter();
         },
-        filter = () => (filtered = filterRepositoriesTree(state.data, search)),
+        filter = () => (filtered = filterRepositoriesTree(state.data, search, tagKeys)),
+        /** The tags brought in from the warehouse catalogs; choosing one keeps only the tables that carry it. */
+        loadSourceTags = () =>
+            $U.http
+                .query({ url: "/catalog/source/tags", method: "GET", background: true } as any)
+                .then((r: any) => {
+                    const rows = Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : [];
+                    sourceTags = rows;
+                })
+                .catch(() => (sourceTags = []))
+                .finally(() => m.redraw()),
+        chooseTag = (choice: string) => {
+            tagChoice = choice;
+            if (!choice) {
+                tagKeys = undefined;
+                filter();
+                return;
+            }
+            $U.http
+                .query({ url: "/catalog/source/tags/tables", method: "GET", params: { tag: choice }, background: true } as any)
+                .then((r: any) => {
+                    const keys = Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : [];
+                    tagKeys = new Set(keys.map(String));
+                    filter();
+                })
+                .finally(() => m.redraw());
+        },
         expandSingleton = () => {
             //Fallback expand/collapse. Can be removed when deployed.
             if (!expandInitialized && filtered?.length) {
@@ -250,6 +288,7 @@ export const RepositoriesTree: m.ClosureComponent<RepositoriesTree> = ({
             }
         };
     state.touched ? prepareData() : $U.http.ensure(state, { drop: true })?.then(prepareData);
+    loadSourceTags();
     return {
         view: ({ attrs: { className = "" } }) => {
             expandSingleton();
@@ -287,6 +326,28 @@ export const RepositoriesTree: m.ClosureComponent<RepositoriesTree> = ({
                             )}
                         </label>
                     </div>
+                    {/** Tags brought in from the warehouse catalogs (shown only when a sync brought some) */}
+                    {sourceTags.length > 0 && (
+                        <label class="vp:mt-1 vp:flex vp:items-center vp:gap-2 vp:text-sm" data-source-tag-filter>
+                            <span>{$L.l14328}</span>
+                            <select
+                                class="vp:select vp:select-sm vp:w-full"
+                                aria-label={$L.l14328}
+                                value={tagChoice}
+                                onchange={(event: Event) => chooseTag((event.target as HTMLSelectElement).value)}
+                            >
+                                <option value="">{$L.l14329}</option>
+                                {sourceTags.map((t) => {
+                                    const choice = t.value ? `${t.name}:${t.value}` : t.name;
+                                    return (
+                                        <option value={choice} selected={tagChoice === choice}>
+                                            {t.value ? `${t.name}: ${t.value}` : t.name} ({t.tables})
+                                        </option>
+                                    );
+                                })}
+                            </select>
+                        </label>
+                    )}
                     {state.loading && (
                         <div class="vp:sh-ring-pulse">
                             <i class={$A.icons.ui.spinnerPulse} />

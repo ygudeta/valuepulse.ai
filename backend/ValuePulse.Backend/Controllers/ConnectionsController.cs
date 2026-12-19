@@ -324,6 +324,9 @@ namespace ValuePulse.Backend.API.Controllers
                 RecurringSchedules.RemoveAll(_recurringJobManager, RecurringSchedules.ConnectionJobId(c.Id));
                 _recurringJobManager.RemoveIfExists($"connection-sync-{c.Id}");
             }
+            // catalog details synced from the source (owner and grantee names among them) go with the connection, in the same save
+            await ValuePulse.Backend.API.Services.Catalog.SourceCatalogSyncService.ForgetConnectionsAsync(
+                _context, _recurringJobManager, _currentUser.CompanyId, connectionsToDelete.Select(c => c.Id).ToList());
 
             _context.Connections.RemoveRange(connectionsToDelete);
             await _context.SaveChangesAsync();

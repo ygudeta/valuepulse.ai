@@ -409,6 +409,12 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.ICatalogTargets, ValuePulse.Backend.API.Services.Catalog.ArangoCatalogTargets>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.ISourceCatalogReaderFactory>(sp =>
+                new ValuePulse.Backend.API.Services.Catalog.DevFixtureSourceCatalogReaderFactory(
+                    new ValuePulse.Backend.API.Services.Catalog.LiveSourceCatalogReaderFactory(),
+                    sp.GetRequiredService<IHostEnvironment>().IsDevelopment() ? Environment.GetEnvironmentVariable("VP_SOURCE_CATALOG_FIXTURE") : null));
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.SourceCatalogSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();

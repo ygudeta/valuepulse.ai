@@ -1,0 +1,56 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products",
+  "/apps/496/10"
+ ],
+ "a11y": [
+  {
+   "name": "app at 390px",
+   "selector": "[data-app-view]",
+   "violations": [],
+   "passes": 18
+  }
+ ],
+ "seconds": 34.4,
+ "steps": [
+  "Prepare factory-test data",
+  "Open the data product and choose Apps",
+  "New app: start from a suggested layout for the Sale object type",
+  "Describe your app: a proposal to review; nothing is saved until Use this draft",
+  "Or start from a suggested layout for the Sale object type",
+  "Arrange blocks: add a text block, move it up, add the filter box",
+  "Preview with real rows; selecting a row fills the detail panel",
+  "View as Bea Business: masked values and a refused action, nothing is run",
+  "Publish: the app opens at its own route",
+  "Edit the draft: the published copy stays as it was",
+  "Publish again: version 2 shows the new title; restore version 1",
+  "Share with a colleague who can read the product (there is no public link)",
+  "Open the published app at its own route and run an action from it",
+  "Without signing in the route answers 401",
+  "On a phone-sized screen the blocks are one column"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-apps-list.png",
+  "02-product-header.png",
+  "03-new-app.png",
+  "04-describe-draft.png",
+  "05-action-picker-existing-only.png",
+  "05-editor-suggested-layout.png",
+  "06-editor-arranged.png",
+  "07-preview-as-me.png",
+  "08-view-as-bea.png",
+  "09-published.png",
+  "10-draft-edited-published-unchanged.png",
+  "11-versions-restored.png",
+  "12-share.png",
+  "13-action-history.png",
+  "13-run-action-form.png",
+  "15-phone.png"
+ ]
+}

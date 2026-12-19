@@ -458,6 +458,15 @@ namespace ValuePulse.Backend.API.Service
             return new ExploreFacet(p.Name, "histogram", total, blank, Math.Max(0, filled - buckets.Sum(b => b.Count)), buckets);
         }
 
+        /// <summary>
+        /// The (key column, value) pairs that identify this object's action runs: a run is keyed on its action's key column, which
+        /// can differ from the identity column (a business code next to a row number). Column names lower case, as the filter compares them.
+        /// </summary>
+        internal static List<Dictionary<string, string>> HistoryKeys(IEnumerable<(string Column, string? Value)> actionKeys) =>
+            actionKeys.Where(k => !string.IsNullOrWhiteSpace(k.Column) && !string.IsNullOrEmpty(k.Value))
+                .Select(k => new Dictionary<string, string> { ["c"] = k.Column.ToLowerInvariant(), ["v"] = k.Value!.Trim() })
+                .DistinctBy(x => (x["c"], x["v"])).ToList();
+
         public async Task<ExploreObject> ObjectAsync(string productId, string entityKey, string id)
         {
             var (all, rels, actions) = await ExploreOntologyAsync(productId);
@@ -474,6 +483,11 @@ namespace ValuePulse.Backend.API.Service
             var selected = new List<string> { c.IdCol };
             selected.AddRange(c.Props.Select(p => p.Col));
             selected.AddRange(linkInfos.SelectMany(x => x.Info.Pairs.Select(p => p.LeftCol)));
+            // the key columns of this type's actions (runs are keyed on them, not always on the identity column; never returned)
+            var actionKeyCols = actions.Where(a => a.EntityId == c.Entity.Id && !string.IsNullOrWhiteSpace(a.KeyColumn))
+                .Select(a => c.Columns.FirstOrDefault(x => string.Equals(x.Name, a.KeyColumn, StringComparison.OrdinalIgnoreCase))?.Name)
+                .Where(k => k != null && !c.Hidden.Contains(k)).Select(k => k!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            selected.AddRange(actionKeyCols);
             selected = selected.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var where = $" WHERE r.{QuoteIdentifier(c.IdCol, d)} = {ExploreLit(c.IdProp, id, d)}";
             var res = await ExecuteRawSqlAsync(c.Connection, ExplorePage(c, string.Join(", ", selected.Select(s => $"r.{QuoteIdentifier(s, d)}")), where, "", 2, 0), d, 2, 0);
@@ -516,9 +530,10 @@ namespace ValuePulse.Backend.API.Service
             var history = new List<ExploreHistory>();
             try
             {
+                var keys = HistoryKeys(actionKeyCols.Select(k => (k, Val(k)?.ToString())));
                 var runs = await _arango.QueryAsync<OntologyActionRunDoc>(
-                    "FOR r IN @@c FILTER r.productId == @p AND r.entityId == @e AND r.keyValue == @k SORT r.requestedAt DESC LIMIT 20 RETURN r",
-                    new Dictionary<string, object> { { "@c", OntologyActionService.RunCollection }, { "p", productId }, { "e", c.Entity.Id }, { "k", id } });
+                    "FOR r IN @@c FILTER r.productId == @p AND r.entityId == @e AND (r.keyValue == @k OR LENGTH(FOR x IN @ks FILTER x.c == LOWER(r.keyColumn) AND x.v == r.keyValue RETURN 1) > 0) SORT r.requestedAt DESC LIMIT 20 RETURN r",
+                    new Dictionary<string, object> { { "@c", OntologyActionService.RunCollection }, { "p", productId }, { "e", c.Entity.Id }, { "k", id }, { "ks", keys } });
                 history = runs.Select(r => new ExploreHistory(r.Key, r.ActionName, r.Status, r.RequestedBy, r.RequestedAt, r.DecidedBy, r.DecidedAt, r.Via)).ToList();
             }
             catch (Exception ex) { _logger.LogDebug(ex, "Action history not read for {Entity}", c.Entity.Id); }

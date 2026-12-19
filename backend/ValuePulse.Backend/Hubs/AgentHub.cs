@@ -219,8 +219,10 @@ namespace ValuePulse.Backend.API.Hubs
                             context.Message = saved.Message;
                             while (context.ConversationHistory.Count > saved.Count) context.ConversationHistory.RemoveAt(context.ConversationHistory.Count - 1);
                             var error = direct.Output as string ?? "The query failed.";
-                            // a person without access to the data is not a fault of the verified answer
-                            if (!VerifiedAnswerService.LooksLikeAccess(error)) await verifiedSvc.NeedsReviewAsync(hit, error.Length > 400 ? error[..400] : error);
+                            // only an error saying the approved SQL is stale (missing column/table, syntax) is the entry's fault;
+                            // an asker without access, a timeout, an outage or a rate limit just falls back to the normal answer
+                            if (VerifiedAnswerService.FailureFlagsEntry(error)) await verifiedSvc.NeedsReviewAsync(hit, error.Length > 400 ? error[..400] : error);
+                            else _logger.LogInformation("Verified answer {Key} failed for a reason not about its SQL; answering normally.", hit.Key);
                         }
                     }
                 }

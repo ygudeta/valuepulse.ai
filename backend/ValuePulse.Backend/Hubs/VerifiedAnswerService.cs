@@ -345,6 +345,31 @@ public class VerifiedAnswerService
     public static bool LooksLikeAccess(string error) =>
         System.Text.RegularExpressions.Regex.IsMatch(error, @"permission denied|access denied|not authori[sz]ed|insufficient privilege|forbidden|unauthori[sz]ed", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
+    /// <summary>
+    /// True when a database error says the approved SQL itself no longer fits the data: a missing or renamed column, table,
+    /// schema or function, or a syntax/compile error. Only these send a served entry to Needs review; timeouts, outages,
+    /// rate limits and other transient failures say nothing about the SQL, so the asker just gets the normal answer.
+    /// </summary>
+    public static bool LooksLikeStaleSql(string error) =>
+        !string.IsNullOrWhiteSpace(error) && StaleSql.IsMatch(error);
+
+    private static readonly System.Text.RegularExpressions.Regex StaleSql = new(
+        // generic / Postgres / DuckDB / SQLite
+        @"\b(column|relation|table|view|schema|function|operator|type|database)\b[^\n]{0,200}?\b(does not exist|doesn't exist|not found)\b" +
+        @"|no such (column|table|function)|syntax error|parse error|parser error|binder error|catalog error" +
+        // SQL Server
+        @"|invalid (column|object) name|incorrect syntax|could not be bound|is not a recognized built-in function" +
+        // MySQL
+        @"|unknown (column|table|function)|error in your sql syntax" +
+        // Oracle
+        @"|ORA-00904|ORA-00942|ORA-00933|ORA-00936|invalid identifier" +
+        // Snowflake / Databricks / BigQuery
+        @"|sql compilation error|UNRESOLVED_COLUMN|UNRESOLVED_ROUTINE|TABLE_OR_VIEW_NOT_FOUND|PARSE_SYNTAX_ERROR|cannot resolve|unrecognized name|not found: (table|dataset|column)|no matching signature",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>A served entry's failed run sends it to Needs review only when the SQL looks stale and the asker isn't simply denied access.</summary>
+    public static bool FailureFlagsEntry(string error) => !LooksLikeAccess(error) && LooksLikeStaleSql(error);
+
     /// <summary>A context for the signed-in person on a product, to run SQL with their own access (used by Preview and Re-check).</summary>
     public virtual async Task<OrchestrationContext> ContextAsync(long companyId, long productId, long userId)
     {

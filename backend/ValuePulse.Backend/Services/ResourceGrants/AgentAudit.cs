@@ -60,6 +60,9 @@ public sealed class AgentActionScope
     public string Method { get; init; } = "post";
     /// <summary>Set for requests that only speak a protocol (MCP initialize, tools/list): no row of their own.</summary>
     public bool Skip { get; set; }
+    /// <summary>Practice mode refused this request: its step says so, and a step the guard wrote itself is not written twice.</summary>
+    public bool PracticeRefused { get; set; }
+    public bool StepRecorded { get; set; }
     public bool Closed { get; private set; }
     /// <summary>What the acted-on resource belongs to (an ontology action's product): named on the action's row, and
     /// being allowed to reach it is part of the action, not a row of its own.</summary>
@@ -344,13 +347,13 @@ public static class AgentAudit
     /// </summary>
     private static async Task StepAsync(AgentActionScope scope, string? failure, int ms, IServiceProvider services, DateTime startedAt)
     {
-        if (scope.Skip || scope.Action.StartsWith("agentevents.", StringComparison.OrdinalIgnoreCase) || scope.Action.StartsWith("ontologymcp.", StringComparison.OrdinalIgnoreCase)
+        if (scope.Skip || scope.StepRecorded || scope.Action.StartsWith("agentevents.", StringComparison.OrdinalIgnoreCase) || scope.Action.StartsWith("ontologymcp.", StringComparison.OrdinalIgnoreCase)
             || (string.Equals(scope.Action, "approvals.Create", StringComparison.OrdinalIgnoreCase) && failure == null)) return;
         if (services.GetService<Agents.AgentRunRecorder>() is not { } recorder) return;
         var named = scope.ResourceId != "-";
         await recorder.RecordAsync(scope.CompanyId, scope.UserId, new Agents.AgentStep(Agents.AgentStepWords.Call, Agents.AgentStepWords.OutcomeOf(failure),
             Tool: scope.Action, TargetKind: named ? scope.Kind : null, TargetId: named ? scope.ResourceId : null,
-            ErrorCode: Agents.AgentStepWords.CodeOf(failure), DurationMs: ms, UsageFrom: startedAt));
+            ErrorCode: scope.PracticeRefused ? Agents.PracticeMode.Code : Agents.AgentStepWords.CodeOf(failure), DurationMs: ms, UsageFrom: startedAt));
     }
 
     public static async ValueTask<object?> InvokeHubAsync(ClaimsPrincipal? user, IServiceProvider services, string hub, string method, Func<ValueTask<object?>> next)
@@ -391,7 +394,11 @@ public static class AgentAudit
     public static IServiceCollection AddAgentAudit(this IServiceCollection services)
     {
         services.Configure<MvcOptions>(o => o.Filters.Add(new AgentAuditResultFilter()));
-        services.Configure<HubOptions>(o => Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new AgentAuditHubFilter()));
+        services.Configure<HubOptions>(o =>
+        {
+            Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new AgentAuditHubFilter());
+            Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter(o, new Agents.PracticeHubFilter()); // after the audit: a refusal is recorded
+        });
         return services;
     }
 
@@ -399,6 +406,8 @@ public static class AgentAudit
     public static IApplicationBuilder UseAuthorizationWithAgentAudit(this IApplicationBuilder app)
     {
         app.Use(next => ctx => InvokeAsync(ctx, next));
+        // practice mode: inside the audit (a refusal is recorded) and before authorization and any controller
+        app.Use(next => ctx => Agents.PracticeGuard.InvokeAsync(ctx, next));
         return app.UseAuthorization();
     }
 

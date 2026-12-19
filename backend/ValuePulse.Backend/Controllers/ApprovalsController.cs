@@ -36,6 +36,15 @@ public sealed class ApprovalsController : ControllerBase
     public Task<IActionResult> Create([FromBody] ApprovalInput input, CancellationToken ct) => Run(async () =>
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        // practice mode: the ask is recorded on the timeline and nothing else. No approval row, no inbox item, no notification.
+        if (IsService && HttpContext?.RequestServices.GetService<ValuePulse.Backend.Repository.AppDbContext>() is { } practiceDb
+            && await ValuePulse.Backend.API.Services.Agents.PracticeMode.ActiveAsync(practiceDb, _me.UserId, ct) is long practiceEvent)
+        {
+            if (HttpContext.RequestServices.GetService<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>() is { } practiceRecorder)
+                await practiceRecorder.RecordAsync(_me.CompanyId, _me.UserId, new ValuePulse.Backend.API.Services.Agents.AgentStep("approval",
+                    Tool: "request_approval", DurationMs: (int)clock.ElapsedMilliseconds), practiceEvent);
+            return StatusCode(201, new { id = 0, status = "pending", practice = true, message = "Practice mode: this was recorded on the run timeline. No approval was created and nobody was notified." });
+        }
         var (id, created) = await _svc.CreateAsync(Caller, input, ct);
         // an approval the agent asked for is a step of the event it is working on (who answered is read from the request later)
         if (created && IsService && HttpContext?.RequestServices.GetService<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>() is { } recorder)

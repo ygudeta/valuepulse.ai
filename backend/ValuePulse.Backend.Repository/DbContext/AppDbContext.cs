@@ -94,6 +94,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AgentProfileDb> AgentProfiles { get; set; }
         public DbSet<AgentEventDb> AgentEvents { get; set; }
         public DbSet<AgentRunStepDb> AgentRunSteps { get; set; }
+        public DbSet<AgentPracticeCaseDb> AgentPracticeCases { get; set; }
+        public DbSet<AgentPracticeRunDb> AgentPracticeRuns { get; set; }
+        public DbSet<AgentPracticeResultDb> AgentPracticeResults { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -953,6 +956,15 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.CompanyId, e.EventId, e.Sequence });
                 entity.HasIndex(e => e.CreatedAt);
                 entity.Property(e => e.CostUsd).HasPrecision(18, 6);
+            });
+
+            modelBuilder.Entity<AgentPracticeCaseDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentId }));
+            modelBuilder.Entity<AgentPracticeRunDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentId, e.Id }));
+            modelBuilder.Entity<AgentPracticeResultDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.RunId, e.CaseId });
+                entity.HasIndex(e => new { e.AgentId, e.CaseId });
+                entity.HasIndex(e => e.EventId);
             });
 
             modelBuilder.Entity<ApprovalRequestDb>(entity =>

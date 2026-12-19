@@ -6,7 +6,7 @@
   "/workiq"
  ],
  "a11y": [],
- "seconds": 148.5,
+ "seconds": 153.5,
  "steps": [
   "Set up factory-test data with a markup row",
   "Open PulseIQ and pick the factory-test product",

@@ -7,6 +7,13 @@ namespace ValuePulse.Backend.API.Hubs;
 /// SELECT or WITH and names no write keyword, row lock or function with side effects. Because engines disagree on quoting
 /// (backslash escapes, dollar quotes, nested comments, [bracket] identifiers) the SQL is read under every combination of
 /// those rules and must pass under each one that reads it cleanly. It runs before the sqlglot parser check, not instead of it.
+/// <para>
+/// On SQL Server (and Snowflake) the engine has no read-only transaction, so the run is BEGIN TRAN; query; ROLLBACK and this
+/// guard is the enforcement for everything a rollback does not undo: sequence calls (NEXT VALUE FOR, seq.NEXTVAL, nextval()),
+/// LAST_INSERT_ID(expr), locks, waits, OPENROWSET/OPENQUERY/OPENDATASOURCE, xp_/sp_ procedures, DBCC, KILL, BACKUP, Service
+/// Broker, variable assignment (@x = / @x :=), SELECT ... INTO, IDENTITY_INSERT, and T-SQL's statements that need no ';'
+/// between them. When in doubt it refuses: a column that shares a refused name can be written as a quoted identifier.
+/// </para>
 /// </summary>
 public static class ReadOnlySqlGuard
 {
@@ -29,6 +36,10 @@ public static class ReadOnlySqlGuard
         "insert", "update", "delete", "merge", "upsert", "into", "create", "alter", "drop", "truncate", "grant", "revoke",
         "call", "exec", "execute", "copy", "vacuum", "lock", "set", "listen", "notify", "prepare", "deallocate", "discard",
         "reset", "begin", "commit", "rollback", "savepoint", "refresh", "reindex", "checkpoint",
+        // T-SQL needs no ';' between statements, so a second statement can follow a SELECT directly: refuse the statement
+        // words that act outside the transaction (waits, DBCC, kill, backup/restore, Service Broker, variables, control flow)
+        "waitfor", "dbcc", "kill", "shutdown", "reconfigure", "backup", "restore", "declare", "raiserror", "goto", "while",
+        "deny", "revert", "setuser", "receive", "send", "writetext", "updatetext", "bulk",
     };
 
     /// <summary>Functions with side effects (sleep, kill, files, sequences, settings, SQL run from a string, remote calls).</summary>
@@ -40,7 +51,14 @@ public static class ReadOnlySqlGuard
         "pg_logical_emit_message", "pg_notify", "pg_export_snapshot", "pg_import_system_collations", "pg_drop_replication_slot",
         "set_config", "nextval", "setval", "txid_current", "pg_current_xact_id", "query_to_xml", "query_to_xmlschema",
         "query_to_xml_and_xmlschema", "cursor_to_xml", "cursor_to_xmlschema", "load_file", "sys_exec", "sys_eval",
-        "xp_cmdshell", "get_lock", "release_lock",
+        "xp_cmdshell", "get_lock", "release_lock", "release_all_locks",
+        // sequences (Oracle/Snowflake seq.nextval, Postgres nextval) and identity tricks
+        "identity_insert",
+        // SQL Server remote/ad-hoc sources: run SQL or read files elsewhere, outside the rolled-back transaction
+        "openrowset", "openquery", "opendatasource",
+        // Oracle packages with effects outside the transaction (locks, pipes, jobs, network, files, SQL from a string)
+        "dbms_lock", "dbms_pipe", "dbms_alert", "dbms_scheduler", "dbms_job", "dbms_sql", "dbms_xmlgen", "dbms_aq",
+        "utl_http", "utl_file", "utl_tcp", "utl_smtp", "utl_inaddr", "httpuritype",
     };
 
     /// <summary>Name prefixes of side-effect function families (any name that starts with one is refused).</summary>
@@ -52,7 +70,7 @@ public static class ReadOnlySqlGuard
     /// <summary>Names refused only when called, as a column could share the name (sleep(), benchmark(), lo_import() ...).</summary>
     private static readonly HashSet<string> SideEffectCalls = new(StringComparer.Ordinal)
     {
-        "sleep", "benchmark", "reflect", "java_method", "waitfor",
+        "sleep", "benchmark", "reflect", "java_method",
     };
 
     private static readonly string[] SideEffectCallPrefixes = { "lo_", "xp_", "sp_" };
@@ -95,10 +113,26 @@ public static class ReadOnlySqlGuard
         for (var i = 0; i < end; i++)
         {
             var t = tokens[i];
-            if (t.Kind is not (Kind.Word or Kind.Quoted)) continue;
             var name = t.Text;
             var called = i + 1 < end && tokens[i + 1] is { Kind: Kind.Punct, Text: "(" };
             if (t.Kind == Kind.Word && WriteKeywords.Contains(name)) return Refused(name);
+            if (t.Kind == Kind.Punct && t.Text == "@var") return Refused("@variable");
+            if (t.Kind == Kind.Punct && t.Text == ":=") return Refused(":=");
+            if (t.Kind != Kind.Word && t.Kind != Kind.Quoted) continue;
+            // NEXT VALUE FOR seq (SQL Server / ANSI) advances the sequence even when the transaction is rolled back
+            if (t.Kind == Kind.Word && name == "next" && i + 2 < end && tokens[i + 1] is { Kind: Kind.Word, Text: "value" }
+                && tokens[i + 2] is { Kind: Kind.Word, Text: "for" })
+                return Refused("next value for");
+            // MySQL LAST_INSERT_ID(expr) sets the value the session returns next; LAST_INSERT_ID() only reads it
+            if (name == "last_insert_id" && called && !(i + 2 < end && tokens[i + 2] is { Kind: Kind.Punct, Text: ")" }))
+                return Refused("last_insert_id(expr)");
+            // T-SQL USE db switches the session's database; MySQL's USE INDEX / USE KEY hint is a plain read
+            if (t.Kind == Kind.Word && name == "use" && !(i + 1 < end && tokens[i + 1] is { Kind: Kind.Word, Text: "index" or "key" }))
+                return Refused("use");
+            // T-SQL OPEN/CLOSE SYMMETRIC KEY / MASTER KEY change what the session can decrypt
+            if (t.Kind == Kind.Word && name is "open" or "close" && i + 1 < end
+                && tokens[i + 1] is { Kind: Kind.Word, Text: "symmetric" or "master" or "all" })
+                return Refused(name + " " + tokens[i + 1].Text);
             if (t.Kind == Kind.Word && name == "for" && i + 1 < end && tokens[i + 1] is { Kind: Kind.Word, Text: "share" or "key" or "no" })
                 return Refused("for " + tokens[i + 1].Text);
             if (SideEffectFunctions.Contains(name) || SideEffectPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
@@ -215,6 +249,16 @@ public static class ReadOnlySqlGuard
                 tokens.Add(new Tok(Kind.Literal, "0"));
                 continue;
             }
+
+            if (c == '@')
+            {
+                // '@@name' is a system value (read); '@name', '@"name"', '@`name`', '@'name'' is a local/user variable
+                // (T-SQL SELECT @x = ..., MySQL @x := ...) or a Snowflake stage: refused
+                if (next == '@') { tokens.Add(new Tok(Kind.Punct, "@@")); i += 2; continue; }
+                if (IdentStart(next) || next is '"' or '`' or '\'' or '[') { tokens.Add(new Tok(Kind.Punct, "@var")); i++; continue; }
+            }
+
+            if (c == ':' && next == '=') { tokens.Add(new Tok(Kind.Punct, ":=")); i += 2; continue; }
 
             tokens.Add(new Tok(Kind.Punct, c.ToString()));
             i++;

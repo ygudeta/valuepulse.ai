@@ -57,7 +57,9 @@ public static class ReadOnlyExecution
     public static readonly ReadOnlyPlan SqlServer = new("mssql", ReadOnlyEnforcement.RollbackOnlyTransaction, "tsql", true,
         NoStatements, NoStatements,
         "SQL Server has no read-only transaction: BEGIN TRAN; query; ROLLBACK always. DML and most DDL are undone; " +
-        "non-transactional side effects (sequences, extended procedures) are left to the guard, which refuses them.");
+        "SQL Server has no session option that forbids side effects, so non-transactional ones (NEXT VALUE FOR and other " +
+        "sequence calls, identity values, OPENROWSET/OPENQUERY, xp_/sp_ procedures, WAITFOR, DBCC, KILL, BACKUP, Service Broker, " +
+        "variables, SELECT INTO) are enforced by the lexical guard (ReadOnlySqlGuard), which refuses them before anything runs.");
 
     public static readonly ReadOnlyPlan Snowflake = new("snowflake", ReadOnlyEnforcement.RollbackOnlyTransaction, "snowflake", true,
         NoStatements, NoStatements,

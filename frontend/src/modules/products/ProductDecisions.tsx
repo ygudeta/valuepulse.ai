@@ -11,6 +11,7 @@ import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { PublishPlan } from "@elements/SaveToSource";
 import { ShareScenario } from "@modules/decisioniq/ShareScenario";
 import { RunModel, type ModelInfo } from "@modules/decisioniq/RunModel";
+import { RunExplain } from "@modules/decisioniq/RunExplain";
 import { SolverSettings } from "@modules/decisioniq/SolverSettings";
 
 /**
@@ -240,6 +241,11 @@ type Run = {
     solver?: string;
     engine?: string;
     published?: Array<{ table: string; target: string; connection: string; rows: number; at: string; by?: string }>;
+    /** set on runs made by an explain job */
+    explainJob?: string;
+    explainBase?: string;
+    explainKind?: string;
+    variant?: string;
     scenarioName: string;
     startedAt: string;
     finishedAt: string;
@@ -2387,6 +2393,15 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         </section>
     );
 
+    const explainName = (kind?: string) => (kind == "tradeoff" ? $L.l14272 : kind == "conflict" ? $L.l14273 : $L.l14271);
+    /** a run behind a bar, a point or a suggestion: the link keeps ?run= so the browser's back button returns */
+    const openRunLink = (key: string) =>
+        attrs.focus ? m.route.set(m.route.get().split("?")[0], { run: key }) : loadRun(key);
+    const openScenarioLink = (key: string, runKey?: string) =>
+        attrs.focus
+            ? m.route.set($V.routes.list.decisioniqscenario.replace(":id", String(productId)).replace(":scenario", key), runKey ? { run: runKey } : {})
+            : open(key);
+
     const results = (r: Run) => {
         const res = r.result,
             tables = res?.tables ?? [],
@@ -2475,6 +2490,29 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 )}
                 {res?.objectiveReport && objectiveReport(res.objectiveReport, res.kpis ?? [])}
                 {res?.kpis && kpiTiles(res.objective ? res.kpis.filter((k) => k.key != "total_cost") : res.kpis)}
+                {r.explainJob && (
+                    <p data-explain-origin>
+                        <i class="vp:i-[hugeicons--information-circle]" />
+                        {$L.l14310.replace("%job%", explainName(r.explainKind)).replace("%variant%", r.variant ?? "")}
+                        {r.explainBase && (
+                            <button type="button" class="vp:btn vp:btn-xs" data-explain-back onclick={() => openRunLink(r.explainBase!)}>
+                                {$L.l14311}
+                            </button>
+                        )}
+                    </p>
+                )}
+                {[
+                    m(RunExplain, {
+                        key: r._key,
+                        productId,
+                        runKey: r._key,
+                        status: r.status,
+                        canRun: canRun(),
+                        nested: !!r.explainJob,
+                        onOpenRun: openRunLink,
+                        onOpenScenario: openScenarioLink,
+                    }),
+                ]}
                 {!!res?.insights?.length && (
                     <section data-insights>
                         <h4>{$L.l3790}</h4>

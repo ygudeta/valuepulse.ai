@@ -39,6 +39,8 @@ public sealed class DecisionIqService
     public const string RunCollection = "DecisionRun";
     /// <summary>The model each run solved, as .lp / .mps (gzip, base64), kept apart from the run so runs stay light.</summary>
     public const string ModelCollection = "DecisionRunModel";
+    /// <summary>Explain jobs (what moves the result, trade-off, why no plan): progress, results and the runs behind them.</summary>
+    public const string ExplainCollection = "DecisionExplainJob";
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     private static bool _collectionsReady;
 
@@ -191,7 +193,7 @@ public sealed class DecisionIqService
             new Dictionary<string, object> { { "@c", ScenarioCollection }, { "co", _user.CompanyId } });
         var ids = docs.Select(d => long.TryParse(d.ProductId, out var x) ? x : 0).Distinct().ToList();
         var recent = (await _arango.QueryAsync<RecentGroup>(
-            "FOR r IN @@runs FILTER r.companyId == @co COLLECT s = r.scenarioKey INTO g " +
+            "FOR r IN @@runs FILTER r.companyId == @co AND r.explainJob == null COLLECT s = r.scenarioKey INTO g " +
             "LET last = (FOR x IN g[*].r SORT x.startedAt DESC LIMIT 5 RETURN { key: x._key, at: x.startedAt, status: x.status, optimized: x.result.objective.optimized, unit: x.result.objective.unit, by: x.by }) " +
             "RETURN { scenario: s, runs: last }",
             new Dictionary<string, object> { { "@runs", RunCollection }, { "co", _user.CompanyId } })).ToDictionary(x => x.Scenario, x => x.Runs);
@@ -261,7 +263,7 @@ public sealed class DecisionIqService
         if (byKey.Count == 0) return new();
         var keys = string.IsNullOrEmpty(scenario) ? byKey.Keys.ToList() : byKey.Keys.Where(k => k == scenario).ToList();
         var rows = await _arango.QueryAsync<RunListRow>(
-            "FOR r IN @@runs FILTER r.companyId == @co AND r.scenarioKey IN @keys " + (mine ? "AND r.byId == @me " : "") +
+            "FOR r IN @@runs FILTER r.companyId == @co AND r.explainJob == null AND r.scenarioKey IN @keys " + (mine ? "AND r.byId == @me " : "") +
             "SORT r.startedAt DESC LIMIT @limit " +
             "RETURN { key: r._key, scenarioKey: r.scenarioKey, scenario: r.scenarioName, productId: r.productId, template: r.template, startedAt: r.startedAt, " +
             "finishedAt: r.finishedAt, by: r.by, byId: r.byId, status: r.status, phase: r.phase, error: r.error, engine: r.engine, solver: r.solver, " +
@@ -501,7 +503,7 @@ public sealed class DecisionIqService
     {
         var s = await LoadScenarioAsync(productId, key, ct);
         var runs = await _arango.QueryAsync<DecisionRunListItem>(
-            "FOR r IN @@c FILTER r.scenarioKey == @k AND r.companyId == @co SORT r.startedAt DESC LIMIT 20 " +
+            "FOR r IN @@c FILTER r.scenarioKey == @k AND r.companyId == @co AND r.explainJob == null SORT r.startedAt DESC LIMIT 20 " +
             "RETURN { key: r._key, startedAt: r.startedAt, by: r.by, status: r.status, baseline: r.result.objective.baseline, optimized: r.result.objective.optimized, unit: r.result.objective.unit }",
             new Dictionary<string, object> { { "@c", RunCollection }, { "k", key }, { "co", _user.CompanyId } });
         foreach (var r in runs.Where(r => r.Status == "running" && DateTime.UtcNow - r.StartedAt > RunStale)) r.Status = "interrupted";
@@ -698,7 +700,7 @@ public sealed class DecisionIqService
         return runs.FirstOrDefault() ?? throw new DecisionIqException(404, "Run not found.");
     }
 
-    private async Task<DecisionScenarioDoc> LoadScenarioAsync(long productId, string key, CancellationToken ct)
+    internal async Task<DecisionScenarioDoc> LoadScenarioAsync(long productId, string key, CancellationToken ct)
     {
         await EnsureProductAsync(productId, ct);
         await EnsureCollectionsAsync();
@@ -883,6 +885,92 @@ public sealed class DecisionIqService
         return run;
     }
 
+    // ------------------------------------------------------------------ explain: variant runs and copies
+
+    /// <summary>
+    /// Solves the scenario once with some limits moved, rules switched off or the objective's targets changed, with the
+    /// same solver and the same data reading as a normal run. The run is stored (so a bar or a point can open it) and tagged
+    /// with the explain job; the scenario itself, its run list and its last run are not touched.
+    /// </summary>
+    public async Task<DecisionRunDoc> RunVariantAsync(DecisionScenarioDoc scenario, RunOverrides ov)
+    {
+        var ct = CancellationToken.None; // a solve that started finishes and is saved
+        var productId = long.Parse(scenario.ProductId);
+        var who = await WhoAsync(ct);
+        var run = new DecisionRunDoc
+        {
+            Key = Guid.NewGuid().ToString("N")[..16], ProductId = scenario.ProductId, CompanyId = _user.CompanyId,
+            ScenarioKey = scenario.Key, ScenarioName = scenario.Name, Template = scenario.Template, StartedAt = DateTime.UtcNow,
+            By = who.Name, ById = who.Id, Engine = scenario.Options.Engine, Solver = scenario.Options.Solver, Bindings = scenario.Bindings,
+            Status = "running", ExplainJob = ov.JobKey, Variant = ov.Label, ExplainBase = ov.BaseRunKey, ExplainKind = ov.Kind,
+        };
+        await EnsureCollectionsAsync();
+        _progress = null;
+        try
+        {
+            await ExecuteAsync(productId, scenario, run, ct, ov);
+        }
+        catch (DecisionIqException ex)
+        {
+            run.Status = "failed"; run.Error = ex.Message;
+            run.Steps.Add(new RunStep { Kind = "check", Label = "Run stopped", Detail = ex.Message, Status = "error" });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "DecisionIQ explain run {Run} of scenario {Scenario} failed.", run.Key, scenario.Key);
+            run.Status = "failed"; run.Error = ex.Message;
+            run.Steps.Add(new RunStep { Kind = "check", Label = "Run failed", Detail = ex.Message, Status = "error" });
+        }
+        run.FinishedAt = DateTime.UtcNow;
+        run.Phase = null;
+        await _arango.UpsertVertexAsync(RunCollection, run.Key, run);
+        return run;
+    }
+
+    /// <summary>The enabled ontology rules that apply to the scenario's bound entities and that its template enforces.</summary>
+    public async Task<List<DecisionRule>> ApplyingRulesAsync(DecisionScenarioDoc scenario, TemplateSpecDto spec)
+    {
+        var ontology = await _arango.GetOntologyByProductIdAsync(scenario.ProductId);
+        var subjects = spec.Rules?.Subjects ?? new List<string>();
+        if (ontology?.Content == null || subjects.Count == 0) return new();
+        var off = scenario.DisabledRules ?? new();
+        return (ontology.Content.Rules ?? new()).Where(r => r.Enabled && !off.Contains(r.Id) && spec.Rules!.Kinds.Contains(r.Kind)
+            && subjects.Any(d => scenario.Bindings.Any(b => b.Dataset == d && b.EntityKey == r.AppliesTo))).ToList();
+    }
+
+    public async Task<TemplateSpecDto> GetSpecAsync(string template, CancellationToken ct)
+    {
+        var raw = (await _client.GetTemplatesAsync(ct)).FirstOrDefault(s => s.GetProperty("id").GetString() == template);
+        if (raw.ValueKind == JsonValueKind.Undefined) throw new DecisionIqException(400, $"Unknown template '{template}'.");
+        return raw.Deserialize<TemplateSpecDto>(Json)!;
+    }
+
+    /// <summary>
+    /// A new scenario that is a copy of <paramref name="source"/> with its own name and objective (and rules switched off).
+    /// The source is only read: its definition, runs and approvals stay exactly as they were.
+    /// </summary>
+    public async Task<DecisionScenarioDoc> CopyScenarioAsync(DecisionScenarioDoc source, string name, string description, JsonObject? objective,
+        IEnumerable<string>? disableRules, bool approximate)
+    {
+        var who = await WhoAsync(CancellationToken.None);
+        var copy = JsonSerializer.Deserialize<DecisionScenarioDoc>(JsonSerializer.Serialize(source), Json)!;
+        copy.Key = Guid.NewGuid().ToString("N")[..16];
+        copy.Name = name.Length > 120 ? name[..120] : name;
+        copy.Description = description;
+        copy.CreatedBy = who.Name; copy.CreatedById = who.Id; copy.CreatedAt = DateTime.UtcNow;
+        copy.UpdatedBy = who.Name; copy.UpdatedAt = DateTime.UtcNow;
+        copy.LastRun = null; copy.Running = null; copy.Shares = null; copy.Review = null; copy.Request = null; copy.TemplateReason = null;
+        copy.Access = "product"; copy.GeneralLevel = ScenarioAccess.View;
+        copy.CopiedFrom = source.Key; copy.Approximate = approximate;
+        if (objective != null) copy.Objective = JsonDocument.Parse(objective.ToJsonString()).RootElement.Clone();
+        var off = new HashSet<string>(source.DisabledRules ?? new());
+        if (disableRules != null) off.UnionWith(disableRules);
+        copy.DisabledRules = off.Count == 0 ? null : off.OrderBy(x => x).ToList();
+        await EnsureCollectionsAsync();
+        await _arango.UpsertVertexAsync(ScenarioCollection, copy.Key, copy);
+        return copy;
+    }
+
     private static bool IsLakehouse(string platform) => platform.ToLowerInvariant() is "databricks" or "snowflake" or "bigquery";
 
     /// <summary>The product's source platform (from its first mapped table) and the engines with a catalog for it.</summary>
@@ -898,8 +986,10 @@ public sealed class DecisionIqService
         return (conn.PlatformName, served);
     }
 
-    private async Task ExecuteAsync(long productId, DecisionScenarioDoc scenario, DecisionRunDoc run, CancellationToken ct)
+    private async Task ExecuteAsync(long productId, DecisionScenarioDoc scenario, DecisionRunDoc run, CancellationToken ct, RunOverrides? ov = null)
     {
+        var off = new HashSet<string>(scenario.DisabledRules ?? new(), StringComparer.Ordinal);
+        if (ov != null) off.UnionWith(ov.DisabledRules);
         if (scenario.Options.Engine.StartsWith("engine:"))
         {
             var (platform, _) = await EnginesForProductAsync(await _arango.GetOntologyByProductIdAsync(productId.ToString()), ct);
@@ -960,7 +1050,7 @@ public sealed class DecisionIqService
         var extraCols = new Dictionary<string, Dictionary<string, string>>(); // dataset -> x_col -> column
         var conditions = new Dictionary<string, JsonArray>(); // rule id -> resolved conditions
         var applying = new List<DecisionRule>();
-        foreach (var r in (ontology.Content.Rules ?? new()).Where(r => r.Enabled))
+        foreach (var r in (ontology.Content.Rules ?? new()).Where(r => r.Enabled && !off.Contains(r.Id)))
         {
             var subs = subjectSets.Where(d => scenario.Bindings.Any(b => b.Dataset == d && b.EntityKey == r.AppliesTo)).ToList();
             if (subs.Count == 0) continue;
@@ -1081,6 +1171,11 @@ public sealed class DecisionIqService
             foreach (var node in rulesJson.OfType<JsonObject>())
                 if (conditions.TryGetValue(node["id"]!.GetValue<string>(), out var conds))
                     ((JsonObject)node["params"]!)["when"] = JsonNode.Parse(conds.ToJsonString());
+            // an explain run may move a rule's own limit (never stored on the rule or the scenario)
+            if (ov != null)
+                foreach (var node in rulesJson.OfType<JsonObject>())
+                    if (ov.RuleLimits.TryGetValue(node["id"]!.GetValue<string>(), out var movedLimit))
+                        ((JsonObject)node["params"]!)["limit"] = movedLimit;
             // limits linked to data: read that column like a dataset (pushdown or the chosen engine)
             foreach (var r in applying)
             {
@@ -1129,19 +1224,23 @@ public sealed class DecisionIqService
         }
 
         // 4. solve
+        var paramsJson = JsonNode.Parse(JsonSerializer.Serialize(scenario.Params))!.AsObject();
+        if (ov != null)
+            foreach (var kv in ov.Params) paramsJson[kv.Key] = kv.Value;
         var request = new JsonObject
         {
             ["rules"] = rulesJson,
             ["ruleInputs"] = ruleInputs,
             ["template"] = scenario.Template,
             ["datasets"] = datasets,
-            ["params"] = JsonNode.Parse(JsonSerializer.Serialize(scenario.Params)),
+            ["params"] = paramsJson,
             ["options"] = new JsonObject
             {
                 ["timeLimit"] = scenario.Options.TimeLimit, ["gapRel"] = scenario.Options.GapRel,
                 ["solver"] = scenario.Options.Solver, ["solverConfig"] = await _solvers.ConfigAsync(),
             },
-            ["objective"] = scenario.Objective is { ValueKind: JsonValueKind.Object } o ? JsonNode.Parse(o.GetRawText()) : null,
+            ["objective"] = ov?.Objective != null ? JsonNode.Parse(ov.Objective.ToJsonString())
+                : scenario.Objective is { ValueKind: JsonValueKind.Object } o ? JsonNode.Parse(o.GetRawText()) : null,
         };
         await Progress($"Building the model and solving with {SolverName(scenario.Options.Solver)}", 3, 4);
         var sw = Stopwatch.StartNew();
@@ -1373,16 +1472,16 @@ public sealed class DecisionIqService
         if (!ok) throw new DecisionIqException(404, "Product not found.");
     }
 
-    private async Task<(long Id, string? Name)> WhoAsync(CancellationToken ct)
+    internal async Task<(long Id, string? Name)> WhoAsync(CancellationToken ct)
     {
         var name = await _db.Users.Where(u => u.Id == _user.UserId).Select(u => u.Name).FirstOrDefaultAsync(ct);
         return (_user.UserId, name);
     }
 
-    private async Task EnsureCollectionsAsync()
+    internal async Task EnsureCollectionsAsync()
     {
         if (_collectionsReady) return;
-        foreach (var c in new[] { ScenarioCollection, RunCollection, ModelCollection })
+        foreach (var c in new[] { ScenarioCollection, RunCollection, ModelCollection, ExplainCollection })
         {
             try
             {
@@ -1406,13 +1505,13 @@ public sealed class DecisionIqService
         return e;
     }
 
-    private static double? Num(JsonElement? root, params string[] path)
+    internal static double? Num(JsonElement? root, params string[] path)
     {
         var e = Get(root, path);
         return e.ValueKind == JsonValueKind.Number ? e.GetDouble() : null;
     }
 
-    private static string? Str(JsonElement? root, params string[] path)
+    internal static string? Str(JsonElement? root, params string[] path)
     {
         var e = Get(root, path);
         return e.ValueKind == JsonValueKind.String ? e.GetString() : null;

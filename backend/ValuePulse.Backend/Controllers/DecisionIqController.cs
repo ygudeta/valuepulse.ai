@@ -120,6 +120,86 @@ public sealed class DecisionIqController : ControllerBase
             return Ok(run);
         });
 
+    // ---- explain the plan: what moves the result, trade-off curve, why no plan exists
+    // Built from the request's services (no startup registration needed for this one scoped helper), like Describe.
+
+    private DecisionIqExplainService Explain() => ActivatorUtilities.CreateInstance<DecisionIqExplainService>(HttpContext.RequestServices);
+
+    /// <summary>The numeric limits of the run's scenario a job can move, the goals a trade-off can use, and what could conflict.</summary>
+    [HttpGet("/products/{id:long}/decisioniq/runs/{runKey}/explain/limits")]
+    public Task<IActionResult> ExplainLimits(long id, string runKey, CancellationToken ct) =>
+        Guard(id, "productOntologyRead", async () =>
+        {
+            await RequireRunViewAsync(id, runKey, ct);
+            return Ok(await Explain().GetLimitsAsync(id, runKey, ct));
+        });
+
+    /// <summary>Explain jobs started from this run, newest first.</summary>
+    [HttpGet("/products/{id:long}/decisioniq/runs/{runKey}/explain/jobs")]
+    public Task<IActionResult> ExplainJobs(long id, string runKey, CancellationToken ct) =>
+        Guard(id, "productOntologyRead", async () =>
+        {
+            await RequireRunViewAsync(id, runKey, ct);
+            return Ok(await Explain().ListJobsAsync(id, runKey, ct));
+        });
+
+    /// <summary>Starts an explain job (capped by runs and seconds, cancellable). Needs the right to run the scenario.</summary>
+    [HttpPost("/products/{id:long}/decisioniq/runs/{runKey}/explain/jobs")]
+    public Task<IActionResult> StartExplain(long id, string runKey, [FromBody] ExplainStartRequest request, CancellationToken ct) =>
+        Guard(id, "productQuery", async () =>
+        {
+            await RequireRunAsync(id, runKey, ct);
+            return Ok(await Explain().StartAsync(id, runKey, request ?? new ExplainStartRequest(), User, ct));
+        });
+
+    [HttpGet("/products/{id:long}/decisioniq/explain/jobs/{jobKey}")]
+    public Task<IActionResult> ExplainJob(long id, string jobKey, CancellationToken ct) =>
+        Guard(id, "productOntologyRead", async () =>
+        {
+            var job = await Explain().GetJobAsync(id, jobKey, ct);
+            await _service.RequireAsync(id, job.ScenarioKey, ScenarioAccess.View, await ManagerAsync(id, ct), ct);
+            return Ok(job);
+        });
+
+    /// <summary>No further solver run starts; the run in progress finishes and the partial result is kept (approximate).</summary>
+    [HttpPost("/products/{id:long}/decisioniq/explain/jobs/{jobKey}/cancel")]
+    public Task<IActionResult> CancelExplain(long id, string jobKey, CancellationToken ct) =>
+        Guard(id, "productQuery", async () =>
+        {
+            var explain = Explain();
+            var job = await explain.GetJobAsync(id, jobKey, ct);
+            await _service.RequireAsync(id, job.ScenarioKey, ScenarioAccess.Run, await ManagerAsync(id, ct), ct);
+            return Ok(await explain.CancelAsync(id, jobKey, ct));
+        });
+
+    /// <summary>"Save as scenario" on a trade-off plan: a new scenario with that plan, solved once. The original stays as it is.</summary>
+    [HttpPost("/products/{id:long}/decisioniq/explain/jobs/{jobKey}/points/{index:int}/save")]
+    public Task<IActionResult> SaveTradePoint(long id, string jobKey, int index, CancellationToken ct) =>
+        Guard(id, "productQuery", async () =>
+        {
+            var explain = Explain();
+            var job = await explain.GetJobAsync(id, jobKey, ct);
+            await _service.RequireAsync(id, job.ScenarioKey, ScenarioAccess.Run, await ManagerAsync(id, ct), ct);
+            return Ok(await explain.SavePointAsync(id, jobKey, index, ct));
+        });
+
+    /// <summary>"Try this": a copy of the scenario with one suggested relaxation applied, solved. The original is only read.</summary>
+    [HttpPost("/products/{id:long}/decisioniq/explain/jobs/{jobKey}/relaxations/{index:int}/try")]
+    public Task<IActionResult> TryRelaxation(long id, string jobKey, int index, CancellationToken ct) =>
+        Guard(id, "productQuery", async () =>
+        {
+            var explain = Explain();
+            var job = await explain.GetJobAsync(id, jobKey, ct);
+            await _service.RequireAsync(id, job.ScenarioKey, ScenarioAccess.Run, await ManagerAsync(id, ct), ct);
+            return Ok(await explain.TryRelaxationAsync(id, jobKey, index, ct));
+        });
+
+    private async Task RequireRunViewAsync(long productId, string runKey, CancellationToken ct)
+    {
+        var run = await _service.GetRunAsync(productId, runKey, ct);
+        await _service.RequireAsync(productId, run.ScenarioKey, ScenarioAccess.View, await ManagerAsync(productId, ct), ct);
+    }
+
     /// <summary>What publishing a run's plan to its source would do: target, columns, statement (nothing runs).</summary>
     [HttpPost("/products/{id:long}/decisioniq/runs/{runKey}/publish/preview")]
     public Task<IActionResult> PublishPreview(long id, string runKey, [FromBody] PublishRequest request, [FromServices] DecisionIqPublisher publisher, CancellationToken ct) =>

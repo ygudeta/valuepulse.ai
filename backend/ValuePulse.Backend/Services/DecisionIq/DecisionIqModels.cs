@@ -40,6 +40,12 @@ public sealed class DecisionScenarioDoc : ArangoVertex
     [JsonPropertyName("request")] public string? Request { get; set; }
     /// <summary>Why the template was chosen for that request (shown with the review list).</summary>
     [JsonPropertyName("templateReason")] public string? TemplateReason { get; set; }
+    /// <summary>Ontology rules switched off for this scenario only (a "Try this" copy that relaxes a conflicting rule).</summary>
+    [JsonPropertyName("disabledRules")] public List<string>? DisabledRules { get; set; }
+    /// <summary>The scenario this one was copied from by "Try this" or "Save as scenario" in DecisionIQ's explain tabs.</summary>
+    [JsonPropertyName("copiedFrom")] public string? CopiedFrom { get; set; }
+    /// <summary>Set when the copy comes from a job that stopped early: its numbers are approximate.</summary>
+    [JsonPropertyName("approximate")] public bool Approximate { get; set; }
 }
 
 /// <summary>One part of a plain-words request and what became of it: included (where it landed), assumed, or not included.</summary>
@@ -190,6 +196,13 @@ public sealed class DecisionRunDoc : ArangoVertex
     [JsonPropertyName("published")] public List<RunPublication>? Published { get; set; }
     /// <summary>while status is "running": what it is doing now</summary>
     [JsonPropertyName("phase")] public string? Phase { get; set; }
+    /// <summary>Set on runs made by an explain job (what moves the result, trade-off, conflict): kept out of the scenario's own run lists.</summary>
+    [JsonPropertyName("explainJob")] public string? ExplainJob { get; set; }
+    /// <summary>The run the explain job started from (the page "Back to the run it explains" returns to).</summary>
+    [JsonPropertyName("explainBase")] public string? ExplainBase { get; set; }
+    [JsonPropertyName("explainKind")] public string? ExplainKind { get; set; }
+    /// <summary>What this explain run changed compared with the scenario, in words ("Plant capacity change +10%").</summary>
+    [JsonPropertyName("variant")] public string? Variant { get; set; }
 }
 
 public sealed class RunOntology
@@ -237,8 +250,17 @@ public sealed class TemplateSpecDto
     [JsonPropertyName("icon")] public string? Icon { get; set; }
     [JsonPropertyName("datasets")] public List<TemplateDatasetDto> Datasets { get; set; } = new();
     [JsonPropertyName("params")] public List<JsonElement> Params { get; set; } = new();
+    [JsonPropertyName("objectives")] public List<TemplateObjectiveDto> Objectives { get; set; } = new();
     /// <summary>Ontology rules the template enforces: subject dataset + rule kinds; null = the template takes no rules.</summary>
     [JsonPropertyName("rules")] public TemplateRulesDto? Rules { get; set; }
+}
+
+public sealed class TemplateObjectiveDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
+    [JsonPropertyName("sense")] public string Sense { get; set; } = "min";
+    [JsonPropertyName("unit")] public string? Unit { get; set; }
 }
 
 public sealed class TemplateRulesDto

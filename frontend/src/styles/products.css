@@ -2525,6 +2525,120 @@
     }
 }
 
+/* DecisionIQ: explain the plan (what moves the result, trade-off, why no plan) */
+[data-results] > [data-explain-origin] {
+    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2 vp:rounded-field vp:bg-info/10 vp:px-3 vp:py-2 vp:text-xs;
+}
+[data-results] > [data-explain] {
+    @apply vp:grid vp:gap-3 vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-4;
+    > header {
+        @apply vp:flex vp:flex-wrap vp:items-baseline vp:justify-between vp:gap-2;
+        h4 {
+            @apply vp:text-sm vp:font-semibold;
+        }
+        small {
+            @apply vp:text-xs vp:opacity-65;
+        }
+    }
+    h5 {
+        @apply vp:text-sm vp:font-semibold;
+    }
+    p,
+    small {
+        @apply vp:text-xs;
+    }
+    [data-explain-form] {
+        @apply vp:flex vp:flex-wrap vp:items-end vp:gap-3;
+        label {
+            @apply vp:grid vp:gap-1 vp:text-xs;
+        }
+        fieldset {
+            @apply vp:grid vp:w-full vp:gap-1 vp:rounded-field vp:border vp:border-base-content/10 vp:p-2;
+            legend {
+                @apply vp:px-1 vp:text-xs vp:font-medium;
+            }
+            label {
+                @apply vp:flex vp:items-center vp:gap-2;
+            }
+            small {
+                @apply vp:ml-auto vp:opacity-60;
+            }
+        }
+    }
+    [data-explain-caps] {
+        @apply vp:flex vp:flex-wrap vp:items-end vp:gap-3 vp:text-xs;
+        summary {
+            @apply vp:cursor-pointer vp:select-none;
+        }
+    }
+    [data-explain-progress] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-3 vp:rounded-field vp:bg-base-200/60 vp:px-3 vp:py-2;
+        progress {
+            @apply vp:w-48;
+        }
+    }
+    [data-explain-head] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+    }
+    [data-bars] {
+        @apply vp:grid vp:gap-1;
+        button {
+            @apply vp:grid vp:w-full vp:items-center vp:gap-3 vp:rounded-field vp:px-2 vp:py-1 vp:text-left vp:text-xs vp:hover:bg-base-200/60;
+            grid-template-columns: minmax(12rem, 22rem) 1fr 9rem;
+        }
+        [data-bar-track] {
+            @apply vp:block vp:h-3 vp:rounded-full vp:bg-base-200;
+        }
+        [data-bar-fill] {
+            @apply vp:block vp:h-3 vp:rounded-full vp:bg-primary;
+        }
+        [data-bar-fill][data-sign="down"] {
+            @apply vp:bg-success;
+        }
+        [data-bar-value] {
+            @apply vp:text-right vp:tabular-nums;
+        }
+        [data-status="infeasible"] [data-bar-value] {
+            @apply vp:text-error;
+        }
+    }
+    [data-explain-curve] {
+        @apply vp:grid vp:gap-2;
+        svg {
+            @apply vp:w-full vp:max-w-2xl;
+        }
+        [data-point] {
+            @apply vp:cursor-pointer;
+        }
+    }
+    [data-explain-points] {
+        @apply vp:w-full vp:max-w-2xl vp:text-xs;
+        th,
+        td {
+            @apply vp:border-b vp:border-base-content/6 vp:px-2 vp:py-1 vp:text-left;
+        }
+        [data-selected="true"] {
+            @apply vp:bg-primary/10;
+        }
+    }
+    [data-explain-selected] {
+        @apply vp:rounded-field vp:bg-base-200/50 vp:px-3 vp:py-2 vp:text-xs;
+    }
+    [data-conflict-members] ul,
+    [data-relaxations] ul {
+        @apply vp:grid vp:gap-2;
+    }
+    [data-conflict-member] {
+        @apply vp:rounded-field vp:border vp:border-error/30 vp:bg-error/5 vp:px-3 vp:py-1.5 vp:text-sm;
+    }
+    [data-relaxation] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-3 vp:rounded-field vp:border vp:border-base-content/10 vp:px-3 vp:py-2;
+        > div {
+            @apply vp:grid vp:gap-0.5;
+        }
+    }
+}
+
 /* DecisionIQ: the model a run solved, and the template code */
 [data-results] > [data-run-model] {
     @apply vp:grid vp:gap-3 vp:rounded-box vp:border vp:border-base-content/10 vp:bg-base-100 vp:p-4;

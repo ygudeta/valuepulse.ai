@@ -2,7 +2,7 @@ import m from "mithril";
 import { api, avatar, blockedNote, cardBody, kindMark, moment, pointsChip, priorityChip, progressBar, shortDay, sprintChip, STATUS_ICON, waitingNote } from "./cards";
 import { BacklogView, SprintBar } from "./Sprints";
 import { ReportView } from "./Reports";
-import { ReleaseSelect, ReleasesView } from "./Releases";
+import { AddToReleaseMenu, ReleaseSelect, ReleasesView } from "./Releases";
 import { WorkAnswer } from "./WorkAnswer";
 import { WorkShell } from "./WorkShell";
 import { MyWork } from "./MyWork";
@@ -487,6 +487,16 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                                     {label(s)}
                                 </button>
                             ))}
+                            {projects.find((p) => p.id === i.projectId)?.sprints &&
+                                m(AddToReleaseMenu, {
+                                    projectId: i.projectId,
+                                    itemId: i.id,
+                                    ondone: (message: string) => {
+                                        menu = "";
+                                        status = message;
+                                        m.redraw();
+                                    },
+                                })}
                         </span>
                     )}
                 </span>

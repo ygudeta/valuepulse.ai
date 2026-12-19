@@ -571,6 +571,55 @@ export const ReleasesView: m.ClosureComponent<{ projectId: string; onopen: (i: I
     };
 };
 
+/** "Add to release…" entries of an item's row menu: one button per unreleased release of the project. */
+export const AddToReleaseMenu: m.ClosureComponent<{ projectId: string; itemId: string; ondone: (message: string) => void }> = (initial) => {
+    let list: Listing | null = null,
+        error = "";
+    const load = async () => {
+        try {
+            list = await api<Listing>(`/work-tracker/projects/${initial.attrs.projectId}/releases`);
+        } catch {
+            list = null;
+        }
+        m.redraw();
+    };
+    const add = async (r: Head) => {
+        error = "";
+        try {
+            await api(`/work-tracker/releases/${r.id}/items`, "POST", { itemIds: [Number(initial.attrs.itemId)], move: true });
+            initial.attrs.ondone(`Added to ${r.name}`);
+        } catch (e: any) {
+            error = e?.response?.message || "Something went wrong. Try again.";
+            m.redraw();
+        }
+    };
+    return {
+        oninit: load,
+        view: () => {
+            if (!list?.enabled || !list.canWrite) return null;
+            const open = list.releases.filter((r) => r.release.state === "Unreleased");
+            const now = list.memberships[initial.attrs.itemId] ?? "";
+            return (
+                <span data-add-to-release role="group" aria-label="Add to release">
+                    <small>Add to release…</small>
+                    {open.length === 0 && <small data-muted>No unreleased releases</small>}
+                    {open.map((r) => (
+                        <button type="button" data-add-to-release-option={r.release.name} disabled={r.release.id === now} onclick={() => add(r.release)}>
+                            {r.release.name}
+                            {r.release.id === now ? " (current)" : ""}
+                        </button>
+                    ))}
+                    {error && (
+                        <span data-error role="alert">
+                            {error}
+                        </span>
+                    )}
+                </span>
+            );
+        },
+    };
+};
+
 /** The Release field of the item panel: the one release an item is in. */
 export const ReleaseSelect: m.ClosureComponent<{ projectId: string; itemId: string; disabled: boolean }> = (initial) => {
     let list: Listing | null = null,

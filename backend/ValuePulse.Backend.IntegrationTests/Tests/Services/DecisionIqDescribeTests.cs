@@ -49,6 +49,18 @@ public class DecisionIqDescribeTests
     private static DescribeProposal Describe(string text, List<TemplateCandidate>? templates = null, List<DecisionRule>? rules = null, DescribeAnswer? answer = null) =>
         DecisionIqDescribe.Propose(text, answer, RequestParser.Parse(text), templates ?? new() { Crew() }, rules ?? Rules);
 
+    [Theory]
+    [InlineData("serve at least 95% of demand", "min_fill_rate", 95.0)]
+    [InlineData("no supplier above 60 percent of volume", "max_source_share", 60.0)]
+    [InlineData("keep capacity utilisation under 85%", "max_capacity_utilization", 85.0)]
+    public void A_percent_limit_is_read_as_a_percentage_rule(string words, string metric, double limit)
+    {
+        var part = RequestParser.Read(words);
+        Assert.Equal("constraint", part.Kind);
+        Assert.Equal(metric, part.Metric);
+        Assert.Equal(limit, part.Limit);
+    }
+
     [Fact]
     public void A_request_that_matches_a_template_gets_bindings_objective_and_rules()
     {

@@ -87,7 +87,7 @@ public static class RequestParser
     private static readonly Regex Min = new(@"\b(lowest|cheapest|minimi[sz]e|minimi[sz]ing|minimum|least|fewest|smallest|reduce|reducing|cut)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Max = new(@"\b(maximi[sz]e|maximi[sz]ing|highest|greatest|most|best|largest|increase)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Cap = new(@"\b(over|more than|exceed\w*|at most|max|maximum|no more than|up to|under|not longer than|longer than|cap(?:ped)?|within|limit(?:ed)?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex Number = new(@"(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|days?|legs?|segments?|flights?|%|percent)?\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Number = new(@"(\d+(?:\.\d+)?)\s*((?:hours?|hrs?|h|days?|legs?|segments?|flights?|percent)\b|%)?",RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Strong = new(@"\b(must|never|nobody|no one|cannot|can't|without|not|no|at most|at least|no more than|no less than|more than|less than)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Rule = new(@"\b(must|never|no|nobody|not|without|always|cannot|can't|only|every|each|should|require[sd]?|need)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 

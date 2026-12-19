@@ -343,6 +343,23 @@ public class MariaDbClickHouseTests
         => MaskingPolicyGuard.Check("clickhouse", sql, new[] { Email }).Should().NotBeNull();
 
     [Theory]
+    [InlineData("SELECT COLUMNS('.*') FROM customers")]
+    [InlineData("SELECT tuple(*) FROM customers")]
+    [InlineData("SELECT toJSONString(*) FROM customers")]
+    [InlineData("SELECT customers FROM customers")]
+    [InlineData("SELECT c FROM customers AS c")]
+    [InlineData("SELECT ALL * FROM customers")]
+    [InlineData("SELECT SQL_NO_CACHE * FROM customers")]
+    [InlineData("SELECT /**/ * FROM customers")]
+    [InlineData("SELECT 1--1, email FROM customers")]
+    [InlineData("SELECT 1 #x\n, email FROM customers")]
+    public void Ways_to_read_columns_without_a_plain_star_are_refused(string sql)
+    {
+        MaskingPolicyGuard.Check("clickhouse", sql, new[] { Email }).Should().NotBeNull();
+        MaskingPolicyGuard.Check("mariadb", sql, new[] { Email }).Should().NotBeNull();
+    }
+
+    [Theory]
     [InlineData("SELECT id, name FROM customers")]
     [InlineData("SELECT count(*) FROM customers")]
     [InlineData("SELECT 'email' AS label, id FROM customers")]

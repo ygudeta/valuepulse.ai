@@ -69,6 +69,7 @@ namespace ValuePulse.Backend.API.Controllers
             [FromQuery] Query? query,
             [FromQuery(Name = "")] RepositoryFilter? filter,
             [FromQuery] bool deep = false,
+            [FromQuery] string? tag = null,
             CancellationToken ct = default)
         {
             try
@@ -77,6 +78,15 @@ namespace ValuePulse.Backend.API.Controllers
                 {
                     var companyConnections = await HttpContext.RequestServices.GetRequiredService<TenantScope>()
                         .ConnectionIdsAsync(HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, ct);
+                    if (!string.IsNullOrWhiteSpace(tag))
+                    {
+                        // a tag brought in from the source ("name" or "name:value"): only tables that carry it
+                        var tagged = await SourceCatalogController.TableKeysWithTagAsync(_context,
+                            HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Auth.ICurrentUserContext>().CompanyId, tag, ct);
+                        if (filter?.RepoIds is { Count: > 0 } already) tagged = tagged.Intersect(already).ToList();
+                        filter ??= new RepositoryFilter();
+                        filter.RepoIds = tagged.Count == 0 ? new List<string> { "-" } : tagged;
+                    }
                     var catalog = await _repositoryService.GetRepositoryCatalogAsync(query, filter, deep, companyConnections);
                     var catalogIds = new List<string>();
                     foreach (var row in catalog.Data)

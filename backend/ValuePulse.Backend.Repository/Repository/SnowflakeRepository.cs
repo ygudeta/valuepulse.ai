@@ -422,7 +422,7 @@ namespace ValuePulse.Backend.Repository.Repository
             creds?.ExtensionData != null && creds.ExtensionData.TryGetValue("privateKey", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String
                 ? v.GetString() : null;
 
-        private static string ConnectionStringOf(ConnectionDB c) => new SnowflakeConnectionParameters
+        public static string ConnectionStringOf(ConnectionDB c) => new SnowflakeConnectionParameters
         {
             Account = c.Resource.Account, Username = c.Auth.Credentials.Username, Password = c.Auth.Credentials.Password,
             PrivateKey = PrivateKeyOf(c), Role = c.Resource.Role, Warehouse = c.Resource.Warehouse, Database = c.Resource.Database

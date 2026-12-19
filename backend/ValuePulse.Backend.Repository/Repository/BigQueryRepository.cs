@@ -68,7 +68,7 @@ namespace ValuePulse.Backend.Repository.Repository
             }
         }
 
-        private static string BuildServiceAccountJson(Credentials creds, ResourceDetailPost resource)
+        public static string BuildServiceAccountJson(Credentials creds, ResourceDetailPost resource)
         {
             if (creds?.ExtensionData != null && creds.ExtensionData.Count > 0)
             {

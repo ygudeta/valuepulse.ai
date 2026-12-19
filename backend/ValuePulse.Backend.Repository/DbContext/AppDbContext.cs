@@ -189,6 +189,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AgentLessonDb> AgentLessons { get; set; }
         public DbSet<ExplorerSavedSetDb> ExplorerSavedSets { get; set; }
         public DbSet<ExplorerSavedSetShareDb> ExplorerSavedSetShares { get; set; }
+        public DbSet<SourceDetailDb> SourceDetails { get; set; }
+        public DbSet<SourceSyncRunDb> SourceSyncRuns { get; set; }
+        public DbSet<SourceSyncSettingDb> SourceSyncSettings { get; set; }
+        public DbSet<SourceDetailAcceptDb> SourceDetailAccepts { get; set; }
 
 
 
@@ -212,6 +216,28 @@ namespace ValuePulse.Backend.Repository
                 e.HasOne<ExplorerSavedSetDb>().WithMany().HasForeignKey(x => x.SavedSetId).OnDelete(DeleteBehavior.Cascade);
                 e.HasIndex(x => new { x.SavedSetId, x.UserId }).IsUnique();
                 e.HasIndex(x => x.UserId);
+            });
+
+            modelBuilder.Entity<SourceDetailDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasIndex(x => new { x.ConnectionId, x.TableKey, x.ColumnKey, x.Kind, x.Name, x.ValueHash }).IsUnique();
+                e.HasIndex(x => new { x.CompanyId, x.Kind, x.Name });
+            });
+            modelBuilder.Entity<SourceSyncRunDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasIndex(x => new { x.ConnectionId, x.StartedAt });
+            });
+            modelBuilder.Entity<SourceSyncSettingDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasIndex(x => x.ConnectionId).IsUnique();
+            });
+            modelBuilder.Entity<SourceDetailAcceptDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasIndex(x => x.DetailId);
             });
 
             var jsonOptions = new JsonSerializerOptions

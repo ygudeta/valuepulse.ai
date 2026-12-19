@@ -213,6 +213,8 @@ public static class SemanticModelMapper
                 sb.AppendLine($"FullName: {table.FullName}");
             if (!string.IsNullOrEmpty(table.Summary))
                 sb.AppendLine($"Summary: {table.Summary}");
+            if (!string.IsNullOrEmpty(table.SourceNote))
+                sb.AppendLine($"Source details (say they are From source when you quote them): {table.SourceNote}");
 
             if (stats != null)
             {
@@ -291,6 +293,8 @@ public static class SemanticModelMapper
                 sb.AppendLine($"Full Name: {table.FullName}");
             if (!string.IsNullOrEmpty(table.Summary))
                 sb.AppendLine($"Summary: {table.Summary}");
+            if (!string.IsNullOrEmpty(table.SourceNote))
+                sb.AppendLine($"Source details (say they are From source when you quote them): {table.SourceNote}");
 
             sb.AppendLine($"Row Count: {table.RowCount:N0}");
 

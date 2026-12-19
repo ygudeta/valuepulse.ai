@@ -24,6 +24,21 @@ const rangeOf = (rows: Array<Array<any>>, c: number) => {
     return cache.get(c) ?? null;
 };
 
+/** The text a cell shows: the board passes a formatted string or a vnode (a clickable number), never "[object Object]". */
+const plainText = (x: any): string =>
+    x == null || typeof x == "boolean"
+        ? ""
+        : typeof x == "string" || typeof x == "number"
+          ? String(x)
+          : Array.isArray(x)
+            ? x.map(plainText).join("")
+            : typeof x == "object"
+              ? x.text != null
+                  ? String(x.text)
+                  : plainText(x.children)
+              : "";
+const plainNumber = (v: number) => v.toLocaleString([], { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 2 });
+
 const colOf = (columns: Array<any>, name?: string | null) => (name ? columns.findIndex((x) => String(x) == name) : -1);
 
 /** What a cell shows and how it is marked; plain cells come back untouched. */
@@ -61,7 +76,9 @@ export const tableCell = (
         attrs.style = `--vp-share-n:${share.toFixed(2)}`;
     }
     if (!hit) return { attrs, content: shown };
-    const sentence = ruleSentence(hit, name, value, refOf(hit), () => String(shown));
+    // the cell's own value reads as shown; the rule's threshold(s) read as numbers ("1,842, below 2,000")
+    const seen = plainText(shown).trim(),
+        sentence = ruleSentence(hit, name, value, refOf(hit), (v) => (v === value && seen ? seen : plainNumber(v)));
     attrs["data-tone"] = hit.tone;
     attrs["data-rule"] = hit.id;
     return {

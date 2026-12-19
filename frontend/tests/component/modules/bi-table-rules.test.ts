@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import m from "mithril";
 import { tableCell } from "@modules/bi/tableRules";
+import { chartRules } from "@core/chartDisplay";
 import { BIRulesPanel, ruleMeasures } from "@modules/bi/BIRulesPanel";
 import { tablesToFill } from "@modules/bi/biLive";
 
@@ -29,6 +30,19 @@ describe("table cells", () => {
         expect(root.querySelector(".vp\\:sr-only")?.textContent).toMatch(/points/i);
         // a cell outside the rule stays plain
         expect(tableCell(display as any, columns, rows, 0, 1, "2,510")).toEqual({ attrs: {}, content: "2,510" });
+    });
+    test("the spoken sentence reads the cell as shown and the threshold as a number, also when the board passes a vnode", () => {
+        const display = { rules: [{ id: "r1", measure: "points", op: "below", value: 2000, tone: "bad", label: "Low" }] };
+        const spoken = (shown: any) => {
+            const root = document.createElement("table");
+            m.render(root, m("tr", m("td", tableCell(display as any, columns, rows, 2, 1, shown).content)));
+            return root.querySelector(".vp\\:sr-only")?.textContent ?? "";
+        };
+        // the board shows a measure as a clickable number (a vnode), not a string
+        const asVnode = m("span", { "data-widget-number": "" }, "1,842");
+        expect(spoken(asVnode)).not.toMatch(/object/);
+        expect(spoken(asVnode)).toBe(", points 1,842, below 2,000");
+        expect(spoken("1,842")).toBe(", points 1,842, below 2,000");
     });
     test("data bars and colour scale are set per column and scale between the column's min and max", () => {
         const display = { cellStyle: { points: "bars", wins: "scale" } };
@@ -158,5 +172,21 @@ describe("board editor: fetched table rows are never saved", () => {
         await fillTables("b1", [live], fakeLoad as any);
         expect(live.option.rows.length).toBe(1);
         expect(JSON.parse(await savedJson(board)).widgets[0].option).toBeUndefined();
+    });
+});
+
+describe("the same rule twice on a chart", () => {
+    test("counts once: the legend never lists the copy again with 0 marks", () => {
+        const dataset = {
+            dimensions: [{ name: "team" }, { name: "points", displayName: "Points" }],
+            source: [["A", 500], ["B", 1500], ["C", 900]],
+        };
+        const below = { measure: "points", op: "below", value: 1000, tone: "bad", icon: "cross", label: "Below" };
+        const { out, find } = chartRules(dataset, { rules: [{ id: "r1", ...below }, { id: "r2", ...below }] } as any);
+        expect(out.length).toBe(1);
+        expect(out[0].rows).toEqual([0, 2]);
+        expect(find(1, 0)?.id).toBe("r1");
+        // a different threshold is a different rule
+        expect(chartRules(dataset, { rules: [{ id: "r1", ...below }, { id: "r3", ...below, value: 600 }] } as any).out.length).toBe(2);
     });
 });

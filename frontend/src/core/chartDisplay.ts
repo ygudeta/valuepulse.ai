@@ -397,9 +397,14 @@ export const chartRules = (dataset: any, display?: Display) => {
         const c = measureCol(dataset, rule.of);
         return c > 0 ? Number(row?.[c]) : null;
     };
+    // the same rule added twice is one rule (the legend would otherwise list it again with 0 marks)
+    const seen = new Set<string>();
     for (const raw of display?.rules ?? []) {
         const col = measureCol(dataset, raw.measure);
         if (col < 1) continue;
+        const same = JSON.stringify([raw.measure, raw.op, raw.value ?? null, raw.from ?? null, raw.to ?? null, raw.of ?? null, raw.tone, raw.icon ?? null, ruleText(raw)]);
+        if (seen.has(same)) continue;
+        seen.add(same);
         // a typed number reads the way the axis does ("85" on a percentage chart is 0.85)
         const fmt = dataset?.dimensions?.[col]?.format,
             unit = (v: any) => (v == null ? v : goalInDataUnits(Number(v), fmt)),

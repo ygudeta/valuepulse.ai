@@ -1,0 +1,48 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [
+  {
+   "name": "answer checks",
+   "selector": "[data-answer-check]",
+   "violations": [],
+   "passes": 15
+  }
+ ],
+ "seconds": 210.7,
+ "steps": [
+  "Open PulseIQ and pick the Superhero product",
+  "Ask which publishers have the highest total weight",
+  "Two readings give different leaders: the card asks",
+  "Pick the other reading: the answer reruns with it",
+  "Follow-up in the same thread uses the choice and does not ask again",
+  "A total over a join that fans out is flagged",
+  "A clean total is checked",
+  "A new thread asks again: choices are kept per thread",
+  "Edit an assumption chip: the answer reruns",
+  "A follow-up in the same thread keeps the edited assumption (190 cm)",
+  "A plain list gets no Checked badge"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-answer-shown-first.png",
+  "03-which-did-you-mean.png",
+  "04-rerun-with-choice.png",
+  "05-followup.png",
+  "06-differs-by.png",
+  "07-checked.png",
+  "08-new-thread-asks-again.png",
+  "09-chip-edited-rerun.png",
+  "09-chips.png",
+  "09-editing-a-chip.png",
+  "10-followup-keeps-chip-edit.png",
+  "11-plain-list.png",
+  "failure.png"
+ ]
+}

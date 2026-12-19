@@ -1,0 +1,29 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq"
+ ],
+ "a11y": [],
+ "seconds": 26.4,
+ "steps": [
+  "Set up: folder factory-test F holding file factory-test A",
+  "Open Trash: both the file and its folder are there",
+  "Restore factory-test A from the Trash",
+  "Open My files: factory-test A is listed at the top level",
+  "Control: trash only a file inside factory-test G, then restore it",
+  "Open factory-test G: the file is back inside its folder",
+  "Clean up the factory-test items"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-trash-before-restore.png",
+  "03-trash-after-restore-message.png",
+  "04-my-files.png",
+  "05-trash-after-restore-control.png",
+  "06-folder-g-contents.png"
+ ]
+}

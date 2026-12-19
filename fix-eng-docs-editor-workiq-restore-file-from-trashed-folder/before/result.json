@@ -1,0 +1,26 @@
+{
+ "ok": false,
+ "failure": "locator.waitFor: Timeout 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('0 factory-test A.docx').first() to be visible\u001b[22m\n",
+ "appScreens": [
+  "/workiq"
+ ],
+ "a11y": [],
+ "seconds": 16.9,
+ "steps": [
+  "Set up: folder factory-test F holding file factory-test A",
+  "Open Trash: both the file and its folder are there",
+  "Restore factory-test A from the Trash",
+  "Open My files: factory-test A is listed",
+  "FAILED: locator.waitFor: Timeout 3000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('0 factory-test A.docx').first() to be"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-trash-before-restore.png",
+  "03-trash-after-restore.png",
+  "04-my-files.png",
+  "failure.png"
+ ]
+}

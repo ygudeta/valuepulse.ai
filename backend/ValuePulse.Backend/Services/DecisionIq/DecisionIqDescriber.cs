@@ -54,10 +54,7 @@ public sealed class DecisionIqDescriber
             var spec = raw.Deserialize<TemplateSpecDto>(json)!;
             var ties = new Dictionary<string, List<DatasetBinding>>();
             var c = new TemplateCandidate { Spec = spec, Raw = raw, Suggested = DecisionIqService.Suggest(spec, readable, ties), Ties = ties };
-            if (unreadable.Count > 0)
-                foreach (var b in DecisionIqService.Suggest(spec, ontology))
-                    if (b.EntityKey != null && unreadable.TryGetValue(b.EntityKey, out var name) && c.Suggested.All(x => x.Dataset != b.Dataset))
-                        c.Unreadable[b.Dataset] = name;
+            if (unreadable.Count > 0) DecisionIqDescribe.WithholdUnreadable(c, DecisionIqService.Suggest(spec, ontology), unreadable);
             candidates.Add(c);
         }
 

@@ -209,6 +209,22 @@ public static class DecisionIqDescribe
         return list;
     }
 
+    /// <summary>
+    /// A dataset whose best match (over the whole ontology) is an entity the person cannot read is left unbound and said so.
+    /// The readable-only suggestion would otherwise fall back to the next-closest entity (e.g. Aircraft → Disruption,
+    /// both have a tail number): a binding to data that is not what the template needs, chosen because the right data is hidden.
+    /// </summary>
+    public static void WithholdUnreadable(TemplateCandidate c, IEnumerable<DatasetBinding> bestOverAll, IReadOnlyDictionary<string, string> unreadable)
+    {
+        foreach (var b in bestOverAll)
+        {
+            if (b.EntityKey == null || !unreadable.TryGetValue(b.EntityKey, out var name)) continue;
+            c.Unreadable[b.Dataset] = name;
+            c.Suggested.RemoveAll(x => x.Dataset == b.Dataset);
+            c.Ties.Remove(b.Dataset);
+        }
+    }
+
     private static double? LimitOf(DecisionRule r) =>
         r.Params is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty("limit", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetDouble() : null;
 

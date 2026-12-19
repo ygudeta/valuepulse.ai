@@ -1794,9 +1794,12 @@
         blockquote {
             @apply vp:rounded-lg vp:bg-base-200/60 vp:px-3 vp:py-2 vp:text-xs;
         }
+        [data-template-reason] {
+            @apply vp:text-xs vp:font-medium;
+        }
     }
     [data-review-groups] {
-        @apply vp:grid vp:gap-3 md:vp:grid-cols-3;
+        @apply vp:grid vp:gap-3 vp:md:grid-cols-3;
     }
     [data-review-group] {
         @apply vp:grid vp:content-start vp:gap-1.5 vp:rounded-xl vp:border vp:p-3;

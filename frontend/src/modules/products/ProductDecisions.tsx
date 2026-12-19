@@ -163,6 +163,7 @@ type Scenario = {
     _key: string;
     review?: Array<ReviewItem>;
     request?: string;
+    templateReason?: string;
     running?: RunningInfo | null;
     name: string;
     description?: string;
@@ -560,6 +561,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     objective: p.objective ?? null,
                     review: p.review,
                     request: p.request,
+                    templateReason: p.templateReason,
                     updatedAt: new Date().toISOString(),
                 };
                 dirty = true;
@@ -583,6 +585,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 template: isNew ? draft.template : undefined,
                 review: draft.review,
                 request: draft.request,
+                templateReason: draft.templateReason,
                 name: draft.name,
                 description: draft.description,
                 bindings: draft.bindings,
@@ -837,7 +840,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
     );
 
     /** The review list: every part of the request in exactly one of Included, Assumed, Not included. */
-    const reviewList = (items: Array<ReviewItem>, request?: string) => {
+    const reviewList = (items: Array<ReviewItem>, request?: string, reason?: string) => {
         const groups: Array<[ReviewItem["group"], string]> = [
             ["included", $L.l14261],
             ["assumed", $L.l14262],
@@ -853,6 +856,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             {request}
                         </blockquote>
                     )}
+                    {reason && <p data-template-reason>{reason}</p>}
                 </header>
                 <div data-review-groups>
                     {groups.map(([g, label]) => {
@@ -1823,7 +1827,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </button>
                 </div>
             )}
-            {draft?.review && draft.review.length > 0 && reviewList(draft.review, draft.request)}
+            {draft?.review && draft.review.length > 0 && reviewList(draft.review, draft.request, draft.templateReason)}
             <section data-intro>
                 <p>{s.description}</p>
             </section>

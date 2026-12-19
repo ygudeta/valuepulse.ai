@@ -154,6 +154,37 @@ public class DecisionIqDescribeTests
     }
 
     [Fact]
+    public void An_unreadable_dataset_is_not_replaced_by_the_next_closest_entity()
+    {
+        // readable-only matching fell back to another entity for "crew" (e.g. Aircraft → Disruption on the airline product)
+        var c = Crew(ties: new() { ["crew"] = new() { Bind("crew", "e-roster", "Roster"), Bind("crew", "e-staff", "Staff") } });
+        c.Suggested.RemoveAll(b => b.Dataset == "crew");
+        c.Suggested.Add(Bind("crew", "e-roster", "Roster"));
+        var best = new List<DatasetBinding> { Bind("flights", "e-flights", "Flights"), Bind("crew", "e-crew", "Crew Member") };
+        DecisionIqDescribe.WithholdUnreadable(c, best, new Dictionary<string, string> { ["e-crew"] = "Crew Member" });
+
+        Assert.Equal("Crew Member", c.Unreadable["crew"]);
+        Assert.False(c.Ties.ContainsKey("crew"));
+        var p = Describe("assign crews to flights at lowest cost", new() { c });
+        Assert.Null(p.Question);
+        Assert.DoesNotContain(p.Bindings, b => b.Dataset == "crew");
+        Assert.Contains(p.Bindings, b => b.Dataset == "flights");
+        var item = Assert.Single(p.Review, r => r.Kind == "data" && r.Part == "Crew members");
+        Assert.Equal(ReviewItem.NotIncluded, item.Group);
+        Assert.Contains("You cannot read Crew Member", item.Note);
+    }
+
+    [Fact]
+    public void Readable_datasets_keep_their_bindings_when_another_entity_is_unreadable()
+    {
+        var c = Crew();
+        DecisionIqDescribe.WithholdUnreadable(c, new List<DatasetBinding> { Bind("flights", "e-flights", "Flights"), Bind("crew", "e-crew", "Crew Member") },
+            new Dictionary<string, string> { ["e-airport"] = "Airport" });
+        Assert.Equal(2, c.Suggested.Count);
+        Assert.Empty(c.Unreadable);
+    }
+
+    [Fact]
     public void A_request_no_template_fits_builds_nothing_and_lists_every_part_as_not_included()
     {
         var p = Describe("plan the office christmas party catering, nothing over 40 euros");

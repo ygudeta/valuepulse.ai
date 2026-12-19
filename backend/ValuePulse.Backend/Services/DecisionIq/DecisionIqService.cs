@@ -664,6 +664,7 @@ public sealed class DecisionIqService
                 Kind = Clip(r.Kind, 20), Part = Clip(r.Part, 300), Landed = r.Landed == null ? null : Clip(r.Landed, 200), Note = r.Note == null ? null : Clip(r.Note, 400),
             }).ToList();
             doc.Request = req.Request == null ? null : Clip(req.Request, 1000);
+            doc.TemplateReason = req.TemplateReason == null ? null : Clip(req.TemplateReason, 400);
         }
         if (req.Options != null)
         {

@@ -38,6 +38,8 @@ public sealed class DecisionScenarioDoc : ArangoVertex
     [JsonPropertyName("review")] public List<ReviewItem>? Review { get; set; }
     /// <summary>The plain-words request the scenario was proposed from.</summary>
     [JsonPropertyName("request")] public string? Request { get; set; }
+    /// <summary>Why the template was chosen for that request (shown with the review list).</summary>
+    [JsonPropertyName("templateReason")] public string? TemplateReason { get; set; }
 }
 
 /// <summary>One part of a plain-words request and what became of it: included (where it landed), assumed, or not included.</summary>
@@ -371,6 +373,7 @@ public sealed class ScenarioSaveRequest
     /// <summary>Set when a scenario proposed from words is saved: the request and its review list are kept with it.</summary>
     [JsonPropertyName("review")] public List<ReviewItem>? Review { get; set; }
     [JsonPropertyName("request")] public string? Request { get; set; }
+    [JsonPropertyName("templateReason")] public string? TemplateReason { get; set; }
     /// <summary>Set by the MCP create tool only: a new scenario starts visible to its creator alone.</summary>
     [JsonIgnore] public bool PrivateDraft { get; set; }
 }

@@ -1428,9 +1428,9 @@ export const CollabCalendar: m.ClosureComponent = () => {
                                 e.end = e.start + len;
                                 m.redraw();
                             },
-                            onpolled: () => {
+                            onpolled: (pollId: string) => {
                                 s.edit = null;
-                                s.polls = { open: null };
+                                s.polls = { open: pollId };
                                 m.redraw();
                             },
                         })}

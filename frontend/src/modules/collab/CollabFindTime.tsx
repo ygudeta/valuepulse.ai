@@ -28,7 +28,7 @@ type Attrs = {
     /** the organizer picked a slot: fill the form */
     onpick: (start: Date) => void;
     /** a poll was sent */
-    onpolled: () => void;
+    onpolled: (pollId: string) => void;
 };
 
 /**
@@ -80,7 +80,7 @@ export const FindATime: m.ClosureComponent<Attrs> = () => {
     };
 
     const personLine = (p: Collab.FoundPerson) => (
-        <li data-free={p.free}>
+        <li data-busy={!p.free}>
             <b>{p.name}</b>
             <span>
                 {p.free ? tx("free") : tx("busy")} · {p.local} · {p.offset}
@@ -104,28 +104,27 @@ export const FindATime: m.ClosureComponent<Attrs> = () => {
             }}
         >
             {slots.map((slot, i) => (
-                <li>
+                <li
+                    onclick={() => {
+                        a.onpick(new Date(slot.start));
+                        s.open = false;
+                    }}
+                >
                     <button
                         type="button"
                         data-slot
-                        data-free-all={slot.free == slot.total}
                         tabindex={i == s.active ? 0 : -1}
-                        aria-label={`${when(slot.start, slot.end)}, ${slot.free} of ${slot.total} free`}
                         aria-describedby={`find-slot-${i}`}
                         onfocus={() => (s.active = i)}
-                        onclick={() => {
-                            a.onpick(new Date(slot.start));
-                            s.open = false;
-                        }}
                     >
                         <strong>{when(slot.start, slot.end)}</strong>
                         <em>
                             {slot.free} of {slot.total} free
                         </em>
-                        <ul id={`find-slot-${i}`} data-find-people>
-                            {slot.people.map(personLine)}
-                        </ul>
                     </button>
+                    <ul id={`find-slot-${i}`} data-find-people aria-label={tx("Each person's local time")}>
+                        {slot.people.map(personLine)}
+                    </ul>
                 </li>
             ))}
         </ul>
@@ -153,7 +152,7 @@ export const FindATime: m.ClosureComponent<Attrs> = () => {
                     if (!p.picked.size || p.sending) return;
                     p.sending = true;
                     try {
-                        await collabApi.createPoll({
+                        const made = await collabApi.createPoll({
                             title: p.title.trim(),
                             minutes: a.minutes,
                             timeZone: zone(),
@@ -163,7 +162,7 @@ export const FindATime: m.ClosureComponent<Attrs> = () => {
                         $U.toast.open({ type: "success", message: tx("Poll sent. People answer in Calendar › Polls.") });
                         s.poll = null;
                         s.open = false;
-                        a.onpolled();
+                        a.onpolled(made.id);
                     } catch {
                         p.sending = false;
                     }
@@ -297,7 +296,7 @@ export const FindATime: m.ClosureComponent<Attrs> = () => {
             const r = s.res;
             return (
                 <div data-find-a-time>
-                    <button type="button" data-find-open aria-expanded={s.open} onclick={() => toggle(a)}>
+                    <button type="button" data-find-open aria-expanded={String(s.open)} onclick={() => toggle(a)}>
                         <i class="vp:i-[solar--calendar-search-linear]" /> {tx("Find a time")}
                     </button>
                     {s.open && (
@@ -320,7 +319,7 @@ export const FindATime: m.ClosureComponent<Attrs> = () => {
                                 <button type="button" data-link onclick={() => run(a)}>
                                     {tx("Refresh")}
                                 </button>
-                                <button type="button" data-link aria-expanded={s.hoursOpen} onclick={() => (s.hoursOpen = !s.hoursOpen)}>
+                                <button type="button" data-link aria-expanded={String(s.hoursOpen)} onclick={() => (s.hoursOpen = !s.hoursOpen)}>
                                     {tx("My working hours")}
                                 </button>
                             </div>
@@ -440,7 +439,7 @@ export const CollabPolls: m.ClosureComponent<{ open?: string | null; onclose: ()
                             <button
                                 type="button"
                                 data-answer={a}
-                                aria-pressed={slot.mine == a}
+                                aria-pressed={String(slot.mine == a)}
                                 aria-label={`${label}, ${when(slot.start, slot.end)}`}
                                 disabled={p.status != "open"}
                                 onclick={() => answer(p, slot, a)}
@@ -463,7 +462,7 @@ export const CollabPolls: m.ClosureComponent<{ open?: string | null; onclose: ()
                     <tr>
                         <th scope="col">{tx("Person")}</th>
                         {p.slots.map((slot) => (
-                            <th scope="col" data-chosen={p.chosenSlotId == slot.id}>
+                            <th scope="col" data-chosen={String(p.chosenSlotId == slot.id)}>
                                 {when(slot.start, slot.end)}
                             </th>
                         ))}
@@ -499,7 +498,7 @@ export const CollabPolls: m.ClosureComponent<{ open?: string | null; onclose: ()
                             <th scope="row">{tx("Pick")}</th>
                             {p.slots.map((slot) => (
                                 <td>
-                                    <button type="button" data-primary disabled={s.busy} aria-label={`${tx("Pick")} ${when(slot.start, slot.end)}`} onclick={() => pick(p, slot)}>
+                                    <button type="button" data-primary disabled={s.busy} aria-label={`${tx("Pick this time")}: ${when(slot.start, slot.end)}`} onclick={() => pick(p, slot)}>
                                         {tx("Pick this time")}
                                     </button>
                                 </td>
@@ -533,7 +532,7 @@ export const CollabPolls: m.ClosureComponent<{ open?: string | null; onclose: ()
                             <ul>
                                 {(s.rows ?? []).map((r) => (
                                     <li>
-                                        <button type="button" data-active={s.poll?.id == r.id} onclick={() => openPoll(r.id)}>
+                                        <button type="button" data-active={String(s.poll?.id == r.id)} onclick={() => openPoll(r.id)}>
                                             <b>{r.title}</b>
                                             <small>
                                                 {r.isOrganizer ? tx("You asked") : `${tx("From")} ${r.organizer}`} · {r.status == "open" ? (r.isOrganizer || r.answered ? tx("open") : tx("needs your answer")) : tx("closed")}

@@ -4551,7 +4551,7 @@
             & li {
                 @apply vp:flex vp:justify-between vp:gap-2;
             }
-            & li[data-free="false"] {
+            & li[data-busy] {
                 @apply vp:text-error;
             }
         }

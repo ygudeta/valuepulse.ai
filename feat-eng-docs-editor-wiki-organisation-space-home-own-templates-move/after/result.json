@@ -1,0 +1,63 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/wiki",
+  "/workiq/wiki/page/240",
+  "/workiq/wiki/page/245",
+  "/workiq/wiki/page/246"
+ ],
+ "a11y": [
+  {
+   "name": "space-home",
+   "selector": "[data-space-home]",
+   "violations": [],
+   "passes": 17
+  },
+  {
+   "name": "move-dialog",
+   "selector": "[data-reloc-panel]",
+   "violations": [],
+   "passes": 16
+  },
+  {
+   "name": "tree",
+   "selector": "[data-wiki-sidebar]",
+   "violations": [],
+   "passes": 18
+  }
+ ],
+ "seconds": 19.9,
+ "steps": [
+  "Open the space: it opens on its home",
+  "Pin a page from its menu in the tree",
+  "Search the space: the match is highlighted",
+  "Save the page as a space template",
+  "Start a new page from the template: it has the saved structure and text",
+  "Press M on a page in the tree: Move to Finance, with the audience preview",
+  "Cancel changes nothing; move again and confirm with Move anyway",
+  "An old link still opens the page and its backlinks are intact",
+  "Press C: copy the page with its children back to Handbook; the copy starts clean",
+  "Export the page with its subtree as PDF and as a Markdown zip",
+  "Arrow keys move through the tree and Alt+Shift+Up reorders; the result is announced",
+  "The tree and the page pass an accessibility scan"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-space-home.png",
+  "02-pinned.png",
+  "03-search.png",
+  "04-templates-first.png",
+  "05-page-from-template.png",
+  "06-move-preview.png",
+  "07-moved-to-finance.png",
+  "08-links-survive.png",
+  "09-copy-clean.png",
+  "09-copy-preview.png",
+  "10-exported.png",
+  "11-keyboard-reorder.png"
+ ]
+}

@@ -175,8 +175,25 @@ namespace ValuePulse.Backend.API.Controllers
 
             var totalCount = await dbQuery.CountAsync();
 
+            // --- TRUST RANKING (pickers): certified and much-used first, deprecated last; only without an explicit sort ---
+            var trustService = HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
+            var rankByTrust = string.IsNullOrEmpty(query?.Sort) && string.Equals(Request.Query["rank"], "trust", StringComparison.OrdinalIgnoreCase);
+            Dictionary<long, ValuePulse.Backend.API.Services.Catalog.TrustSignals>? rankedSignals = null;
+            List<long>? rankedPage = null;
+            if (rankByTrust)
+            {
+                var light = await dbQuery.Select(p => new { p.Id, p.CreatedDate }).ToListAsync();
+                rankedSignals = await trustService.SignalsAsync(_currentUser.CompanyId, User, light.Select(x => x.Id).ToList(), HttpContext.RequestAborted);
+                ValuePulse.Backend.API.Services.Catalog.TrustSignals? S(long id) => rankedSignals.GetValueOrDefault(id);
+                rankedPage = light.OrderBy(x => S(x.Id)?.Deprecated != null ? 1 : 0).ThenByDescending(x => S(x.Id)?.Certified == true ? 1 : 0)
+                    .ThenByDescending(x => S(x.Id)?.Usage.Queries ?? 0).ThenByDescending(x => x.CreatedDate)
+                    .Skip(query?.Skip ?? 0).Take(query?.Limit ?? 10).Select(x => x.Id).ToList();
+                dbQuery = dbQuery.Where(p => rankedPage.Contains(p.Id));
+            }
+
             // --- SORTING ---
-            if (!string.IsNullOrEmpty(query?.Sort))
+            if (rankByTrust) { /* the order is rankedPage's, applied after reading */ }
+            else if (!string.IsNullOrEmpty(query?.Sort))
             {
                 var sortField = query.Sort;
                 // Map 'department' sort to the actual field if necessary
@@ -193,13 +210,18 @@ namespace ValuePulse.Backend.API.Controllers
 
             var skip = query?.Skip ?? 0;
             var limit = query?.Limit ?? 10;
-            var productDbList = await dbQuery.Skip(skip).Take(limit).ToListAsync();
+            var productDbList = rankByTrust ? await dbQuery.ToListAsync() : await dbQuery.Skip(skip).Take(limit).ToListAsync();
+            if (rankedPage != null) productDbList = productDbList.OrderBy(p => rankedPage.IndexOf(p.Id)).ToList();
 
             var productLightList = new List<ProductBaseLight>();
             foreach (var p in productDbList)
             {
                 productLightList.Add(await MapProductDbToLight(p));
             }
+            // use over the last 30 days, as counts only (the card and the picker show them)
+            rankedSignals ??= await trustService.SignalsAsync(_currentUser.CompanyId, User, productDbList.Select(p => p.Id).ToList(), HttpContext.RequestAborted);
+            for (var i = 0; i < productLightList.Count; i++)
+                if (rankedSignals.TryGetValue(productDbList[i].Id, out var sig)) productLightList[i].Usage = new ProductUsage { Queries = sig.Usage.Queries, Boards = sig.Usage.Boards, People = sig.Usage.People };
 
             var productPerms = await _effectivePermissions.GetEffectiveForManyAsync(
                 ResourceGrantKinds.Product, productDbList.Select(p => p.Id.ToString()).ToList(), User);
@@ -295,6 +317,9 @@ namespace ValuePulse.Backend.API.Controllers
                 return StatusCode(StatusCodes.Status403Forbidden, await NoAccessBodyAsync(productDb));
 
             var productFull = await MapProductDbToFull(productDb);
+            var trustSignals = await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>()
+                .SignalsAsync(_currentUser.CompanyId, User, new[] { id }, HttpContext.RequestAborted);
+            if (trustSignals.TryGetValue(id, out var sig)) productFull.Usage = new ProductUsage { Queries = sig.Usage.Queries, Boards = sig.Usage.Boards, People = sig.Usage.People };
             productFull.Grants = (await _grantEmbed.GetGrantsForViewerAsync(ResourceGrantKinds.Product, id.ToString(), User)).ToList();
             productFull.Permissions = (await _effectivePermissions.GetEffectiveAsync(ResourceGrantKinds.Product, id.ToString(), User)).ToList();
 
@@ -1338,11 +1363,12 @@ namespace ValuePulse.Backend.API.Controllers
                 case "certified":
                     if (p.Status == "archived") return BadRequest(new { message = "Archived products go back to draft before they are certified again." });
                     if (isCertified) return BadRequest(new { message = "It is already certified." });
-                    p.Certification = new Certification { Status = "certified", Created = DateTime.UtcNow, Issuer = me, Note = note };
+                    // a deprecation is its own decision: certifying again does not undo it
+                    p.Certification = new Certification { Status = "certified", Created = DateTime.UtcNow, Issuer = me, Note = note, Deprecated = cert?.Deprecated };
                     break;
                 case "draft":
                     // back to draft: uncertified and, if it was archived, active again
-                    p.Certification = new Certification { Status = "pending" };
+                    p.Certification = new Certification { Status = "pending", Deprecated = cert?.Deprecated };
                     if (p.Status == "archived") p.Status = "active";
                     break;
                 case "archived":

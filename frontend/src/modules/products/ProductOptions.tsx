@@ -8,6 +8,7 @@ import { ListDelete } from "@elements/ListDelete";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { ThreadDrawer } from "@modules/aichats/ThreadDrawer";
 import { ProductStage } from "@modules/products/ProductStage";
+import { ProductDeprecate } from "@modules/products/ProductDeprecate";
 import { ProductUpsert } from "@modules/products/ProductUpsert";
 import { ProductRecords } from "@modules/products/ProductRecords";
 import { ProductOntology } from "@modules/products/ProductOntology";
@@ -33,6 +34,7 @@ export interface ProductOptions {
         | "audit"
         | "explorer"
         | "workflows"
+        | "deprecate"
         | "request"
         | "certify"
         | "draft"
@@ -371,6 +373,25 @@ export const ProductOptions: m.Component<ProductOptions> = {
                         >
                             <i class={$A.icons.ui.archive} />
                             {$L.l409}
+                        </button>
+                    </li>
+                ),
+                /** Deprecate / Restore: the same right as certifying (productCertify), never for an archived product */
+                isArchived || omit?.includes("deprecate") || !can($A.permissions.productCertify) ? undefined : (
+                    <li>
+                        <button
+                            data-deprecate-action={entity.certification?.deprecated ? "restore" : "deprecate"}
+                            class="vp:text-warning"
+                            onclick={() =>
+                                $U.dialog.open(ProductDeprecate, {
+                                    entity,
+                                    mode: entity.certification?.deprecated ? "restore" : "deprecate",
+                                    callback: callbacks?.update,
+                                })
+                            }
+                        >
+                            <i class="vp:i-[solar--danger-triangle-bold-duotone]" />
+                            {entity.certification?.deprecated ? $L.l14233 : $L.l14232}
                         </button>
                     </li>
                 ),

@@ -11,6 +11,7 @@ import { UserProfile } from "@modules/users/UserProfile";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { ProductOntology } from "@modules/products/ProductOntology";
 import { ProductCondition } from "@modules/products/ProductCondition";
+import { DeprecationNotice } from "@modules/products/Trust";
 import { RepositoryProfile } from "@modules/repositories/RepositoryProfile";
 import { DepartmentProfile } from "@modules/company/DepartmentProfile";
 
@@ -87,6 +88,9 @@ export const ProductDetails: m.ClosureComponent<ProductDetails> = ({ attrs }) =>
             const { sla, kit, note, owner, status, approvals, certification, created, custodians, archival } = product;
             return (
                 <div class="ProductDetails vp:sh-record-grid" data-details-max={attrs.dialog._screen?.max}>
+                    {/** Deprecated: reason, date and "Use this instead" up front */}
+                    {certification?.deprecated &&
+                        m(DeprecationNotice, { deprecated: certification.deprecated, banner: true })}
                     <p>{note}</p>
                     {/** Ontology Graph */}
                     {kit == "360" &&
@@ -133,7 +137,7 @@ export const ProductDetails: m.ClosureComponent<ProductDetails> = ({ attrs }) =>
                             {/** Condition */}
                             <tr>
                                 <th>{$L.l040}</th>
-                                <td>{m(ProductCondition, { entity: product })}</td>
+                                <td>{m(ProductCondition, { entity: product, notice: false })}</td>
                             </tr>
                             {/** Status */}
                             <tr>

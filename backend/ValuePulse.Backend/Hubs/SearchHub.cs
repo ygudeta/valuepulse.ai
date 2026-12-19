@@ -270,6 +270,9 @@ namespace ValuePulse.Backend.API.Hubs
                     ? $"The data product {lk.Name} covers this question but the person can't use its data. Never suggest querying, exploring or asking about it, its datasets or concepts, and give no example questions for it; a note above your answer already tells them how to get access."
                     : "Some company data that covers this question isn't available to the person. Never name it or suggest querying a data product for it.");
             }
+            // a question that names a deprecated asset: the answer says so, with the reason and the replacement
+            var deprecated = EverythingRenderer.DeprecatedNamed(everything, query);
+            if (deprecated.Count > 0) allNotes.Add(EverythingRenderer.DeprecationNote(deprecated));
             var noteText = allNotes.Count > 0 ? string.Join("\n", allNotes) : null;
             if (everything.Total == 0)
                 return lockedNote != null
@@ -294,6 +297,7 @@ namespace ValuePulse.Backend.API.Hubs
             summary ??= await router.SummarizeSearchResultsAsync(query, isWebSearch: false, decision, EverythingRenderer.ForSummary(everything), ct, noteText);
             var chunks = new List<FormatCompoundBaseDto>();
             if (lockedNote != null) chunks.Add(new FormatHtmlDto { Data = lockedNote });
+            if (deprecated.Count > 0) chunks.Add(new FormatHtmlDto { Data = EverythingRenderer.DeprecationWarning(deprecated) });
             // an answer written from documents shows only the documents it used (compact linked cards), not every match
             chunks.Add(new FormatHtmlDto { Data = read != null ? EverythingRenderer.RenderSources(read, summary) : EverythingRenderer.Render(everything) });
             return new SearchBranch { Summary = summary, Chunks = chunks, FromDocuments = read != null, LockedNote = lockedNote != null };

@@ -37,8 +37,7 @@ public class TableAccessGuard : ITableAccessGuard
 
     public async Task<string?> DenyReasonAsync(string tableKey, string permissionKey, ClaimsPrincipal user, CancellationToken ct = default)
     {
-        tableKey = (tableKey ?? "").Trim();
-        if (tableKey.StartsWith("Table/", StringComparison.OrdinalIgnoreCase)) tableKey = tableKey[6..];
+        tableKey = NormalizeKey(tableKey);
         if (tableKey.Length == 0) return "Table not found.";
 
         // 1 + 2: the role's repository permission and the table's own grants
@@ -72,6 +71,13 @@ public class TableAccessGuard : ITableAccessGuard
             return "Table not found.";
         }
         return null;
+    }
+
+    /// <summary>A table's key as its grants are stored: trimmed, without the graph's "Table/" collection prefix.</summary>
+    public static string NormalizeKey(string? tableKey)
+    {
+        var k = (tableKey ?? "").Trim();
+        return k.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? k[6..].Trim() : k;
     }
 
     /// <summary>Table permissions that return rows or values from the table (as opposed to its description).</summary>

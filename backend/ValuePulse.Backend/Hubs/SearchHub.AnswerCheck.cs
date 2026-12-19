@@ -32,7 +32,9 @@ namespace ValuePulse.Backend.API.Hubs
         public async Task<AnswerCheckResponse> CheckAnswer(AnswerCheckRequest req)
         {
             var response = new AnswerCheckResponse();
-            var services = Context.GetHttpContext()!.RequestServices;
+            // a scope of its own per call: the connection's request scope keeps access answers for as long as the tab is open
+            using var scope = _scopes.CreateScope();
+            var services = scope.ServiceProvider;
             var log = services.GetService<ILogger<SearchHub>>();
             var clock = Stopwatch.StartNew();
             try
@@ -136,7 +138,8 @@ namespace ValuePulse.Backend.API.Hubs
         public async Task<AnswerCheckResponse> ChooseReading(AnswerCheckRequest req)
         {
             var response = new AnswerCheckResponse();
-            var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, Context.GetHttpContext()!.RequestServices);
+            using var scope = _scopes.CreateScope();
+            var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, scope.ServiceProvider);
             if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
             await LoadThreadMemoryAsync(entry);
             RememberReading(entry, req!.ReadingKey);
@@ -157,7 +160,9 @@ namespace ValuePulse.Backend.API.Hubs
         public async Task<AnswerCheckResponse> EditAnswerChip(AnswerCheckRequest req)
         {
             var response = new AnswerCheckResponse();
-            var services = Context.GetHttpContext()!.RequestServices;
+            // a scope of its own per call: the connection's request scope keeps access answers for as long as the tab is open
+            using var scope = _scopes.CreateScope();
+            var services = scope.ServiceProvider;
             var log = services.GetService<ILogger<SearchHub>>();
             var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
             if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
@@ -184,7 +189,9 @@ namespace ValuePulse.Backend.API.Hubs
         public async Task<AnswerCheckResponse> RerunAnswer(AnswerCheckRequest req)
         {
             var response = new AnswerCheckResponse();
-            var services = Context.GetHttpContext()!.RequestServices;
+            // a scope of its own per call: the connection's request scope keeps access answers for as long as the tab is open
+            using var scope = _scopes.CreateScope();
+            var services = scope.ServiceProvider;
             var log = services.GetService<ILogger<SearchHub>>();
             try
             {
@@ -291,25 +298,13 @@ namespace ValuePulse.Backend.API.Hubs
             if (product == null) return readable;
             var ids = (product.Assets ?? new List<long>()).Append(product.Id).Distinct().ToList();
             var keys = (await _context.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && p.CompanyId == companyId).Select(p => p.RepositoryId).ToListAsync())
-                .Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? k[6..] : k!)
+                .Select(ValuePulse.Backend.API.Services.ResourceGrants.TableAccessGuard.NormalizeKey).Where(k => k.Length > 0)
                 .Distinct(StringComparer.Ordinal).ToList();
             if (keys.Count == 0) return readable;
-            // a table the person is denied at table level (its own grants don't include them) is left out, so a query
-            // naming it fails MayShowQuery and no check, reading, chip or rerun is made over it
-            var guard = services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
-            var granted = (await _context.ResourceGrants.AsNoTracking()
-                .Where(g => g.CompanyId == companyId && g.ResourceKind == ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantKinds.Repository && keys.Contains(g.ResourceId))
-                .Select(g => g.ResourceId).Distinct().ToListAsync()).ToHashSet(StringComparer.Ordinal);
-            var denied = new List<string>();
-            foreach (var t in await ChatAnswerContextService.ColumnsOfAsync(_arangoGraphService, keys))
-            {
-                if (granted.Contains(t.Key) && await guard.DenyReasonAsync(t.Key, "repositoryQuery", Context.User!) != null) { denied.Add(t.Name); continue; }
-                // a table with no column metadata can't be judged: not readable here
-                if (string.IsNullOrWhiteSpace(t.Name) || t.Columns == 0) continue;
-                var hidden = (t.Protected ?? new()).Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
-                readable[t.Name] = readable.TryGetValue(t.Name, out var seen) ? seen.Concat(hidden).ToList() : hidden;
-            }
-            return AnswerProvenanceBuilder.WithoutTables(readable, denied);
+            // a table the person is denied at table level is left out, so a query naming it fails MayShowQuery and no
+            // check, reading, chip or rerun is made over it (judged by the table guard, with its key form, fresh per call)
+            var denied = await AnswerCheckTableAccess.DeniedTableKeysAsync(services.GetRequiredService<IServiceScopeFactory>(), companyId, keys, Context.User!, Context.ConnectionAborted);
+            return AnswerCheckTableAccess.Readable(await ChatAnswerContextService.ColumnsOfAsync(_arangoGraphService, keys), denied);
         }
 
         /// <summary>The SQL only runs when it can't change anything (fail closed).</summary>

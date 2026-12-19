@@ -178,6 +178,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkSprintItemDb> WorkSprintItems { get; set; }
         public DbSet<WorkBacklogRankDb> WorkBacklogRanks { get; set; }
         public DbSet<WorkItemPointsDb> WorkItemPoints { get; set; }
+        public DbSet<WorkReleaseDb> WorkReleases { get; set; }
+        public DbSet<WorkReleaseItemDb> WorkReleaseItems { get; set; }
+        public DbSet<WorkReleaseNotesDb> WorkReleaseNotes { get; set; }
 
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
@@ -689,6 +692,25 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasIndex(e => e.ItemId).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.SprintId });
+            });
+            modelBuilder.Entity<WorkReleaseDb>(entity =>
+            {
+                entity.Property(e => e.Name).HasMaxLength(80);
+                entity.Property(e => e.Description).HasMaxLength(500);
+                entity.Property(e => e.State).HasMaxLength(16);
+                entity.Property(e => e.OpenAtRelease).HasMaxLength(2000);
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+                entity.HasIndex(e => new { e.ProjectId, e.Name }).IsUnique().HasFilter("\"State\" <> 'Deleted'").HasDatabaseName("IX_WorkReleases_Name");
+            });
+            modelBuilder.Entity<WorkReleaseItemDb>(entity =>
+            {
+                // an item is in at most one release
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ReleaseId });
+            });
+            modelBuilder.Entity<WorkReleaseNotesDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ReleaseId });
             });
             modelBuilder.Entity<WorkBacklogRankDb>(entity =>
             {

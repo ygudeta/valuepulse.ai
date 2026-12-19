@@ -91,6 +91,46 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
     [HttpPost("sprints/{id:long}/complete")]
     public Task<IActionResult> CompleteSprint(long id, [FromBody] CompleteInput input, CancellationToken ct) => Run(a => work.CompleteSprintAsync(a, id, input, ct), ct);
 
+    // reports and releases
+
+    [HttpGet("sprints/{id:long}/burndown")]
+    public Task<IActionResult> Burndown(long id, CancellationToken ct) => Run(a => work.BurndownAsync(a, id, ct), ct);
+
+    [HttpGet("projects/{id:long}/velocity")]
+    public Task<IActionResult> Velocity(long id, CancellationToken ct) => Run(a => work.VelocityAsync(a, id, ct), ct);
+
+    [HttpGet("projects/{id:long}/releases")]
+    public Task<IActionResult> Releases(long id, CancellationToken ct) => Run(a => work.ReleasesAsync(a, id, ct), ct);
+
+    [HttpPost("projects/{id:long}/releases")]
+    public Task<IActionResult> CreateRelease(long id, [FromBody] ReleaseInput input, CancellationToken ct) => Run(a => work.CreateReleaseAsync(a, id, input, ct), ct);
+
+    [HttpGet("releases/{id:long}")]
+    public Task<IActionResult> Release(long id, CancellationToken ct) => Run(a => work.ReleaseAsync(a, id, ct), ct);
+
+    [HttpPatch("releases/{id:long}")]
+    public Task<IActionResult> UpdateRelease(long id, [FromBody] ReleaseInput input, CancellationToken ct) => Run(a => work.UpdateReleaseAsync(a, id, input, ct), ct);
+
+    [HttpDelete("releases/{id:long}")]
+    public Task<IActionResult> DeleteRelease(long id, CancellationToken ct) => Run(a => work.DeleteReleaseAsync(a, id, ct), ct);
+
+    [HttpPost("releases/{id:long}/items")]
+    public Task<IActionResult> AddReleaseItems(long id, [FromBody] ReleaseItemsInput input, CancellationToken ct) => Run(a => work.AddReleaseItemsAsync(a, id, input, ct), ct);
+
+    [HttpPost("releases/{id:long}/items/remove")]
+    public Task<IActionResult> RemoveReleaseItems(long id, [FromBody] ReleaseItemsInput input, CancellationToken ct) => Run(a => work.RemoveReleaseItemsAsync(a, id, input, ct), ct);
+
+    [HttpPost("releases/{id:long}/released")]
+    public Task<IActionResult> MarkReleased(long id, [FromBody] ReleaseDoneInput? input, CancellationToken ct) =>
+        Run(a => work.MarkReleasedAsync(a, id, input ?? new ReleaseDoneInput(null, null, null, null), ct), ct);
+
+    [HttpPost("releases/{id:long}/reopen")]
+    public Task<IActionResult> ReopenRelease(long id, CancellationToken ct) => Run(a => work.ReopenReleaseAsync(a, id, ct), ct);
+
+    [HttpPost("releases/{id:long}/notes")]
+    public Task<IActionResult> DraftNotes(long id, [FromServices] ValuePulse.Backend.API.Services.Wiki.WikiService wiki, CancellationToken ct) =>
+        Run(a => work.DraftReleaseNotesAsync(a, id, wiki, ct), ct);
+
     [HttpGet("assignees")]
     public Task<IActionResult> Assignees(CancellationToken ct) => Run(async a => await work.AssigneesAsync(a, ct), ct);
 

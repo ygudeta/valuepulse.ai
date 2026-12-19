@@ -1,4 +1,5 @@
 import m from "mithril";
+import { safeHtml } from "@core/html";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -275,7 +276,7 @@ export const QuickSearch: m.ClosureComponent = ({ attrs }) => {
                                                     <span>
                                                         <b>{it.name}</b>
                                                         {it.subtitle && <small>{it.subtitle}</small>}
-                                                        {it.snippet && query.trim() && <em>{m.trust(it.snippet)}</em>}
+                                                        {it.snippet && query.trim() && <em>{m.trust(safeHtml(it.snippet))}</em>}
                                                     </span>
                                                 </button>
                                             </li>

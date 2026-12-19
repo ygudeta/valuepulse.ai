@@ -14,9 +14,10 @@ import { ScheduledTasks } from "@modules/aichats/ScheduledTasks";
 /* ---------------------------------------------------------------- helpers */
 
 const text = (html?: string) => {
-    const div = document.createElement("div");
-    div.innerHTML = html ?? "";
-    return (div.textContent ?? "").replace(/\s+\n/g, "\n").trim();
+    // a <template> parses without loading pictures or running handlers (a detached <div> would fire onerror)
+    const t = document.createElement("template");
+    t.innerHTML = html ?? "";
+    return (t.content.textContent ?? "").replace(/\s+\n/g, "\n").trim();
 };
 
 /** Everything a reader rates or copies: the answer's text, its SQL and its first table. */

@@ -18,7 +18,7 @@ import {
     speak,
     speakStop,
 } from "@modules/aichats/voice";
-import { stripTags } from "@core/html";
+import { safeHtml } from "@core/html";
 
 type Source = { id: number; name: string; kit: "asset" | "360" };
 type Hit = {
@@ -159,10 +159,10 @@ export const chunksToHtml = (
 ): { html: string; tables: Array<{ title: string; columns: Array<string>; rows: Array<Array<string>> }> } => {
     const parts: Array<string> = [],
         tables: Array<{ title: string; columns: Array<string>; rows: Array<Array<string>> }> = [];
-    const strip = (s: string) => stripTags(s).trim();
     const table = (title: string, columns: Array<string>, rows: Array<Array<unknown>>) => {
         if (!columns?.length || !rows?.length) return;
-        const r = rows.slice(0, 50).map((row) => row.map((c) => strip(String(c ?? ""))));
+        // cells are warehouse text: kept word for word (a value like "<b>x</b>" is shown as written), escaped once below
+        const r = rows.slice(0, 50).map((row) => row.map((c) => String(c ?? "")));
         tables.push({ title, columns, rows: r });
         parts.push(
             `${title ? `<p><strong>${esc(title)}</strong></p>` : ""}<table><thead><tr>${columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${r
@@ -1148,7 +1148,7 @@ export const WorkIqAssistant: m.ClosureComponent<{
                                                 </small>
                                             )}
                                             <article data-answer data-live={msg.live}>
-                                                {m.trust(msg.html)}
+                                                {m.trust(safeHtml(msg.html))}
                                             </article>
                                             {msg.made && (
                                                 <div data-made>

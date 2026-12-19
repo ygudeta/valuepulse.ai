@@ -1,4 +1,5 @@
 import m from "mithril";
+import { safeHtml } from "@core/html";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -1404,7 +1405,7 @@ export const WorkIqPage: m.ClosureComponent = () => {
                                     </p>
                                 ) : (
                                     <>
-                                        <article>{m.trust(state.answer!.html)}</article>
+                                        <article>{m.trust(safeHtml(state.answer!.html))}</article>
                                         {!!state.answer!.sources.length && (
                                             <footer>
                                                 <small class="vp:opacity-60">{$L.l2286}</small>

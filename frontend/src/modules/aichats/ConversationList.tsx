@@ -1,5 +1,6 @@
 import { $L } from "@core/locales";
 import m from "mithril";
+import { safeHtml } from "@core/html";
 import { $U } from "@core/utilities";
 import { NextSteps } from "@modules/aichats/NextSteps";
 import { $V } from "@core/values";
@@ -38,7 +39,7 @@ const followUpsFrom = (chunks: Array<any>) => {
 const questionBefore = (list: Array<any>, index: number) => {
     for (let i = index - 1; i >= 0; i--)
         if (list[i]?.type == "prompt") {
-            const div = document.createElement("div");
+            const div = document.createElement("template").content.appendChild(document.createElement("div"));
             div.innerHTML = list[i].html ?? "";
             return (div.textContent ?? "").trim();
         }
@@ -385,7 +386,7 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                             })}
                                             <div class="vp:chat-bubble">
                                                 {m(CopyText, { value: conversation.html })}
-                                                {m.trust(conversation.html)}
+                                                {m.trust(safeHtml(conversation.html))}
                                             </div>
                                         </>
                                     )

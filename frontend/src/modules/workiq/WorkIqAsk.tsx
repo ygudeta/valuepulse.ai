@@ -15,7 +15,7 @@ import {
     speak,
     speakStop,
 } from "@modules/aichats/voice";
-import { stripTags } from "@core/html";
+import { stripTags, safeHtml } from "@core/html";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { workQuestion } from "@modules/work/cards";
 
@@ -624,7 +624,7 @@ export const WorkIqAsk: m.ClosureComponent<{
                                         </button>
                                     )}
                                     {msg.work && m(WorkAnswer, { question: msg.work })}
-                                    {msg.html && !msg.build && <article data-answer>{m.trust(msg.html)}</article>}
+                                    {msg.html && !msg.build && <article data-answer>{m.trust(safeHtml(msg.html))}</article>}
                                     {!!msg.sources?.length && (
                                         <footer data-ask-sources>
                                             <small>{$L.l2286}</small>

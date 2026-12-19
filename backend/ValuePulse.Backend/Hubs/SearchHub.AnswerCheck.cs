@@ -88,7 +88,7 @@ namespace ValuePulse.Backend.API.Hubs
                     var chosen = req.Choices != null && req.Choices.TryGetValue(readings.Term, out var key) ? readings.Readings.FirstOrDefault(r => r.Key == key) : null;
                     if (chosen != null)
                     {
-                        if (!chosen.Current) (response.RerunSql, response.RerunLabel) = (chosen.Sql, chosen.Label);
+                        if (!chosen.Current) (response.RerunKey, response.RerunLabel) = (chosen.Key, chosen.Label);
                     }
                     else if (readings.Ask)
                         response.Ask = new AnswerAskDto
@@ -131,6 +131,71 @@ namespace ValuePulse.Backend.API.Hubs
             { response.Error = "That change can't be applied."; return response; }
             if (await AnswerCheckReadOnlyAsync(edited, connection.PlatformName, services) is { } notReadOnly) { response.Error = notReadOnly; return response; }
             response.EditedSql = edited;
+            return response;
+        }
+
+        /// <summary>The most rows a rerun shows (the answer's own ranking is short; this only bounds what is sent).</summary>
+        private const int RerunRows = 50;
+
+        /// <summary>
+        /// The structured rerun: the reader edited a chip (chipId, comparison, value) or chose a reading (readingKey). The
+        /// server builds the new SQL from the answer's own SQL it kept, checks it the same way as the answer itself, runs it
+        /// and returns the rows, with an id of its own so the new answer gets chips and a check. Nothing goes through a prompt,
+        /// so the numbers are exactly those of the SQL built here.
+        /// </summary>
+        public async Task<AnswerCheckResponse> RerunAnswer(AnswerCheckRequest req)
+        {
+            var response = new AnswerCheckResponse();
+            var services = Context.GetHttpContext()!.RequestServices;
+            var log = services.GetService<ILogger<SearchHub>>();
+            try
+            {
+                var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
+                if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
+
+                string? sql, label, error = null;
+                if (!string.IsNullOrWhiteSpace(req!.ReadingKey))
+                    (sql, label) = AnswerAssumptions.SqlForReading(entry.Sql, req.ReadingKey);
+                else
+                {
+                    (sql, error) = AnswerAssumptions.EditChip(entry.Sql, req.ChipId, req.Operator, req.Value);
+                    label = null;
+                }
+                if (sql == null) { response.Error = error ?? "That change can't be applied."; return response; }
+                // the new SQL keeps the answer's tables and columns; checked again all the same (fail closed)
+                if (!AnswerProvenanceBuilder.MayShowQuery(sql, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId)))
+                { response.Error = "That change can't be applied."; return response; }
+                if (await AnswerCheckReadOnlyAsync(sql, connection.PlatformName, services) is { } notReadOnly) { response.Error = notReadOnly; return response; }
+
+                var exec = services.GetRequiredService<ToolRegistry>().GetAllTools().OfType<SqlExecutionTool>().FirstOrDefault();
+                if (exec == null) { response.Error = "That change can't be applied."; return response; }
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(Context.ConnectionAborted);
+                cts.CancelAfter(TimeSpan.FromSeconds(20));
+                var model = await exec.RunQueryAsync(connection, sql, cts.Token);
+                var data = model?.Success == true ? model.Output?.Rows?.Data : null;
+                if (data == null) { log?.LogInformation("Answer rerun returned no result ({Error})", model?.ErrorMessage); response.Error = "The rerun didn't return a result."; return response; }
+
+                var rerun = new AnswerRerunDto
+                {
+                    Label = label ?? "Your change applied",
+                    Columns = (model!.Output?.Columns?.Data ?? new()).Select(c => c.Name ?? "").ToList(),
+                    Truncated = data.Count > RerunRows,
+                    Rows = data.Take(RerunRows).Select(r => r.Select(v => v is IFormattable f ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : v?.ToString()).ToList()).ToList(),
+                };
+                // the new answer is checkable like the first
+                rerun.AnswerId = AnswerCheckRegistry.Shared.Register(new AnswerCheckEntry
+                {
+                    Sql = sql, CompanyId = entry.CompanyId, UserId = entry.UserId, ProductId = entry.ProductId,
+                    ConnectionId = entry.ConnectionId, Platform = entry.Platform,
+                });
+                response.Rerun = rerun;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log?.LogWarning(ex, "Answer rerun failed");
+                response.Rerun = null;
+                response.Error = "The rerun didn't return a result.";
+            }
             return response;
         }
 

@@ -162,6 +162,19 @@ namespace Valuepulse.Backend.Agents.Tests
         }
 
         [Fact]
+        public void A_reading_is_named_by_key_and_its_sql_is_built_on_the_server()
+        {
+            var (sql, label) = AnswerAssumptions.SqlForReading(Ranking, "count_rows");
+            sql.Should().Contain("COUNT(*)").And.Contain("WHERE s.height_cm > 150");
+            label.Should().Be("Number of rows");
+            AnswerAssumptions.SqlForReading(Ranking, "current").Sql.Should().Be(Ranking);
+            // an unknown key, text that looks like SQL, or no SQL gives nothing
+            AnswerAssumptions.SqlForReading(Ranking, "1; DROP TABLE x").Sql.Should().BeNull();
+            AnswerAssumptions.SqlForReading(Ranking, null).Sql.Should().BeNull();
+            AnswerAssumptions.SqlForReading(null, "count_rows").Sql.Should().BeNull();
+        }
+
+        [Fact]
         public void A_where_with_or_is_shown_but_not_edited()
         {
             const string sql = "SELECT COUNT(*) FROM superhero s WHERE s.height_cm > 150 OR s.weight_kg > 90";

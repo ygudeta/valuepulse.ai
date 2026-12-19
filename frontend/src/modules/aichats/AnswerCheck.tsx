@@ -35,13 +35,15 @@ type Check = {
     rows?: number;
     distinctRows?: number;
 };
+/** the answer a structured rerun gives: computed by the server from SQL it built, with an id of its own to check */
+type Rerun = { answerId: string; label: string; columns: Array<string>; rows: Array<Array<string | null>>; truncated?: boolean };
 type CheckResponse = {
     check?: Check | null;
     chips?: Array<Chip>;
     ask?: { term: string; readings: Array<Reading> } | null;
-    rerunSql?: string;
+    rerunKey?: string;
     rerunLabel?: string;
-    editedSql?: string;
+    rerun?: Rerun;
     error?: string;
     term?: string;
 };
@@ -101,9 +103,9 @@ export const AnswerCheck: m.ClosureComponent<{
                 res = r;
                 announce = statusText(r?.check);
                 // the thread already chose a reading for this ranking, and this answer used another: rerun once with it
-                if (r?.rerunSql && !rerun.has(answerId)) {
+                if (r?.rerunKey && !rerun.has(answerId)) {
                     rerun.add(answerId);
-                    follow(`Rerun the previous question reading it as "${r.rerunLabel}" (your earlier choice in this thread). Use this SQL: ${r.rerunSql}`);
+                    rerunAnswer(answerId, { readingKey: r.rerunKey });
                 } else if (!rerun.has(answerId)) {
                     // the thread already edited an assumption (e.g. the period) and this answer still has the old one: apply the edit once
                     const edits = chipEdits.get(thread) ?? {};
@@ -111,15 +113,7 @@ export const AnswerCheck: m.ClosureComponent<{
                     if (stale) {
                         const e = edits[editKey(stale)];
                         rerun.add(answerId);
-                        connection
-                            .invoke("EditAnswerChip", { answerId, chipId: stale.id, operator: e.operator, value: e.value })
-                            .then((x: CheckResponse) => {
-                                if (x?.editedSql)
-                                    follow(
-                                        `Rerun the previous question with this assumption changed (your earlier edit in this thread): ${stale.label.toLowerCase()} "${stale.value}" becomes "${editedCondition(stale, e) || "(removed)"}". Use this SQL: ${x.editedSql}`,
-                                    );
-                            })
-                            .catch(() => {});
+                        rerunAnswer(answerId, { chipId: stale.id, operator: e.operator, value: e.value });
                     }
                 }
                 m.redraw();
@@ -129,15 +123,31 @@ export const AnswerCheck: m.ClosureComponent<{
             });
     };
 
-    let send: VPTypeAIChats.ResponseAction | undefined;
-    const follow = (prompt: string) => send?.({ type: "follow", prompt });
+    let shown: Rerun | null = null;
+    let attrsId = "";
+    /** the structured rerun: the server builds the SQL from the chip or reading named here, runs it and returns the rows */
+    const rerunAnswer = async (answerId: string, what: { chipId?: string; operator?: string; value?: string; readingKey?: string }): Promise<string | undefined> => {
+        try {
+            const r: CheckResponse = await answerCheckLink.connection!.invoke("RerunAnswer", { answerId, ...what });
+            if (r?.rerun) {
+                shown = r.rerun;
+                announce = `Rerun: ${r.rerun.label}`;
+                return undefined;
+            }
+            return r?.error ?? "That change can't be applied.";
+        } catch {
+            return "That change can't be applied.";
+        } finally {
+            m.redraw();
+        }
+    };
 
     const choose = (r: Reading) => {
         const term = res?.ask?.term ?? res?.term;
         if (term) choices.set(thread, { ...(choices.get(thread) ?? {}), [term]: r.key });
         const was = res?.ask;
         res = { ...res, ask: null };
-        if (!r.current && was) follow(`Rerun the previous question reading it as "${r.label}". Use this SQL: ${r.sql}`);
+        if (!r.current && was && attrsId) rerunAnswer(attrsId, { readingKey: r.key });
     };
 
     let draftOp = "";
@@ -146,13 +156,11 @@ export const AnswerCheck: m.ClosureComponent<{
             operator = draftOp || chip.operator || "=";
         if (value == (chip.literal ?? "") && operator == chip.operator) return (open = null);
         try {
-            const r: CheckResponse = await answerCheckLink.connection.invoke("EditAnswerChip", { answerId, chipId: chip.id, operator, value });
-            if (r?.editedSql) {
+            const failed = await rerunAnswer(answerId, { chipId: chip.id, operator, value });
+            if (!failed) {
                 open = null;
-                const e = { from: chip.value, operator, value };
-                chipEdits.set(thread, { ...(chipEdits.get(thread) ?? {}), [editKey(chip)]: e });
-                follow(`Rerun the previous question with this assumption changed: ${chip.label.toLowerCase()} "${chip.value}" becomes "${editedCondition(chip, e) || "(removed)"}". Use this SQL: ${r.editedSql}`);
-            } else if (res) res = { ...res, error: r?.error ?? "That change can't be applied." };
+                chipEdits.set(thread, { ...(chipEdits.get(thread) ?? {}), [editKey(chip)]: { from: chip.value, operator, value } });
+            } else if (res) res = { ...res, error: failed };
         } catch {
             if (res) res = { ...res, error: "That change can't be applied." };
         }
@@ -166,9 +174,9 @@ export const AnswerCheck: m.ClosureComponent<{
         },
         onupdate: ({ attrs }) => run(attrs),
         view: ({ attrs }) => {
-            send = attrs.action;
-            const answerId = attrs.context.checkId ?? "",
-                chips = res?.chips ?? [],
+            const answerId = attrs.context.checkId ?? "";
+            attrsId = answerId;
+            const chips = res?.chips ?? [],
                 check = res?.check && res.check.status != "none" ? res.check : null,
                 ask = res?.ask;
             return (
@@ -234,7 +242,7 @@ export const AnswerCheck: m.ClosureComponent<{
                                                                 open = null;
                                                                 const term = res?.term;
                                                                 if (term) choices.set(thread, { ...(choices.get(thread) ?? {}), [term]: o.key });
-                                                                follow(`Rerun the previous question with the measure read as "${o.label}" instead.`);
+                                                                rerunAnswer(answerId, { readingKey: o.key });
                                                             }}
                                                         >
                                                             {o.label}
@@ -289,6 +297,23 @@ export const AnswerCheck: m.ClosureComponent<{
                         <p data-check-error role="alert">
                             {res.error}
                         </p>
+                    )}
+                    {shown && (
+                        <div data-rerun role="region" aria-label={`Rerun: ${shown.label}`}>
+                            <b>Rerun: {shown.label}</b>
+                            <table>
+                                <thead>
+                                    <tr>{shown.columns.map((c) => <th scope="col">{c}</th>)}</tr>
+                                </thead>
+                                <tbody>
+                                    {shown.rows.map((row) => (
+                                        <tr>{row.map((v) => <td>{v ?? ""}</td>)}</tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            {shown.truncated && <small>Showing the first rows only.</small>}
+                            {m(AnswerCheck, { key: shown.answerId, context: { checkId: shown.answerId } as VPTypeAIChats.AnswerContext, action: attrs.action })}
+                        </div>
                     )}
                     {check && (
                         <div data-check-wrap>

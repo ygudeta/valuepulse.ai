@@ -249,6 +249,20 @@ namespace Valuepulse.Backend.Agents.Pipeline
         }
 
         /// <summary>
+        /// The SQL of one named reading of the answer's measure ("count_rows", "count_distinct"), built from the answer's own
+        /// SQL on the server; an unknown key gives nothing. The browser names a reading, never sends SQL.
+        /// </summary>
+        public static (string? Sql, string? Label) SqlForReading(string? sql, string? key)
+        {
+            var shape = SqlShape.Parse(sql);
+            var agg = shape == null ? null : AnswerCheck.AggregateOf(shape);
+            if (shape == null || agg == null || string.IsNullOrWhiteSpace(key)) return (null, null);
+            if (key == Current) return (sql, Describe(shape, agg));
+            var alt = Alternatives(shape, agg).FirstOrDefault(a => a.Key == key);
+            return alt.Key == null ? (null, null) : (WithMeasure(sql!, shape, agg, alt.Expression), alt.Label);
+        }
+
+        /// <summary>
         /// Tries each reading of a ranking question for its leader (a one-row query each) and decides whether to ask.
         /// Only a different leader makes a question ambiguous; the same leader under every reading is not asked.
         /// </summary>

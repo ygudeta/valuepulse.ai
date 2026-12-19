@@ -623,6 +623,18 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("chipId")] public string? ChipId { get; set; }
         [JsonPropertyName("operator")] public string? Operator { get; set; }
         [JsonPropertyName("value")] public string? Value { get; set; }
+        /// <summary>For a rerun by reading: the key of the reading (the server builds its SQL).</summary>
+        [JsonPropertyName("readingKey")] public string? ReadingKey { get; set; }
+    }
+
+    /// <summary>The answer a structured rerun gives: computed by the server from the SQL it built, shown as a table, with its own id to check.</summary>
+    public class AnswerRerunDto
+    {
+        [JsonPropertyName("answerId")] public string AnswerId { get; set; } = "";
+        [JsonPropertyName("label")] public string Label { get; set; } = "";
+        [JsonPropertyName("columns")] public List<string> Columns { get; set; } = new();
+        [JsonPropertyName("rows")] public List<List<string?>> Rows { get; set; } = new();
+        [JsonPropertyName("truncated")] public bool Truncated { get; set; }
     }
 
     /// <summary>Check, chips and (when the question really has two readings) the choices: all arrive after the answer, never before it.</summary>
@@ -632,12 +644,14 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("chips")] public List<AnswerChipDto> Chips { get; set; } = new();
         /// <summary>Set only when readings give different results and the thread has no choice for this term yet.</summary>
         [JsonPropertyName("ask")] public AnswerAskDto? Ask { get; set; }
-        /// <summary>The thread already chose a reading for this term and the answer shown is not it: the rerun SQL.</summary>
-        [JsonPropertyName("rerunSql")] public string? RerunSql { get; set; }
+        /// <summary>The thread already chose a reading for this term and the answer shown is not it: the reading to rerun with (RerunAnswer builds its SQL).</summary>
+        [JsonPropertyName("rerunKey")] public string? RerunKey { get; set; }
         [JsonPropertyName("rerunLabel")] public string? RerunLabel { get; set; }
         /// <summary>The SQL a chip edit produced (rerun the answer with it); null when the edit was refused.</summary>
         [JsonPropertyName("editedSql")] public string? EditedSql { get; set; }
         [JsonPropertyName("error")] public string? Error { get; set; }
+        /// <summary>The result of a structured rerun (chip edit or reading choice), computed on the server.</summary>
+        [JsonPropertyName("rerun")] public AnswerRerunDto? Rerun { get; set; }
         /// <summary>The key a thread remembers this ranking's reading under ("rank:publisher_name"); null when the answer is not a ranking.</summary>
         [JsonPropertyName("term")] public string? Term { get; set; }
     }

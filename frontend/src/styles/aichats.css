@@ -136,32 +136,9 @@
             @apply vp:mt-0 vp:text-base vp:text-base-content;
         }
     }
+    /* KPI cards: the card itself is styled by the shared tokens in styles/widgets.css */
     [data-chunk-kpis] {
         @apply vp:@container vp:grid vp:gap-4;
-        & > ul {
-            @apply vp:flex vp:flex-wrap vp:gap-4;
-            & > li {
-                @apply vp:relative vp:flex vp:flex-1/4 vp:flex-col vp:gap-2 vp:overflow-hidden vp:rounded-xl vp:border vp:border-ash/13 vp:bg-base-100/80 vp:py-3 vp:pr-3 vp:pl-4 vp:text-left vp:*:z-1;
-                &::before {
-                    content: "";
-                    @apply vp:absolute vp:inset-0 vp:size-full vp:bg-ash/3;
-                }
-                [data-kpi-top] {
-                    @apply vp:flex vp:flex-wrap vp:justify-between vp:gap-2;
-                    /* Symbol (direct child only: the traceable-number wrapper is a span too and must not get the symbol's size and mask) */
-                    & > span {
-                        @apply vp:mask vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:mask-squircle vp:text-2xl;
-                    }
-                    /* Count */
-                    & > div {
-                        @apply vp:flex vp:items-center vp:gap-3 vp:text-2xl vp:font-stretch-ultra-condensed;
-                    }
-                }
-                & > small {
-                    @apply vp:opacity-70;
-                }
-            }
-        }
     }
     [data-chunk-buttons] {
         @apply vp:grid vp:gap-4;
@@ -492,6 +469,10 @@
     .ChatInput [data-research-toggle] > span {
         @apply vp:hidden;
     }
+    /* the locked note is in the button's aria-label and title; hide it with the other words */
+    .ChatInput [data-certified-note] {
+        @apply vp:hidden;
+    }
 }
 
 /* a phone: the chat box's buttons keep inside the box (the send button was pushed past its edge) */
@@ -612,6 +593,31 @@
     @apply vp:mb-5;
 }
 
+/** Reasoning: "Certified sources only: on" and the certified items used (or that nothing was) */
+[data-certified-sources] {
+    @apply vp:mb-3 vp:grid vp:gap-1 vp:rounded-box vp:border vp:border-primary/30 vp:bg-primary/5 vp:px-3 vp:py-2 vp:text-sm;
+    h5 {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:font-semibold vp:text-primary;
+        i {
+            @apply vp:size-4 vp:shrink-0;
+        }
+    }
+    dl {
+        @apply vp:grid vp:gap-x-3 vp:gap-y-0.5;
+        grid-template-columns: max-content minmax(0, 1fr);
+        dt {
+            @apply vp:text-xs vp:font-semibold vp:text-base-content/66;
+        }
+        dd {
+            @apply vp:min-w-0 vp:break-words;
+        }
+    }
+    p,
+    small {
+        @apply vp:break-words vp:text-xs vp:text-base-content/74;
+    }
+}
+
 /** "Reasoning" label in front of an answer's trace summary */
 [data-trace-heading] {
     @apply vp:mr-2 vp:font-semibold;
@@ -625,6 +631,13 @@
     }
     &[aria-pressed="true"] {
         @apply vp:border-primary vp:bg-primary/10 vp:text-primary;
+    }
+    /* locked by the admin: stays focusable, but doesn't look or act clickable */
+    &[aria-disabled="true"] {
+        @apply vp:cursor-default vp:hover:bg-primary/10;
+    }
+    small {
+        @apply vp:text-[11px] vp:font-normal vp:text-base-content/66;
     }
 }
 
@@ -2047,6 +2060,106 @@
     }
 }
 
+/** Scheduled PulseIQ tasks: list, form, history, two runs side by side */
+.ScheduledTasks {
+    & > section,
+    & > form {
+        @apply vp:grid vp:content-start vp:gap-4 vp:p-5;
+    }
+    [data-error]:not(:empty) {
+        @apply vp:mx-5 vp:rounded-md vp:border vp:border-error/40 vp:bg-error/10 vp:px-3 vp:py-2 vp:text-sm vp:text-error;
+    }
+    [data-notice]:not(:empty) {
+        @apply vp:mx-5 vp:rounded-md vp:bg-success/10 vp:px-3 vp:py-2 vp:text-sm;
+    }
+    fieldset {
+        @apply vp:grid vp:gap-3;
+    }
+    [data-field] {
+        @apply vp:grid vp:min-w-0 vp:gap-1 vp:text-sm;
+        & > span {
+            @apply vp:font-medium;
+        }
+        small {
+            @apply vp:text-xs vp:opacity-70;
+        }
+    }
+    [data-row] {
+        @apply vp:grid vp:grid-cols-1 vp:gap-3 vp:sm:grid-cols-3;
+    }
+    [data-choice] {
+        @apply vp:flex vp:flex-wrap vp:gap-4 vp:text-sm;
+        label {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2;
+        }
+    }
+    footer {
+        @apply vp:flex vp:justify-end vp:gap-2;
+    }
+    [data-empty],
+    [data-hint] {
+        @apply vp:text-sm vp:text-base-content/70;
+    }
+    [data-task-list],
+    [data-run-list] {
+        @apply vp:grid vp:gap-3;
+    }
+    [data-task] {
+        @apply vp:grid vp:gap-2 vp:rounded-lg vp:border vp:border-base-content/12 vp:p-4;
+        &[data-paused="true"] {
+            @apply vp:opacity-80;
+        }
+        [data-task-head] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-2;
+        }
+        [data-status] {
+            @apply vp:rounded-full vp:border vp:border-base-content/20 vp:px-2 vp:py-0.5 vp:text-xs;
+        }
+        [data-question] {
+            @apply vp:text-sm vp:text-base-content/70;
+        }
+        dl {
+            @apply vp:grid vp:gap-2 vp:text-sm vp:sm:grid-cols-3;
+            dt {
+                @apply vp:text-xs vp:uppercase vp:opacity-60;
+            }
+        }
+        [data-task-actions] {
+            @apply vp:flex vp:flex-wrap vp:gap-2;
+        }
+    }
+    [data-run-error] {
+        @apply vp:text-sm vp:text-error;
+    }
+    [data-run] {
+        @apply vp:grid vp:gap-1 vp:rounded-lg vp:border vp:border-base-content/12 vp:p-3 vp:text-sm;
+        label {
+            @apply vp:flex vp:cursor-pointer vp:items-center vp:gap-2;
+        }
+    }
+    [data-run-answer] {
+        @apply vp:grid vp:min-w-0 vp:gap-2;
+        [data-text] {
+            @apply vp:whitespace-pre-wrap;
+        }
+        table {
+            @apply vp:block vp:max-w-full vp:overflow-x-auto vp:text-xs;
+            th,
+            td {
+                @apply vp:px-2 vp:py-1 vp:text-left;
+            }
+        }
+        pre {
+            @apply vp:overflow-x-auto vp:text-xs;
+        }
+    }
+    [data-compare] {
+        @apply vp:grid vp:grid-cols-1 vp:gap-3 vp:md:grid-cols-2;
+        article {
+            @apply vp:min-w-0 vp:rounded-lg vp:border vp:border-primary/30 vp:p-3;
+        }
+    }
+}
 /** A KPI headline: the wrapper adds no box of its own, so the tile lays out as it did before (the number stays a direct
     flex item of its row and is not measured or clipped differently) */
 [data-kpi-top] > div > [data-traceable] {

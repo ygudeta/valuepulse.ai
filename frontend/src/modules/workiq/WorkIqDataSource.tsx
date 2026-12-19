@@ -290,6 +290,9 @@ const DataSourcePicker: m.ClosureComponent<Picker> = ({ attrs }) => {
     };
 };
 
+/** The same picker for linking: the tables (or saved queries) chosen and the row limit. */
+export const pickDataSource = () => new Promise<Pick | null>((done) => $U.dialog.open(DataSourcePicker, { done } as Picker));
+
 /** Spreadsheet column letters: 1 → A, 27 → AA. */
 const colName = (n: number) => {
     let s = "";

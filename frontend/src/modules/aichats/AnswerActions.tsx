@@ -9,6 +9,7 @@ import { formatFigure, answerTitleText } from "@modules/aichats/AnswerContext";
 import { ResearchSlides } from "@modules/aichats/ResearchSlides";
 import { AddToDashboard, answerVisuals } from "@modules/aichats/AddToDashboard";
 import { VerifyPanel, VT } from "@modules/aichats/VerifyPanel";
+import { ScheduledTasks } from "@modules/aichats/ScheduledTasks";
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -251,6 +252,25 @@ export const AnswerActions: m.ClosureComponent<AnswerActions> = () => {
                                 <span>{VT.verify}</span>
                             </button>
                         )}
+                        {/* the question again on its own (daily, weekly, monthly or when a number crosses a line), sent to CollabIQ */}
+                        <button
+                            type="button"
+                            data-labelled
+                            data-schedule
+                            title={$L.l14088}
+                            onclick={() =>
+                                $U.dialog.open(ScheduledTasks, {
+                                    draft: { question: attrs.question, productId: Number(attrs.context.productId), productName: attrs.context.productName },
+                                })
+                            }
+                        >
+                            <i class="vp:i-[hugeicons--calendar-02]" />
+                            <span>{$L.l14086}</span>
+                        </button>
+                        <button type="button" data-labelled data-scheduled-tasks title={$L.l14087} onclick={() => $U.dialog.open(ScheduledTasks, {})}>
+                            <i class="vp:i-[hugeicons--task-01]" />
+                            <span>{$L.l14087}</span>
+                        </button>
                         {canManage() && rating == "up" && (
                             <button type="button" data-benchmark disabled={benchmarked} onclick={() => addToBenchmark(attrs)}>
                                 <i class="vp:i-[hugeicons--target-02]" />

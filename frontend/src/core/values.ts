@@ -171,11 +171,13 @@ export const $V = {
             access: "/access",
             approvals: "/approvals",
             approvalsitem: "/approvals/:id",
+            notifications: "/notifications",
             accesssection: "/access/:section",
             accessitem: "/access/:section/:id",
             workflows: "/workflows",
             collab: "/collab",
             collabapp: "/collab/:app",
+            collabitem: "/collab/:app/:id",
             work: "/workiq/work",
             workmy: "/workiq/work/my",
             workinbox: "/workiq/work/inbox",
@@ -404,6 +406,12 @@ export const $V = {
                 verifiedItem: "/pulseiq/verified/:key",
                 verifiedPreview: "/pulseiq/verified/preview",
                 verifiedRecheck: "/pulseiq/verified/:key/recheck",
+                scheduledTasks: "/pulseiq/scheduled-tasks",
+                scheduledTask: "/pulseiq/scheduled-tasks/:key",
+                scheduledTaskRun: "/pulseiq/scheduled-tasks/:key/run",
+                scheduledTaskPause: "/pulseiq/scheduled-tasks/:key/pause",
+                scheduledTaskResume: "/pulseiq/scheduled-tasks/:key/resume",
+                scheduledTaskRuns: "/pulseiq/scheduled-tasks/:key/runs",
                 insights: "/pulseiq/insights",
             },
             enums: {
@@ -446,6 +454,7 @@ export const $V = {
             system: {
                 info: "/proto/data/system.info.json",
                 privacy: "/proto/data/system.privacy.json",
+                certifiedSources: "/proto/data/system.certified-sources.json",
             },
             connections: {
                 collection: "/proto/data/connections.collection.json",
@@ -620,6 +629,12 @@ export const $V = {
                 verifiedItem: "/pulseiq/verified/:key",
                 verifiedPreview: "/pulseiq/verified/preview",
                 verifiedRecheck: "/pulseiq/verified/:key/recheck",
+                scheduledTasks: "/pulseiq/scheduled-tasks",
+                scheduledTask: "/pulseiq/scheduled-tasks/:key",
+                scheduledTaskRun: "/pulseiq/scheduled-tasks/:key/run",
+                scheduledTaskPause: "/pulseiq/scheduled-tasks/:key/pause",
+                scheduledTaskResume: "/pulseiq/scheduled-tasks/:key/resume",
+                scheduledTaskRuns: "/pulseiq/scheduled-tasks/:key/runs",
                 insights: "/pulseiq/insights",
             },
             enums: {
@@ -669,6 +684,7 @@ export const $V = {
             system: {
                 info: "/system/info",
                 privacy: "/proto/data/system.privacy.json",
+                certifiedSources: "/system/certified-sources",
             },
             connections: {
                 collection: "/connections",
@@ -863,6 +879,12 @@ export const $V = {
                 verifiedItem: "/pulseiq/verified/:key",
                 verifiedPreview: "/pulseiq/verified/preview",
                 verifiedRecheck: "/pulseiq/verified/:key/recheck",
+                scheduledTasks: "/pulseiq/scheduled-tasks",
+                scheduledTask: "/pulseiq/scheduled-tasks/:key",
+                scheduledTaskRun: "/pulseiq/scheduled-tasks/:key/run",
+                scheduledTaskPause: "/pulseiq/scheduled-tasks/:key/pause",
+                scheduledTaskResume: "/pulseiq/scheduled-tasks/:key/resume",
+                scheduledTaskRuns: "/pulseiq/scheduled-tasks/:key/runs",
                 insights: "/pulseiq/insights",
             },
             enums: {
@@ -905,6 +927,7 @@ export const $V = {
             system: {
                 info: "/system/info",
                 privacy: "/system/privacy",
+                certifiedSources: "/system/certified-sources",
             },
             connections: {
                 collection: "/connections",

@@ -318,6 +318,81 @@ export const $U = {
             if (kind == "exact") return exact(n, decimals);
             return (decimals === null ? $U.number.humanized(n) : $U.number.humanized(n, decimals)) as string | number;
         },
+        /**
+         * One number look for KPI cards (answers, AutoChart, dashboards) and chart axes/tooltips:
+         * under 10,000 separators and at most 2 decimals; from 10,000 compact (12.4K, 1.2M, 3B, 2T);
+         * percent 1 decimal under 100; currency "$1.2M"; true minus; missing is "—".
+         * The user's own choice in the widget editor keeps winning: the "Number" format ("exact", written out in
+         * full) and a decimals override ("format|2").
+         */
+        kpi: (value?: string | number | null, format?: string | null): string => {
+            const missing = "—";
+            if (value === null || value === undefined || String(value).trim() === "") return missing;
+            const raw = typeof value == "string" ? value.replace(/,/g, "").trim() : value,
+                n = Number(raw);
+            if (!isFinite(n)) return typeof value == "string" && isNaN(n) ? value : missing;
+            const [kind, dec] = String(format ?? "").split("|"),
+                minus = (s: string) => s.replace(/^-/, "−");
+            if (kind == "exact" || (dec !== undefined && dec !== "")) return minus(String($U.number.formatted(n, format)));
+            const compact = (abs: number) => {
+                    if (abs < 10000)
+                        return abs.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+                    const units = ["", "K", "M", "B", "T"];
+                    let v = abs,
+                        i = 0;
+                    while (v >= 1000 && i < units.length - 1) {
+                        v /= 1000;
+                        i++;
+                    }
+                    // 999,950 rounds up to "1000K": carry it into the next unit
+                    if (parseFloat(v.toFixed(1)) >= 1000 && i < units.length - 1) {
+                        v /= 1000;
+                        i++;
+                    }
+                    return `${parseFloat(v.toFixed(1))}${units[i]}`;
+                },
+                sign = n < 0 ? "−" : "";
+            if (kind == "percent" || kind == "percent100") {
+                const p = Math.abs(kind == "percent" ? n * 100 : n);
+                return `${sign}${p < 100 ? p.toFixed(1) : Math.round(p).toLocaleString()}%`;
+            }
+            if (kind == "currency") return `${sign}$${compact(Math.abs(n))}`;
+            return `${sign}${compact(Math.abs(n))}`;
+        },
+        /** The one sentence a screen reader reads for a KPI card: "Net revenue 1.2M, up, note". */
+        /** Change against the previous window: direction, tone and magnitude; null when there is nothing to compare. */
+        kpiChange: (compare: any, format?: string | null) => {
+            const cur = Number(compare?.current),
+                prev = Number(compare?.previous);
+            if (!compare || isNaN(cur) || isNaN(prev)) return null;
+            // nothing in either window (a measure the dates do not reach): no comparison rather than "0.0%"
+            if (cur == 0 && prev == 0) return null;
+            const diff = cur - prev,
+                isPct = format == "percent" || format == "percent100",
+                points = Math.abs(format == "percent" ? diff * 100 : diff),
+                relative = prev ? diff / Math.abs(prev) : 0,
+                flat = isPct ? points < 0.05 : Math.abs(relative) < 0.005,
+                good = compare.betterWhen == "lower" ? diff < 0 : diff > 0;
+            return {
+                direction: (flat ? "" : diff > 0 ? "up" : "down") as "" | "up" | "down",
+                tone: (flat ? "flat" : good ? "good" : "bad") as "flat" | "good" | "bad",
+                text: flat
+                    ? `0.0${isPct ? " pts" : "%"}`
+                    : isPct
+                      ? `${points.toFixed(1)} pts`
+                      : prev
+                        ? `${Math.abs(relative * 100).toFixed(1)}%`
+                        : `${$U.number.formatted(Math.abs(diff), format)}`,
+            };
+        },
+        kpiSentence: (name: string, value: string, direction?: string, note?: string) =>
+            [
+                `${name} ${value}`,
+                direction == "up" ? $L.l6786.toLowerCase() : direction == "down" ? $L.l6787.toLowerCase() : "",
+                note,
+            ]
+                .filter(Boolean)
+                .join(", "),
         mapToRange: (x: number, originalMin: number, originalMax: number, newMin = 8, newMax = 64) => {
             if (originalMax === originalMin) return newMin; // avoid divide-by-zero
             const ratio = (x - originalMin) / (originalMax - originalMin);
@@ -565,7 +640,7 @@ export const $U = {
          * long names shortened.
          */
         /**
-         * Chart text, readable in both modes (Databricks-like sizes): axis 12px, legend 12.5px, value labels 11px.
+         * Chart text, readable in both modes (Databricks-like sizes): axis 12px, legend 12px, value labels 11px.
          * Light ink on white clears 4.5:1; dark ink on the dark card surface clears 7:1.
          */
         ink: () => {
@@ -575,7 +650,7 @@ export const $U = {
                 axis: dark ? "#c2c8d1" : "#465062",
                 legend: dark ? "#e4e8ee" : "#262d3a",
                 label: dark ? "#d7dce4" : "#343c4b",
-                size: { axis: 12, legend: 12.5, label: 11 },
+                size: { axis: 12, legend: 12, label: 11 },
             };
         },
         /**
@@ -620,7 +695,7 @@ export const $U = {
                             `<span style="width:8px;height:8px;border-radius:50%;flex:none;background:${r.color}"></span>` +
                             `<span style="flex:1;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">${esc($U.chart.readable(r.name))}</span>` +
                             `<b style="color:${strong};margin-left:16px">${
-                                r.raw == null || r.raw === "" ? "–" : esc($U.number.formatted(r.value, r.format))
+                                r.raw == null || r.raw === "" ? "–" : esc($U.number.kpi(r.value, r.format))
                             }</b></div>`,
                     )
                     .join("") +
@@ -756,7 +831,7 @@ export const $U = {
                         dataset,
                         backgroundColor: "transparent",
                         tooltip: {
-                            valueFormatter: (value: number) => $U.number.humanized(value),
+                            valueFormatter: (value: number) => $U.number.kpi(value),
                             textStyle: { fontSize: 12.5 },
                             className: `vp-chart-tooltip-${type}`,
                             trigger: "item",
@@ -841,7 +916,7 @@ export const $U = {
                                 },
                                 axisLabel: {
                                     ...(axisOptions as any).axisLabel,
-                                    formatter: (v: any) => $U.number.formatted(v, format),
+                                    formatter: (v: any) => $U.number.kpi(v, format),
                                 },
                             });
                         return {
@@ -852,7 +927,7 @@ export const $U = {
                                 ...commonOptions.tooltip,
                                 trigger: "item",
                                 formatter: (p: any) =>
-                                    `<b>${$U.chart.readable(p.value[2])}</b><br/>${title(xd.d)}: ${$U.number.formatted(p.value[0], xf)}<br/>${title(yd.d)}: ${$U.number.formatted(p.value[1], yf)}`,
+                                    `<b>${$U.chart.readable(p.value[2])}</b><br/>${title(xd.d)}: ${$U.number.kpi(p.value[0], xf)}<br/>${title(yd.d)}: ${$U.number.kpi(p.value[1], yf)}`,
                             },
                             grid: {
                                 left: 12,
@@ -926,7 +1001,7 @@ export const $U = {
                                     splitLine: right ? { show: false } : (axisOptions as any).splitLine,
                                     axisLabel: {
                                         ...(axisOptions as any).axisLabel,
-                                        formatter: (value: any) => $U.number.formatted(value, format),
+                                        formatter: (value: any) => $U.number.kpi(value, format),
                                     },
                                 }),
                                 formats = [...new Set(dims.map(fmt))] as Array<string>;
@@ -1132,7 +1207,7 @@ export const $U = {
                                               }
                                             : {}),
                                         tooltip: {
-                                            valueFormatter: (value: number) => $U.number.formatted(value, format),
+                                            valueFormatter: (value: number) => $U.number.kpi(value, format),
                                         },
                                         type: kind,
                                         barGap: "18%",

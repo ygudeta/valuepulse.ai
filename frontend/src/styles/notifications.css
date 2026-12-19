@@ -1,0 +1,30 @@
+/** Notification centre: the panel under the top bar. It hangs from the bar itself (the bar is its positioned parent), so on a narrow screen it is a full-width sheet. */
+.NotificationPanel {
+    @apply vp:absolute vp:top-full vp:right-3 vp:z-30 vp:grid vp:w-[26rem] vp:max-w-full vp:content-start vp:overflow-y-auto vp:rounded-box vp:border vp:border-base-content/12 vp:bg-base-100 vp:text-base-content vp:shadow-lg;
+    max-height: calc(100dvh - 3.5rem);
+    & [data-notification-heading]:focus-visible {
+        @apply vp:outline-2 vp:outline-primary;
+    }
+}
+.NotificationList {
+    @apply vp:m-0 vp:list-none vp:p-0;
+    & > li:last-child {
+        @apply vp:border-b-0;
+    }
+    & > li[data-unread="true"] {
+        @apply vp:bg-primary/5;
+    }
+}
+/* Phones: the whole width, no sideways scroll */
+@media (max-width: 30rem) {
+    .NotificationPanel {
+        @apply vp:right-0 vp:left-0 vp:w-full vp:rounded-none vp:border-x-0;
+    }
+    .NotificationsPage [data-notification-filters] {
+        @apply vp:w-full;
+    }
+}
+.NotificationsPage ul,
+.NotificationPanel ul {
+    overflow-wrap: anywhere;
+}

@@ -255,6 +255,29 @@
     }
 }
 
+/** Access management → Secrets */
+[data-vault] {
+    td small,
+    [data-person] small {
+        @apply vp:block vp:opacity-70;
+    }
+    [data-flags] span {
+        @apply vp:mr-1 vp:inline-block vp:rounded-full vp:bg-base-200 vp:px-2 vp:py-0.5 vp:text-xs;
+    }
+    [data-vault-form] {
+        @apply vp:grid vp:max-w-2xl vp:gap-3 vp:rounded-box vp:border vp:border-base-300 vp:p-4;
+        label {
+            @apply vp:grid vp:gap-1 vp:text-sm;
+        }
+        footer {
+            @apply vp:flex vp:justify-end vp:gap-2;
+        }
+    }
+    [data-am-table] {
+        @apply vp:block vp:overflow-x-auto;
+    }
+}
+
 /** Access management → Integrations */
 [data-integrations] {
     td small {

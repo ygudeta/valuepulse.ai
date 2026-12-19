@@ -70,6 +70,8 @@ export interface DataGrid {
      * for results larger than what was loaded into the browser.
      */
     remote?: (transform: string, limit: number) => Promise<Array<Row>>;
+    /** the source's own SQL for one of the grid's statements (translated and read-only checked, not run) */
+    sourceSql?: (transform: string) => Promise<string>;
     /** the grid's steps saved with the query, applied once its rows are in */
     steps?: GridSteps | null;
     /** told the grid's steps each time they change (Explorer saves them with the query) */
@@ -96,6 +98,8 @@ export interface DataGrid {
      * sort; at most a sheet's 1,048,575 rows) as an Arrow IPC stream, to become an Excel workbook.
      */
     onSaveWorkbook?: (rows: () => Promise<Uint8Array>, summary: string) => void;
+    /** Open as linked sheet: a WorkIQ spreadsheet whose range holds this query's rows and refreshes */
+    onLinkSheet?: () => void;
 }
 
 /** A source column as the catalog describes it (Explorer reads it from the table's definitions). */
@@ -143,6 +147,8 @@ export interface GridSteps {
     casts: Record<string, string>;
     highlights: Record<string, Highlight>;
     group: { by: Array<string>; aggs: Record<string, Agg>; collapsed: Array<string> };
+    /** the Pivot tab's layout (rows, columns, values, sort, collapsed groups); older saved queries have none */
+    pivot?: import("@elements/DataGrid/pivotModel").PivotLayout;
 }
 type LookupAgg = "value" | "sum" | "avg" | "min" | "max" | "count" | "countDistinct";
 /** a column brought in from another table, matched on a key (Sigma's Lookup / Rollup) */
@@ -3176,6 +3182,18 @@ export const DataGrid: m.ClosureComponent<DataGrid> = ({ attrs }) => {
                                 onclick={() => a.onSaveWorkbook!(exportArrow, stepsSummary())}
                             >
                                 <i class="vp:i-[solar--document-add-linear]" /> <span data-grid-label>{$L.l2523}</span>
+                            </button>
+                        )}
+                        {a.onLinkSheet && (
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-ghost vp:btn-xs"
+                                data-grid-linked
+                                title={$L.linkedOpen}
+                                disabled={a.loading}
+                                onclick={() => a.onLinkSheet!()}
+                            >
+                                <i class="vp:i-[solar--link-round-linear]" /> <span data-grid-label>{$L.linkedOpen}</span>
                             </button>
                         )}
                         <button type="button" class="vp:btn vp:btn-ghost vp:btn-xs" title="CSV" onclick={exportCsv}>

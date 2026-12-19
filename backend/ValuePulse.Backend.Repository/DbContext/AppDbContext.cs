@@ -112,6 +112,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiCommentDb> WikiComments { get; set; }
+        public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
+        public DbSet<WikiFollowDb> WikiFollows { get; set; }
+        public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
         public DbSet<AgentMemoryDb> AgentMemories { get; set; }
         public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
         public DbSet<CodeMapDb> CodeMaps { get; set; }
@@ -132,6 +136,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
         public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
         public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
+        public DbSet<CollabFollowUpDb> CollabFollowUps { get; set; }
+        public DbSet<CollabScheduledMessageDb> CollabScheduledMessages { get; set; }
+        public DbSet<CollabDraftDb> CollabDrafts { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -140,12 +147,26 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemLinkDb> WorkItemLinks { get; set; }
         public DbSet<WorkItemCommentDb> WorkItemComments { get; set; }
         public DbSet<WorkItemEventDb> WorkItemEvents { get; set; }
+        public DbSet<VaultSecretDb> VaultSecrets { get; set; }
+        public DbSet<VaultGrantDb> VaultGrants { get; set; }
+        public DbSet<VaultRequestDb> VaultRequests { get; set; }
         public DbSet<WorkItemBlockDb> WorkItemBlocks { get; set; }
         public DbSet<WorkItemEpicDb> WorkItemEpics { get; set; }
         public DbSet<WorkFollowDb> WorkFollows { get; set; }
         public DbSet<WorkNotificationDb> WorkNotifications { get; set; }
         public DbSet<WorkReactionDb> WorkReactions { get; set; }
         public DbSet<WorkChangeDb> WorkChanges { get; set; }
+        public DbSet<NotificationDb> Notifications { get; set; }
+        public DbSet<NotificationPreferenceDb> NotificationPreferences { get; set; }
+        public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
+        public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
+        public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
+
+        public DbSet<CeremonyDb> CollabCeremonies { get; set; }
+        public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
+        public DbSet<AgentLessonDb> AgentLessons { get; set; }
+        public DbSet<ExplorerSavedSetDb> ExplorerSavedSets { get; set; }
+        public DbSet<ExplorerSavedSetShareDb> ExplorerSavedSetShares { get; set; }
 
 
 
@@ -154,6 +175,22 @@ namespace ValuePulse.Backend.Repository
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<ExplorerSavedSetDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.EntityId).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<ExplorerSavedSetShareDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<ExplorerSavedSetDb>().WithMany().HasForeignKey(x => x.SavedSetId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.SavedSetId, x.UserId }).IsUnique();
+                e.HasIndex(x => x.UserId);
+            });
 
             var jsonOptions = new JsonSerializerOptions
             {
@@ -227,6 +264,9 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
             modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
             modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
+            modelBuilder.Entity<CollabFollowUpDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.UserId, x.MessageId, x.Kind }); });
+            modelBuilder.Entity<CollabScheduledMessageDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.Status, x.SendAt }); });
+            modelBuilder.Entity<CollabDraftDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); });
             modelBuilder.Entity<CollabMeetingDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -240,6 +280,18 @@ namespace ValuePulse.Backend.Repository
                             (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
                             v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
                             v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CeremonyDb>(entity =>
+            {
+                entity.Property(e => e.State)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<CeremonyState>(v, jsonOptions) ?? new CeremonyState(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<CeremonyState>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<CeremonyState>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
             modelBuilder.Entity<WorkIqFileDb>(entity =>
@@ -291,6 +343,23 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<WikiCommentDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.ParentId });
+            });
+            modelBuilder.Entity<WikiCommentReactionDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<WikiFollowDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiNotificationDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.UserId, e.ReadAt });
             });
             modelBuilder.Entity<WorkIqUserFileDb>(entity =>
             {
@@ -487,6 +556,19 @@ namespace ValuePulse.Backend.Repository
 
             modelBuilder.Entity<DataProtectionKeyDB>(entity => entity.HasKey(e => e.Id));
 
+            modelBuilder.Entity<VaultSecretDb>(entity =>
+            {
+                entity.Property(e => e.Version).IsConcurrencyToken();
+                entity.Property(e => e.RevokedAt).IsConcurrencyToken(); // a rotation must not put a value back on a revoked secret
+                entity.HasIndex(e => new { e.CompanyId, e.Name }).IsUnique();
+            });
+            modelBuilder.Entity<VaultGrantDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.SecretId, e.UserId });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId });
+            });
+            modelBuilder.Entity<VaultRequestDb>(entity => entity.HasIndex(e => new { e.SecretId, e.UserId }));
+
             modelBuilder.Entity<WorkProjectDb>(entity =>
             {
                 entity.Property(e => e.Name).HasMaxLength(120);
@@ -528,6 +610,24 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => e.ItemId).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.EpicId });
             });
+            modelBuilder.Entity<WorkItemScheduleDb>(entity =>
+            {
+                entity.Property(e => e.Repeat).HasMaxLength(16);
+                entity.Property(e => e.EffortHours).HasPrecision(7, 2);
+                entity.Property(e => e.RepeatedAsId).IsConcurrencyToken();
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ParentId });
+            });
+            modelBuilder.Entity<WorkDependencyDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.BlockerId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.BlockerId });
+            });
+            modelBuilder.Entity<WorkItemProjectDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.ItemId, e.ProjectId }).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+            });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {
                 entity.HasIndex(e => new { e.ItemId, e.UserId }).IsUnique();
@@ -544,6 +644,22 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.Property(e => e.Emoji).HasMaxLength(16);
                 entity.HasIndex(e => new { e.CommentId, e.UserId, e.Emoji }).IsUnique();
+            });
+            modelBuilder.Entity<NotificationDb>(entity =>
+            {
+                entity.Property(e => e.Type).HasMaxLength(24);
+                entity.Property(e => e.SourceKind).HasMaxLength(24);
+                entity.Property(e => e.SourceId).HasMaxLength(100);
+                entity.Property(e => e.EventKey).HasMaxLength(100);
+                entity.Property(e => e.Title).HasMaxLength(200);
+                entity.Property(e => e.Detail).HasMaxLength(300);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Id });
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Type, e.SourceKind, e.SourceId, e.EventKey }).IsUnique();
+            });
+            modelBuilder.Entity<NotificationPreferenceDb>(entity =>
+            {
+                entity.Property(e => e.Type).HasMaxLength(24);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.Type }).IsUnique();
             });
             modelBuilder.Entity<WorkChangeDb>(entity =>
             {

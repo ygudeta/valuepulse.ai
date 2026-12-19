@@ -1,13 +1,14 @@
 import m from "mithril";
-import { api, avatar, blockedNote, cardBody, moment, priorityChip, progressBar, shortDay, STATUS_ICON } from "./cards";
+import { api, avatar, blockedNote, cardBody, kindMark, moment, priorityChip, progressBar, shortDay, STATUS_ICON, waitingNote } from "./cards";
 import { WorkAnswer } from "./WorkAnswer";
 import { WorkShell } from "./WorkShell";
 import { MyWork } from "./MyWork";
 import { Inbox } from "./Inbox";
 import { changed, openShortcuts, remember } from "./global";
 import {
-    CHIPS, describeEvent, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, PRIORITIES, rankBetween, REACTIONS, STATUSES, TYPES,
-    type Comment, type Detail, type Event, type Item, type Project, type Who,
+    canConfirmShift, CHIPS, clashText, describeEvent, effortChange, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, parentChoices, PRIORITIES, rankBetween,
+    REACTIONS, REPEATS, shiftDates, shiftPayload, STATUSES, TYPES,
+    type Comment, type Detail, type Event, type Item, type Project, type ShiftLine, type Who,
 } from "./model";
 
 /** Work (/workiq/work): the work of people and AI agents as a board, list, table or calendar, with a panel per item. */
@@ -15,12 +16,16 @@ import {
 const value = (e: globalThis.Event) => (e.target as HTMLInputElement).value;
 const badge = (who?: Who | null) => (who?.kind === "agent" ? <span data-agent-badge>AI agent</span> : null);
 const person = (who?: Who | null) => (who ? [<span>{who.name}</span>, badge(who)] : <span data-muted>Unassigned</span>);
-const emptyItem = (status = "Backlog") => ({ title: "", type: "Task", status, priority: "Medium", assigneeId: "0", labels: "", dueDate: "", description: "", epicId: "0", projectId: "" });
+const emptyItem = (status = "Backlog") => ({ title: "", type: "Task", status, priority: "Medium", assigneeId: "0", labels: "", dueDate: "", description: "", epicId: "0", projectId: "", startDate: "", effortHours: "", repeat: "None" });
+const emptySubtask = () => ({ title: "", assigneeId: "0", dueDate: "" });
 const emptyLink = () => ({ kind: "PullRequest", url: "", title: "", targetId: "" });
 const splitLabels = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const PARAMS = ["project", "view", "item", "q", "group", "assignee", ...CHIPS.map(([k]) => k)];
 const VIEWS: Array<[string, string]> = [["board", "Board"], ["list", "List"], ["table", "Table"], ["calendar", "Calendar"]];
-const COLUMNS: Array<[string, string]> = [["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"], ["due", "Due"], ["updated", "Updated"]];
+const COLUMNS: Array<[string, string]> = [
+    ["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"],
+    ["start", "Start"], ["due", "Due"], ["effort", "Effort (h)"], ["updated", "Updated"],
+];
 const COLLAPSED = "vp_work_collapsed";
 const stored = (): Array<string> => {
     try {
@@ -74,6 +79,12 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         itemForm = emptyItem(),
         linkForm = emptyLink(),
         blockForm = { reason: "", unblockerId: "0" },
+        subForm = emptySubtask(),
+        blockerKey = "",
+        homeId = "0",
+        shifting: Array<ShiftLine> | null = null,
+        files: Array<{ id: string; name: string }> | null = null,
+        fileId = "",
         targets: Array<{ id: string; name: string }> = [];
 
     // ---------------------------------------------------------------- the address holds what is shown
@@ -189,6 +200,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         drafts = {};
         linkForm = emptyLink();
         blockForm = { reason: "", unblockerId: "0" };
+        (subForm = emptySubtask()), (blockerKey = ""), (homeId = "0"), (shifting = null), (files = null), (fileId = "");
         run(async () => {
             await openDetail(items.find((i) => i.key === ref)?.id ?? ref);
             // an old address holds the id: show the key, which can be shared
@@ -576,14 +588,24 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             {items.map((i) => (
                 <li key={i.id} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
                     {check(i)}
-                    <span data-key>{i.key}</span>
+                    <span data-key>
+                        {kindMark(i)}
+                        {i.key}
+                    </span>
                     {link(i)}
+                    {i.subtasks && (
+                        <span data-chip data-subtasks>
+                            {i.subtasks.done}/{i.subtasks.total}
+                            <span data-sr> subtasks done</span>
+                        </span>
+                    )}
                     <span data-chip data-status={i.status}>
                         {label(i.status)}
                     </span>
                     {priorityChip(i.priority)}
                     {avatar(i.assignee)}
                     {blockedNote(i)}
+                    {waitingNote(i)}
                 </li>
             ))}
         </ul>
@@ -596,6 +618,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         if (sort.by === "priority") return PRIORITIES.indexOf(i.priority);
         if (sort.by === "assignee") return i.assignee?.name ?? "￿";
         if (sort.by === "due") return i.dueDate ?? "￿";
+        if (sort.by === "start") return i.startDate ?? "￿";
+        if (sort.by === "effort") return i.effortHours ?? Number.MAX_VALUE;
         return i.updatedAt ?? "";
     };
     const table = () => (
@@ -624,12 +648,18 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         .map((i) => (
                             <tr key={i.id} data-row={i.key}>
                                 {canWrite && <td>{check(i)}</td>}
-                                <td>{i.key}</td>
-                                <td>{link(i)}</td>
+                                <td>
+                                    {kindMark(i)} {i.key}
+                                </td>
+                                <td>
+                                    {link(i)} {waitingNote(i)}
+                                </td>
                                 <td>{label(i.status)}</td>
                                 <td>{priorityChip(i.priority)}</td>
                                 <td>{person(i.assignee)}</td>
+                                <td>{i.startDate && shortDay(i.startDate)}</td>
                                 <td>{i.dueDate && shortDay(i.dueDate)}</td>
+                                <td>{i.effortHours ?? ""}</td>
                                 <td>{i.updatedAt && moment(i.updatedAt)}</td>
                             </tr>
                         ))}
@@ -666,7 +696,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                                         .filter((i) => i.dueDate === day)
                                         .map((i) => (
                                             <button type="button" data-due-item={i.key} data-overdue={overdue(i) ? "true" : undefined} onclick={() => openItem(i)}>
-                                                {i.key} {i.title}
+                                                {kindMark(i)} {i.key} {i.title}
                                             </button>
                                         ))}
                             </div>
@@ -784,9 +814,10 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             "New work item",
             <form
                 onsubmit={onsubmit(async () => {
-                    const { projectId: project, assigneeId, epicId, labels, ...rest } = itemForm;
+                    const { projectId: project, assigneeId, epicId, labels, effortHours, ...rest } = itemForm;
                     await api("/work-tracker/items", "POST", {
                         ...rest, projectId: Number(project), assigneeId: Number(assigneeId), epicId: Number(epicId), labels: splitLabels(labels),
+                        effortHours: effortHours === "" ? undefined : Number(effortHours),
                     });
                     await loadItems();
                     close();
@@ -800,7 +831,10 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                 {field("Assignee", select(itemForm.assigneeId, [<option value="0">Unassigned</option>, assigneeOptions()], (v) => (itemForm.assigneeId = v), { name: "assignee" }))}
                 {itemForm.type !== "Epic" && field("Epic", select(itemForm.epicId, epicOptions(itemForm.projectId), (v) => (itemForm.epicId = v), { name: "epic" }))}
                 {field("Labels (comma separated)", input(itemForm, "labels"))}
+                {itemForm.type !== "Milestone" && field("Start date", input(itemForm, "startDate", { type: "date" }))}
                 {field("Due date", input(itemForm, "dueDate", { type: "date" }))}
+                {itemForm.type !== "Milestone" && field("Effort (hours)", input(itemForm, "effortHours", { type: "number", min: "0", max: "1000", step: "0.25" }))}
+                {field("Repeat", select(itemForm.repeat, options(REPEATS), (v) => (itemForm.repeat = v), { name: "repeat" }))}
                 {field("Description", input(itemForm, "description", { rows: 4 }, "textarea.vp:textarea.vp:textarea-sm"))}
                 {send("Create work item")}
             </form>,
@@ -810,7 +844,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         <section data-links aria-label="Evidence and links">
             <h3>Evidence and links</h3>
             <ul>
-                {d.links.map((l) => {
+                {d.links.filter((l) => l.kind !== "Attachment").map((l) => {
                     const href = linkHref(l.kind === "Cover" ? { ...l, kind: "WorkDocument" } : l);
                     return (
                         <li key={l.id} data-item-link={l.kind}>
@@ -867,6 +901,234 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             )}
         </section>
     );
+
+    // ---------------------------------------------------------------- structure: subtasks, dependencies, projects, files
+    const openRow = (x: Item, extra?: m.Children) => (
+        <li key={x.id} data-related={x.key}>
+            <button type="button" onclick={() => openItem(x)} aria-label={`Open ${x.key} ${x.title}`}>
+                {kindMark(x)} {x.key} {x.title}
+            </button>
+            <span data-chip data-status={x.status}>
+                {label(x.status)}
+            </span>
+            {avatar(x.assignee)}
+            {x.dueDate && <small>due {shortDay(x.dueDate)}</small>}
+            {extra}
+        </li>
+    );
+
+    const subtasksSection = (d: Detail) => {
+        const i = d.item;
+        return (
+            <section data-subtasks aria-label="Subtasks">
+                <h3>Subtasks</h3>
+                {i.parent && (
+                    <p data-meta>
+                        Subtask of <button type="button" onclick={() => go({ item: i.parent!.key })}>{i.parent.key} {i.parent.title}</button>
+                    </p>
+                )}
+                {i.subtasks ? <p data-subtask-count>{i.subtasks.done}/{i.subtasks.total} done</p> : <p data-muted>No subtasks.</p>}
+                <ul>{(d.subtasks ?? []).map((x) => openRow(x))}</ul>
+                {d.canEdit && (
+                    <form
+                        data-add-subtask
+                        onsubmit={onsubmit(async () => {
+                            await api("/work-tracker/items", "POST", {
+                                projectId: Number(i.projectId), parentId: Number(i.id), title: subForm.title,
+                                assigneeId: Number(subForm.assigneeId), dueDate: subForm.dueDate,
+                            });
+                            subForm = emptySubtask();
+                            await reload(i.id);
+                        })}
+                    >
+                        {field("Subtask title", input(subForm, "title", { required: true, maxlength: 200 }))}
+                        {field("Assignee", select(subForm.assigneeId, [<option value="0">Unassigned</option>, assigneeOptions()], (v) => (subForm.assigneeId = v), { name: "subtask-assignee" }))}
+                        {field("Due date", input(subForm, "dueDate", { type: "date" }))}
+                        {send("Add subtask")}
+                    </form>
+                )}
+            </section>
+        );
+    };
+
+    const previewShift = (i: Item) =>
+        run(async () => {
+            shifting = (await api<{ items: Array<ShiftLine> }>(`/work-tracker/items/${i.id}/shift`)).items;
+            if (!shifting.length) status = "Nothing needs to move.";
+        });
+    const confirmShift = (i: Item) =>
+        run(async () => {
+            const r = await api<{ moved: number; undoBatch?: string }>(`/work-tracker/items/${i.id}/shift`, "POST", shiftPayload(shifting!));
+            shifting = null;
+            remember([r.undoBatch], `${r.moved} items moved`);
+            status = `${r.moved} items moved`;
+            await reload(i.id);
+            changed("page");
+        });
+
+    const shiftSection = (d: Detail) =>
+        shifting && shifting.length > 0 ? (
+            <div data-shift role="group" aria-label="Shift the items that wait on this one">
+                <p>These items will move so that each starts when {d.item.key} is due:</p>
+                <ul>
+                    {shifting.map((l) => (
+                        <li key={l.id}>
+                            <b>{l.key}</b> {l.title} <small>({l.owner?.name ?? "Unassigned"})</small>
+                            <span data-dates>{shiftDates(l, shortDay)}</span>
+                            {!l.canChange && <small data-refused> You can't change this item, so nothing can move.</small>}
+                        </li>
+                    ))}
+                </ul>
+                {button("Confirm", () => confirmShift(d.item), { class: "vp:btn-primary", disabled: !canConfirmShift(shifting), "data-shift-confirm": true })}
+                {button("Cancel", () => (shifting = null), { "data-shift-cancel": true })}
+            </div>
+        ) : null;
+
+    const dependenciesSection = (d: Detail) => {
+        const i = d.item;
+        const remove = (x: Item) =>
+            button(
+                "Remove",
+                () =>
+                    run(async () => {
+                        await api(`/work-tracker/items/${i.id}/blockers/${x.id}`, "DELETE");
+                        await reload(i.id);
+                    }),
+                { "aria-label": `Remove dependency on ${x.key}` },
+            );
+        return (
+            <section data-dependencies aria-label="Dependencies">
+                <h3>Dependencies</h3>
+                {waitingNote(i)}
+                {(d.clashes ?? []).map((c) => (
+                    <p data-clash role="alert">
+                        <i class="vp:i-[solar--danger-triangle-linear]" aria-hidden="true" />
+                        <b>Date clash</b> {clashText(c, shortDay)}
+                    </p>
+                ))}
+                <h4>Blocked by</h4>
+                {d.blockedBy?.length ? (
+                    <ul data-blocked-by>
+                        {d.blockedBy.map((x) => openRow(x, d.canEdit && remove(x)))}
+                    </ul>
+                ) : (
+                    <p data-muted>Waits on nothing.</p>
+                )}
+                <h4>Blocking</h4>
+                {d.blocking?.length ? <ul data-blocking>{d.blocking.map((x) => openRow(x))}</ul> : <p data-muted>Blocks nothing.</p>}
+                {d.canEdit && d.blocking?.length ? button("Shift them too", () => previewShift(i), { "data-shift-open": true }) : null}
+                {shiftSection(d)}
+                {d.canEdit && (
+                    <form
+                        data-add-blocker
+                        onsubmit={onsubmit(async () => {
+                            await api(`/work-tracker/items/${i.id}/blockers`, "POST", { blocker: blockerKey });
+                            blockerKey = "";
+                            await reload(i.id);
+                            changed("page");
+                        })}
+                    >
+                        {field("Blocked by (item key, for example AIF-3)", <input class="vp:input vp:input-sm" name="blocker" required maxlength="20" value={blockerKey} oninput={(e: globalThis.Event) => (blockerKey = value(e))} />)}
+                        {send("Add blocker")}
+                    </form>
+                )}
+            </section>
+        );
+    };
+
+    const projectsSection = (d: Detail) => {
+        const i = d.item,
+            here = new Set([i.projectId, ...(i.otherProjects ?? []).map((p) => p.id)]);
+        return (
+            <section data-projects aria-label="Projects">
+                <h3>Projects</h3>
+                <p data-meta>Home: {i.projectName}</p>
+                <ul>
+                    {(i.otherProjects ?? []).map((p) => (
+                        <li key={p.id} data-also-in={p.key}>
+                            Also in {p.name}
+                            {d.canEdit &&
+                                button(
+                                    "Remove",
+                                    () =>
+                                        run(async () => {
+                                            await api(`/work-tracker/items/${i.id}/projects/${p.id}`, "DELETE");
+                                            await reload(i.id);
+                                        }),
+                                    { "aria-label": `Remove from ${p.name}` },
+                                )}
+                        </li>
+                    ))}
+                </ul>
+                {d.canEdit && (
+                    <form
+                        data-add-project
+                        onsubmit={onsubmit(async () => {
+                            await api(`/work-tracker/items/${i.id}/projects/${homeId}`, "PUT");
+                            homeId = "0";
+                            await reload(i.id);
+                        })}
+                    >
+                        {field("Add to project", select(homeId, [<option value="0">Choose…</option>, projects.filter((p) => !here.has(p.id) && !p.archived).map((p) => <option value={p.id}>{p.name}</option>)], (v) => (homeId = v), { name: "extra-project", required: true }))}
+                        {send("Add to project")}
+                    </form>
+                )}
+            </section>
+        );
+    };
+
+    const attachmentsSection = (d: Detail) => {
+        const i = d.item;
+        return (
+            <section data-attachments aria-label="Attached files">
+                <h3>Attached files</h3>
+                <ul>
+                    {d.links
+                        .filter((l) => l.kind === "Attachment")
+                        .map((l) => {
+                            const href = linkHref(l);
+                            return (
+                                <li key={l.id} data-attachment>
+                                    {href ? m(m.route.Link, { href }, l.title) : <span data-muted>{l.title}</span>}
+                                    {d.canEdit &&
+                                        button(
+                                            "Remove",
+                                            () =>
+                                                run(async () => {
+                                                    await api(`/work-tracker/items/${i.id}/links/${l.id}`, "DELETE");
+                                                    await reload(i.id);
+                                                }),
+                                            { "aria-label": `Remove file ${l.title}` },
+                                        )}
+                                </li>
+                            );
+                        })}
+                </ul>
+                {d.canEdit &&
+                    (files === null ? (
+                        button("Attach file", () =>
+                            run(async () => {
+                                files = (await api<{ items: Array<{ id: string; name: string; kind: string }> }>("/workiq/files?view=recent")).items.filter((f) => f.kind !== "folder");
+                            }),
+                        )
+                    ) : (
+                        <form
+                            data-attach
+                            onsubmit={onsubmit(async () => {
+                                await api(`/work-tracker/items/${i.id}/links`, "POST", { kind: "Attachment", targetId: fileId });
+                                files = null;
+                                fileId = "";
+                                await reload(i.id);
+                            })}
+                        >
+                            {field("WorkIQ file", select(fileId, [<option value="">Choose…</option>, files.map((f) => <option value={f.id}>{f.name}</option>)], (v) => (fileId = v), { name: "file", required: true }))}
+                            {send("Attach")}
+                            {button("Cancel", () => ((files = null), (fileId = "")))}
+                        </form>
+                    ))}
+            </section>
+        );
+    };
 
     const shortWho = (name: string) => name.replace(/\s*\(ai agent\)$/i, "");
     const mentions = () => {
@@ -942,6 +1204,11 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             <section data-decision aria-label="Approval">
                 <h3>Approval</h3>
                 <p>{i.decision ? <span data-chip>{i.decision}</span> : <span data-muted>Waiting for {i.assignee?.name ?? "someone to be assigned"}.</span>}</p>
+                {d.decided && (
+                    <p data-decided data-meta>
+                        Decided by {person(d.decided.by)} <small>{moment(d.decided.at)}</small>
+                    </p>
+                )}
                 {d.canDecide && (
                     <span data-decisions>
                         {button("Approve", () => decide("approve"), { class: "vp:btn-primary" })}
@@ -1092,7 +1359,18 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                             )}
                             {i.type !== "Epic" &&
                                 field("Epic", m("select.vp:select.vp:select-sm", { ...edit("epic", i.epic?.id ?? "0", (v) => patch(i, { epicId: Number(v) })), disabled: off }, epicOptions(i.projectId, i.id)))}
-                            {field("Due date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("due", i.dueDate ?? "", (v) => patch(i, { dueDate: v }), true)} />)}
+                            {i.type !== "Milestone" && field("Start date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("start", i.startDate ?? "", (v) => patch(i, { startDate: v }), true)} />)}
+                            {field(i.type === "Milestone" ? "Date" : "Due date", <input class="vp:input vp:input-sm" type="date" disabled={off} {...edit("due", i.dueDate ?? "", (v) => patch(i, { dueDate: v }), true)} />)}
+                            {i.type !== "Milestone" &&
+                                field("Effort (hours)", <input class="vp:input vp:input-sm" type="number" min="0" max="1000" step="0.25" disabled={off} {...edit("effort", i.effortHours == null ? "" : String(i.effortHours), (v) => patch(i, effortChange(v)), true)} />)}
+                            {field("Repeat", m("select.vp:select.vp:select-sm", { ...edit("repeat", i.repeat ?? "None", (v) => patch(i, { repeat: v })), disabled: off }, options(REPEATS)))}
+                            {field(
+                                "Parent",
+                                m("select.vp:select.vp:select-sm", { ...edit("parent", i.parent?.id ?? "0", (v) => patch(i, { parentId: Number(v) })), disabled: off }, [
+                                    <option value="0">No parent</option>,
+                                    parentChoices(items, i).map((x) => <option value={x.id}>{x.key} {x.title}</option>),
+                                ]),
+                            )}
                             {field("Labels", <input class="vp:input vp:input-sm" disabled={off} {...edit("labels", i.labels.join(", "), (v) => patch(i, { labels: splitLabels(v) }), true)} />)}
                         </div>
                         <p data-meta>
@@ -1102,7 +1380,11 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         {i.progress && progressBar(i.progress)}
                         {decisionSection(d)}
                         {field("Description", <textarea class="vp:textarea vp:textarea-sm" rows="3" disabled={off} {...edit("description", i.description ?? "", (v) => patch(i, { description: v }), true)} />)}
+                        {subtasksSection(d)}
+                        {dependenciesSection(d)}
                         {blockSection(d)}
+                        {projectsSection(d)}
+                        {attachmentsSection(d)}
                         {linksSection(d)}
                         {commentsSection(d)}
                     </div>

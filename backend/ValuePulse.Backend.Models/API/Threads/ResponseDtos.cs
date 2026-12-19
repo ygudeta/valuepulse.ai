@@ -367,6 +367,11 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
             [JsonPropertyName("trend")]
             public string? Trend { get; set; } // "up" | "down"
 
+            /// <summary>Recent movement, as on the dashboard KPI: { current, previous, days, betterWhen, asOf, format }.</summary>
+            [JsonPropertyName("compare")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public object? Compare { get; set; }
+
             [JsonPropertyName("sign")]
             public string? Sign { get; set; } // "positive" | "negative"
 
@@ -541,6 +546,23 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("provenance")] public AnswerProvenanceDto? Provenance { get; set; }
         /// <summary>Trace stages, each {title, stage}; stage carries the PulseBI trace fields (stage, summary, ...).</summary>
         [JsonPropertyName("stages")] public List<AnswerStage> Stages { get; set; } = new();
+        /// <summary>Set only when "Certified sources only" was on for this answer (null otherwise: nothing changes in Reasoning).</summary>
+        [JsonPropertyName("certified")] public CertifiedSourcesInfo? Certified { get; set; }
+    }
+
+    /// <summary>What "Certified sources only" did for one answer: that it was on, and which certified items were used.</summary>
+    public class CertifiedSourcesInfo
+    {
+        [JsonPropertyName("on")] public bool On { get; set; } = true;
+        [JsonPropertyName("line")] public string Line { get; set; } = "Certified sources only: on";
+        /// <summary>The answer was declined: nothing was used.</summary>
+        [JsonPropertyName("refused")] public bool Refused { get; set; }
+        [JsonPropertyName("reason")] public string? Reason { get; set; }
+        [JsonPropertyName("products")] public List<string> Products { get; set; } = new();
+        [JsonPropertyName("glossaryTerms")] public List<string> GlossaryTerms { get; set; } = new();
+        [JsonPropertyName("metrics")] public List<string> Metrics { get; set; } = new();
+        /// <summary>Uncertified products that may hold the answer, named and labelled "not certified, not used".</summary>
+        [JsonPropertyName("notUsed")] public List<string> NotUsed { get; set; } = new();
     }
 
     /// <summary>
@@ -668,6 +690,9 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("columns")] public List<string> Columns { get; set; } = new();
         [JsonPropertyName("measures")] public List<string> Measures { get; set; } = new();
         [JsonPropertyName("dimensions")] public List<string> Dimensions { get; set; } = new();
+        /// <summary>A KPI's last-30-days comparison computed with the answer ({ current, previous, days, betterWhen, asOf });
+        /// the pinned widget keeps it, as a dashboard built by the AI keeps the one computed when it was built.</summary>
+        [JsonPropertyName("compare")] public System.Text.Json.JsonElement? Compare { get; set; }
     }
 
 

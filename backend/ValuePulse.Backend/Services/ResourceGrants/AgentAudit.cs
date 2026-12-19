@@ -222,9 +222,14 @@ public sealed class AgentActionScope
         // a queued request's trail is found by "event N": keep that reference, never what follows it
         if (action.StartsWith("agent.") && Regex.Match(detail, "^event [0-9]+(?=:|$)") is { Success: true } request)
             return request.Value;
-        var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":\"(?:[^\"\\\\]|\\\\.)*\"");
+        const string text = "\"(?:[^\"\\\\]|\\\\.)*\"";
+        // a ceremony step also keeps who (or which schedule) started it: a name, never content
+        var kept = action.StartsWith("ceremony.") ? "(?:,\"" + StartedByKey + "\":" + text + ")?" : "";
+        var name = Regex.Match(detail, "^\\{\"" + AuditChangesFilter.NameKey + "\":" + text + kept);
         return name.Success ? name.Value + "}" : null;
     }
+
+    public const string StartedByKey = "startedBy";
 
     /// <summary>
     /// Which sources answered, were skipped (fixed wording) or found nothing. The thread's title and the router's

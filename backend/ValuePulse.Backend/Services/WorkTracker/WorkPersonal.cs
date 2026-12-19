@@ -79,8 +79,27 @@ public sealed partial class WorkTrackerService
     // ------------------------------------------------------------------ inbox
 
     /// <summary>Adds an entry per recipient (never the actor). The caller saves, with the change itself.</summary>
+    private readonly Notifications.NotificationEmitter? _centre;
+    private readonly List<Notifications.NotifyEvent> _centreQueue = new();
+
+    /// <summary>Hands the assignments and mentions of this change to the notification centre, once the change is saved.</summary>
+    private async Task FlushCentreAsync()
+    {
+        var queue = _centreQueue.ToList();
+        _centreQueue.Clear();
+        if (_centre != null) foreach (var e in queue) await _centre.EmitAsync(e);
+    }
+
     private async Task NotifyAsync(WorkActor a, WorkItemDb item, string kind, string text, IEnumerable<long> recipients, CancellationToken ct)
     {
+        if (kind is "assigned" or "mention" && _centre != null)
+        {
+            // a person is named as the actor; an agent is named as itself. The title is the item's, read again when shown.
+            var key = kind == "assigned" ? $"assigned:{item.UpdatedAt.Ticks}" : $"mention:{DateTime.UtcNow.Ticks}";
+            var who = await _db.Users.AsNoTracking().Where(u => u.Id == a.UserId).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "Someone";
+            _centreQueue.Add(new Notifications.NotifyEvent(a.CompanyId, kind, "work_item", item.Id.ToString(), key, a.UserId,
+                kind == "assigned" ? $"{who} assigned you a work item" : $"{who} mentioned you in a work item", Cut(item.Title, 200), recipients.ToList()));
+        }
         foreach (var user in recipients.Distinct().Where(u => u != a.UserId))
         {
             _db.WorkNotifications.Add(new WorkNotificationDb { CompanyId = a.CompanyId, UserId = user, ItemId = item.Id, ActorId = a.UserId, Kind = kind, Text = Cut(text, 300) });
@@ -271,10 +290,12 @@ public sealed partial class WorkTrackerService
         Event(a, "decision", item.Id, item.ProjectId, "decision", newValue: value);
         if (item.Status != status) Event(a, "status", item.Id, item.ProjectId, "status", item.Status, status);
         var followers = (await FollowersAsync(a.CompanyId, new() { item }, ct))[item.Id];
+        var statusWas = item.Status;
         (item.Status, item.UpdatedBy, item.UpdatedAt) = (status, a.UserId, DateTime.UtcNow);
         if (status == "Done") await ClearBlockAsync(a, item, ct);
         await NotifyAsync(a, item, "decision", said, followers, ct);
         await _db.SaveChangesAsync(ct);
+        await AfterChangeAsync(a, item, statusWas, item.DueDate, null, null, ct);
         await AuditAsync(a, "workitem", item.Id, "work.item.decide", true, value, ct);
         return (await ViewsAsync(a, new() { item }, ct))[0];
     }
@@ -355,6 +376,10 @@ public sealed partial class WorkTrackerService
             case "labels": return Joined(item.Labels);
             case "assignee": return item.AssigneeId?.ToString(CultureInfo.InvariantCulture);
             case "due date": return Day(item.DueDate);
+            case "start date": return Day((await ScheduleAsync(company, item.Id, ct))?.StartDate);
+            case "effort": return Hours((await ScheduleAsync(company, item.Id, ct))?.EffortHours);
+            case "repeat": return (await ScheduleAsync(company, item.Id, ct))?.Repeat ?? "None";
+            case "parent": return (await ScheduleAsync(company, item.Id, ct))?.ParentId?.ToString(CultureInfo.InvariantCulture);
             case WorkRecorded.CostField:
                 return (await WorkRecorded.CostsAsync(_db, company, new() { item.Id }, ct)).TryGetValue(item.Id, out var cost) ? Money(cost) : null;
             case "epic":
@@ -388,6 +413,10 @@ public sealed partial class WorkTrackerService
             "labels" => input with { Labels = (old ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList() },
             "assignee" => input with { AssigneeId = Number() },
             "due date" => input with { DueDate = old ?? "" },
+            "start date" => input with { StartDate = old ?? "" },
+            "effort" => old == null ? input with { ClearEffort = true } : input with { EffortHours = decimal.Parse(old, CultureInfo.InvariantCulture) },
+            "repeat" => input with { Repeat = old ?? "None" },
+            "parent" => input with { ParentId = Number() },
             WorkRecorded.CostField => old == null ? input with { ClearCost = true } : input with { CostUsd = decimal.Parse(old, CultureInfo.InvariantCulture) },
             "epic" => input with { EpicId = Number() },
             _ => input with { Merged = (input.Merged ?? new()).Append(new MergeInput(LinkId: c.Field[MergedField.Length..], Date: old ?? "")).ToList() },

@@ -8,6 +8,8 @@ import { $V } from "@core/values";
 import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
+import { LaterPanel, MoreActions, ScheduledPanel, SendLater, follow } from "./CollabFollowUps";
+import { OrgChatCard, openProfile } from "./CollabOrg";
 import { AgentReceipts } from "@elements/AgentReceipts";
 
 const QUICK = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
@@ -422,8 +424,11 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
         query: null as null | { start: number; text: string },
         emoji: false,
         dragging: false,
+        draftApplied: false,
+        reason: null as string | null,
     };
     let area: HTMLTextAreaElement | null = null,
+        saveTimer: number | undefined,
         lastTyping = 0,
         productList: Array<Collab.Product> = [],
         attrs: ComposerAttrs;
@@ -433,6 +438,24 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
         if (!area) return;
         area.style.height = "auto";
         area.style.height = `${Math.min(area.scrollHeight, 220)}px`;
+    };
+    /** a draft kept on the server (another browser, or a scheduled message that could not be sent) fills the empty box once */
+    const applyDraft = () => {
+        if (s.draftApplied || attrs.parentId || !area || !follow.loaded) return;
+        s.draftApplied = true;
+        const d = follow.drafts.get(attrs.channelId);
+        if (!d || s.draft) return;
+        s.draft = d.body;
+        s.reason = d.reason ?? null;
+        area.value = d.body;
+        grow();
+    };
+    const keepDraft = () => {
+        if (attrs.parentId) return;
+        clearTimeout(saveTimer);
+        const body = s.draft;
+        const channel = attrs.channelId;
+        saveTimer = window.setTimeout(() => follow.saveDraft(channel, body), 500);
     };
     const findQuery = () => {
         if (!area) return null;
@@ -505,9 +528,11 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
                   ? await collabApi.postReply(attrs.channelId, body, attrs.parentId)
                   : await collabApi.post(attrs.channelId, body);
             s.draft = "";
+            s.reason = null;
             s.files = [];
             s.picked.clear();
             if (area) ((area.value = ""), grow());
+            if (!attrs.parentId) (clearTimeout(saveTimer), follow.saveDraft(attrs.channelId, ""));
             attrs.onSent(msg);
         } catch (e: any) {
             if (e?.message) $U.toast.open({ type: "error", message: e.message });
@@ -558,6 +583,7 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
     return {
         view: ({ attrs: a }) => {
             attrs = a;
+            applyDraft();
             return (
                 <footer
                     data-chat-compose
@@ -616,6 +642,11 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
                             ))}
                         </ul>
                     )}
+                    {s.reason && s.draft && (
+                        <p role="status" data-draft-reason class="vp:px-3 vp:py-1 vp:text-sm vp:text-warning">
+                            <i class="vp:i-[solar--danger-triangle-linear]" /> {s.reason}
+                        </p>
+                    )}
                     {voiceBar(`chat-${a.channelId}-${a.parentId ?? "main"}|`)}
                     <div data-format-bar>
                         {(
@@ -652,10 +683,13 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
                             oncreate={({ dom }) => {
                                 area = dom as HTMLTextAreaElement;
                                 if (a.autofocus) area.focus();
+                                applyDraft();
                             }}
                             oninput={(e: Event) => {
                                 s.draft = (e.target as HTMLTextAreaElement).value;
+                                s.draftApplied = true;
                                 grow();
+                                keepDraft();
                                 refreshSuggest();
                                 if (Date.now() - lastTyping > 2500) {
                                     lastTyping = Date.now();
@@ -716,6 +750,20 @@ const Composer: m.ClosureComponent<ComposerAttrs> = () => {
                                 </div>
                             )}
                         </div>
+                        {!a.parentId &&
+                            m(SendLater, {
+                                channelId: a.channelId,
+                                disabled: !s.draft.trim() || s.sending,
+                                getBody: () => encode(s.draft.trim()),
+                                onScheduled: () => {
+                                    s.draft = "";
+                                    s.reason = null;
+                                    s.picked.clear();
+                                    if (area) ((area.value = ""), grow());
+                                    clearTimeout(saveTimer);
+                                    follow.saveDraft(a.channelId, "");
+                                },
+                            })}
                         <button
                             type="button"
                             data-primary
@@ -945,7 +993,7 @@ export const CollabChat: m.ClosureComponent = () => {
         tab: "messages" as "messages" | "files" | "pins",
         files: null as null | Awaited<ReturnType<typeof collabApi.channelFiles>>,
         pins: null as null | Array<Collab.ChatMessage>,
-        panel: ((m.route.param("v") as string) || "chat") as "chat" | "threads" | "activity",
+        panel: ((m.route.param("v") as string) || "chat") as "chat" | "threads" | "activity" | "later" | "scheduled",
         threadList: null as null | Awaited<ReturnType<typeof collabApi.threads>>,
         activity: null as null | Awaited<ReturnType<typeof collabApi.activity>>,
         activitySeen: (() => {
@@ -1005,6 +1053,7 @@ export const CollabChat: m.ClosureComponent = () => {
         s.newBelow = 0;
         if (!keepThread) ((s.thread = null), (s.threadId = 0));
         setUrl();
+        void follow.refresh(); // drafts, saved marks and anything that came due (never holds up the conversation)
         try {
             s.convo = (await collabApi.chat(id)) as Convo;
             if (s.focus) {
@@ -1043,8 +1092,12 @@ export const CollabChat: m.ClosureComponent = () => {
         replace(await collabApi.react(msg.id, emoji));
     };
     const saveEdit = async (msg: Collab.ChatMessage) => {
-        replace(await collabApi.editMessage(msg.id, s.editText));
-        s.editing = 0;
+        try {
+            replace(await collabApi.editMessage(msg.id, s.editText));
+            s.editing = 0;
+        } catch (e: any) {
+            if (e?.message) $U.toast.open({ type: "error", message: e.message }); // the edit box stays open with the text
+        }
     };
     const remove = async (msg: Collab.ChatMessage) => {
         if (!confirm($L.l3304)) return;
@@ -1119,6 +1172,11 @@ export const CollabChat: m.ClosureComponent = () => {
                 setTimeout(() => m.redraw(), 5100);
             },
         ),
+        // a reminder came due (or a scheduled message was sent or kept as a draft): refresh the lists and say so
+        collabLive.listen("collabFollowUp", () => {
+            $U.toast.open({ type: "info", message: tx("A reminder is due. Open Later to see it.") } as any);
+            follow.refresh();
+        }),
         collabLive.listen("collabPresence", (e: { userId: number; online: boolean }) => {
             const p = s.people.find((x) => x.id == e.userId);
             if (p) p.online = e.online;
@@ -1214,11 +1272,23 @@ export const CollabChat: m.ClosureComponent = () => {
                         <i class="vp:i-[solar--users-group-two-rounded-bold]" />
                     </span>
                 ) : (
-                    <span data-avatar style={`--h:${hue(msg.author)}`} data-presence={online(msg.userId)}>
-                        {face(msg.author, msg.image)}
-                    </span>
+                    <button
+                        type="button"
+                        data-profile-trigger
+                        aria-label={msg.author}
+                        onclick={(e: Event) => openProfile(msg.userId, e.currentTarget as Element)}
+                    >
+                        <span data-avatar style={`--h:${hue(msg.author)}`} data-presence={online(msg.userId)}>
+                            {face(msg.author, msg.image)}
+                        </span>
+                    </button>
                 )}
                 <div>
+                    {follow.isSaved(msg.id) && (
+                        <small data-saved-mark>
+                            <i class="vp:i-[solar--bookmark-bold]" /> {tx("Saved for later")}
+                        </small>
+                    )}
                     {msg.pinned && (
                         <small data-pinned>
                             <i class="vp:i-[solar--pin-bold]" /> {$L.l2890}
@@ -1226,7 +1296,13 @@ export const CollabChat: m.ClosureComponent = () => {
                     )}
                     {!grouped && (
                         <div data-msg-head>
-                            <b>{msg.author}</b>
+                            <button
+                                type="button"
+                                data-profile-trigger
+                                onclick={(e: Event) => openProfile(msg.userId, e.currentTarget as Element)}
+                            >
+                                <b>{msg.author}</b>
+                            </button>
                             <time title={at.toLocaleString()}>{clock(at)}</time>
                         </div>
                     )}
@@ -1244,12 +1320,15 @@ export const CollabChat: m.ClosureComponent = () => {
                             <small>{$L.l3305}</small>
                         </div>
                     ) : (
-                        msg.body && (
+                        msg.body &&
+                        (msg.body.trim() == "/orgchart" ? (
+                            m(OrgChatCard)
+                        ) : (
                             <p>
                                 {rich(msg.body)}
                                 {msg.editedAt && <small data-edited>{$L.l3306}</small>}
                             </p>
-                        )
+                        ))
                     )}
                     {prods.length > 0 && (
                         <div data-product-cards>{prods.map(([id, name]) => ProductCard(id, name))}</div>
@@ -1308,7 +1387,7 @@ export const CollabChat: m.ClosureComponent = () => {
                     )}
                 </div>
                 {s.editing != msg.id && (
-                    <div data-msg-tools>
+                    <div data-msg-tools role="toolbar" aria-label={tx("Message tools")}>
                         <button
                             type="button"
                             title={msg.pinned ? $L.l2891 : $L.l3543}
@@ -1364,6 +1443,16 @@ export const CollabChat: m.ClosureComponent = () => {
                                 </button>
                             </>
                         )}
+                        {msg.userId != 0 &&
+                            m(MoreActions, {
+                                msg,
+                                onUnread: (r: { channelId: string; unread: number; lastReadAt: string }) => {
+                                    const c = s.channels?.find((x) => x.id == r.channelId);
+                                    if (c) c.unread = r.unread;
+                                    if (s.convo && s.convo.channel.id == r.channelId) s.convo.lastReadAt = r.lastReadAt;
+                                    m.redraw();
+                                },
+                            })}
                     </div>
                 )}
             </li>
@@ -1550,6 +1639,15 @@ export const CollabChat: m.ClosureComponent = () => {
                                     <i class="vp:i-[solar--videocamera-linear]" />
                                 )}
                                 <span>{c.name}</span>
+                                {follow.marked(c.id) && (
+                                    <i
+                                        data-draft-mark
+                                        role="img"
+                                        title={tx("Has a draft or scheduled message")}
+                                        aria-label={tx("Has a draft or scheduled message")}
+                                        class="vp:i-[solar--pen-new-square-linear] vp:text-xs"
+                                    />
+                                )}
                                 {c.mentions > 0 ? (
                                     <b data-mention-count>{c.mentions}</b>
                                 ) : c.unread > 0 ? (
@@ -1617,10 +1715,11 @@ export const CollabChat: m.ClosureComponent = () => {
             )}
         </div>
     );
-    const openPanel = async (p: "threads" | "activity") => {
+    const openPanel = async (p: "threads" | "activity" | "later" | "scheduled") => {
         s.panel = p;
         s.results = null;
         history.replaceState(null, "", `/collab/chat?v=${p}`);
+        if (p == "later" || p == "scheduled") return void m.redraw();
         if (p == "threads") s.threadList = await collabApi.threads().catch(() => []);
         else {
             s.activity = await collabApi.activity().catch(() => []);
@@ -1633,6 +1732,33 @@ export const CollabChat: m.ClosureComponent = () => {
         }
         m.redraw();
     };
+    const followView = () => (
+        <main data-chat-main>
+            <header>
+                <div>
+                    <h3>
+                        <i class={s.panel == "later" ? "vp:i-[solar--bookmark-linear]" : "vp:i-[solar--clock-circle-linear]"} />
+                        {s.panel == "later" ? tx("Later") : tx("Scheduled")}
+                    </h3>
+                    <small>
+                        {s.panel == "later"
+                            ? tx("Messages you saved and reminders you set. Only you can see this.")
+                            : tx("Messages waiting to be sent. Only you can see this.")}
+                    </small>
+                </div>
+            </header>
+            <div data-chat-tab-body>
+                {s.panel == "later"
+                    ? m(LaterPanel, {
+                          onOpen: (channelId: string, messageId: number) => {
+                              s.focus = messageId;
+                              open(channelId);
+                          },
+                      })
+                    : m(ScheduledPanel)}
+            </div>
+        </main>
+    );
     const panelView = () => (
         <main data-chat-main>
             <header>
@@ -1752,6 +1878,7 @@ export const CollabChat: m.ClosureComponent = () => {
     );
 
     const main = () => {
+        if ((s.panel == "later" || s.panel == "scheduled") && !s.results) return followView();
         if (s.panel != "chat" && !s.results) return panelView();
         if (s.results) return searchResults();
         if (!s.current)
@@ -1788,7 +1915,22 @@ export const CollabChat: m.ClosureComponent = () => {
                     <div>
                         <h3>
                             {c.channel.kind == "meeting" && <i class="vp:i-[solar--videocamera-linear]" />}
-                            {title}
+                            {c.channel.kind == "dm" && c.members.filter((x: any) => x.id != myId()).length == 1 ? (
+                                <button
+                                    type="button"
+                                    data-profile-trigger
+                                    onclick={(e: Event) =>
+                                        openProfile(
+                                            c.members.find((x: any) => x.id != myId())?.id ?? 0,
+                                            e.currentTarget as Element,
+                                        )
+                                    }
+                                >
+                                    {title}
+                                </button>
+                            ) : (
+                                title
+                            )}
                         </h3>
                         {c.channel.kind == "channel" ? (
                             <button
@@ -1798,8 +1940,12 @@ export const CollabChat: m.ClosureComponent = () => {
                                 onclick={async () => {
                                     const t = prompt($L.l3376, c.channel.topic ?? "");
                                     if (t == null) return;
-                                    await collabApi.setTopic(c.channel.id, t);
-                                    c.channel.topic = t;
+                                    try {
+                                        await collabApi.setTopic(c.channel.id, t);
+                                        c.channel.topic = t;
+                                    } catch (e: any) {
+                                        if (e?.message) $U.toast.open({ type: "error", message: e.message });
+                                    }
                                 }}
                             >
                                 {c.channel.topic || $L.l3377}
@@ -1848,14 +1994,21 @@ export const CollabChat: m.ClosureComponent = () => {
                             title={c.members.map((x: any) => `${x.name}${x.online ? " ●" : ""}`).join("\n")}
                         >
                             {c.members.slice(0, 3).map((x: any) => (
-                                <span
-                                    data-avatar
-                                    data-small
-                                    style={`--h:${hue(x.name ?? "")}`}
-                                    data-presence={!!x.online}
+                                <button
+                                    type="button"
+                                    data-profile-trigger
+                                    aria-label={x.name}
+                                    onclick={(e: Event) => openProfile(x.id, e.currentTarget as Element)}
                                 >
-                                    {face(x.name, x.image)}
-                                </span>
+                                    <span
+                                        data-avatar
+                                        data-small
+                                        style={`--h:${hue(x.name ?? "")}`}
+                                        data-presence={!!x.online}
+                                    >
+                                        {face(x.name, x.image)}
+                                    </span>
+                                </button>
                             ))}
                         </span>
                         <span
@@ -2006,6 +2159,7 @@ export const CollabChat: m.ClosureComponent = () => {
     return {
         oninit: async () => {
             loadChannels();
+            follow.refresh();
             if (s.panel != "chat") openPanel(s.panel);
             // from search: /collab/chat?with=<user id> opens (or starts) the direct message with that person
             const withId = Number(m.route.param("with") || 0);
@@ -2044,6 +2198,15 @@ export const CollabChat: m.ClosureComponent = () => {
                             {(s.channels ?? []).some((c) => c.mentions > 0) && (
                                 <b>{(s.channels ?? []).reduce((n, c) => n + c.mentions, 0)}</b>
                             )}
+                        </button>
+                        <button type="button" data-active={s.panel == "later"} onclick={() => openPanel("later")}>
+                            <i class="vp:i-[solar--bookmark-linear]" /> {tx("Later")}
+                            {follow.later.some((x) => x.status == "fired") && (
+                                <b>{follow.later.filter((x) => x.status == "fired").length}</b>
+                            )}
+                        </button>
+                        <button type="button" data-active={s.panel == "scheduled"} onclick={() => openPanel("scheduled")}>
+                            <i class="vp:i-[solar--clock-circle-linear]" /> {tx("Scheduled")}
                         </button>
                         <label data-unreads title={$L.l3563}>
                             <span>{$L.l3564}</span>

@@ -83,6 +83,39 @@ public class WorkItemEpicDb
     public long EpicId { get; set; }
 }
 
+/// <summary>Start, effort, repeat and parent of an item (one row per item that has any of them).</summary>
+public class WorkItemScheduleDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public long? ParentId { get; set; }
+    public DateTime? StartDate { get; set; }
+    public decimal? EffortHours { get; set; }
+    /// <summary>Daily, Weekly or Monthly; null when the item does not repeat.</summary>
+    public string? Repeat { get; set; }
+    /// <summary>The next item made when this one was first done (a concurrency token: only one next item is ever made).</summary>
+    public long? RepeatedAsId { get; set; }
+}
+
+/// <summary>An item that waits for another (the blocker) to finish.</summary>
+public class WorkDependencyDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public long BlockerId { get; set; }
+}
+
+/// <summary>An extra project an item is shown in, besides its home project.</summary>
+public class WorkItemProjectDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ItemId { get; set; }
+    public long ProjectId { get; set; }
+}
+
 /// <summary>A person's own choice to follow (or stop following) an item, or a mention that made them a follower.
 /// Creators, assignees and commenters follow without a row.</summary>
 public class WorkFollowDb

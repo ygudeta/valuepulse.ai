@@ -81,6 +81,25 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
     [HttpDelete("items/{id:long}/blocked")]
     public Task<IActionResult> Unblock(long id, CancellationToken ct) => Run(a => work.UnblockAsync(a, id, ct), ct);
 
+    [HttpPost("items/{id:long}/blockers")]
+    public Task<IActionResult> AddBlocker(long id, [FromBody] DependencyInput input, CancellationToken ct) => Run(a => work.AddBlockerAsync(a, id, input.Blocker, ct), ct);
+
+    [HttpDelete("items/{id:long}/blockers/{blockerId:long}")]
+    public Task<IActionResult> RemoveBlocker(long id, long blockerId, CancellationToken ct) => Run(a => work.RemoveBlockerAsync(a, id, blockerId, ct), ct);
+
+    /// <summary>What would move if the items waiting on this one started after its due date.</summary>
+    [HttpGet("items/{id:long}/shift")]
+    public Task<IActionResult> ShiftPreview(long id, CancellationToken ct) => Run(a => work.ShiftPreviewAsync(a, id, ct), ct);
+
+    [HttpPost("items/{id:long}/shift")]
+    public Task<IActionResult> Shift(long id, [FromBody] ShiftInput input, CancellationToken ct) => Run(a => work.ShiftAsync(a, id, input, ct), ct);
+
+    [HttpPut("items/{id:long}/projects/{projectId:long}")]
+    public Task<IActionResult> AddProject(long id, long projectId, CancellationToken ct) => Run(a => work.AddProjectAsync(a, id, projectId, ct), ct);
+
+    [HttpDelete("items/{id:long}/projects/{projectId:long}")]
+    public Task<IActionResult> RemoveProject(long id, long projectId, CancellationToken ct) => Run(a => work.RemoveProjectAsync(a, id, projectId, ct), ct);
+
     [HttpGet("profiles/{userId:long}")]
     public Task<IActionResult> Profile(long userId, [FromQuery] string? timeZone, CancellationToken ct) => Run(a => work.ProfileAsync(a, userId, timeZone, ct), ct);
 

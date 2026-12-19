@@ -249,6 +249,8 @@ export const ProductOptions: m.Component<ProductOptions> = {
                                             message: chunkAction?.prompt || transient.html,
                                             // deep research: a planned, multi-step analysis (chosen in the input's + menu)
                                             mode: annex.research ? "research" : undefined,
+                                            // "Certified sources only": this question's toggle (the company default can force it on or off)
+                                            certifiedOnly: !!annex.certified,
                                         },
                                     ],
                                 });

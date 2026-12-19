@@ -36,6 +36,7 @@ Screenshots:
 ![08-edited-plan.png](after/08-edited-plan.png)
 ![09-limit-8.png](after/09-limit-8.png)
 ![10-progress.png](after/10-progress.png)
+![11-report-cites-factory-test-document.png](after/11-report-cites-factory-test-document.png)
 ![11-report-figures.png](after/11-report-figures.png)
 ![11-report-gaps.png](after/11-report-gaps.png)
 ![12-plan-final.png](after/12-plan-final.png)

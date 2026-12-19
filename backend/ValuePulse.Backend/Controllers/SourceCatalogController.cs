@@ -38,8 +38,18 @@ public sealed class SourceCatalogController : ControllerBase
     {
         id = r.Id, trigger = r.Trigger, startedAt = r.StartedAt, finishedAt = r.FinishedAt, status = r.Status,
         added = r.Added, updated = r.Updated, unchanged = r.Unchanged, keptEdit = r.KeptEdit, skipped = r.Skipped,
-        skips = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(r.SkipsJson) ?? new(),
+        skips = ParseSkips(r.SkipsJson),
     };
+
+    /// <summary>Stored skips use the serializer's default (PascalCase) keys; the screen reads area, reason and fix.</summary>
+    public static List<Dictionary<string, string>> ParseSkips(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        var raw = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(json) ?? new();
+        return raw.Select(d => d.ToDictionary(
+            kv => kv.Key.Length == 0 ? kv.Key : char.ToLowerInvariant(kv.Key[0]) + kv.Key[1..],
+            kv => kv.Value ?? "")).ToList();
+    }
 
     /// <summary>The source's sync state: can this platform sync, can the caller manage it, the schedule and the latest runs.</summary>
     [HttpGet("connections/{id:long}")]

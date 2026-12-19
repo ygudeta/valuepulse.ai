@@ -35,7 +35,7 @@ public sealed record DeckRule(string Measure, string Op, double? Value, double? 
 
 /// <summary>
 /// Targets, reference lines and colour rules in the exported deck (PDF and PowerPoint). The slide has no theme colours
-/// to pick, so each ruled mark gets the rule's icon and text (a "▼" before the category, a label after the table
+/// to pick, so each ruled mark gets the rule's tone colour plus its icon and text (a "▼" before the category, a label after the table
 /// value) and the target and reference lines are drawn as their own labelled series.
 /// </summary>
 public static class DeckSignals
@@ -107,14 +107,22 @@ public static class DeckSignals
     }
 
     /// <summary>Table cells of a ruled or styled column get the rule's icon and text, or a text bar / band for bars and scales.</summary>
-    public static List<List<string>> Table(WidgetDisplay? d, List<string> columns, List<List<string>> rawRows, List<List<string>> shownRows)
+    public static List<List<string>> Table(WidgetDisplay? d, List<string> columns, List<List<string>> rawRows, List<List<string>> shownRows) =>
+        TableWithColors(d, columns, rawRows, shownRows).Rows;
+
+    /// <summary>Hex colour of a rule tone for slides (dark enough to read on white); the icon and text always travel with it.</summary>
+    public static string ToneColor(string tone) => tone switch { "good" => "2E7D32", "bad" => "C62828", "warn" => "B26A00", _ => "5B6478" };
+
+    /// <summary>As <see cref="Table"/>, plus the colour (hex, or null) of every cell whose rule matched.</summary>
+    public static (List<List<string>> Rows, List<List<string?>>? Colors) TableWithColors(WidgetDisplay? d, List<string> columns, List<List<string>> rawRows, List<List<string>> shownRows)
     {
         var rules = Rules(d);
         var styles = Get(d, "cellStyle") is { ValueKind: JsonValueKind.Object } cs ? cs.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "") : new();
-        if (rules.Count == 0 && styles.Count == 0) return shownRows;
+        if (rules.Count == 0 && styles.Count == 0) return (shownRows, null);
         var goal = d?.Goal;
         var goalCol = GoalMeasure(d) is { } gm ? columns.FindIndex(c => c == gm) : -1;
         var result = shownRows.Select(r => r.ToList()).ToList();
+        var colors = result.Select(r => r.Select(_ => (string?)null).ToList()).ToList();
         for (var j = 0; j < columns.Count; j++)
         {
             var name = columns[j];
@@ -130,7 +138,7 @@ public static class DeckSignals
                     ? (goalCol >= 0 && goalCol < rawRows[i].Count ? CellNumber(rawRows[i][goalCol]) : goal)
                     : columns.FindIndex(c => c == r.Of) is var k and >= 0 && k < rawRows[i].Count ? CellNumber(rawRows[i][k]) : null;
                 var hit = mine.FirstOrDefault(r => r.Matches(v, Ref(r)));
-                if (hit != null) result[i][j] += " " + hit.Signal;
+                if (hit != null) { result[i][j] += " " + hit.Signal; colors[i][j] = ToneColor(hit.Tone); }
                 if (known.Count > 0 && style is "bars" or "scale")
                 {
                     var (lo, hi) = (known.Min(), known.Max());
@@ -139,6 +147,6 @@ public static class DeckSignals
                 }
             }
         }
-        return result;
+        return (result, colors);
     }
 }

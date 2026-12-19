@@ -95,12 +95,12 @@ public sealed class WorkVisual
     public List<List<string>> Rows { get; set; } = new();
     public int? Top { get; set; }
 }
-public sealed class WorkSeries { public string Name { get; set; } = ""; public List<double?> Values { get; set; } = new(); }
+public sealed class WorkSeries { public string Name { get; set; } = ""; public List<double?> Values { get; set; } = new(); public List<string?>? PointColors { get; set; } }
 
 public sealed class WorkStat { public string Value { get; set; } = ""; public string Label { get; set; } = ""; public string? Note { get; set; } }
 public sealed class WorkColumn { public string Heading { get; set; } = ""; public List<string> Bullets { get; set; } = new(); }
 public sealed class WorkStep { public string Title { get; set; } = ""; public string? Text { get; set; } }
-public sealed class WorkTable { public List<string> Columns { get; set; } = new(); public List<List<string>> Rows { get; set; } = new(); }
+public sealed class WorkTable { public List<string> Columns { get; set; } = new(); public List<List<string>> Rows { get; set; } = new(); public List<List<string?>>? CellColors { get; set; } }
 public sealed class WorkSection
 {
     public string Heading { get; set; } = "";

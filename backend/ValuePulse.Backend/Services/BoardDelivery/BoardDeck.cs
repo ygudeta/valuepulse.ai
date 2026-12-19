@@ -243,6 +243,7 @@ public static class BoardDeck
         if (rules.Count == 0) return;
         var counts = rules.ToDictionary(r => r, _ => new List<string>());
         var marks = new string[rows.Count];
+        var tones = new string?[rows.Count];
         foreach (var i in together)
         {
             var mine = rules.Where(r => r.Measure == name(dims[i]) || r.Measure == Str(dims[i], "name")).ToList();
@@ -251,11 +252,13 @@ public static class BoardDeck
                 var hit = mine.FirstOrDefault(r => r.Matches(At(rows[n], i), r.Of == null ? null : RefOf(r, rows[n])));
                 if (hit == null) continue;
                 counts[hit].Add(chart.Categories[n]);
-                if (i == lead) marks[n] = DeckSignals.Glyph(hit.Icon);
+                if (i == lead) { marks[n] = DeckSignals.Glyph(hit.Icon); tones[n] = DeckSignals.ToneColor(hit.Tone); }
             }
         }
         for (var n = 0; n < marks.Length; n++)
             if (marks[n] != null) chart.Categories[n] = $"{marks[n]} {chart.Categories[n]}";
+        // the rule colour on the ruled points of the lead series (first series; the icon and text stay, colour is never alone)
+        if (tones.Any(t => t != null) && chart.Series.Count > 0) chart.Series[0].PointColors = tones.ToList();
         foreach (var (rule, hits) in counts)
             if (hits.Count > 0)
                 notes.Add($"{rule.Signal}: {rule.Measure}, {hits.Count} of {rows.Count} ({string.Join(", ", hits.Take(4))}{(hits.Count > 4 ? "…" : "")}).");
@@ -275,6 +278,9 @@ public static class BoardDeck
     {
         var keep = Math.Min(cols.Count, 6);
         var finding = filtered ? null : Finding(w.Insight);
+        var shown = DeckSignals.TableWithColors(w.Display, cols.Take(keep).ToList(),
+            rows.Take(MaxTableRows).Select(r => r.Take(keep).ToList()).ToList(),
+            rows.Take(MaxTableRows).Select(r => r.Take(keep).Select(PrettyValue).ToList()).ToList());
         return new WorkSlide
         {
             Layout = "table",
@@ -285,9 +291,8 @@ public static class BoardDeck
             {
                 Columns = cols.Take(keep).Select(Pretty).ToList(),
                 // rule icons and texts, data bars and scales ride along in the cell text: colour is never the only signal
-                Rows = DeckSignals.Table(w.Display, cols.Take(keep).ToList(),
-                    rows.Take(MaxTableRows).Select(r => r.Take(keep).ToList()).ToList(),
-                    rows.Take(MaxTableRows).Select(r => r.Take(keep).Select(PrettyValue).ToList()).ToList()),
+                Rows = shown.Rows,
+                CellColors = shown.Colors,
             },
         };
     }

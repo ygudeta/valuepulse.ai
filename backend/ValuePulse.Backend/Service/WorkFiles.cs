@@ -319,7 +319,7 @@ public static partial class WorkFiles
                 g.Append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\"/><a:tblGrid>");
                 foreach (var w in colW) g.Append($"<a:gridCol w=\"{w}\"/>");
                 g.Append("</a:tblGrid>");
-                void Row(IList<string> cells, bool head, bool last)
+                void Row(IList<string> cells, bool head, bool last, IList<string?>? tones = null)
                 {
                     g.Append($"<a:tr h=\"{rowH}\">");
                     for (var c = 0; c < cols; c++)
@@ -327,17 +327,19 @@ public static partial class WorkFiles
                         var text = c < cells.Count ? cells[c] : "";
                         var align = c > 0 && Numeric(c) ? "r" : "l";
                         g.Append("<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>");
-                        g.Append(Para(Runs(s, text, head ? size - 2 : size, head ? Muted : Ink, bold: head || c == 0, caps: head), align));
+                        // a colour rule's tone (hex) colours the cell text and tints the cell; the icon and label are in the text
+                        var tone = tones != null && c < tones.Count && tones[c] is { Length: 6 } t && Regex.IsMatch(t, "^[0-9A-Fa-f]{6}$") ? t : null;
+                        g.Append(Para(Runs(s, text, head ? size - 2 : size, head ? Muted : tone ?? Ink, bold: head || c == 0 || tone != null, caps: head), align));
                         g.Append($"</a:txBody><a:tcPr marL=\"{E(c == 0 ? 0.02 : 0.15)}\" marR=\"{E(0.15)}\" marT=\"{E(0.05)}\" marB=\"{E(0.05)}\" anchor=\"ctr\">");
                         var bottom = head ? $"<a:lnB w=\"19050\"><a:solidFill><a:srgbClr val=\"{Ink}\"/></a:solidFill></a:lnB>"
                             : last ? "<a:lnB><a:noFill/></a:lnB>" : $"<a:lnB w=\"9525\"><a:solidFill><a:srgbClr val=\"{Line}\"/></a:solidFill></a:lnB>";
-                        g.Append($"<a:lnL><a:noFill/></a:lnL><a:lnR><a:noFill/></a:lnR><a:lnT><a:noFill/></a:lnT>{bottom}<a:noFill/>");
+                        g.Append($"<a:lnL><a:noFill/></a:lnL><a:lnR><a:noFill/></a:lnR><a:lnT><a:noFill/></a:lnT>{bottom}{(tone != null ? $"<a:solidFill><a:srgbClr val=\"{tone}\"><a:alpha val=\"12000\"/></a:srgbClr></a:solidFill>" : "<a:noFill/>")}");
                         g.Append("</a:tcPr></a:tc>");
                     }
                     g.Append("</a:tr>");
                 }
                 Row(tb.Columns, true, false);
-                for (var r = 0; r < tb.Rows.Count; r++) Row(tb.Rows[r], false, r == tb.Rows.Count - 1);
+                for (var r = 0; r < tb.Rows.Count; r++) Row(tb.Rows[r], false, r == tb.Rows.Count - 1, tb.CellColors != null && r < tb.CellColors.Count ? tb.CellColors[r] : null);
                 g.Append("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
                 s.Xml.Append(g);
                 Footer();
@@ -464,10 +466,13 @@ public static partial class WorkFiles
             var se = c.Series[k];
             sers.Append($"<c:ser><c:idx val=\"{k}\"/><c:order val=\"{k}\"/>");
             sers.Append($"<c:tx><c:strRef><c:f>Sheet1!${Col(k)}$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>{X(se.Name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
+            // a colour rule's tone (hex) on a point, when the deck carries one: bars fill with it, line markers take it
+            string? Tone(int i) => se.PointColors != null && i < se.PointColors.Count && se.PointColors[i] is { Length: 6 } t && Regex.IsMatch(t, "^[0-9A-Fa-f]{6}$") ? t : null;
             sers.Append(line
-                ? $"<c:spPr><a:ln w=\"34925\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"circle\"/><c:size val=\"7\"/><c:spPr><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>"
+                ? $"<c:spPr><a:ln w=\"34925\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"circle\"/><c:size val=\"7\"/><c:spPr><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>" +
+                  string.Concat(se.Values.Select((v, i) => i).Where(i => Tone(i) != null).Select(i => $"<c:dPt><c:idx val=\"{i}\"/><c:marker><c:symbol val=\"diamond\"/><c:size val=\"10\"/><c:spPr><a:solidFill><a:srgbClr val=\"{Tone(i)}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:bubble3D val=\"0\"/></c:dPt>"))
                 : $"<c:spPr><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val=\"0\"/>" +
-                  string.Concat(se.Values.Select((v, i) => (v, i)).Where(t => t.v < 0).Select(t => $"<c:dPt><c:idx val=\"{t.i}\"/><c:invertIfNegative val=\"0\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"9AA0B5\"/></a:solidFill></c:spPr></c:dPt>")));
+                  string.Concat(se.Values.Select((v, i) => (v, i)).Where(t => t.v < 0 || Tone(t.i) != null).Select(t => $"<c:dPt><c:idx val=\"{t.i}\"/><c:invertIfNegative val=\"0\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{Tone(t.i) ?? "9AA0B5"}\"/></a:solidFill></c:spPr></c:dPt>")));
             // label every value when there are few, else only the last (lines) or none
             var labels = c.Series.Count == 1 && n <= 12 || c.Series.Count > 1 && n <= 5;
             sers.Append(labels

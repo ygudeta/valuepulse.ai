@@ -56,6 +56,20 @@ namespace ValuePulse.Backend.IntegrationTests
         }
 
         [Fact]
+        public void Ruled_cells_carry_the_rule_colour_beside_the_icon_and_text()
+        {
+            var d = Display("{\"rules\":[{\"id\":\"a\",\"measure\":\"Revenue\",\"op\":\"below\",\"value\":50,\"tone\":\"bad\"}]}");
+            var cols = new List<string> { "Region", "Revenue" };
+            var raw = new List<List<string>> { new() { "West", "$20" }, new() { "East", "$100" } };
+            var (rows, colors) = DeckSignals.TableWithColors(d, cols, raw, raw);
+            colors.Should().NotBeNull();
+            colors![0][1].Should().Be(DeckSignals.ToneColor("bad"));
+            colors[1][1].Should().BeNull();
+            colors[0][0].Should().BeNull();
+            rows[0][1].Should().Contain("Below");
+        }
+
+        [Fact]
         public void A_plain_widget_is_left_untouched()
         {
             var shown = new List<List<string>> { new() { "a", "1" } };

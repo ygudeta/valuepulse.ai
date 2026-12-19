@@ -7,6 +7,7 @@ import { DialogTabs } from "@elements/DialogTabs";
 import { EntityAudit } from "@elements/EnitityAudit";
 import { DialogControls } from "@elements/DialogControls";
 import { PermissionsList } from "@elements/PermissionsList";
+import { RepositoryChanges } from "@modules/repositories/RepositoryChanges";
 import { RepositoryQuality } from "@modules/repositories/RepositoryQuality";
 import { RepositoryPreview } from "@modules/repositories/RepositoryPreview";
 import { RepositoryDetails } from "@modules/repositories/RepositoryDetails";
@@ -16,7 +17,7 @@ import { RepositorySemantics } from "@modules/repositories/RepositorySemantics";
 
 interface RepositoryRecords extends VPTypeApp.DialogAttributes {
     entity: VPTypeRepositories.RepositoryCompound;
-    tab?: "details" | "preview" | "semantics" | "quality" | "permissions" | "audit";
+    tab?: "details" | "preview" | "semantics" | "quality" | "changes" | "permissions" | "audit";
     callbacks?: {
         update?: () => void;
         delete?: () => void;
@@ -79,6 +80,20 @@ export const RepositoryRecords: m.ClosureComponent<RepositoryRecords> = ({ attrs
                     params: { id: entity.id },
                 }),
                 allowed: $U.auth.can($A.permissions.repositoryQualityRead, $A.scopes.repositories, entity),
+                size: "big",
+            },
+            changes: {
+                label: "Changes",
+                icon: $A.icons.ui.audit,
+                component: RepositoryChanges,
+                state: $U.http.document({
+                    status,
+                    path: "/schema-drift/table/:id",
+                    params: { id: entity.id },
+                }),
+                allowed:
+                    (entity.type == "table" || entity.type == "view") &&
+                    $U.auth.can($A.permissions.repositoryDetailsRead, $A.scopes.repositories, entity),
                 size: "big",
             },
             permissions: {

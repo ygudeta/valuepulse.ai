@@ -11,6 +11,8 @@ using ValuePulse.Backend.Repository.Graph;
 namespace ValuePulse.Backend.API.Services.WorkIq;
 
 public sealed record UsageItem(string Kind, string Id, string Name, string Route, string How, string? Via, string? Owner, DateTime? Updated);
+/// <summary>Counts what <see cref="AssetLinksService.UsageAsync"/> left out because the viewer can't open it (never names it).</summary>
+public sealed class UsageHidden { public int Count; }
 public sealed record SourceItem(string Kind, string Id, string Name, string Route, string How)
 {
     /// <summary>Tables: the platform key and label (databricks / Databricks, bigquery / Google BigQuery, …) and its logo.</summary>
@@ -84,7 +86,7 @@ public sealed class AssetLinksService
     /// What was built on a product (or, for a table, on the table and on products built on it), limited to what the viewer
     /// can open: WorkIQ files and wiki pages (with WorkIQ access) and PulseBI boards.
     /// </summary>
-    public async Task<List<UsageItem>> UsageAsync(long companyId, long userId, ClaimsPrincipal user, string kind, string id, CancellationToken ct)
+    public async Task<List<UsageItem>> UsageAsync(long companyId, long userId, ClaimsPrincipal user, string kind, string id, CancellationToken ct, UsageHidden? hidden = null)
     {
         // the sources to look for: the product itself (and a 360's assets / an asset's 360s), or a table and its products
         var products = new Dictionary<long, string>();
@@ -144,6 +146,9 @@ public sealed class AssetLinksService
             var pageIds = links.Where(l => l.TargetKind == "wiki_page").Select(l => long.TryParse(l.TargetId, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
             var readable = pageIds.Count > 0 ? await _wiki.VisiblePagesAsync(companyId, userId, pageIds, ct) : new HashSet<long>();
             var pages = await _db.WikiPages.AsNoTracking().Where(p => readable.Contains(p.Id)).ToListAsync(ct);
+            if (hidden != null)
+                hidden.Count += links.Where(l => l.TargetKind == "workiq_file").Select(l => l.TargetId).Distinct().Count(t => files.All(f => f.Id.ToString() != t))
+                    + links.Where(l => l.TargetKind == "wiki_page").Select(l => l.TargetId).Distinct().Count(t => pages.All(p => p.Id.ToString() != t));
             var owners = await _db.Users.AsNoTracking().Where(u => files.Select(f => f.OwnerUserId).Concat(pages.Select(p => p.OwnerUserId)).Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
             foreach (var l in links)
             {
@@ -167,6 +172,7 @@ public sealed class AssetLinksService
                     if (allowed.TryGetValue(b.Key!, out var f) && f.GetValueOrDefault("biBoardDetailsRead"))
                         items.Add(new UsageItem("dashboard", b.Key!, b.Name, $"/bi/{b.Key}", "dashboard",
                             kind == "table" ? string.Join(", ", ps.Select(p => products[p])) : null, b.Owner?.Name, null));
+                    else if (hidden != null) hidden.Count++;
             }
         }
         return items.GroupBy(i => (i.Kind, i.Id)).Select(g => g.First()).OrderBy(i => i.Kind).ThenByDescending(i => i.Updated).ToList();

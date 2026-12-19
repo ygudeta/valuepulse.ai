@@ -1,0 +1,210 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using ValuePulse.Backend.API.Services.Collab;
+using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository;
+using ValuePulse.Backend.Repository.Graph;
+
+namespace ValuePulse.Backend.API.Services.SchemaDrift;
+
+public sealed class GraphColumnRow
+{
+    public string? Name { get; set; }
+    public string? Type { get; set; }
+    public string? Nullable { get; set; }
+    public long? Seen { get; set; }
+}
+
+public sealed class GraphTableRow
+{
+    public string Key { get; set; } = "";
+    public string? Name { get; set; }
+    public string? SchemaName { get; set; }
+    public string? FullName { get; set; }
+    public string? Kind { get; set; }
+    public long? Seen { get; set; }
+    public bool Removed { get; set; }
+    public List<GraphColumnRow> Columns { get; set; } = new();
+}
+
+/// <summary>
+/// Compares each metadata refresh with the previous snapshot. It reads what the refresh just wrote to the graph (a table or
+/// column not touched by this run is gone from the source), stores snapshots and labelled changes next to the graph, and never
+/// changes the graph itself, so descriptions people wrote stay where they are. A failed, empty or suspiciously partial
+/// refresh keeps the last good snapshot and reports nothing as removed.
+/// </summary>
+public sealed class SchemaDriftService
+{
+    private readonly AppDbContext _db;
+    private readonly ArangoGraphService _graph;
+    private readonly CollabChatService _chat;
+    private readonly ILogger<SchemaDriftService> _log;
+
+    public SchemaDriftService(AppDbContext db, ArangoGraphService graph, CollabChatService chat, ILogger<SchemaDriftService> log)
+    { _db = db; _graph = graph; _chat = chat; _log = log; }
+
+    public static long Ms(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
+
+    /// <summary>Every table of a connection with its columns, as the graph holds them.</summary>
+    public async Task<List<GraphTableRow>> GraphTablesAsync(long connectionId, CancellationToken ct = default)
+    {
+        const string aql = @"
+FOR d IN Database
+  FILTER TO_STRING(d.connectionId) == @c OR TO_STRING(d.ConnectionId) == @c
+  FOR t IN 2..2 OUTBOUND d._id HasSchema, HasTable
+    FILTER IS_SAME_COLLECTION('Table', t)
+    RETURN DISTINCT {
+      Key: t._key, Name: t.name, SchemaName: t.schemaName, FullName: t.fullName, Kind: t.type,
+      Seen: t.lastSeenAt == null ? null : DATE_TIMESTAMP(t.lastSeenAt), Removed: t.removedAt != null,
+      Columns: (FOR c IN 1..1 OUTBOUND t._id HasColumn
+                 RETURN { Name: c.name, Type: NOT_NULL(c.dataType, c.DataType), Nullable: NOT_NULL(c.isNullable, c.IsNullable),
+                          Seen: c.lastSeenAt == null ? null : DATE_TIMESTAMP(c.lastSeenAt) })
+    }";
+        return await _graph.QueryAsync<GraphTableRow>(aql, new Dictionary<string, object> { ["c"] = connectionId.ToString() });
+    }
+
+    private static List<SchemaColumn> ColumnsOf(string json) => SchemaDiff.ReadList<SchemaColumn>(json);
+
+    /// <summary>
+    /// Called by the metadata job after every run (scheduled or manual). Never throws: a problem here must not fail the refresh.
+    /// </summary>
+    public async Task CaptureAsync(ConnectionDB connection, DateTime runStartedUtc, bool runFailed, string? error, CancellationToken ct = default)
+    {
+        try { await CaptureCoreAsync(connection, runStartedUtc, runFailed, error, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Schema drift check failed for connection {Connection}", connection.Id);
+            try { await RecordRefreshAsync(connection, "failed", "The change check could not run: " + ex.Message, 0, 0, ct); } catch { /* nothing more to do */ }
+        }
+    }
+
+    private async Task RecordRefreshAsync(ConnectionDB c, string status, string? error, int tables, int changes, CancellationToken ct)
+    {
+        _db.SchemaRefreshes.Add(new SchemaRefreshDb { CompanyId = c.CompanyId, ConnectionId = c.Id, Status = status, Error = error is { Length: > 400 } ? error[..400] : error, Tables = tables, Changes = changes });
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private async Task CaptureCoreAsync(ConnectionDB c, DateTime runStart, bool runFailed, string? error, CancellationToken ct)
+    {
+        // the newest snapshot of every table of this connection
+        var all = await _db.SchemaSnapshots.AsNoTracking().Where(s => s.CompanyId == c.CompanyId && s.ConnectionId == c.Id).ToListAsync(ct);
+        var latest = all.GroupBy(s => s.TableKey).ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Id).First());
+        var knownBefore = latest.Values.Count(s => !s.Dropped);
+
+        List<GraphTableRow> tables = new();
+        if (!runFailed)
+        {
+            try { tables = await GraphTablesAsync(c.Id, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { runFailed = true; error = "The metadata graph could not be read: " + ex.Message; }
+        }
+        var since = Ms(runStart);
+        var seen = tables.Where(t => !t.Removed && t.Seen >= since).ToList();
+        var verdict = SchemaDiff.Judge(knownBefore, seen.Count, runFailed, error);
+        if (verdict.Status != "ok")
+        {
+            await RecordRefreshAsync(c, verdict.Status, verdict.Reason, seen.Count, 0, ct);
+            return;
+        }
+
+        var made = new List<SchemaChangeDb>();
+        var now = DateTime.UtcNow;
+        foreach (var t in seen)
+        {
+            var cols = t.Columns.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Seen >= since)
+                .Select(x => new SchemaColumn(x.Name!, x.Type ?? "", x.Nullable)).ToList();
+            if (cols.Count == 0) continue; // columns not written this run: nothing reliable to compare
+            latest.TryGetValue(t.Key, out var prev);
+            var snapshotJson = SchemaDiff.Serialize(cols.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList());
+            if (prev == null || prev.Dropped)
+            {
+                _db.SchemaSnapshots.Add(new SchemaSnapshotDb { CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = t.Key, TableName = t.Name ?? t.Key, TakenAt = now, ColumnsJson = snapshotJson });
+                continue;
+            }
+            var changes = SchemaDiff.Diff(ColumnsOf(prev.ColumnsJson), cols);
+            if (changes.Count == 0) continue;
+            var snap = new SchemaSnapshotDb { CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = t.Key, TableName = t.Name ?? t.Key, TakenAt = now, ColumnsJson = snapshotJson };
+            _db.SchemaSnapshots.Add(snap);
+            await _db.SaveChangesAsync(ct);
+            made.Add(NewChange(c, t.Key, snap.TableName, prev.Id, snap.Id, changes, now));
+        }
+        var seenKeys = seen.Select(t => t.Key).ToHashSet();
+        foreach (var (key, prev) in latest.Where(x => !x.Value.Dropped && !seenKeys.Contains(x.Key)))
+        {
+            var snap = new SchemaSnapshotDb { CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = key, TableName = prev.TableName, TakenAt = now, ColumnsJson = "[]", Dropped = true };
+            _db.SchemaSnapshots.Add(snap);
+            await _db.SaveChangesAsync(ct);
+            made.Add(NewChange(c, key, prev.TableName, prev.Id, snap.Id, new List<SchemaChange> { new("dropped", "", null, null, true) }, now));
+        }
+        _db.SchemaChanges.AddRange(made);
+        _db.SchemaRefreshes.Add(new SchemaRefreshDb { CompanyId = c.CompanyId, ConnectionId = c.Id, Status = "ok", Tables = seen.Count, Changes = made.Count });
+        await _db.SaveChangesAsync(ct);
+
+        foreach (var ch in made.Where(m => m.Breaking > 0)) await NotifyAsync(c, ch, ct);
+    }
+
+    private static SchemaChangeDb NewChange(ConnectionDB c, string key, string name, long fromId, long toId, List<SchemaChange> changes, DateTime at) => new()
+    {
+        CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = key, TableName = name, DetectedAt = at, FromSnapshotId = fromId, ToSnapshotId = toId,
+        ChangesJson = SchemaDiff.Serialize(changes), Breaking = changes.Count(x => x.Breaking), Safe = changes.Count(x => !x.Breaking),
+    };
+
+    /// <summary>The table's owner (its connection's owner) gets a CollabIQ message with the counts and a link; no names of affected items are sent.</summary>
+    private async Task NotifyAsync(ConnectionDB c, SchemaChangeDb ch, CancellationToken ct)
+    {
+        try
+        {
+            if (c.OwnerId is not long owner) return;
+            var dm = JsonSerializer.SerializeToElement(await _chat.DirectAsync(c.CompanyId, owner, new() { owner }, ct));
+            var title = $"Schema change on {ch.TableName}";
+            var body = $"{title}: {ch.Breaking} breaking, {ch.Safe} safe. Open the Changes tab to see what is affected and mark it reviewed.";
+            await _chat.PostSystemAsync(c.CompanyId, dm.GetProperty("id").GetGuid(), body, new List<CollabLink> { new("schema_change", ch.TableKey, title) }, ct);
+            ch.NotifiedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Could not notify the owner about schema change {Change}", ch.Id);
+        }
+    }
+
+    // ------------------------------------------------------------------ views (Postgres)
+
+    /// <summary>Views that read the given columns of a table (all columns when none are given), up to two levels deep. Postgres only.</summary>
+    public async Task<List<(string Schema, string Name, string Column)>> ViewsOnAsync(ConnectionDB c, string schema, string table, IReadOnlyCollection<string> columns, CancellationToken ct)
+    {
+        var found = new List<(string, string, string)>();
+        if (!string.Equals(c.PlatformName, "postgresql", StringComparison.OrdinalIgnoreCase)) return found;
+        var b = new NpgsqlConnectionStringBuilder
+        {
+            Host = c.Resource.Host, Port = (int)c.Resource.Port, Database = c.Resource.Database,
+            Username = c.Auth.Credentials.Username, Password = c.Auth.Credentials.Password, SslMode = SslMode.Prefer,
+        };
+        await using var pg = new NpgsqlConnection(b.ConnectionString);
+        await pg.OpenAsync(ct);
+        var queue = new List<(string S, string T, IReadOnlyCollection<string> Cols)> { (schema, table, columns) };
+        var visited = new HashSet<string> { schema + "." + table };
+        for (var depth = 0; depth < 2 && queue.Count > 0; depth++)
+        {
+            var next = new List<(string, string, IReadOnlyCollection<string>)>();
+            foreach (var (s, t, cols) in queue)
+            {
+                await using var cmd = new NpgsqlCommand(@"SELECT DISTINCT view_schema, view_name, column_name FROM information_schema.view_column_usage
+                    WHERE table_schema = @s AND table_name = @t AND (cardinality(@cols) = 0 OR lower(column_name) = ANY(@cols))", pg);
+                cmd.Parameters.AddWithValue("s", s);
+                cmd.Parameters.AddWithValue("t", t);
+                cmd.Parameters.AddWithValue("cols", cols.Select(x => x.ToLowerInvariant()).ToArray());
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                var views = new List<(string, string, string)>();
+                while (await r.ReadAsync(ct)) views.Add((r.GetString(0), r.GetString(1), r.GetString(2)));
+                foreach (var v in views)
+                {
+                    found.Add(v);
+                    if (visited.Add(v.Item1 + "." + v.Item2)) next.Add((v.Item1, v.Item2, Array.Empty<string>()));
+                }
+            }
+            queue = next;
+        }
+        return found;
+    }
+}

@@ -376,6 +376,8 @@ namespace ValuePulse.Backend
             builder.Services.Configure<AiModelRoutingOptions>(builder.Configuration.GetSection("Ai:Routing"));
             // every chat completion passes the agent budget first (people are unaffected)
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentSpend>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentBudgetService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.AiModels.AiUsageReportService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentAiGate>();
             builder.Services.AddScoped<AiRuntimeServiceFactory>();
             builder.Services.AddScoped<IAiRuntimeServiceFactory>(s => new ValuePulse.Backend.API.Services.Auth.BudgetedAiRuntime(

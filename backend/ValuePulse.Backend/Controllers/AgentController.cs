@@ -163,6 +163,7 @@ public sealed class AgentAdminController : ControllerBase
         events.AddRange(await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == id && e.State == "pending" && e.Id < oldest).OrderByDescending(e => e.Id).ToListAsync(ct));
         var counts = await _db.AgentEvents.Where(e => e.AgentId == id).GroupBy(e => e.State).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.N, ct);
         var limited = p != null && !p.Paused && await _events.RoomAsync(p, ct) == 0;
+        var held = p != null && !p.Paused && await _events.BudgetHeldAsync(_current.CompanyId, id);
         var mailbox = await _db.CollabMailboxes.Where(b => b.UserId == id).Select(b => b.Address).FirstOrDefaultAsync(ct);
         return Ok(new
         {
@@ -176,7 +177,7 @@ public sealed class AgentAdminController : ControllerBase
             events = events.Select(e => new
             {
                 e = AgentDto.Of(e),
-                waiting = e.State != "pending" ? null : p?.Paused == true ? "Paused by an admin" : limited && e.FirstClaimedAt == null ? "Waiting: rate limit" : null,
+                waiting = e.State != "pending" ? null : p?.Paused == true ? "Paused by an admin" : held ? AgentEventService.BudgetReached : limited && e.FirstClaimedAt == null ? "Waiting: rate limit" : null,
             }),
         });
     }

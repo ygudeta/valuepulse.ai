@@ -146,6 +146,21 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 )}
                             </li>
                         ),
+                        /** AI usage (the same permission as AI Models) */
+                        !$U.auth.can($A.permissions.aimodelsList, $A.scopes.aimodels) ? undefined : (
+                            <li>
+                                {m(
+                                    m.route.Link,
+                                    {
+                                        href: $V.routes.list.aiusage,
+                                        "data-menu-active": isLinkActive(["aiusage"]),
+                                        "data-menu-ai-usage": "",
+                                    },
+                                    <i class={$A.icons.ui.brain} />,
+                                    "AI usage",
+                                )}
+                            </li>
+                        ),
                     ],
                     [
                         /** Company */
@@ -464,6 +479,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     "connections",
                                                     "company",
                                                     "aimodels",
+                                                    "aiusage",
                                                     "roles",
                                                     "users",
                                                 ])}

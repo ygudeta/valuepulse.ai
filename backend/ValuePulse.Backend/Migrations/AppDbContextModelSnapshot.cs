@@ -145,6 +145,46 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("AccessLevels");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.AgentBudgetDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AgentUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("DailyUsd")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("MonthlyUsd")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long?>("UpdatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("WarnedDay")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("WarnedMonth")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "AgentUserId")
+                        .IsUnique();
+
+                    b.ToTable("AgentBudgets");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.AgentEventDb", b =>
                 {
                     b.Property<long>("Id")

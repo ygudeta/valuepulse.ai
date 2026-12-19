@@ -3,7 +3,7 @@
  "failure": null,
  "appScreens": [
   "/products",
-  "/apps/496/10"
+  "/apps/496/15"
  ],
  "a11y": [
   {
@@ -13,7 +13,7 @@
    "passes": 18
   }
  ],
- "seconds": 34.4,
+ "seconds": 30.6,
  "steps": [
   "Prepare factory-test data",
   "Open the data product and choose Apps",
@@ -51,6 +51,7 @@
   "12-share.png",
   "13-action-history.png",
   "13-run-action-form.png",
-  "15-phone.png"
+  "15-phone.png",
+  "failure.png"
  ]
 }

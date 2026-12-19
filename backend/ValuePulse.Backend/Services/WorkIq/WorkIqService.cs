@@ -88,6 +88,8 @@ public sealed class WorkIqFileDto
     public DateTime? MyOpenedAt { get; set; }
     public DateTime? MyEditedAt { get; set; }
     public int Version { get; set; }
+    /// <summary>Set on the answer to a restore that had to move the file: why it is in My files.</summary>
+    public string? Notice { get; set; }
 }
 
 public sealed class WorkIqException : Exception
@@ -973,6 +975,7 @@ public partial class WorkIqService
         bool moveSet, Guid? parentId, CancellationToken ct)
     {
         var (f, rank) = await AccessAsync(companyId, userId, id, Viewer, ct);
+        string? notice = null;
         if (name != null)
         {
             if (rank < Editor) throw new WorkIqException(403, "You need edit access.");
@@ -1001,6 +1004,12 @@ public partial class WorkIqService
         {
             if (rank < Owner) throw new WorkIqException(403, "Only an owner can move it to trash.");
             f.TrashedAt = trashed.Value ? DateTime.UtcNow : null;
+            // a file restored while its folder is still in the trash would be listed nowhere: put it in My files and say so
+            if (!trashed.Value && !moveSet && f.Kind != "folder" && f.ParentId != null && await InTrashAsync(f, ct))
+            {
+                f.ParentId = null;
+                notice = "Restored to My files because its folder is still in the trash. Restoring the folder will not bring it back there.";
+            }
         }
         if (moveSet)
         {
@@ -1019,7 +1028,9 @@ public partial class WorkIqService
         if (trashed != null) await AuditIfDrawingAsync(f, userId, trashed.Value ? "drawing.trash" : "drawing.restore", ct);
         // search follows the name and trash state (a trashed folder's files drop out through the trash check at search time)
         if (f.Kind != "folder" && (name != null || trashed != null)) _indexer.Queue(f.Id);
-        return await GetAsync(companyId, userId, f.Id, ct);
+        var updated = await GetAsync(companyId, userId, f.Id, ct);
+        updated.Notice = notice;
+        return updated;
     }
 
     /// <summary>A copy owned by the caller: beside the original when they can add files there, else in their files.</summary>

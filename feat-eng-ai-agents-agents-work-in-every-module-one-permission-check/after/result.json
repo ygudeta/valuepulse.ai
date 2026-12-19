@@ -6,7 +6,7 @@
   "/access/agents/116",
   "/access/audit",
   "/developers/agent-tools",
-  "/workiq/file/53f9a250-ba7e-415c-9614-4267724798ea",
+  "/workiq/file/04169f7b-70cd-49c6-8863-7f094abfeef3",
   "/collab",
   "/collab/chat"
  ],
@@ -18,7 +18,7 @@
    "passes": 10
   }
  ],
- "seconds": 60.3,
+ "seconds": 57.4,
  "steps": [
   "Developer connects the agent: initialize and list the tools",
   "The agent finds data: glossary, KPIs, lineage and certification",
@@ -42,6 +42,7 @@
   "08-audit-refusal.png",
   "09-api-reference.png",
   "10-document.png",
-  "11-collab-channel.png"
+  "11-collab-channel.png",
+  "failure.png"
  ]
 }

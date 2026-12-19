@@ -417,8 +417,9 @@ export const chatWork = {
 
 const WorkCard: m.Component<{ card: Card; label?: string }> = {
     view: ({ attrs: { card, label } }) => (
-        <a class={`${chipClass} vp:flex-wrap`} data-work-card href={itemHref(card.key)} aria-label={`${label ?? tx("Work item")} ${card.key}: ${card.title}, ${STATUS[card.status] ?? card.status}`}>
+        <a class={`${chipClass} vp:flex-wrap`} data-work-card href={itemHref(card.key)}>
             <i class="vp:i-[solar--checklist-minimalistic-linear]" aria-hidden="true" />
+            <span class="vp:sr-only">{label ?? tx("Work item")}: </span>
             <b>{card.key}</b>
             <span>{card.title}</span>
             <span class="vp:opacity-70">{STATUS[card.status] ?? card.status}</span>

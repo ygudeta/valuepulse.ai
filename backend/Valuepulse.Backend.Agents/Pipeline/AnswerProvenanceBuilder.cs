@@ -161,6 +161,14 @@ namespace Valuepulse.Backend.Agents.Pipeline
                 && !hidden.Any(h => Regex.IsMatch(sql!, @"(?<![A-Za-z0-9_])" + Regex.Escape(h) + @"(?![A-Za-z0-9_])", RegexOptions.IgnoreCase));
         }
 
+        /// <summary>The readable tables without those the reader is denied at table level (a query naming one then fails <see cref="MayShowQuery"/>).</summary>
+        public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> WithoutTables(
+            IReadOnlyDictionary<string, IReadOnlyCollection<string>> readableTables, IEnumerable<string> deniedTables)
+        {
+            var denied = new HashSet<string>(deniedTables ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            return readableTables.Where(t => !denied.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value, StringComparer.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// A dashboard widget's query details: its query and, when it has one, the template board filters are applied to
         /// must both pass, so a filter is never described over a table or column the reader may not see.

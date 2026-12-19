@@ -79,6 +79,21 @@ namespace Valuepulse.Backend.Agents.Tests
         public void A_query_naming_a_table_or_column_the_reader_may_not_read_is_refused(string sql) =>
             AnswerProvenanceBuilder.MayShowQuery(sql, Product).Should().BeFalse();
 
+        [Theory]
+        [InlineData("publisher")]
+        [InlineData("PUBLISHER")]
+        public void A_table_the_reader_is_denied_at_table_level_refuses_the_answers_query_and_its_edits(string denied)
+        {
+            var readable = AnswerProvenanceBuilder.WithoutTables(Product, new[] { denied });
+            readable.Should().NotContainKey("publisher");
+            readable.Should().ContainKey("superhero");
+            // the check, its readings and chips, and the reruns all pass through this same test
+            AnswerProvenanceBuilder.MayShowQuery(Ranking, readable).Should().BeFalse();
+            AnswerProvenanceBuilder.MayShowQuery(AnswerAssumptions.EditChip(Ranking, "c0", ">", "190").Sql, readable).Should().BeFalse();
+            // a table that is not denied stays readable
+            AnswerProvenanceBuilder.MayShowQuery("SELECT COUNT(*) FROM superhero", readable).Should().BeTrue();
+        }
+
         [Fact]
         public void The_answers_own_query_over_the_product_is_allowed() =>
             AnswerProvenanceBuilder.MayShowQuery(Ranking, Product).Should().BeTrue();

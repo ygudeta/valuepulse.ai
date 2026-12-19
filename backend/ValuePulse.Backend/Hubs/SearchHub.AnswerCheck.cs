@@ -154,7 +154,7 @@ namespace ValuePulse.Backend.API.Hubs
             var (edited, error) = AnswerAssumptions.EditChip(entry.Sql, req!.ChipId, req.Operator, req.Value);
             if (edited == null) { log?.LogInformation("Answer chip edit refused: the edit could not be built"); response.Error = error ?? "That change can't be applied."; return response; }
             // the edit keeps the answer's tables and columns; checked again all the same (fail closed)
-            if (!AnswerProvenanceBuilder.MayShowQuery(edited, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId)))
+            if (!AnswerProvenanceBuilder.MayShowQuery(edited, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId, services)))
             { log?.LogInformation("Answer chip edit refused: the edited query reads outside the product or a protected column"); response.Error = "That change can't be applied."; return response; }
             if (await AnswerCheckReadOnlyAsync(edited, connection.PlatformName, services) is { } notReadOnly)
             { log?.LogInformation("Answer chip edit refused: {Reason}", notReadOnly); response.Error = notReadOnly; return response; }
@@ -193,7 +193,7 @@ namespace ValuePulse.Backend.API.Hubs
                 }
                 if (sql == null) { log?.LogInformation("Answer rerun ({What}) refused: the new query could not be built", what); response.Error = error ?? "That change can't be applied."; return response; }
                 // the new SQL keeps the answer's tables and columns; checked again all the same (fail closed)
-                if (!AnswerProvenanceBuilder.MayShowQuery(sql, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId)))
+                if (!AnswerProvenanceBuilder.MayShowQuery(sql, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId, services)))
                 { log?.LogInformation("Answer rerun ({What}) refused: the new query reads outside the product or a protected column", what); response.Error = "That change can't be applied."; return response; }
                 if (await AnswerCheckReadOnlyAsync(sql, connection.PlatformName, services) is { } notReadOnly)
                 { log?.LogInformation("Answer rerun ({What}) refused: {Reason}", what, notReadOnly); response.Error = notReadOnly; return response; }
@@ -260,7 +260,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (!await _context.Products.AsNoTracking().AnyAsync(p => p.Id == entry.ProductId && p.CompanyId == companyId)) return Refuse("product not in the caller's company", "You don't have access to this data product.");
             var access = services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
             if (!await access.HasProductPermissionAsync(entry.ProductId, "productAIChat", Context.User!)) return Refuse("no PulseIQ permission on the product", "You don't have access to this data product.");
-            if (!AnswerProvenanceBuilder.MayShowQuery(entry.Sql, await AnswerCheckReadableAsync(entry.ProductId, companyId))) return Refuse("the answer's query reads outside the product or a protected column", null);
+            if (!AnswerProvenanceBuilder.MayShowQuery(entry.Sql, await AnswerCheckReadableAsync(entry.ProductId, companyId, services))) return Refuse("the answer's query reads outside the product or a protected column", null);
             if (await AnswerCheckReadOnlyAsync(entry.Sql, entry.Platform, services) is { } notReadOnly) return Refuse(notReadOnly, null);
             var connection = await _context.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == entry.ConnectionId && c.CompanyId == companyId);
             if (connection == null) return Refuse("the answer's connection is not the company's", null);
@@ -271,7 +271,7 @@ namespace ValuePulse.Backend.API.Hubs
         /// The tables of the product (its own and, for a 360 product, its assets'), each with its protected columns
         /// (confidential, restricted or personal), as the answer's query popover judges them.
         /// </summary>
-        private async Task<IReadOnlyDictionary<string, IReadOnlyCollection<string>>> AnswerCheckReadableAsync(long productId, long companyId)
+        private async Task<IReadOnlyDictionary<string, IReadOnlyCollection<string>>> AnswerCheckReadableAsync(long productId, long companyId, IServiceProvider services)
         {
             var readable = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.OrdinalIgnoreCase);
             var product = await _context.Products.AsNoTracking().Where(p => p.Id == productId && p.CompanyId == companyId)
@@ -282,14 +282,22 @@ namespace ValuePulse.Backend.API.Hubs
                 .Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? k[6..] : k!)
                 .Distinct(StringComparer.Ordinal).ToList();
             if (keys.Count == 0) return readable;
+            // a table the person is denied at table level (its own grants don't include them) is left out, so a query
+            // naming it fails MayShowQuery and no check, reading, chip or rerun is made over it
+            var guard = services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.ITableAccessGuard>();
+            var granted = (await _context.ResourceGrants.AsNoTracking()
+                .Where(g => g.CompanyId == companyId && g.ResourceKind == ValuePulse.Backend.API.Services.ResourceGrants.ResourceGrantKinds.Repository && keys.Contains(g.ResourceId))
+                .Select(g => g.ResourceId).Distinct().ToListAsync()).ToHashSet(StringComparer.Ordinal);
+            var denied = new List<string>();
             foreach (var t in await ChatAnswerContextService.ColumnsOfAsync(_arangoGraphService, keys))
             {
+                if (granted.Contains(t.Key) && await guard.DenyReasonAsync(t.Key, "repositoryQuery", Context.User!) != null) { denied.Add(t.Name); continue; }
                 // a table with no column metadata can't be judged: not readable here
                 if (string.IsNullOrWhiteSpace(t.Name) || t.Columns == 0) continue;
                 var hidden = (t.Protected ?? new()).Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
                 readable[t.Name] = readable.TryGetValue(t.Name, out var seen) ? seen.Concat(hidden).ToList() : hidden;
             }
-            return readable;
+            return AnswerProvenanceBuilder.WithoutTables(readable, denied);
         }
 
         /// <summary>The SQL only runs when it can't change anything (fail closed).</summary>

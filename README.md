@@ -3,6 +3,7 @@
 Screen recordings and screenshots for pull requests made by the AI factory. Open a folder to see its before/after recordings; each links to its pull request.
 
 - [Agent budgets and an AI usage page for admins](feat-eng-ai-agents-agent-budgets-and-an-ai-usage-page-for-admins/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/85)
+- [Agent run timeline: every step an agent took, what it touched and what it cost](feat-eng-ai-agents-agent-run-timeline-every-step-an-agent-took-what/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/93)
 - [Agents work in every module: one permission-checked tool set over MCP and REST](feat-eng-ai-agents-agents-work-in-every-module-one-permission-check/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/73)
 - [Answers from meetings, mail, chat and documents with exact citations](feat-eng-ai-agents-answers-from-meetings-mail-chat-and-documents-wi/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/88)
 - [Ask PulseIQ about your company's work: tasks, epics, blockers and agents](feat-eng-ai-agents-ask-pulseiq-about-your-company-s-work-tasks-epic/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/76)

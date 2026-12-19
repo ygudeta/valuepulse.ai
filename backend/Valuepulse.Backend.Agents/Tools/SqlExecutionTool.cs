@@ -11,6 +11,7 @@ using ValuePulse.Backend.API.Hubs.Mapper;
 using ValuePulse.Backend.Connectors.SqLGlot;
 using ValuePulse.Backend.Models.API.Explorer;
 using ValuePulse.Backend.Models.DB;
+using ValuePulse.Backend.Repository.Helper;
 using ValuePulse.Backend.Repository.Repository;
 
 namespace Valuepulse.Backend.Agents.Tools
@@ -18,6 +19,9 @@ namespace Valuepulse.Backend.Agents.Tools
     public class SqlExecutionTool : ITool
     {
         public string Name => "sql_execution_tool";
+
+        /// <summary>Parameter (bool) asking for a read-only transaction where the engine supports one (verified answers' stored SQL).</summary>
+        public const string ReadOnlyParam = "read_only";
         public string Description => "Executes a read-only SQL query against the connected database and returns the result in a structured format.";
         public string GetParametersSchema() => "{ \"sql\": \"The valid, read-only SQL query to execute.\" }";
 
@@ -50,7 +54,7 @@ namespace Valuepulse.Backend.Agents.Tools
             _suggestionTool = suggestionTool;
         }
 
-        public async Task<object> ExecuteAsync(Dictionary<string, object> parameters, OrchestrationContext context)
+        public virtual async Task<object> ExecuteAsync(Dictionary<string, object> parameters, OrchestrationContext context)
         {
             var sql = parameters["sql"].ToString();
             var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(context.Connection.PlatformName);
@@ -58,7 +62,8 @@ namespace Valuepulse.Backend.Agents.Tools
 
             // Execute via Repository
             // NOTE: Requires Repositories to capture exceptions and return QueryModel with Success=false
-            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, context.Cancellation);
+            var readOnly = parameters.TryGetValue(ReadOnlyParam, out var ro) && ro is true;
+            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, context.Cancellation, readOnly);
 
             //  Fail Early Logic ---
             if (queryModel.Success == false)
@@ -156,11 +161,16 @@ namespace Valuepulse.Backend.Agents.Tools
             return cell;
         }
 
-        private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken)
+        private async Task<QueryModel> ExecuteSqlAsync(ConnectionDB connection, string sql, string dialect, CancellationToken cancellationToken, bool readOnly = false)
         {
             // the same page size on every engine: without it each connector uses its own default (MySQL 20 rows,
             // Postgres / SQL Server / Oracle 100), and answers, charts and summaries see a cut result
-            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap };
+            var request = new QueryRequestModel { Input = sql, Dialect = dialect, Limit = global::Valuepulse.Backend.Agents.Agents.Sql.SqlAgent.PageCap, ReadOnlyTransaction = readOnly };
+
+            // fail closed: a read-only run (verified answers) only goes to a platform whose repository enforces it
+            // (ReadOnlyExecution lists each one: engine read-only transaction, rollback-only, dry run, or explicitly guard-only)
+            if (readOnly && ReadOnlyExecution.RefusalFor(connection.PlatformName) is { } refusal)
+                return new QueryModel { Input = sql, Success = false, ErrorMessage = refusal };
 
             return connection.PlatformName?.ToLowerInvariant() switch
             {

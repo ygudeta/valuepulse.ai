@@ -259,6 +259,10 @@ public sealed class AgentEventService
 
     private static void Touch(AgentEventDb e) { e.UpdatedAt = DateTime.UtcNow; e.Version++; }
 
+    /// <summary>A step of the run timeline, written here by the server (never from what the agent says).</summary>
+    private Task StepAsync(AgentEventDb e, AgentStep step) =>
+        _services.GetService<AgentRunRecorder>() is { } recorder ? recorder.RecordAsync(e.CompanyId, e.AgentId, step, e.Id) : Task.CompletedTask;
+
     /// <summary>How many more events may be handed out for the first time this hour.</summary>
     public async Task<int> RoomAsync(AgentProfileDb p, CancellationToken ct)
     {
@@ -321,6 +325,7 @@ public sealed class AgentEventService
         try { await _db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new AgentException(409, "Someone else claimed this event."); }
         await Audit(e.CompanyId, agentId, agentId, "claimed", $"event {e.Id}");
+        await StepAsync(e, new AgentStep(AgentStepWords.Claimed));
         return e;
     }
 
@@ -397,10 +402,12 @@ public sealed class AgentEventService
         catch (DbUpdateConcurrencyException) { throw new AgentException(409, "This event is already being answered."); }
 
         _answering = e;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try { e.ReplyLink = await DeliverReplyAsync(e, text, response, ct); }
         catch (Exception ex) when (ex is AgentException { Status: 403 } or CollabException { Status: 403 or 404 } or WorkIqException)
         {
             e.Reply = null;
+            await StepAsync(e, new AgentStep(AgentStepWords.Reply, AgentStepWords.Refused, ErrorCode: AgentStepWords.ReplyRefused, DurationMs: (int)clock.ElapsedMilliseconds));
             await FinishAsync(e, "failed", "Reply refused: " + ex.Message, ct);
             throw new AgentException(403, ex.Message);
         }
@@ -409,9 +416,11 @@ public sealed class AgentEventService
             e.Reply = null; // nothing was sent: the agent may try again
             Touch(e);
             await _db.SaveChangesAsync(CancellationToken.None);
+            await StepAsync(e, new AgentStep(AgentStepWords.Reply, AgentStepWords.Failed, ErrorCode: AgentStepWords.Error, DurationMs: (int)clock.ElapsedMilliseconds));
             throw;
         }
         finally { _answering = null; }
+        await StepAsync(e, new AgentStep(AgentStepWords.Reply, DurationMs: (int)clock.ElapsedMilliseconds));
         await Audit(e.CompanyId, agentId, agentId, "replied", $"event {e.Id}");
         await FinishAsync(e, "done", null, ct);
         return e;
@@ -567,6 +576,7 @@ public sealed class AgentEventService
             .OrderBy(e => e.CreatedAt).Take(500).ToListAsync(ct);
         foreach (var e in stale) Redact(e, Purged);
         if (stale.Count > 0) await _db.SaveChangesAsync(ct);
+        await AgentRunRecorder.PurgeAsync(_db, ct); // the run timeline keeps 30 days too
     }
 
     public static bool SignatureOk(string secret, byte[] body, string? header)

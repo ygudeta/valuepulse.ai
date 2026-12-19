@@ -7,7 +7,8 @@ import { valueColors } from "@modules/bi/BIEditColors";
 import { KpiCompare, KpiEmptyNote, KpiError, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
-import { displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
+import { ruleIcon, ruleText } from "@core/boardRules";
+import { chartRules, chartRuleSentences, displayBefore, effectiveFormat, goalInDataUnits, isTimeAxis, syncBoardParams } from "@core/chartDisplay";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
 import {
     linkFor,
@@ -33,6 +34,7 @@ import { BIWidgetOptions } from "@modules/bi/BIWidgetOptions";
 import { drillActive, drillBar, drillKey, drillOption, onDrillMark, restoreDrill, setDrillContext } from "@modules/bi/BIDrill";
 import { mayShowQuery, widgetNumber, widgetProvenance } from "@modules/bi/BIWidgetSource";
 import { isMeasureColumn } from "@modules/aichats/TraceableNumber";
+import { tableCell } from "@modules/bi/tableRules";
 import { prepareChartView, tableCellText, widgetHtmlMarkup } from "@modules/bi/BIWidgetTools";
 
 const SkeletonBIWidget: m.Component<{ widget: VPTypeBI.WidgetCompound }> = {
@@ -344,6 +346,46 @@ const KpiGoal = (value: any, format: string | undefined, display?: VPTypeBI.Widg
                 )}
             </span>
         </small>
+    );
+};
+
+/**
+ * What the colour rules did to a chart, in words: each rule's icon and text with how many marks it matched, and a
+ * screen-reader list of the ruled marks ("Revenue 12% below target, West"). Colour is never the only signal (A26).
+ */
+export const ruleLegend = (widget: VPTypeBI.WidgetCompound) => {
+    const display = widget.display,
+        full = (widget as any).view as VPTypeData.ChartView | undefined;
+    if (!display?.rules?.length || !full?.dataset?.source?.length) return null;
+    const view = displayBefore(full, display) as any,
+        { out, find } = chartRules(view.dataset, display);
+    if (!out.length) return null;
+    const total = view.dataset.source.length,
+        fmt = (v: any, f?: string | null) => $U.number.formatted(v, f ?? undefined),
+        sentences = chartRuleSentences(view.dataset, display, fmt);
+    return (
+        <div data-rule-legend>
+            <ul>
+                {out.map(({ rule, col }) => (
+                    <li data-tone={rule.tone}>
+                        <span aria-hidden="true">{ruleIcon(rule)}</span> {ruleText(rule)}{" "}
+                        <small>
+                            {String(
+                                (view.dataset.source as Array<any>).filter((_: any, i: number) => find(col, i) === rule)
+                                    .length,
+                            )}
+                            {" / "}
+                            {String(total)}
+                        </small>
+                    </li>
+                ))}
+            </ul>
+            <ul class="vp:sr-only" data-rule-sentences>
+                {sentences.slice(0, 20).map((s) => (
+                    <li>{s}</li>
+                ))}
+            </ul>
+        </div>
     );
 };
 
@@ -827,27 +869,31 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                                             index + 1
                                                                         )}
                                                                     </th>
-                                                                    {row.map((cell, c) => (
-                                                                        <td
-                                                                            data-num={
-                                                                                numericColumns(option?.rows)[c]
-                                                                                    ? ""
-                                                                                    : undefined
-                                                                            }
-                                                                        >
-                                                                            {(() => {
-                                                                                const text = tableCellText(
-                                                                                    cell,
-                                                                                    option?.columns?.[c] ?? "",
-                                                                                    (option?.rows ?? []).map((r) => r[c]),
-                                                                                );
-                                                                                // measure cells only: numeric columns the widget defines as metrics or aggregates
-                                                                                return numericColumns(option?.rows)[c] && isMeasureColumn(String(option?.columns?.[c] ?? ""), tableProvenance())
+                                                                    {row.map((cell, c) => {
+                                                                        const text = tableCellText(
+                                                                                cell,
+                                                                                option?.columns?.[c] ?? "",
+                                                                                (option?.rows ?? []).map((r) => r[c]),
+                                                                            ),
+                                                                            // measure cells only: numeric columns the widget defines as metrics or aggregates
+                                                                            shown =
+                                                                                numericColumns(option?.rows)[c] && isMeasureColumn(String(option?.columns?.[c] ?? ""), tableProvenance())
                                                                                     ? widgetNumber(widget, board, text, text, tableProvenance())
-                                                                                    : text;
-                                                                            })()}
-                                                                        </td>
-                                                                    ))}
+                                                                                    : text,
+                                                                            ruled = tableCell(widget.display, option?.columns ?? [], option?.rows ?? [], index, c, shown);
+                                                                        return (
+                                                                            <td
+                                                                                data-num={
+                                                                                    numericColumns(option?.rows)[c]
+                                                                                        ? ""
+                                                                                        : undefined
+                                                                                }
+                                                                                {...ruled.attrs}
+                                                                            >
+                                                                                {ruled.content}
+                                                                            </td>
+                                                                        );
+                                                                    })}
                                                                 </tr>
                                                                 );
                                                             })}
@@ -1019,6 +1065,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                         ]}
                                                     </div>
                                                 )}
+                                                {isChart && ruleLegend(widget)}
                                                 {/** Keyboard: the chart's marks as buttons (Tab, Enter/Space selects, Ctrl/Cmd+Enter adds, Esc clears) */}
                                                 {isChart && !!onPick && marksReachable(widget) && (
                                                     <div

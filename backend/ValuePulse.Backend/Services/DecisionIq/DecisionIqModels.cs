@@ -34,6 +34,29 @@ public sealed class DecisionScenarioDoc : ArangoVertex
     [JsonPropertyName("shares")] public List<ScenarioShare>? Shares { get; set; }
     /// <summary>The run in progress, if any (saved when it starts, cleared when it ends).</summary>
     [JsonPropertyName("running")] public RunningInfo? Running { get; set; }
+    /// <summary>Scenarios proposed from a plain-words request: what was included, assumed and left out (kept with the scenario).</summary>
+    [JsonPropertyName("review")] public List<ReviewItem>? Review { get; set; }
+    /// <summary>The plain-words request the scenario was proposed from.</summary>
+    [JsonPropertyName("request")] public string? Request { get; set; }
+    /// <summary>Why the template was chosen for that request (shown with the review list).</summary>
+    [JsonPropertyName("templateReason")] public string? TemplateReason { get; set; }
+}
+
+/// <summary>One part of a plain-words request and what became of it: included (where it landed), assumed, or not included.</summary>
+public sealed class ReviewItem
+{
+    public const string Included = "included", Assumed = "assumed", NotIncluded = "not_included";
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    /// <summary>included | assumed | not_included</summary>
+    [JsonPropertyName("group")] public string Group { get; set; } = NotIncluded;
+    /// <summary>objective | rule | data | template | other</summary>
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "other";
+    /// <summary>The words of the request (or the template item) this is about.</summary>
+    [JsonPropertyName("part")] public string Part { get; set; } = "";
+    /// <summary>Included: the editor field it landed in (Objective, Decision rules, a dataset binding).</summary>
+    [JsonPropertyName("landed")] public string? Landed { get; set; }
+    /// <summary>What was assumed, or why it is not included.</summary>
+    [JsonPropertyName("note")] public string? Note { get; set; }
 }
 
 /// <summary>One template dataset bound to an ontology entity; fields point at physical columns of the entity's table.</summary>
@@ -270,6 +293,8 @@ public sealed class DecisionIqWorkspaceDto
     /// author, so (four-eyes) they can't certify that version themselves unless nobody else can.
     /// </summary>
     [JsonPropertyName("othersCanCertify")] public bool OthersCanCertify { get; set; }
+    /// <summary>The caller may use "Describe it in words": they can create scenarios and manage the data product.</summary>
+    [JsonPropertyName("canDescribe")] public bool CanDescribe { get; set; }
 }
 
 public sealed class DecisionProductDto
@@ -345,6 +370,10 @@ public sealed class ScenarioSaveRequest
     [JsonPropertyName("params")] public Dictionary<string, JsonElement>? Params { get; set; }
     [JsonPropertyName("options")] public SolveOptions? Options { get; set; }
     [JsonPropertyName("objective")] public JsonElement? Objective { get; set; }
+    /// <summary>Set when a scenario proposed from words is saved: the request and its review list are kept with it.</summary>
+    [JsonPropertyName("review")] public List<ReviewItem>? Review { get; set; }
+    [JsonPropertyName("request")] public string? Request { get; set; }
+    [JsonPropertyName("templateReason")] public string? TemplateReason { get; set; }
     /// <summary>Set by the MCP create tool only: a new scenario starts visible to its creator alone.</summary>
     [JsonIgnore] public bool PrivateDraft { get; set; }
 }

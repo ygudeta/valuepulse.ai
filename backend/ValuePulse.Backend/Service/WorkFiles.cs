@@ -319,7 +319,7 @@ public static partial class WorkFiles
                 g.Append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\"/><a:tblGrid>");
                 foreach (var w in colW) g.Append($"<a:gridCol w=\"{w}\"/>");
                 g.Append("</a:tblGrid>");
-                void Row(IList<string> cells, bool head, bool last)
+                void Row(IList<string> cells, bool head, bool last, IList<string?>? tones = null)
                 {
                     g.Append($"<a:tr h=\"{rowH}\">");
                     for (var c = 0; c < cols; c++)
@@ -327,17 +327,19 @@ public static partial class WorkFiles
                         var text = c < cells.Count ? cells[c] : "";
                         var align = c > 0 && Numeric(c) ? "r" : "l";
                         g.Append("<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>");
-                        g.Append(Para(Runs(s, text, head ? size - 2 : size, head ? Muted : Ink, bold: head || c == 0, caps: head), align));
+                        // a colour rule's tone (hex) colours the cell text and tints the cell; the icon and label are in the text
+                        var tone = tones != null && c < tones.Count && tones[c] is { Length: 6 } t && Regex.IsMatch(t, "^[0-9A-Fa-f]{6}$") ? t : null;
+                        g.Append(Para(Runs(s, text, head ? size - 2 : size, head ? Muted : tone ?? Ink, bold: head || c == 0 || tone != null, caps: head), align));
                         g.Append($"</a:txBody><a:tcPr marL=\"{E(c == 0 ? 0.02 : 0.15)}\" marR=\"{E(0.15)}\" marT=\"{E(0.05)}\" marB=\"{E(0.05)}\" anchor=\"ctr\">");
                         var bottom = head ? $"<a:lnB w=\"19050\"><a:solidFill><a:srgbClr val=\"{Ink}\"/></a:solidFill></a:lnB>"
                             : last ? "<a:lnB><a:noFill/></a:lnB>" : $"<a:lnB w=\"9525\"><a:solidFill><a:srgbClr val=\"{Line}\"/></a:solidFill></a:lnB>";
-                        g.Append($"<a:lnL><a:noFill/></a:lnL><a:lnR><a:noFill/></a:lnR><a:lnT><a:noFill/></a:lnT>{bottom}<a:noFill/>");
+                        g.Append($"<a:lnL><a:noFill/></a:lnL><a:lnR><a:noFill/></a:lnR><a:lnT><a:noFill/></a:lnT>{bottom}{(tone != null ? $"<a:solidFill><a:srgbClr val=\"{tone}\"><a:alpha val=\"12000\"/></a:srgbClr></a:solidFill>" : "<a:noFill/>")}");
                         g.Append("</a:tcPr></a:tc>");
                     }
                     g.Append("</a:tr>");
                 }
                 Row(tb.Columns, true, false);
-                for (var r = 0; r < tb.Rows.Count; r++) Row(tb.Rows[r], false, r == tb.Rows.Count - 1);
+                for (var r = 0; r < tb.Rows.Count; r++) Row(tb.Rows[r], false, r == tb.Rows.Count - 1, tb.CellColors != null && r < tb.CellColors.Count ? tb.CellColors[r] : null);
                 g.Append("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
                 s.Xml.Append(g);
                 Footer();
@@ -458,33 +460,73 @@ public static partial class WorkFiles
             $"<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"{size * 100}\" b=\"{(bold ? 1 : 0)}\"><a:solidFill><a:srgbClr val=\"{color}\"/></a:solidFill><a:latin typeface=\"{Font}\"/></a:defRPr></a:pPr><a:endParaRPr lang=\"en-US\"/></a:p></c:txPr>";
         string Col(int k) => ((char)('B' + k)).ToString();
         var line = c.Type == "line";
+        // target and reference lines: dashed lines over a column or line chart (a horizontal bar chart keeps them as bars,
+        // a line cannot be drawn across horizontal bars), each in its own colour; never more colours asked for than exist
+        var refColours = new[] { "15803D", "475569", "0E7490", "B45309" };
+        bool AsLine(WorkSeries se) => se.Reference && c.Type != "bar";
+        string Colour(int k) => c.Series[k].Reference
+            ? refColours[c.Series.Take(k).Count(x => x.Reference) % refColours.Length]
+            : colours[c.Series.Take(k).Count(x => !x.Reference) % colours.Length];
         var sers = new StringBuilder();
+        var refs = new StringBuilder();
         for (var k = 0; k < c.Series.Count; k++)
         {
             var se = c.Series[k];
+            if (AsLine(se) && !line)
+            {
+                refs.Append($"<c:ser><c:idx val=\"{k}\"/><c:order val=\"{k}\"/>");
+                refs.Append($"<c:tx><c:strRef><c:f>Sheet1!${Col(k)}$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>{X(se.Name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
+                refs.Append(RefLine(Colour(k)));
+                Points(refs, se, k);
+                refs.Append("<c:smooth val=\"0\"/></c:ser>");
+                continue;
+            }
             sers.Append($"<c:ser><c:idx val=\"{k}\"/><c:order val=\"{k}\"/>");
             sers.Append($"<c:tx><c:strRef><c:f>Sheet1!${Col(k)}$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>{X(se.Name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
+            // a colour rule's tone (hex) on a point, when the deck carries one: bars fill with it, line markers take it
+            string? Tone(int i) => se.PointColors != null && i < se.PointColors.Count && se.PointColors[i] is { Length: 6 } t && Regex.IsMatch(t, "^[0-9A-Fa-f]{6}$") ? t : null;
+            if (AsLine(se))
+            {
+                sers.Append(RefLine(Colour(k)));
+                Points(sers, se, k);
+                sers.Append("<c:smooth val=\"0\"/></c:ser>");
+                continue;
+            }
             sers.Append(line
-                ? $"<c:spPr><a:ln w=\"34925\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"circle\"/><c:size val=\"7\"/><c:spPr><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>"
-                : $"<c:spPr><a:solidFill><a:srgbClr val=\"{colours[k]}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val=\"0\"/>" +
-                  string.Concat(se.Values.Select((v, i) => (v, i)).Where(t => t.v < 0).Select(t => $"<c:dPt><c:idx val=\"{t.i}\"/><c:invertIfNegative val=\"0\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"9AA0B5\"/></a:solidFill></c:spPr></c:dPt>")));
+                ? $"<c:spPr><a:ln w=\"34925\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{Colour(k)}\"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"circle\"/><c:size val=\"7\"/><c:spPr><a:solidFill><a:srgbClr val=\"{Colour(k)}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker>" +
+                  string.Concat(se.Values.Select((v, i) => i).Where(i => Tone(i) != null).Select(i => $"<c:dPt><c:idx val=\"{i}\"/><c:marker><c:symbol val=\"diamond\"/><c:size val=\"10\"/><c:spPr><a:solidFill><a:srgbClr val=\"{Tone(i)}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:bubble3D val=\"0\"/></c:dPt>"))
+                : (se.Reference
+                    // a reference on horizontal bars: a hatched bar in its colour, so it never reads as a data bar
+                    ? $"<c:spPr><a:pattFill prst=\"wdDnDiag\"><a:fgClr><a:srgbClr val=\"{Colour(k)}\"/></a:fgClr><a:bgClr><a:srgbClr val=\"FFFFFF\"/></a:bgClr></a:pattFill><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"{Colour(k)}\"/></a:solidFill></a:ln></c:spPr><c:invertIfNegative val=\"0\"/>"
+                    : $"<c:spPr><a:solidFill><a:srgbClr val=\"{Colour(k)}\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val=\"0\"/>") +
+                  string.Concat(se.Values.Select((v, i) => (v, i)).Where(t => t.v < 0 || Tone(t.i) != null).Select(t => $"<c:dPt><c:idx val=\"{t.i}\"/><c:invertIfNegative val=\"0\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill><a:srgbClr val=\"{Tone(t.i) ?? "9AA0B5"}\"/></a:solidFill></c:spPr></c:dPt>")));
             // label every value when there are few, else only the last (lines) or none
             var labels = c.Series.Count == 1 && n <= 12 || c.Series.Count > 1 && n <= 5;
             sers.Append(labels
                 ? $"<c:dLbls><c:numFmt formatCode=\"{X(fmt)}\" sourceLinked=\"0\"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{Txt(size, Ink, true)}<c:dLblPos val=\"{(line ? "t" : "outEnd")}\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls>"
                 : "<c:dLbls><c:delete val=\"1\"/></c:dLbls>");
-            sers.Append($"<c:cat><c:strRef><c:f>Sheet1!$A$2:$A${n + 1}</c:f><c:strCache><c:ptCount val=\"{n}\"/>");
-            for (var i = 0; i < n; i++) sers.Append($"<c:pt idx=\"{i}\"><c:v>{X(c.Categories[i])}</c:v></c:pt>");
-            sers.Append($"</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${Col(k)}$2:${Col(k)}${n + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>");
-            for (var i = 0; i < n; i++)
-                if (se.Values[i] is double v) sers.Append($"<c:pt idx=\"{i}\"><c:v>{v.ToString(System.Globalization.CultureInfo.InvariantCulture)}</c:v></c:pt>");
-            sers.Append("</c:numCache></c:numRef></c:val>");
+            Points(sers, se, k);
             if (line) sers.Append("<c:smooth val=\"0\"/>");
             sers.Append("</c:ser>");
         }
+        // categories and values of series k (the embedded workbook's column)
+        void Points(StringBuilder b, WorkSeries se, int k)
+        {
+            b.Append($"<c:cat><c:strRef><c:f>Sheet1!$A$2:$A${n + 1}</c:f><c:strCache><c:ptCount val=\"{n}\"/>");
+            for (var i = 0; i < n; i++) b.Append($"<c:pt idx=\"{i}\"><c:v>{X(c.Categories[i])}</c:v></c:pt>");
+            b.Append($"</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>Sheet1!${Col(k)}$2:${Col(k)}${n + 1}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{n}\"/>");
+            for (var i = 0; i < n && i < se.Values.Count; i++)
+                if (se.Values[i] is double v) b.Append($"<c:pt idx=\"{i}\"><c:v>{v.ToString(System.Globalization.CultureInfo.InvariantCulture)}</c:v></c:pt>");
+            b.Append("</c:numCache></c:numRef></c:val>");
+        }
+        // a dashed line without markers or value labels: its name (with its value) is in the legend
+        static string RefLine(string colour) =>
+            $"<c:spPr><a:ln w=\"22225\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"{colour}\"/></a:solidFill><a:prstDash val=\"dash\"/><a:round/></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker><c:dLbls><c:delete val=\"1\"/></c:dLbls>";
+        var bars = c.Series.Count(x => !(AsLine(x) && !line));
         var group = line
             ? $"<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{sers}<c:marker val=\"1\"/><c:axId val=\"5001\"/><c:axId val=\"5002\"/></c:lineChart>"
-            : $"<c:barChart><c:barDir val=\"{(c.Type == "bar" ? "bar" : "col")}\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>{sers}<c:gapWidth val=\"{(n <= 3 ? 220 : c.Series.Count > 1 ? 80 : 55)}\"/>{(c.Series.Count > 1 ? "<c:overlap val=\"-10\"/>" : "")}<c:axId val=\"5001\"/><c:axId val=\"5002\"/></c:barChart>";
+            : $"<c:barChart><c:barDir val=\"{(c.Type == "bar" ? "bar" : "col")}\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>{sers}<c:gapWidth val=\"{(n <= 3 ? 220 : bars > 1 ? 80 : 55)}\"/>{(bars > 1 ? "<c:overlap val=\"-10\"/>" : "")}<c:axId val=\"5001\"/><c:axId val=\"5002\"/></c:barChart>" +
+              (refs.Length > 0 ? $"<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{refs}<c:marker val=\"1\"/><c:axId val=\"5001\"/><c:axId val=\"5002\"/></c:lineChart>" : "");
         var horizontal = c.Type == "bar";
         var catAx = $"<c:catAx><c:axId val=\"5001\"/><c:scaling><c:orientation val=\"{(horizontal ? "maxMin" : "minMax")}\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"{(horizontal ? "l" : "b")}\"/><c:numFmt formatCode=\"General\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"low\"/><c:spPr><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"{Muted}\"/></a:solidFill></a:ln></c:spPr>{Txt(size, Ink)}<c:crossAx val=\"5002\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>";
         var valAx = $"<c:valAx><c:axId val=\"5002\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"{(horizontal ? "b" : "l")}\"/><c:numFmt formatCode=\"{X(fmt)}\" sourceLinked=\"0\"/><c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/><c:crossAx val=\"5001\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/></c:valAx>";

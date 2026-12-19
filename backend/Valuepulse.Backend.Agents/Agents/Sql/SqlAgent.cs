@@ -308,9 +308,20 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
 
         // --- CORE BLUEPRINT: EXECUTE -> VISUALIZE -> SUGGEST ---
         // *** UPGRADED with robust healing and correct chart selection flow ***
-        private async Task<OrchestrationResult> ExecuteBlueprintCoreAsync(string sqlToExecute, OrchestrationContext context, string title, string visualHint = "Standard")
+        /// <summary>
+        /// Runs approved SQL exactly as written, once: no quote fixing, no model repair, no relaxed re-run. When it fails the result
+        /// is <c>Success = false</c> with the database error text in <c>Output</c> (nothing else is answered in its place).
+        /// </summary>
+        public async Task<OrchestrationResult> ExecuteVerbatimSqlAsync(string title, string sql, OrchestrationContext context)
         {
-            int maxRetries = 3;
+            context.ScopedYaml = null;
+            title = string.IsNullOrWhiteSpace(title) ? "Query Result" : title;
+            return await ExecuteBlueprintCoreAsync(sql, context, title, "Standard", verbatim: true);
+        }
+
+        private async Task<OrchestrationResult> ExecuteBlueprintCoreAsync(string sqlToExecute, OrchestrationContext context, string title, string visualHint = "Standard", bool verbatim = false)
+        {
+            int maxRetries = verbatim ? 0 : 3;
             int attempt = 0;
             QueryModel queryModel = null;
             bool executionSuccess = false;
@@ -325,7 +336,9 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 attempt++;
                 await context.ReportProgressAsync("Executing query...", "working", null);
 
-                var execResult = await _sqlExecutionTool.ExecuteAsync(new Dictionary<string, object> { { "sql", sqlToExecute } }, context) as RichAgentResult;
+                var execParams = new Dictionary<string, object> { { "sql", sqlToExecute } };
+                if (verbatim) execParams[SqlExecutionTool.ReadOnlyParam] = true; // approved SQL served to others: read-only transaction
+                var execResult = await _sqlExecutionTool.ExecuteAsync(execParams, context) as RichAgentResult;
                 queryModel = (execResult?.MainOutput as SqlGenerationResult)?.QueryResult;
 
                 if (queryModel != null && queryModel.Success)
@@ -337,6 +350,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 // --- UPGRADED Repair Logic ---
                 string errorMsg = queryModel?.ErrorMessage ?? "An unknown database error occurred.";
                 errorHistory.Add((sqlToExecute, errorMsg));
+                if (verbatim) break;
 
                 // deterministic first: a column written as 'Some Column' is text, not a column; quote it and retry
                 // before spending a model call on the repair
@@ -378,6 +392,9 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 }
             }
 
+            if (!executionSuccess && verbatim)
+                return new OrchestrationResult { Success = false, Output = errorHistory.LastOrDefault().Error ?? "The query failed.", ShouldTerminate = true };
+
             if (!executionSuccess)
             {
                 // All retries failed: instead of surfacing failed SQL/errors, ask the user to
@@ -406,7 +423,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             // 1b. An empty answer is rarely what was asked: when a cut-off the question didn't state ("load factor under
             // 60%") filtered everything out, answer with the closest results instead and say so.
             string? emptyNote = null;
-            if (queryModel.Output?.Rows?.Data is { Count: 0 })
+            if (!verbatim && queryModel.Output?.Rows?.Data is { Count: 0 })
             {
                 var relaxed = await RelaxEmptyAsync(context, sqlToExecute, context.Message);
                 if (relaxed != null)

@@ -26,12 +26,18 @@ namespace ValuePulse.Backend.API.Service
             var p = await _dbContext.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == pid && x.CompanyId == user.CompanyId);
             if (p == null) return false;
             var me = user.UserId.ToString();
-            _viewerIsOwner = p.OwnerId == user.UserId
+            bool Owns(long id) => p.OwnerId == id
                              // products without custodians or approvals store null: a non-owner must not fail here
-                             || (p.Custodians?.Any(u => string.Equals(u.Id?.ToString(), me, StringComparison.Ordinal)) ?? false)
-                             || (p.Approvals?.Any(a => string.Equals(a.Signatory, me, StringComparison.Ordinal)) ?? false);
+                             || (p.Custodians?.Any(u => string.Equals(u.Id?.ToString(), id.ToString(), StringComparison.Ordinal)) ?? false)
+                             || (p.Approvals?.Any(a => string.Equals(a.Signatory, id.ToString(), StringComparison.Ordinal)) ?? false);
+            _viewerIsOwner = Owns(user.UserId);
+            // "View as": the intersection of the caller's and the other person's view, so it can only ever show less
+            if (_viewAsUser is { } other && other != user.UserId) _viewerIsOwner = _viewerIsOwner && Owns(other);
             return _viewerIsOwner;
         }
+
+        private long? _viewAsUser;
+        public void ViewAs(long? userId) => _viewAsUser = userId;
 
         private bool EntityHidden(BusinessEntity e) => !_viewerIsOwner && string.Equals(e?.Access, "owners", StringComparison.OrdinalIgnoreCase);
 

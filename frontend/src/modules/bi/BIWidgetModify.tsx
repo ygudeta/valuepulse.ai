@@ -25,6 +25,7 @@ import {
 import { boardParams, chartFit, isTimeAxis } from "@core/chartDisplay";
 import { pageOf } from "@modules/bi/BIBoardPages";
 import { rememberApplied } from "@modules/bi/widgetApply";
+import { BIRulesPanel } from "@modules/bi/BIRulesPanel";
 
 const boardTypes = Object.entries($A.labels.dashboards).map(([id, name]) => ({
         id: id as VPTypeData.DashboardType,
@@ -920,8 +921,8 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                     )
                 )}
 
-                {/** Display: drawn instantly, no query re-run */}
-                {(isChart || isKPI) &&
+                {/** Display: drawn instantly, no query re-run (a table gets its rules, cell styles and click action) */}
+                {(isChart || isKPI || isTable) &&
                     m(
                         Section,
                         { title: $L.l1128 },
@@ -988,6 +989,7 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                         </select>
                                     </div>,
                                 ]}
+                            {!isTable && [
                             <div data-field>
                                 <span>{$L.l1141}</span>
                                 {Segmented(
@@ -1001,7 +1003,7 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                     ],
                                     (id) => set("format", id),
                                 )}
-                            </div>
+                            </div>,
                             <div data-field>
                                 <span>{$L.l1142}</span>
                                 {Segmented(
@@ -1016,7 +1018,8 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                     ],
                                     (id) => set("decimals", id == "auto" ? null : Number(id)),
                                 )}
-                            </div>
+                            </div>,
+                            ]}
                             {(type == "bar" || type == "heatmap") && GoodWhen(display, (v) => set("better", v))}
                             {(isKPI || isCartesian) && (
                                 <div data-field data-goal>
@@ -1046,6 +1049,8 @@ export const BIWidgetModify: m.Component<BIWidgetModify> = {
                                     </div>
                                 </div>
                             )}
+                            {/** Targets and colour rules: extends the goal, "better when" and analytics settings (A26) */}
+                            {(isChart || isTable) && m(BIRulesPanel, { widget, display, set })}
                             {/** Quick table calculation, analytics pane, click action and what-if (Tableau's) */}
                             {["bar", "line", "area", "combo"].includes(type) && [
                                 <div data-field>

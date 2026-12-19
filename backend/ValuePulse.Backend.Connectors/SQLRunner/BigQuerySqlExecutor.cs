@@ -45,6 +45,13 @@ namespace ValuePulse.Backend.Connectors.SQLRunner
             return job.Resource?.Statistics?.TotalBytesProcessed ?? job.Resource?.Statistics?.Query?.TotalBytesProcessed;
         }
 
+        /// <summary>A dry run that returns BigQuery's own classification of the statement (SELECT, INSERT, SCRIPT, ...).</summary>
+        public async Task<string?> DryRunStatementTypeAsync(string sql, CancellationToken ct)
+        {
+            var job = await _client.CreateQueryJobAsync(sql, null, new QueryOptions { UseLegacySql = false, DryRun = true }, ct);
+            return job.Resource?.Statistics?.Query?.StatementType;
+        }
+
         /// <summary>Runs one statement (write-back DDL) and waits for it; throws with BigQuery's message on failure.</summary>
         public async Task ExecuteStatementAsync(string sql, CancellationToken ct)
         {

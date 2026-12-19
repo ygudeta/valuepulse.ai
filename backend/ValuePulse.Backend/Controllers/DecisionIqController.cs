@@ -46,8 +46,25 @@ public sealed class DecisionIqController : ControllerBase
         {
             var ws = await _service.GetWorkspaceAsync(id, ct, await ManagerAsync(id, ct));
             ws.OthersCanCertify = await ValuePulse.Backend.API.Service.OssieSemanticsService.AnotherCertifierExistsAsync(db, me.CompanyId, me.UserId, ct);
+            ws.CanDescribe = await _access.HasProductPermissionAsync(id, "productQuery", User, ct) && await _access.HasProductPermissionAsync(id, "productUpdate", User, ct);
             return Ok(ws);
         });
+
+    /// <summary>
+    /// Describe a decision in plain words: proposes a draft scenario (closest existing template, bindings, objective, the
+    /// decision rules that apply) and a review list of every part of the request. Saves nothing and runs nothing.
+    /// Needs the right to create scenarios plus manage rights on the data product.
+    /// </summary>
+    [HttpPost("/products/{id:long}/decisioniq/describe")]
+    public async Task<IActionResult> Describe(long id, [FromBody] DescribeRequest request, CancellationToken ct)
+    {
+        // built from the request's services (no startup registration needed for this one scoped helper)
+        var describer = ActivatorUtilities.CreateInstance<DecisionIqDescriber>(HttpContext.RequestServices);
+        if (!await _access.HasProductPermissionAsync(id, "productUpdate", User, ct))
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Describing a scenario in words needs manage rights on this data product." });
+        return await Guard(id, "productQuery", async () =>
+            Ok(await describer.ProposeAsync(id, request ?? new DescribeRequest(), pid => _access.HasProductPermissionAsync(pid, "productQuery", User, ct), ct)));
+    }
 
     [HttpGet("/products/{id:long}/decisioniq/scenarios/{key}")]
     public Task<IActionResult> Scenario(long id, string key, CancellationToken ct) =>

@@ -58,6 +58,12 @@ declare global {
             decimals?: number | null;
             goal?: number | null;
             goalLabel?: string;
+            /** Target taken from another measure of the widget (its name in the data); wins over the fixed `goal`. */
+            goalMeasure?: string | null;
+            /** Colour rules by meaning (above / below / between), each with an icon and a text; see core/boardRules.ts */
+            rules?: Array<import("@core/boardRules").Rule>;
+            /** Table columns: data bars or a colour scale, by column name */
+            cellStyle?: Record<string, "bars" | "scale">;
             better?: "higher" | "lower";
             compare?: boolean;
             insight?: boolean;

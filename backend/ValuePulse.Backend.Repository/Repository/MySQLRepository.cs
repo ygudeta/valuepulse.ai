@@ -287,7 +287,10 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.MySql.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken);
                 if (!isSafe)
                 {
                     _logger?.LogWarning("Blocked unsafe SQL query from user {UserId}: {Query}", request.UserId ?? "anonymous", request.Input);
@@ -297,7 +300,10 @@ namespace ValuePulse.Backend.Repository.Repository
                 await using var connection = new MySqlConnection(connectionString);
                 await connection.OpenAsync(cancellationToken);
 
-                await using var command = new MySqlCommand(finalQuery.PaginatedSql, connection);
+                // verified answers: START TRANSACTION READ ONLY (MySQL refuses writes), always rolled back
+                await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.MySql, request.ReadOnlyTransaction, cancellationToken);
+
+                await using var command = readOnlyScope.Enlist(new MySqlCommand(finalQuery.PaginatedSql, connection));
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
                 for (int i = 0; i < reader.FieldCount; i++)

@@ -86,6 +86,8 @@ public static class WikiImportPlanner
     public static (WikiPlan Plan, WikiImportReport Report) Build(ZipContents zip, ZipLimits limits)
     {
         var report = new WikiImportReport { Skipped = new(zip.Skipped), Limits = limits.Describe() };
+        var twin = zip.Files.GroupBy(f => f.Path.ToLowerInvariant(), StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
+        if (twin != null) throw new ImportRefusedException($"The zip holds two files with the same name (ignoring capital letters): {twin.First().Path}. Rename one and upload again.");
         var docs = zip.Files.Where(f => Docs.Contains(System.IO.Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
         var images = zip.Files.Except(docs).ToDictionary(f => f.Path.ToLowerInvariant(), f => f.Bytes, StringComparer.Ordinal);
         if (docs.Count == 0) throw new ImportRefusedException("The zip holds no HTML or Markdown files to import.");

@@ -43,6 +43,32 @@ public sealed class ImportService(AppDbContext db, WikiService wiki, WorkTracker
         return run;
     }
 
+    /// <summary>
+    /// Takes the one start of a preview: only one caller moves it from "preview" to "queued". On a relational database that is
+    /// a conditional update (safe across servers); in this process a claim in Jobs stops a second request at once.
+    /// </summary>
+    private async Task ClaimAsync(ImportRunDb run, long userId, Func<Exception> already, CancellationToken ct)
+    {
+        if (!Jobs.TryAdd(run.Id, Task.CompletedTask)) throw already();
+        try
+        {
+            if (db.Database.IsRelational())
+            {
+                var id = run.Id; var now = DateTime.UtcNow; long? by = userId;
+                var n = await db.ImportRuns.Where(r => r.Id == id && r.State == "preview")
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, "queued").SetProperty(r => r.CommittedBy, by).SetProperty(r => r.UpdatedAt, now), ct);
+                if (n == 0) throw already();
+                await db.Entry(run).ReloadAsync(ct);
+            }
+            else
+            {
+                run.State = "queued"; run.CommittedBy = userId; run.UpdatedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+        catch { Jobs.TryRemove(run.Id, out _); throw; }
+    }
+
     private async Task DropExpiredAsync(long companyId, CancellationToken ct)
     {
         var old = await db.ImportRuns.Where(r => r.CompanyId == companyId && r.State == "preview" && r.ExpiresAt < DateTime.UtcNow).ToListAsync(ct);
@@ -108,8 +134,7 @@ public sealed class ImportService(AppDbContext db, WikiService wiki, WorkTracker
         if (me.Service) throw new WorkIqException(403, "Only a person can start an import. An agent can prepare the preview.");
         if (run.State != "preview") throw new WorkIqException(409, "This import was already started.");
         if (run.ExpiresAt < DateTime.UtcNow || string.IsNullOrEmpty(run.PlanJson)) throw new WorkIqException(409, "This preview has expired. Upload the file again.");
-        run.State = "queued"; run.CommittedBy = userId; run.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await ClaimAsync(run, userId, () => new WorkIqException(409, "This import was already started."), ct);
         await AuditAsync(companyId, run.Id, userId, "import.wiki.start", $"space {run.TargetId}, {run.Total} pages", ct);
         var id = run.Id;
         Jobs[id] = Task.Run(() => ExecuteWikiAsync(id, companyId, userId, admin));
@@ -246,8 +271,7 @@ public sealed class ImportService(AppDbContext db, WikiService wiki, WorkTracker
         if (run.State != "preview") throw new WorkTrackerException(409, "This import was already started.");
         if (plan?.Mapping == null) throw new WorkTrackerException(409, "Map the columns and preview before importing.");
         if (run.ExpiresAt < DateTime.UtcNow) throw new WorkTrackerException(409, "This preview has expired. Upload the file again.");
-        run.State = "queued"; run.CommittedBy = a.UserId; run.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await ClaimAsync(run, a.UserId, () => new WorkTrackerException(409, "This import was already started."), ct);
         await AuditAsync(a.CompanyId, run.Id, a.UserId, "import.work.start", $"project {run.TargetId}, {run.Total} items", ct);
         var id = run.Id;
         var principal = a.Principal;

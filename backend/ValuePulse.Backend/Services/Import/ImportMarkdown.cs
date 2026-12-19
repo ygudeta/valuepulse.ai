@@ -11,23 +11,32 @@ namespace ValuePulse.Backend.API.Services.Import;
 /// </summary>
 public static class ImportMarkdown
 {
+    /// <summary>Every pattern has a match timeout and a line is cut at MaxLine characters, so a crafted file cannot hang the preview.</summary>
+    private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(250);
+    private const int MaxLine = 20_000;
+
     public static string ToHtml(string markdown)
     {
         var lines = (markdown ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        for (var k = 0; k < lines.Length; k++) if (lines[k].Length > MaxLine) lines[k] = lines[k][..MaxLine];
         var sb = new StringBuilder();
-        Blocks(lines, 0, lines.Length, sb);
+        try { Blocks(lines, 0, lines.Length, sb); }
+        catch (RegexMatchTimeoutException) { throw new ImportRefusedException("A Markdown file in the zip is too complex to convert. Simplify its long lines and try again."); }
         return sb.ToString();
     }
 
-    private static readonly Regex Heading = new(@"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$", RegexOptions.Compiled);
-    private static readonly Regex Fence = new(@"^ {0,3}(```+|~~~+)\s*([\w+#.-]*)", RegexOptions.Compiled);
-    private static readonly Regex Rule = new(@"^ {0,3}([-*_])( *\1){2,} *$", RegexOptions.Compiled);
-    private static readonly Regex Bullet = new(@"^(\s*)([-*+])\s+(.*)$", RegexOptions.Compiled);
-    private static readonly Regex Numbered = new(@"^(\s*)(\d{1,9})[.)]\s+(.*)$", RegexOptions.Compiled);
-    private static readonly Regex TableSep = new(@"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$", RegexOptions.Compiled);
+    private static string Sub(string input, string pattern, MatchEvaluator ev) => Regex.Replace(input, pattern, ev, RegexOptions.None, Timeout);
+    private static string Sub(string input, string pattern, string replacement) => Regex.Replace(input, pattern, replacement, RegexOptions.None, Timeout);
+
+    private static readonly Regex Heading = new(@"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$", RegexOptions.Compiled, Timeout);
+    private static readonly Regex Fence = new(@"^ {0,3}(```+|~~~+)\s*([\w+#.-]*)", RegexOptions.Compiled, Timeout);
+    private static readonly Regex Rule = new(@"^ {0,3}([-*_])( *\1){2,} *$", RegexOptions.Compiled, Timeout);
+    private static readonly Regex Bullet = new(@"^(\s*)([-*+])\s+(.*)$", RegexOptions.Compiled, Timeout);
+    private static readonly Regex Numbered = new(@"^(\s*)(\d{1,9})[.)]\s+(.*)$", RegexOptions.Compiled, Timeout);
+    private static readonly Regex TableSep = new(@"^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$", RegexOptions.Compiled, Timeout);
 
     private static bool IsBlank(string l) => string.IsNullOrWhiteSpace(l);
-    private static bool IsRawHtml(string l) => Regex.IsMatch(l, @"^\s{0,3}</?[a-zA-Z][\w:-]*(\s|/?>|$)");
+    private static bool IsRawHtml(string l) => Regex.IsMatch(l, @"^\s{0,3}</?[a-zA-Z][\w:-]*(\s|/?>|$)", RegexOptions.None, Timeout);
 
     private static void Blocks(string[] lines, int from, int to, StringBuilder sb)
     {
@@ -59,7 +68,7 @@ public static class ImportMarkdown
             if (line.TrimStart().StartsWith('>'))
             {
                 var inner = new List<string>();
-                while (i < to && lines[i].TrimStart().StartsWith('>')) { inner.Add(Regex.Replace(lines[i], @"^\s*>\s?", "")); i++; }
+                while (i < to && lines[i].TrimStart().StartsWith('>')) { inner.Add(Sub(lines[i], @"^\s*>\s?", "")); i++; }
                 var arr = inner.ToArray();
                 sb.Append("<blockquote>"); Blocks(arr, 0, arr.Length, sb); sb.Append("</blockquote>");
                 continue;
@@ -134,13 +143,13 @@ public static class ImportMarkdown
     {
         // protect code spans first
         var codes = new List<string>();
-        var s = Regex.Replace(text, @"(`+)(.+?)\1", m => { codes.Add(WebUtility.HtmlEncode(m.Groups[2].Value.Trim())); return $"\u0001{codes.Count - 1}\u0002"; });
+        var s = Sub(text, @"(`+)(.+?)\1", m => { codes.Add(WebUtility.HtmlEncode(m.Groups[2].Value.Trim())); return $"\u0001{codes.Count - 1}\u0002"; });
         s = WebUtility.HtmlEncode(s);
-        s = Regex.Replace(s, @"!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)", m => $"<img src=\"{m.Groups[2].Value}\" alt=\"{m.Groups[1].Value}\">");
-        s = Regex.Replace(s, @"\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)", m => $"<a href=\"{m.Groups[2].Value}\">{m.Groups[1].Value}</a>");
-        s = Regex.Replace(s, @"\*\*(.+?)\*\*|__(.+?)__", m => $"<strong>{m.Groups[1].Value}{m.Groups[2].Value}</strong>");
-        s = Regex.Replace(s, @"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])|(?<![_\w])_(?!\s)(.+?)(?<!\s)_(?![_\w])", m => $"<em>{m.Groups[1].Value}{m.Groups[2].Value}</em>");
-        s = Regex.Replace(s, @"~~(.+?)~~", "<s>$1</s>");
-        return Regex.Replace(s, "\u0001(\\d+)\u0002", m => $"<code>{codes[int.Parse(m.Groups[1].Value)]}</code>");
+        s = Sub(s, @"!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)", m => $"<img src=\"{m.Groups[2].Value}\" alt=\"{m.Groups[1].Value}\">");
+        s = Sub(s, @"\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)", m => $"<a href=\"{m.Groups[2].Value}\">{m.Groups[1].Value}</a>");
+        s = Sub(s, @"\*\*(.+?)\*\*|__(.+?)__", m => $"<strong>{m.Groups[1].Value}{m.Groups[2].Value}</strong>");
+        s = Sub(s, @"(?<![*\w])\*(?!\s)(.+?)(?<!\s)\*(?![*\w])|(?<![_\w])_(?!\s)(.+?)(?<!\s)_(?![_\w])", m => $"<em>{m.Groups[1].Value}{m.Groups[2].Value}</em>");
+        s = Sub(s, @"~~(.+?)~~", "<s>$1</s>");
+        return Sub(s, "\u0001(\\d+)\u0002", m => $"<code>{codes[int.Parse(m.Groups[1].Value)]}</code>");
     }
 }

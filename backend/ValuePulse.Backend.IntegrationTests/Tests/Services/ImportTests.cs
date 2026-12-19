@@ -272,6 +272,44 @@ public class ImportTests
     }
 
     [Fact]
+    public async Task Duplicate_or_case_different_zip_paths_are_refused_not_a_server_error()
+    {
+        var rig = await MakeAsync();
+        var same = Zip(("Docs/Page.md", T("# One")), ("Docs/Page.md", T("# Two")));
+        (await Assert.ThrowsAsync<ImportRefusedException>(() => PreviewAsync(rig, same))).Message.Should().Contain("same name");
+        var cased = Zip(("docs/page.md", T("# One")), ("DOCS/PAGE.md", T("# Two")));
+        await Assert.ThrowsAsync<ImportRefusedException>(() => PreviewAsync(rig, cased));
+        (await rig.Db.ImportRuns.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_crafted_markdown_line_cannot_hang_the_preview()
+    {
+        var rig = await MakeAsync();
+        var line = string.Concat(Enumerable.Repeat("[", 400_000)) + "x";
+        var zip = Zip(("evil.md", T(line)), ("ok.md", T("# Fine")));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try { await PreviewAsync(rig, zip); } catch (ImportRefusedException) { /* a refusal is fine */ }
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public async Task Two_commits_of_one_preview_start_only_one_import()
+    {
+        var rig = await MakeAsync();
+        var preview = await PreviewAsync(rig, Zip(("a.md", T("# A")), ("b.md", T("# B"))));
+        var run = RunId(preview);
+        using var other = rig.Root.CreateScope();
+        var second = other.ServiceProvider.GetRequiredService<ImportService>();
+        var results = await Task.WhenAll(
+            Task.Run(async () => { try { await rig.Import.WikiCommitAsync(Company, Owner, false, run, default); return true; } catch (WorkIqException) { return false; } }),
+            Task.Run(async () => { try { await second.WikiCommitAsync(Company, Owner, false, run, default); return true; } catch (WorkIqException) { return false; } }));
+        results.Count(r => r).Should().Be(1);
+        await rig.WaitAsync(run);
+        (await PagesAsync(rig)).Should().HaveCount(2);
+    }
+
+    [Fact]
     public void Zip_limit_refusals_say_what_the_limits_are()
     {
         ZipLimits.Default.Describe().Should().Contain("25 MB").And.Contain("2000 files").And.Contain("100:1");

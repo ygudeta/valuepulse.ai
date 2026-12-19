@@ -20,6 +20,10 @@ public static class BoardDeck
     private const int MaxPoints = 36;
     private const int MaxTableRows = 8;
 
+    /// <summary>The median of sorted values: the middle one, or the mean of the middle two for an even count.</summary>
+    public static double Median(IReadOnlyList<double> sorted) =>
+        sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
+
     public static WorkDoc Build(BoardVertex board, string? filterNote = null)
     {
         var widgets = board.Widgets ?? new();
@@ -230,7 +234,7 @@ public static class BoardDeck
         if (known.Count > 0)
         {
             if (DeckSignals.Analytic(d, "average")) { var a = known.Average(); Line($"Average {BoardDeliveryService.Fmt(a, fmt)}", _ => a); }
-            if (DeckSignals.Analytic(d, "median")) { var m = known[known.Count / 2]; Line($"Median {BoardDeliveryService.Fmt(m, fmt)}", _ => m); }
+            if (DeckSignals.Analytic(d, "median")) { var m = Median(known); Line($"Median {BoardDeliveryService.Fmt(m, fmt)}", _ => m); }
         }
         if (DeckSignals.Constant(d) is { } c)
         {

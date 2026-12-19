@@ -667,8 +667,14 @@ export const displayAfter = (option: any, view: VPTypeData.ChartView, display: D
                 .map((r) => Number(r?.[index + 1]))
                 .filter((v) => !isNaN(v) && v !== null)
                 .sort((a, b) => a - b),
-            q = (t: number) =>
-                vals.length ? vals[Math.min(vals.length - 1, Math.max(0, Math.round(t * (vals.length - 1))))]! : 0,
+            // linear interpolation between the two nearest values: the median of an even count is the mean of the middle two
+            q = (t: number) => {
+                if (!vals.length) return 0;
+                const pos = Math.min(vals.length - 1, Math.max(0, t * (vals.length - 1))),
+                    lo = Math.floor(pos),
+                    hi = Math.ceil(pos);
+                return vals[lo]! + (vals[hi]! - vals[lo]!) * (pos - lo);
+            },
             axis = horizontal ? "xAxis" : "yAxis",
             ref = (value: number, name: string, color: string) => ({
                 [axis]: value,

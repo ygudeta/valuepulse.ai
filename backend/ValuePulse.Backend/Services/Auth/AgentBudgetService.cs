@@ -195,7 +195,9 @@ public sealed class AgentBudgetService
         if (!decimal.TryParse(m.Groups[3].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)) return;
         // the agent must belong to the request's company: a request never raises another company's agent
         if (!await _db.Users.AnyAsync(u => u.Id == agentId && u.CompanyId == r.CompanyId)) return;
-        var (name, _) = await OwnersAsync(r.CompanyId, agentId);
+        var (name, ownerIds) = await OwnersAsync(r.CompanyId, agentId);
+        // only the agent's own owner can have asked: a request from anyone else (or from an agent) never changes a limit
+        if (!ownerIds.Contains(r.RequesterUserId)) return;
         string detail;
         if (approved)
         {

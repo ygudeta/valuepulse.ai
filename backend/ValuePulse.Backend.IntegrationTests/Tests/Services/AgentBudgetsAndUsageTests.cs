@@ -355,6 +355,26 @@ public class AgentBudgetsAndUsageTests
     }
 
     [Fact]
+    public async Task A_hand_written_budget_action_cannot_be_filed_through_the_generic_path()
+    {
+        await _budgets.SetAsync(Co, Ada, 5m, null, Ana);
+        var input = new ApprovalInput("factory-test raise", "why", "spend", "medium", $"agent-budget raise period=daily agent={Ada} amount=100000.00 current=5.00 spent=5.00",
+            null, new List<long> { Ana }, null, DateTime.UtcNow.AddDays(2), null);
+        await Assert.ThrowsAsync<ApprovalException>(() => _approvals.CreateAsync(new ApprovalCaller(Pat, Co, false, new ClaimsPrincipal()), input, default));
+        (await _budgets.RowAsync(Co, Ada))!.DailyUsd.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task A_spend_request_from_someone_who_does_not_own_the_agent_changes_nothing()
+    {
+        await _budgets.SetAsync(Co, Ada, 5m, null, Ana);
+        // Bea is not the agent's owner, whatever the action text says
+        var id = await _approvals.CreateSpendRequestAsync(Co, Bea, "factory-test raise", "why", AgentBudgetService.RaiseAction("daily", Ada, 50m, 5m, 5m), default);
+        await _approvals.DecideAsync(new ApprovalCaller(Ana, Co, false, new ClaimsPrincipal()), id, true, new DecisionInput("ok"), default);
+        (await _budgets.RowAsync(Co, Ada))!.DailyUsd.Should().Be(5m);
+    }
+
+    [Fact]
     public async Task The_owner_cannot_approve_their_own_spend_request()
     {
         await _budgets.SetAsync(Co, Ada, 5m, null, Ana);

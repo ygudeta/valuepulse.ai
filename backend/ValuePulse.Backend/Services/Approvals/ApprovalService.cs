@@ -142,6 +142,9 @@ public sealed class ApprovalService
         if (why.Length is 0 or > 2000) throw Bad("Say why, in up to 2,000 characters.");
         if (action.Length is 0 or > 4000) throw Bad("The exact action is required, up to 4,000 characters.");
         if (!Kinds.Contains(kind)) throw Bad($"kind must be one of: {string.Join(", ", Kinds)}.");
+        // budget raises are made only through CreateSpendRequestAsync (the agent's owner, from the agent page); never from free text
+        if (action.TrimStart().StartsWith("agent-budget", StringComparison.OrdinalIgnoreCase))
+            throw Bad("This action is reserved for the agent budget page.");
         if (!Risks.Contains(risk)) throw Bad("risk must be low, medium or high.");
         if (risk == "low" && kind is "spend" or "write_send") risk = "medium";
 

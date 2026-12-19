@@ -960,7 +960,9 @@ public sealed class DecisionIqService
         copy.CreatedBy = who.Name; copy.CreatedById = who.Id; copy.CreatedAt = DateTime.UtcNow;
         copy.UpdatedBy = who.Name; copy.UpdatedAt = DateTime.UtcNow;
         copy.LastRun = null; copy.Running = null; copy.Shares = null; copy.Review = null; copy.Request = null; copy.TemplateReason = null;
-        copy.Access = "product"; copy.GeneralLevel = ScenarioAccess.View;
+        // a copy is never more visible than its source: a restricted scenario's copy stays restricted (its creator owns it,
+        // nobody else is shared on it); a product-wide source gives a product-wide copy that others may only view
+        (copy.Access, copy.GeneralLevel) = ScenarioAccess.ForCopy(source);
         copy.CopiedFrom = source.Key; copy.Approximate = approximate;
         if (objective != null) copy.Objective = JsonDocument.Parse(objective.ToJsonString()).RootElement.Clone();
         var off = new HashSet<string>(source.DisabledRules ?? new());

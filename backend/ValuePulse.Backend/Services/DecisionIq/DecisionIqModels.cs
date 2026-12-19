@@ -94,6 +94,10 @@ public static class ScenarioAccess
     public const string View = "view", Run = "run", Owner = "owner";
     public static int Rank(string? level) => level switch { Owner => 3, Run => 2, View => 1, _ => 0 };
 
+    /// <summary>Access of a copy (Save as scenario, Try this): never wider than the source's. Shares are not copied.</summary>
+    public static (string Access, string GeneralLevel) ForCopy(DecisionScenarioDoc source) =>
+        (source.Access == "restricted" ? "restricted" : "product", View);
+
     /// <param name="manager">a company access admin (can change role permissions): treated as an owner</param>
     public static string? LevelOf(DecisionScenarioDoc s, long userId, bool manager)
     {

@@ -82,6 +82,8 @@ public static class AgentToolCatalogue
             Schema(("dashboard_id", "string", "Dashboard id", true), ("tile_id", "string", "Tile id from list_dashboard_tiles", true))),
         ("read_document", "Read the text of a WorkIQ file (docx, txt, md, csv, json) or wiki page you may view: the answer is at most 100 KB; it says when the text was cut. Word files over 25 MB are refused.",
             Schema(("id", "string", "A file id (from create_document or the app) or a wiki page number", true))),
+        ("export_wiki_page", "Export a wiki page (and optionally its subtree) as Markdown with a manifest: only pages you can read; data blocks are a dated snapshot of your own result. At most 100 KB come back.",
+            Schema(("page_id", "integer", "Wiki page number", true), ("subtree", "boolean", "Include the pages below it (default false)", false))),
         ("list_channels", "The CollabIQ channels you are a member of (id, name, topic).", Schema()),
         ("post_message", "Post text (at most 4,000 characters) to a CollabIQ channel you are a member of. The message shows the AI agent badge. Posting to a channel you are not in is refused.",
             Schema(("channel_id", "string", "Channel id from list_channels", true), ("text", "string", "The message", true))),
@@ -110,6 +112,7 @@ public static class AgentToolCatalogue
         ["list_dashboard_tiles"] = M("PulseBI", false, "bi:biBoardDetailsRead"),
         ["get_tile_data"] = M("PulseBI", false, "bi:biBoardDetailsRead", "products:productQuery"),
         ["read_document"] = M("WorkIQ", false, "workiq:workiqAccess"),
+        ["export_wiki_page"] = M("WorkIQ", false, "workiq:workiqAccess"),
         ["list_channels"] = M("CollabIQ", false, "collabiq:collabAccess"),
         ["post_message"] = M("CollabIQ", true, "collabiq:collabAccess"),
         // OntologyMcpController

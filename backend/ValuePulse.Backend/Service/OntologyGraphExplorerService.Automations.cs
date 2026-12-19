@@ -13,7 +13,10 @@ namespace ValuePulse.Backend.API.Service
     /// </summary>
     public partial class OntologyGraphExplorerService
     {
-        public sealed record AutomationTarget(ConnectionDB Connection, string Dialect, string TableId, string TableName, IReadOnlyList<ColumnVertex> Columns, BusinessEntity Entity);
+        public sealed record AutomationTarget(ConnectionDB Connection, string Dialect, string TableId, string TableName, IReadOnlyList<ColumnVertex> Columns, BusinessEntity Entity, string ProductId = "");
+
+        /// <summary>The filter column that stands for a computed property: "computed:At risk" = true.</summary>
+        public const string ComputedPrefix = "computed:";
 
         public sealed record AutomationEvaluation(double Value, long Rows, string Sql, List<Dictionary<string, object>> Sample, HashSet<string> Hidden);
 
@@ -30,13 +33,15 @@ namespace ValuePulse.Backend.API.Service
             var view = await _semanticViewRepo.GetLatestViewForTableAsync(tableId);
             var tableName = await ResolveTableNameAsync(tableId, view);
             var cols = await SafeGetColumnsForTableAsync(tableId) ?? new List<ColumnVertex>();
-            return new AutomationTarget(connection, GetDialect(connection), tableId, tableName, cols, entity);
+            return new AutomationTarget(connection, GetDialect(connection), tableId, tableName, cols, entity, productId);
         }
 
         /// <summary>The aggregate over the rows that match, the matching row count and up to <paramref name="sampleSize"/> rows.</summary>
         public async Task<AutomationEvaluation> EvaluateAutomationAsync(AutomationTarget t, List<(RowFilter F, ColumnVertex Col)> filters,
             string measure, string column, IReadOnlyList<string> sampleColumns, int sampleSize)
         {
+            if (filters.Any(f => f.F.Column.StartsWith(ComputedPrefix, StringComparison.OrdinalIgnoreCase)))
+                return await EvaluateWithComputedAsync(t, filters, measure, column, sampleColumns, sampleSize);
             var where = RowFilters.Where(filters, t.Dialect);
             var tbl = QuoteIdentifier(t.TableName, t.Dialect);
             var agg = AggregateSql(measure, column, t);
@@ -56,6 +61,47 @@ namespace ValuePulse.Backend.API.Service
                     sample.Add(names.Select((n, i) => (n, v: i < r.Count ? r[i] : null)).ToDictionary(x => x.n, x => x.v is DBNull ? null : x.v, StringComparer.OrdinalIgnoreCase));
             }
             // what a reader who isn't an owner may not see (alerts go to people who may not be owners): fail closed
+            var wasOwner = _viewerIsOwner;
+            _viewerIsOwner = false;
+            var hidden = HiddenColumns(t.Entity, t.Columns);
+            _viewerIsOwner = wasOwner;
+            return new AutomationEvaluation(value, rows, sql, sample, hidden);
+        }
+
+        /// <summary>
+        /// The same read when a condition is a computed property: it is compiled the same way as in the Data tab, so the rows
+        /// that fire are the rows the Data tab shows as true. Runs as the viewer (the person who set it up, for a schedule), so
+        /// an input that person can't see counts as unknown.
+        /// </summary>
+        private async Task<AutomationEvaluation> EvaluateWithComputedAsync(AutomationTarget t, List<(RowFilter F, ColumnVertex Col)> filters,
+            string measure, string column, IReadOnlyList<string> sampleColumns, int sampleSize)
+        {
+            var computed = filters.Where(f => f.F.Column.StartsWith(ComputedPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
+            var plain = filters.Except(computed).ToList();
+            var (all, rels, _) = await ExploreOntologyAsync(t.ProductId);
+            var entity = all.FirstOrDefault(e => e.Id == t.Entity.Id) ?? throw new InvalidOperationException("The automation's entity is no longer in the ontology.");
+            var c = await ExploreCtxAsync(t.ProductId, entity, t.Connection);
+            var parts = new List<string>();
+            var basic = RowFilters.Where(plain, t.Dialect);
+            if (basic != null) parts.Add(basic);
+            var wanted = computed.Select(f => new ExploreComputedFilter { Name = f.F.Column[ComputedPrefix.Length..], Value = !string.Equals(f.F.Values.FirstOrDefault(), "false", StringComparison.OrdinalIgnoreCase) }).ToList();
+            try { parts.Add("(" + await ComputedWhereAsync(t.ProductId, c, wanted, all, rels) + ")"); }
+            catch (ExploreException ex) { throw new InvalidOperationException(ex.Message); }
+            var where = " WHERE " + string.Join(" AND ", parts);
+            var agg = AggregateSql(measure, column, t);
+            var sql = $"SELECT {agg} AS v, COUNT(*) AS n FROM {c.From}{where}";
+            var res = await ExecuteRawSqlAsync(t.Connection, sql, t.Dialect, 1, 0);
+            var row = res?.Output?.Rows?.Data?.FirstOrDefault();
+            var value = row?.Count > 0 ? Number(row[0]) : 0;
+            var rows = row?.Count > 1 ? (long)Number(row[1]) : 0;
+            var sample = new List<Dictionary<string, object>>();
+            if (sampleSize > 0 && rows > 0 && sampleColumns.Count > 0)
+            {
+                var cols = string.Join(", ", sampleColumns.Select(s => $"r.{QuoteIdentifier(s, t.Dialect)}"));
+                var sres = await ExecuteRawSqlAsync(t.Connection, ExplorePage(c, cols, where, "", sampleSize, 0), t.Dialect, sampleSize, 0);
+                foreach (var r in sres?.Output?.Rows?.Data ?? new())
+                    sample.Add(sampleColumns.Select((n, i) => (n, v: i < r.Count ? r[i] : null)).ToDictionary(x => x.n, x => x.v is DBNull ? null : x.v, StringComparer.OrdinalIgnoreCase));
+            }
             var wasOwner = _viewerIsOwner;
             _viewerIsOwner = false;
             var hidden = HiddenColumns(t.Entity, t.Columns);

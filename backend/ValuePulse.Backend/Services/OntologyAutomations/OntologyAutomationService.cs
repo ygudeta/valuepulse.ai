@@ -414,12 +414,25 @@ public sealed class OntologyAutomationService
     /// <summary>Relative dates resolved (today, today-1…) and the filters checked against the table's columns.</summary>
     internal static List<(RowFilter F, Models.Graph.ColumnVertex Col)> Resolve(List<RowFilter> filters, OntologyGraphExplorerService.AutomationTarget t, DateTime nowUtc)
     {
-        var resolved = filters.Select(f => new RowFilter
+        // a computed property is a condition too: "computed:At risk" = true (checked against the entity's saved definitions)
+        var asComputed = filters.Where(f => (f.Column ?? "").StartsWith(OntologyGraphExplorerService.ComputedPrefix, StringComparison.OrdinalIgnoreCase)).ToList();
+        var computedFilters = new List<(RowFilter F, Models.Graph.ColumnVertex Col)>();
+        foreach (var f in asComputed)
+        {
+            var name = f.Column[OntologyGraphExplorerService.ComputedPrefix.Length..].Trim();
+            var def = (t.Entity.Computed ?? new()).FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+                      ?? throw new AutomationException(400, $"\"{name}\" isn't a computed property of {t.Entity.Name}.");
+            var want = (f.Values?.FirstOrDefault() ?? "true").Trim().ToLowerInvariant();
+            if (f.Op != "=" || want is not ("true" or "false")) throw new AutomationException(400, $"The condition on \"{def.Name}\" must be \"is true\" or \"is false\".");
+            computedFilters.Add((new RowFilter { Column = OntologyGraphExplorerService.ComputedPrefix + def.Name, Op = "=", Values = new() { want } },
+                new Models.Graph.ColumnVertex { Name = OntologyGraphExplorerService.ComputedPrefix + def.Name, DataType = "boolean" }));
+        }
+        var resolved = filters.Except(asComputed).Select(f => new RowFilter
         {
             Column = f.Column, Op = f.Op,
             Values = (f.Values ?? new()).Select(v => ResolveRelative(v, nowUtc)).ToList(),
         });
-        try { return RowFilters.Validate(resolved, t.Columns, t.Entity.Name); }
+        try { return RowFilters.Validate(resolved, t.Columns, t.Entity.Name).Concat(computedFilters).ToList(); }
         catch (DecisionIqException ex) { throw new AutomationException(ex.Status, ex.Message); }
     }
 

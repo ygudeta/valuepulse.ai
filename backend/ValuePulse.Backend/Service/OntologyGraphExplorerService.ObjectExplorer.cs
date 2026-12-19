@@ -186,6 +186,11 @@ namespace ValuePulse.Backend.API.Service
                 try { parts.Add(await ExploreLinkPredicateAsync(productId, c, l, all, rels)); }
                 catch (ExploreException) when (q.Lenient) { dropped++; }
             }
+            if ((q.Computed?.Count ?? 0) > 0)
+            {
+                try { parts.Add("(" + await ComputedWhereAsync(productId, c, q.Computed!, all, rels) + ")"); }
+                catch (ExploreException) when (q.Lenient) { dropped++; }
+            }
             if (q.Keys != null)
             {
                 var keys = q.Keys.Where(k => !string.IsNullOrEmpty(k)).Distinct().Take(ExploreKeysMax).ToList();
@@ -294,7 +299,8 @@ namespace ValuePulse.Backend.API.Service
                 }
                 catch (ExploreException) { /* hidden or unresolvable: not offered */ }
             }
-            return new ExploreMeta(c.Entity.Id, c.Entity.Name, c.Props.Select(p => new ExploreProperty(p.Name, p.Kind)).ToList(), links, c.IdCol == "" ? "" : "id");
+            var computedInfo = (await ComputedRulesAsync(productId, c, all, rels)).Select(r => new ExploreComputedInfo(r.Rule.Id, r.Rule.Name, r.Rule.Description, r.PartlyHidden)).ToList();
+            return new ExploreMeta(c.Entity.Id, c.Entity.Name, c.Props.Select(p => new ExploreProperty(p.Name, p.Kind)).ToList(), links, c.IdCol == "" ? "" : "id", computedInfo);
         }
 
         public async Task<ExploreResult> ExploreAsync(string productId, string entityKey, ExploreQuery q)
@@ -316,6 +322,8 @@ namespace ValuePulse.Backend.API.Service
             var selected = new List<string> { c.IdCol };
             selected.AddRange(c.Props.Select(p => p.Col));
             var cols = string.Join(", ", selected.Select(s => $"r.{QuoteIdentifier(s, d)}"));
+            var computed = await ComputedRulesAsync(productId, c, all, rels);
+            foreach (var cr in computed) cols += ", " + cr.ValueSql;
             var countTask = ExecuteCountAsync(c.Connection, d, $"SELECT COUNT(*) AS cnt FROM {c.From}{where}", -1);
             var res = await ExecuteRawSqlAsync(c.Connection, ExplorePage(c, cols, where, order, limit, skip), d, limit, skip);
             var rows = new List<ExploreRow>();
@@ -324,13 +332,18 @@ namespace ValuePulse.Backend.API.Service
             {
                 var id = Cell(r[0])?.ToString() ?? "";
                 var values = c.Props.Select((_, i) => Cell(i + 1 < r.Count ? r[i + 1] : null)).ToList();
+                for (var ci = 0; ci < computed.Count; ci++)
+                {
+                    var at = 1 + c.Props.Count + ci;
+                    values.Add(ComputedCell(at < r.Count ? r[at] : null, computed[ci]));
+                }
                 var name = nameIdx >= 0 ? values[nameIdx]?.ToString() : null;
                 rows.Add(new ExploreRow(id, string.IsNullOrWhiteSpace(name) ? $"{c.Entity.Name} {id}" : name, values));
             }
             var total = await countTask;
             if (total < 0) total = skip + rows.Count;
             var notice = dropped > 0 ? (dropped == 1 ? "1 filter uses a field you can't see and was left out." : $"{dropped} filters use a field you can't see and were left out.") : null;
-            return new ExploreResult(total, skip, limit, c.Props.Select(p => p.Name).ToList(), rows, dropped, notice);
+            return new ExploreResult(total, skip, limit, c.Props.Select(p => p.Name).Concat(computed.Select(cr => cr.Rule.Name)).ToList(), rows, dropped, notice);
         }
 
         public async Task<(long Total, List<string> Keys)> SelectKeysAsync(string productId, string entityKey, ExploreQuery q, int max)
@@ -494,6 +507,14 @@ namespace ValuePulse.Backend.API.Service
             var row = res?.Output?.Rows?.Data?.FirstOrDefault() ?? throw new ExploreException(404, $"No {c.Entity.Name} has that key.");
             object? Val(string col) { var i = selected.FindIndex(s => string.Equals(s, col, StringComparison.OrdinalIgnoreCase)); return i >= 0 && i < row.Count ? Cell(row[i]) : null; }
             var props = c.Props.Select(p => new ExploreObjectProperty(p.Name, Val(p.Col))).ToList();
+            var objComputed = await ComputedRulesAsync(productId, c, all, rels);
+            if (objComputed.Count > 0)
+            {
+                var cres = await ExecuteRawSqlAsync(c.Connection, ExplorePage(c, string.Join(", ", objComputed.Select(cr => cr.ValueSql)), where, "", 2, 0), d, 2, 0);
+                var crow = cres?.Output?.Rows?.Data?.FirstOrDefault();
+                for (var ci = 0; ci < objComputed.Count; ci++)
+                    props.Add(new ExploreObjectProperty(objComputed[ci].Rule.Name, ComputedCell(crow != null && ci < crow.Count ? crow[ci] : null, objComputed[ci])));
+            }
             var nameProp = ExploreNameProp(c);
             var name = nameProp == null ? null : Val(nameProp.Col)?.ToString();
             var links = new List<ExploreObjectLink>();

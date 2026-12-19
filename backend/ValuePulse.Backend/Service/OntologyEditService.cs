@@ -154,6 +154,7 @@ namespace ValuePulse.Backend.API.Service
                         Access = a.Access,
                     }).ToList() ?? new List<OntologyEntityAttribute>(),
                     Access = e.Access,
+                    Computed = e.Computed?.Select(c => c.Name).ToList(),
                     Review = e.Review switch
                     {
                         { Edited: true } r => new OntologyEntityReviewDto { Status = "edited", By = r.EditedBy, At = r.EditedAt },
@@ -301,6 +302,7 @@ namespace ValuePulse.Backend.API.Service
                     }).ToList(),
                     Access = e.Access == "owners" ? "owners" : null,
                     Review = old?.Review,
+                    Computed = old?.Computed ?? new(),
                 };
 
                 // Grounding: pin every attribute to the physical column it resolves to (null if none).

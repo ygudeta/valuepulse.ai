@@ -356,13 +356,23 @@ export const OntologyAutomationsPanel: m.ClosureComponent<
                                 class="vp:select vp:select-sm"
                                 aria-label={$L.l5341}
                                 value={f.column}
-                                onchange={(e: Event) => (f.column = (e.target as HTMLSelectElement).value)}
+                                onchange={(e: Event) => {
+                                    f.column = (e.target as HTMLSelectElement).value;
+                                    // a computed property is true or false: "is true" is the whole condition
+                                    if (f.column.startsWith("computed:")) {
+                                        f.op = "=";
+                                        filterText[i] = "true";
+                                    }
+                                }}
                             >
                                 <option value="" disabled>
                                     —
                                 </option>
                                 {cols.map((c) => (
                                     <option value={c.name}>{c.name}</option>
+                                ))}
+                                {(entity(d.entityId)?.computed ?? []).map((n) => (
+                                    <option value={`computed:${n}`}>{n} (computed)</option>
                                 ))}
                             </select>
                             <select

@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq",
+  "/workiq/file/9c0dfd63-0eab-45ef-9eb7-4c3223e95ee5",
+  "/workiq/file/efec7e87-0871-4383-90b8-e86960d5eb9c"
+ ],
+ "a11y": [],
+ "seconds": 16.6,
+ "steps": [
+  "Open WorkIQ My files",
+  "Upload a Word file named without an extension",
+  "Rename it to factory-test notes.docx",
+  "The file is now a document",
+  "Open it in the document editor",
+  "Clean up: move the test file to trash",
+  "Upload a video named without an extension",
+  "Rename it to factory-test clip.mp4",
+  "Open it: the video player, served as video/mp4",
+  "Clean up: move the test video to trash"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-workiq-my-files.png",
+  "02-uploaded-no-extension.png",
+  "03-renamed.png",
+  "05-document-editor.png",
+  "06-trashed.png",
+  "07-video-uploaded-no-extension.png",
+  "08-video-renamed.png",
+  "09-video-player.png",
+  "10-video-trashed.png",
+  "failure.png"
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "ok": false,
+ "failure": "after the rename the file is still kind \"other\", not \"document\"",
+ "appScreens": [
+  "/workiq"
+ ],
+ "a11y": [],
+ "seconds": 7.8,
+ "steps": [
+  "Open WorkIQ My files",
+  "Upload a Word file named without an extension",
+  "Rename it to factory-test notes.docx",
+  "The file is now a document",
+  "FAILED: after the rename the file is still kind \"other\", not \"document\""
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-workiq-my-files.png",
+  "02-uploaded-no-extension.png",
+  "03-renamed.png",
+  "failure.png"
+ ]
+}

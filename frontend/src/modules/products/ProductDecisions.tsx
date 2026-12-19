@@ -130,8 +130,40 @@ type RunningInfo = {
     step: number;
     steps: number;
 };
+/** One part of a plain-words request and what became of it (kept with the scenario). */
+type ReviewItem = {
+    id: string;
+    group: "included" | "assumed" | "not_included";
+    kind: string;
+    part: string;
+    landed?: string;
+    note?: string;
+};
+type Proposal = {
+    question?: {
+        kind: "objective" | "dataset";
+        dataset?: string;
+        text: string;
+        options: Array<{ value: string; label: string }>;
+    } | null;
+    runnable: boolean;
+    template?: string;
+    templateName?: string;
+    templateReason?: string;
+    name?: string;
+    request: string;
+    bindings: Array<Binding>;
+    objective?: ObjectiveCfg | null;
+    review: Array<ReviewItem>;
+    included: number;
+    assumed: number;
+    notIncluded: number;
+};
 type Scenario = {
     _key: string;
+    review?: Array<ReviewItem>;
+    request?: string;
+    templateReason?: string;
     running?: RunningInfo | null;
     name: string;
     description?: string;
@@ -149,6 +181,8 @@ type CatalogItem = { id: string; label: string; description: string; available: 
 type Workspace = {
     /** someone else can certify products: adding columns makes me the version's author, so (four-eyes) not me */
     othersCanCertify?: boolean;
+    /** may use "Describe it in words": can create scenarios and manage the data product */
+    canDescribe?: boolean;
     ontology?: {
         version: number;
         certified: boolean;
@@ -337,7 +371,10 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         creating = false,
         draft: Scenario | null = null,
         dirty = false,
-        busy: "" | "save" | "run" | "delete" | "create" = "",
+        busy: "" | "save" | "run" | "delete" | "create" | "describe" = "",
+        /** "Describe it in words": the request, and what the proposer sent back (a question, or a draft kept in `draft`) */
+        describeText = "",
+        proposal: Proposal | null = null,
         /** an in-place confirm (no browser confirm()): deleting the scenario, or adding columns to the ontology */
         confirming: "" | "delete" | "promote" = "",
         runs: Array<RunItem> = [],
@@ -496,14 +533,59 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
             });
     };
 
+    /** Ask for a proposal. A question comes back at most once; an answer is sent with the same words. Nothing is saved or run. */
+    const propose = (answer?: { kind: string; dataset?: string; value: string }) => {
+        const text = describeText.trim();
+        if (!text || busy) return;
+        busy = "describe";
+        api<Proposal>(ep().decisionDescribe, "POST", { id: productId }, { text, answer })
+            .then((p) => {
+                proposal = p;
+                if (p.question || !p.runnable) return;
+                // a draft in the existing editor: not saved, not run
+                creating = false;
+                selected = null;
+                run = null;
+                runs = [];
+                running = null;
+                view = "setup";
+                access = "owner";
+                sharedCount = 0;
+                draft = {
+                    _key: "",
+                    name: p.name ?? p.templateName ?? "",
+                    template: p.template!,
+                    bindings: p.bindings,
+                    params: {},
+                    options: { timeLimit: 30, gapRel: 0.01, engine: "source-arrow-duckdb", solver: "compare" },
+                    objective: p.objective ?? null,
+                    review: p.review,
+                    request: p.request,
+                    templateReason: p.templateReason,
+                    updatedAt: new Date().toISOString(),
+                };
+                dirty = true;
+            })
+            .catch((e) => $U.toast.open({ type: "error", message: e?.response?.message || $L.l104 }))
+            .finally(() => {
+                busy = "";
+                m.redraw();
+            });
+    };
+
     const save = () => {
         if (!draft) return Promise.resolve(null);
         busy = "save";
+        const isNew = !draft._key;
         return api<Scenario>(
-            ep().decisionScenario,
-            "PUT",
-            { id: productId, key: draft._key },
+            isNew ? ep().decisionScenarios : ep().decisionScenario,
+            isNew ? "POST" : "PUT",
+            isNew ? { id: productId } : { id: productId, key: draft._key },
             {
+                template: isNew ? draft.template : undefined,
+                review: draft.review,
+                request: draft.request,
+                templateReason: draft.templateReason,
                 name: draft.name,
                 description: draft.description,
                 bindings: draft.bindings,
@@ -525,6 +607,13 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 i >= 0 ? (list[i] = s) : list.unshift(s);
                 draft = { ...s, lastRun: draft?.lastRun };
                 dirty = false;
+                if (isNew) {
+                    // a scenario that was only a proposal is now saved (still not run)
+                    selected = s._key;
+                    proposal = null;
+                    describeText = "";
+                    if (attrs.focus && attrs.onNavigate) attrs.onNavigate({ scenario: s._key });
+                }
                 return s;
             })
             .catch((e) => {
@@ -750,12 +839,128 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
         </aside>
     );
 
+    /** The review list: every part of the request in exactly one of Included, Assumed, Not included. */
+    const reviewList = (items: Array<ReviewItem>, request?: string, reason?: string) => {
+        const groups: Array<[ReviewItem["group"], string]> = [
+            ["included", $L.l14261],
+            ["assumed", $L.l14262],
+            ["not_included", $L.l14263],
+        ];
+        return (
+            <section data-request-review>
+                <header>
+                    <h4>{$L.l14260}</h4>
+                    <small>{$L.l14264}</small>
+                    {request && (
+                        <blockquote data-request-text aria-label={$L.l14267}>
+                            {request}
+                        </blockquote>
+                    )}
+                    {reason && <p data-template-reason>{reason}</p>}
+                </header>
+                <div data-review-groups>
+                    {groups.map(([g, label]) => {
+                        const list = items.filter((x) => x.group == g);
+                        return (
+                            <div data-review-group={g}>
+                                <h5>
+                                    {label} <span data-review-count>{list.length}</span>
+                                </h5>
+                                {list.length == 0 ? (
+                                    <small data-empty>–</small>
+                                ) : (
+                                    <ul>
+                                        {list.map((x) => (
+                                            <li data-review-item={x.id} data-kind={x.kind}>
+                                                <b>{x.part}</b>
+                                                {x.landed && <small data-landed>{x.landed}</small>}
+                                                {x.note && <small data-note>{x.note}</small>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </section>
+        );
+    };
+
+    const describeBox = (w: Workspace) => {
+        const allowed = w.canDescribe !== false;
+        const q = proposal?.question;
+        return (
+            <section data-describe>
+                <h4>
+                    <i class="vp:i-[hugeicons--ai-magic]" /> {$L.l14255}
+                </h4>
+                <p>{$L.l14256}</p>
+                <textarea
+                    class="vp:textarea vp:w-full"
+                    rows={3}
+                    maxlength={1000}
+                    aria-label={$L.l14255}
+                    disabled={!allowed || busy == "describe"}
+                    value={describeText}
+                    oninput={(ev: Event) => {
+                        describeText = (ev.target as HTMLTextAreaElement).value;
+                        proposal = null;
+                    }}
+                />
+                {!allowed && <small data-describe-denied>{$L.l14259}</small>}
+                {q && (
+                    <div data-describe-question role="group" aria-label={$L.l14266}>
+                        <b>{$L.l14266}</b>
+                        <p>{q.text}</p>
+                        <div>
+                            {q.options.map((o) => (
+                                <button
+                                    type="button"
+                                    class="vp:btn vp:btn-sm"
+                                    disabled={!!busy}
+                                    onclick={() => propose({ kind: q.kind, dataset: q.dataset, value: o.value })}
+                                >
+                                    {o.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+                {proposal && !proposal.question && !proposal.runnable && (
+                    <div data-describe-nofit>
+                        <b>{proposal.templateReason}</b>
+                        <small>{$L.l14268}</small>
+                        {reviewList(proposal.review, proposal.request)}
+                    </div>
+                )}
+                <div data-describe-actions>
+                    <button
+                        type="button"
+                        class="vp:btn vp:btn-primary vp:btn-sm"
+                        disabled={!allowed || !describeText.trim() || !!busy}
+                        onclick={() => propose()}
+                    >
+                        {busy == "describe" ? (
+                            <i class={$A.icons.ui.spinnerRing} />
+                        ) : (
+                            <i class="vp:i-[hugeicons--ai-magic]" />
+                        )}
+                        {$L.l14257}
+                    </button>
+                    <small>{$L.l14258}</small>
+                </div>
+            </section>
+        );
+    };
+
     const gallery = (w: Workspace) => (
         <section data-gallery>
             <header>
                 <h3>{$L.l3730}</h3>
                 <p>{$L.l3731}</p>
             </header>
+            {describeBox(w)}
             <div data-cards>
                 {w.templates.map((t) => (
                     <article data-fit={t.fit >= 1 ? "full" : t.fit > 0 ? "partial" : "none"}>
@@ -1622,6 +1827,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                     </button>
                 </div>
             )}
+            {draft?.review && draft.review.length > 0 && reviewList(draft.review, draft.request, draft.templateReason)}
             <section data-intro>
                 <p>{s.description}</p>
             </section>
@@ -2447,6 +2653,7 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                             </button>
                         )}
                         {access == "owner" &&
+                            draft!._key &&
                             (confirming == "delete" ? (
                                 <span data-confirm-delete class="vp:flex vp:items-center vp:gap-1 vp:text-xs" role="alert">
                                     <span>{$L.l3760}</span>
@@ -2481,8 +2688,18 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                         <button
                             type="button"
                             class="vp:btn vp:btn-primary vp:btn-sm"
-                            disabled={!!busy || !!running || !certified || incomplete || !canRun()}
-                            title={!canRun() ? $L.l4174 : !certified ? $L.l3726 : incomplete ? $L.l3800 : ""}
+                            disabled={!!busy || !!running || !certified || incomplete || !canRun() || !draft!._key}
+                            title={
+                                !draft!._key
+                                    ? $L.l14265
+                                    : !canRun()
+                                      ? $L.l4174
+                                      : !certified
+                                        ? $L.l3726
+                                        : incomplete
+                                          ? $L.l3800
+                                          : ""
+                            }
                             onclick={() => execute()}
                         >
                             {busy == "run" || running ? (

@@ -140,6 +140,18 @@ public class CitedAnswerTests
     }
 
     [Fact]
+    public async Task Mail_with_an_empty_preview_is_cited_by_subject_and_sender()
+    {
+        var mail = new EverythingHit { Kind = "email", Id = "m2", Name = "factory-test zebra launch by mail", Subtitle = "Email from Ana · Dec 1", Snippet = "", Route = "/collab/mail?uid=2" };
+        var r = new EverythingResults();
+        r.Groups.Add(("mail", "Mail", new List<EverythingHit> { mail }));
+        var list = await CitedPassages.FromSearchAsync(Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(new Microsoft.Extensions.DependencyInjection.ServiceCollection()), r, new[] { "zebra" }, Company, Owner, false, default);
+        var p = Assert.Single(list);
+        Assert.Equal("mail", p.Kind);
+        Assert.Contains("Email from Ana", p.Text);
+    }
+
+    [Fact]
     public async Task Caller_without_the_workiq_scope_gets_no_wiki_or_file_passages()
     {
         var w = new World();

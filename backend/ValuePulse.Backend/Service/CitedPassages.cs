@@ -311,8 +311,12 @@ namespace ValuePulse.Backend.API.Service
         {
             var list = new List<Passage>();
             var hits = results.Groups.SelectMany(g => g.Hits).ToList();
-            foreach (var h in hits.Where(h => h.Kind == "email" && !string.IsNullOrWhiteSpace(h.Snippet)).Take(3))
-                list.Add(new Passage(0, "mail", h.Name, "", null, Cut(h.Snippet!), h.Route ?? "/collab/mail", h.Id, null, null, null));
+            // a mail server may give no preview: the subject and sender line (which matched the question) is then the cited text
+            foreach (var h in hits.Where(h => h.Kind == "email" && (!string.IsNullOrWhiteSpace(h.Snippet) || !string.IsNullOrWhiteSpace(h.Name))).Take(3))
+            {
+                var text = !string.IsNullOrWhiteSpace(h.Snippet) ? h.Snippet! : $"{h.Name}. {h.Subtitle}".Trim();
+                list.Add(new Passage(0, "mail", h.Name, "", null, Cut(text), h.Route ?? "/collab/mail", h.Id, null, null, null));
+            }
             if (!workIq || terms.Count == 0) return list;
             var fileKinds = new[] { "document", "spreadsheet", "presentation", "pdf" };
             var files = hits.Where(h => fileKinds.Contains(h.Kind) && h.Doc?.AdditionalPayload != null && h.Doc.AdditionalPayload.TryGetValue("workiq_file_id", out var v) && Guid.TryParse(v?.ToString(), out _)).Take(4).ToList();

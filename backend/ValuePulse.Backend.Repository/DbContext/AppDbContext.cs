@@ -202,6 +202,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AppDb> Apps { get; set; }
         public DbSet<AppVersionDb> AppVersions { get; set; }
         public DbSet<AppShareDb> AppShares { get; set; }
+        public DbSet<OntologyBranchDb> OntologyBranches { get; set; }
+        public DbSet<OntologyVersionDb> OntologyVersions { get; set; }
 
 
 
@@ -218,6 +220,19 @@ namespace ValuePulse.Backend.Repository
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
                 e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
                 e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<OntologyBranchDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Status).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.Status });
+            });
+            modelBuilder.Entity<OntologyVersionDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.ProductId, x.Version }).IsUnique();
             });
             modelBuilder.Entity<AppDb>(e =>
             {

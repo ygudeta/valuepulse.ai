@@ -4,6 +4,7 @@ import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";
+import { branchScope } from "@modules/products/OntologyBranch";
 
 /**
  * Ontology actions: governed changes to the data from the ontology (ground an aircraft, close a store...).
@@ -47,11 +48,13 @@ type Store = { version: number; actions: Array<ActionType>; runs: Array<Run>; lo
 type Entity = VPTypeProducts.OntologyEntityNode;
 
 const stores = new Map<string, Store>();
-const url = (productId: string | number, path = "") => `/products/${productId}/ontology/${path || "actions"}`;
+// on a branch the action types are read from and saved to the branch (the live ones stay as they are)
+const url = (productId: string | number, path = "") =>
+    !path && branchScope.id ? `/products/${productId}/ontology/branches/${branchScope.id}/actions` : `/products/${productId}/ontology/${path || "actions"}`;
 
 /** The product's action types and requests (shared by the header button, the panel and the row menus). */
 export const actionsOf = (productId: string | number, refresh = false): Store => {
-    const id = String(productId);
+    const id = String(productId) + (branchScope.id ? `:${branchScope.id}` : "");
     let s = stores.get(id);
     if (!s || refresh) {
         s = s ?? { version: 1, actions: [], runs: [], loading: true };

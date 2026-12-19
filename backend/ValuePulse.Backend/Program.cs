@@ -656,6 +656,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<OntologyPersistService>();
             builder.Services.AddScoped<OntologyGrounding>();
             builder.Services.AddScoped<OntologyEditService>();
+            builder.Services.AddScoped<OntologyBranchService>();
             builder.Services.AddScoped<PolicyRuleExtractor>();
             builder.Services.AddScoped<IOntologyIriService, OntologyIriService>();
             builder.Services.AddScoped<IOntologySerializationService, OntologySerializationService>();

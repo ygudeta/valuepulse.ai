@@ -38,6 +38,18 @@ public static class CollabTrims
         var rows = await db.CollabRecordingTrims.AsNoTracking().Where(t => list.Contains(t.RecordingId) && t.UndoneAt == null).ToListAsync(ct);
         return rows.GroupBy(t => t.RecordingId).ToDictionary(g => g.Key, g => Merge(g.Select(t => new CollabRange(t.StartSeconds, t.EndSeconds))));
     }
+
+    /// <summary>
+    /// The notes (summary and action items) other features may show for a recording: the stored ones when nothing is
+    /// skipped; for a trimmed recording only the notes written from its trimmed transcript (for the current trims), and
+    /// nothing while those are not (yet) written. The same rule as the recording's own page.
+    /// </summary>
+    public static async Task<(string? Summary, string? NotesJson)> NotesAsync(ValuePulse.Backend.Repository.AppDbContext db, CollabRecordingDb r, List<CollabRange> cuts, CancellationToken ct)
+    {
+        if (cuts.Count == 0) return (r.Summary, r.NotesJson);
+        var t = await db.CollabRecordingTrimSummaries.AsNoTracking().FirstOrDefaultAsync(x => x.RecordingId == r.Id, ct);
+        return t != null && t.TrimKey == Key(cuts) ? (t.Summary, t.NotesJson) : (null, null);
+    }
 }
 
 public sealed partial class CollabRecordingService

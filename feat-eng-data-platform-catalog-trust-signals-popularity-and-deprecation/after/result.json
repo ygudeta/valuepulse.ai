@@ -1,0 +1,45 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products",
+  "/explorer",
+  "/products/497",
+  "/products/496",
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 48.2,
+ "steps": [
+  "Two factory-test tables are queried, the busier one is certified",
+  "Explorer search: certified and much-used first, usage as counts",
+  "Steward opens Deprecate on the legacy table and sees what still uses it",
+  "Enter the reason, a retire date and the replacement, then confirm",
+  "The list and the asset page show Deprecated with reason, date and Use this instead",
+  "Explorer autocomplete lists the deprecated table last, marked, and warns when picked",
+  "PulseIQ: typing @ lists the certified asset first and marks the deprecated one",
+  "PulseIQ answers about the deprecated table with the warning and the replacement",
+  "Steward restores it: badges, warnings and the replacement link disappear",
+  "The test data is removed"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-explorer-search-ranked.png",
+  "03-deprecate-dialog-blocked.png",
+  "04-deprecate-dialog-filled.png",
+  "05-asset-page-banner.png",
+  "05-products-deprecated.png",
+  "05-replacement-opened.png",
+  "06-explorer-deprecated-last.png",
+  "06-explorer-deprecated-warning.png",
+  "07-pulseiq-mention-list.png",
+  "08-pulseiq-answer-warning.png",
+  "09-explorer-restored.png",
+  "09-products-restored.png",
+  "10-cleaned-up.png",
+  "failure.png"
+ ]
+}

@@ -211,7 +211,25 @@ public sealed class ChatResearchService
         // 1. the plan: a person approves (and may edit) it first. With no approved plan waiting, show one and run nothing.
         var state = _store.TakeApproved(context.UserId ?? 0, context.SessionId ?? "");
         if (state == null) return await ProposeAsync(context, question);
-        question = state.Question;
+        try
+        {
+            return await RunApprovedAsync(context, state);
+        }
+        catch
+        {
+            // a run that throws (the AI provider is down, the writer failed) still ends: the plan must not poll as running
+            lock (state.Gate)
+            {
+                foreach (var s in state.Steps.Where(s => s.Status is ResearchStep.Running or ResearchStep.Waiting)) s.Status = ResearchStep.Failed;
+                state.Phase = ResearchPlanState.Finished;
+            }
+            throw;
+        }
+    }
+
+    private async Task<OrchestrationResult> RunApprovedAsync(OrchestrationContext context, ResearchPlanState state)
+    {
+        var question = state.Question;
         var user = _http.HttpContext?.User;
         var plan = new Plan
         {
@@ -397,7 +415,7 @@ public sealed class ChatResearchService
                 Type = "response",
                 Chunks = new List<FormatCompoundBaseDto>
                 {
-                    new FormatMarkdownDto { Data = $"## {plan.Title}\n\nHere is the plan. Nothing has run yet: change a step, remove one or add one, then press **Run**." },
+                    new FormatMarkdownDto { Data = $"## {Md(plan.Title)}\n\nHere is the plan. Nothing has run yet: change a step, remove one or add one, then press **Run**." },
                     new FormatResearchPlanDto { Mode = "plan", Data = state },
                 },
             },
@@ -512,7 +530,7 @@ public sealed class ChatResearchService
     {
         Success = false,
         ShouldTerminate = true,
-        Output = new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = message } } },
+        Output = new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = Md(message) } } },
     };
 
     // ---------------------------------------------------------------- plan
@@ -1079,7 +1097,8 @@ Return JSON only:
                 Justify = "left",
                 Data = report.Next.Take(3).Select(q => new FormatButtonsDto.ButtonItem
                 {
-                    Html = q,
+                    // model-written (it read web pages, documents and meetings): the button renders its html as trusted HTML
+                    Html = Inert(q),
                     Action = new ResponseActionDto { Type = "followup", Prompt = q, Reference = q },
                 }).ToList(),
             });
@@ -1090,11 +1109,13 @@ Return JSON only:
         new(@"(revenue|sales|amount|cost|price|fare|spend|profit|income|usd|dollar)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>The report's key figures as tiles above its answer (the same tiles a single answer shows).</summary>
-    private static string KeyFiguresHtml(List<KeyFigure> figures)
+    public static string KeyFiguresHtml(List<KeyFigure> figures)
     {
         var shown = figures.Where(f => !string.IsNullOrWhiteSpace(f.Label) && !string.IsNullOrWhiteSpace(f.Value)).Take(4).ToList();
         if (shown.Count == 0) return "";
-        var e = (string? x) => System.Net.WebUtility.HtmlEncode(x ?? "");
+        // an HTML block in the markdown: label, value and note are model-written, so nothing in them may close the block,
+        // become markup or (if a newline ended the block) become a markdown image or link
+        var e = (string? x) => Inert(x);
         return "<ul data-key-figures>" + string.Concat(shown.Select((f, i) =>
                    $"<li{(i == 0 ? " data-accent=\"true\"" : "")}><small>{e(f.Label)}</small><b>{e(f.Value)}</b>{(string.IsNullOrWhiteSpace(f.Note) ? "" : $"<span>{e(f.Note)}</span>")}" +
                    // the figure's evidence: a link to the step's table and SQL it came from
@@ -1136,9 +1157,6 @@ Return JSON only:
         foreach (var c in report.CrossChecks) { c.Steps = c.Steps.Where(numbers.Contains).Distinct().ToList(); c.Refs = c.Refs.Where(passages.Contains).ToList(); }
     }
 
-    private static string Quote(string? text, int max = 160) =>
-        System.Net.WebUtility.HtmlEncode(DeepResearchSources.Clip(text, max));
-
     /// <summary>
     /// Text from the model (which read web pages, documents and meetings) that goes into markdown the client renders as
     /// trusted HTML: HTML is encoded and markdown link, image, code and emphasis syntax is escaped, so it reads as plain
@@ -1154,8 +1172,33 @@ Return JSON only:
                 sb.Append('\\');
             sb.Append(ch);
         }
-        // autolinks without brackets (https://… and www.…) would still become links
-        return sb.ToString().Replace("://", ":&#47;&#47;").Replace("www.", "www&#46;");
+        // autolinks without brackets (https://…, www.… in any case, name@host) would still become links
+        return Autolinks(sb.ToString().Replace("://", ":&#47;&#47;").Replace("@", "&#64;"));
+    }
+
+    private static string Autolinks(string s) =>
+        System.Text.RegularExpressions.Regex.Replace(s, @"(?i)\b(www)\.", "$1&#46;");
+
+    /// <summary>
+    /// Untrusted text (a web page, document or meeting passage, a source name, or model-written text) that goes into an
+    /// HTML fragment: a citation inside a markdown list item, the key-figure tiles, a button the client renders as trusted
+    /// HTML. Whitespace is collapsed to one line (so it can never end an HTML block and start markdown), HTML is encoded,
+    /// and every markdown metacharacter becomes a numeric character reference: it reads the same in plain HTML and in
+    /// markdown, and can never become an image, a link, an autolink, code or markup.
+    /// </summary>
+    public static string Inert(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var one = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+        var sb = new StringBuilder(one.Length + 32);
+        foreach (var ch in one)
+        {
+            if (ch is '<' or '>' or '&' or '"' or '\'' or '[' or ']' or '(' or ')' or '!' or '`' or '\\' or '*' or '_' or '~' or '|' or ':' or '@' or '{' or '}' or '=')
+                sb.Append("&#").Append((int)ch).Append(';');
+            else
+                sb.Append(ch);
+        }
+        return Autolinks(sb.ToString());
     }
 
     /// <summary>Citations of quoted material: the document or meeting and its passage, or the web link. Always encoded.</summary>
@@ -1165,14 +1208,23 @@ Return JSON only:
         foreach (var id in refs)
         {
             var p = runs.SelectMany(r => r.Passages).FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
-            if (p == null) continue;
-            var name = System.Net.WebUtility.HtmlEncode(p.Name);
-            if (p.Kind == "web" && Uri.TryCreate(p.Link, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
-                sb.Append($" <span data-cite-source=\"web\">(<a href=\"{System.Net.WebUtility.HtmlEncode(u.AbsoluteUri)}\" target=\"_blank\" rel=\"noopener noreferrer\">{name}</a>)</span>");
-            else
-                sb.Append($" <span data-cite-source=\"{p.Kind}\">(<i>{name}</i>: “{Quote(p.Text)}”)</span>");
+            if (p != null) sb.Append(CitationHtml(p));
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// One citation, as inline HTML inside a markdown list item. The passage's name and text are raw web, document or
+    /// meeting text, and the client's markdown parser still reads markdown between inline tags: both go through
+    /// <see cref="Inert"/>. A web citation links only to the page's own http(s) address.
+    /// </summary>
+    public static string CitationHtml(ResearchPassage p)
+    {
+        var name = Inert(p.Name);
+        var kind = p.Kind is "document" or "meeting" or "web" ? p.Kind : "document";
+        if (kind == "web" && Uri.TryCreate(p.Link, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
+            return $" <span data-cite-source=\"web\">(<a href=\"{System.Net.WebUtility.HtmlEncode(u.AbsoluteUri)}\" target=\"_blank\" rel=\"noopener noreferrer\">{name}</a>)</span>";
+        return $" <span data-cite-source=\"{kind}\">(<i>{name}</i>: “{Inert(DeepResearchSources.Clip(p.Text, 160))}”)</span>";
     }
 
     private static List<string> CouldNotCheck(List<StepRun> runs) =>
@@ -1181,23 +1233,25 @@ Return JSON only:
     /// <summary>The report as text for a WorkIQ document: headline, key figures, findings with citations, both gap sections, next steps.</summary>
     private static string SavedMarkdown(Report report, List<StepRun> runs)
     {
-        string Plain(string? s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", "<[^>]+>", "");
+        // no tags, and no markdown link or image: the document writer turns [text](url) into a hyperlink, and this text
+        // comes from the model and from quoted web pages, documents and meetings (a citation shows its link in full)
+        string Plain(string? s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", "<[^>]+>", "").Replace("](", "] (").Replace("![", "[");
         string Cites(Finding f)
         {
             var parts = f.Steps.Select(s => $"step {s}: {runs.FirstOrDefault(r => r.Number == s)?.Step.Title}").ToList();
             foreach (var id in f.Refs)
             {
                 var p = runs.SelectMany(r => r.Passages).FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
-                if (p != null) parts.Add(p.Kind == "web" ? $"{p.Name}, {p.Link}" : $"{p.Name}: \"{DeepResearchSources.Clip(p.Text, 160)}\"");
+                if (p != null) parts.Add(p.Kind == "web" ? $"{Plain(p.Name)}, {p.Link}" : $"{Plain(p.Name)}: \"{Plain(DeepResearchSources.Clip(p.Text, 160))}\"");
             }
             return parts.Count == 0 ? "" : $" ({string.Join("; ", parts)})";
         }
         var sb = new StringBuilder();
-        sb.AppendLine($"# {report.Title}").AppendLine().AppendLine(Plain(report.Answer)).AppendLine();
+        sb.AppendLine($"# {Plain(report.Title)}").AppendLine().AppendLine(Plain(report.Answer)).AppendLine();
         if (report.KeyFigures.Count > 0)
         {
             sb.AppendLine("## Key figures").AppendLine();
-            foreach (var f in report.KeyFigures) sb.AppendLine($"- {f.Label}: {f.Value}{(string.IsNullOrWhiteSpace(f.Note) ? "" : $" ({f.Note})")} (step {f.Step}: {runs.FirstOrDefault(r => r.Number == f.Step)?.Step.Title})");
+            foreach (var f in report.KeyFigures) sb.AppendLine($"- {Plain(f.Label)}: {Plain(f.Value)}{(string.IsNullOrWhiteSpace(f.Note) ? "" : $" ({Plain(f.Note)})")} (step {f.Step}: {runs.FirstOrDefault(r => r.Number == f.Step)?.Step.Title})");
             sb.AppendLine();
         }
         sb.AppendLine("## Findings").AppendLine();
@@ -1205,7 +1259,7 @@ Return JSON only:
         sb.AppendLine().AppendLine("## Where sources disagree").AppendLine();
         var differ = report.CrossChecks.Where(c => c.Status == "differ").ToList();
         if (differ.Count == 0) sb.AppendLine("None found.");
-        foreach (var c in differ) sb.AppendLine($"- {Plain(c.Text)}");
+        foreach (var c in differ) sb.AppendLine($"- {Plain(c.Text)}{Cites(new Finding { Steps = c.Steps, Refs = c.Refs })}");
         sb.AppendLine().AppendLine("## What could not be checked").AppendLine();
         var gaps = CouldNotCheck(runs).Concat(report.Caveats).ToList();
         if (gaps.Count == 0) sb.AppendLine("Everything planned was checked.");

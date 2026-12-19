@@ -131,6 +131,67 @@ public class DeepResearchTests
         ChatResearchService.Md(null).Should().BeEmpty();
     }
 
+    private const string Hostile = "![x](https://evil.test/x.png) [t](https://evil.test) <img src=https://evil.test/p.png onerror=alert(1)> <script>alert(1)</script> www.evil.test mail@evil.test";
+
+    /// <summary>Rendered output may say anything but cannot load an image, link to the attacker or carry a live tag.</summary>
+    private static void Inert(string html)
+    {
+        html.Should().NotContain("<img").And.NotContain("<script").And.NotContain("onerror=");
+        html.Should().NotContain("](").And.NotContain("![");
+        html.Should().NotContain("://evil").And.NotContain("www.evil");
+        System.Text.RegularExpressions.Regex.IsMatch(html, "href=\"[^\"]*evil").Should().BeFalse();
+        html.Should().NotContain("@evil");
+    }
+
+    [Theory]
+    [InlineData("document")]
+    [InlineData("meeting")]
+    [InlineData("web")]
+    public void ACitationOfHostilePassageTextAndNameIsInert(string kind)
+    {
+        var p = new ResearchPassage { Id = "S2.1", Kind = kind, Name = Hostile, Text = Hostile, Link = kind == "web" ? "https://example.org/page" : null };
+        var html = ChatResearchService.CitationHtml(p);
+        Inert(html);
+        // the only tags are the citation's own
+        System.Text.RegularExpressions.Regex.Matches(html, "<([a-z]+)").Select(m => m.Groups[1].Value).Distinct()
+            .Should().BeSubsetOf(new[] { "span", "i", "a" });
+        if (kind == "web") html.Should().Contain("href=\"https://example.org/page\"");
+        else html.Should().NotContain("href");
+        // a newline cannot end the list item and start markdown of its own
+        ChatResearchService.CitationHtml(new ResearchPassage { Kind = kind, Name = "a\n\n![x](https://evil.test/x.png)", Text = "b\n\n[t](https://evil.test)" })
+            .Should().NotContain("\n").And.NotContain("](");
+    }
+
+    [Fact]
+    public void AWebCitationLinksOnlyToAnHttpPage()
+    {
+        var html = ChatResearchService.CitationHtml(new ResearchPassage { Kind = "web", Name = "n", Text = "t", Link = "javascript:alert(1)" });
+        html.Should().NotContain("href").And.NotContain("javascript");
+        ChatResearchService.CitationHtml(new ResearchPassage { Kind = "<b>x</b>", Name = "n", Text = "t" }).Should().Contain("data-cite-source=\"document\"");
+    }
+
+    [Fact]
+    public void ANextStepOrKeyFigureWithMarkupIsInert()
+    {
+        var next = ChatResearchService.Inert("Compare <img src=https://evil.test/?d=revenue> with [last year](https://evil.test)");
+        Inert(next);
+        next.Should().StartWith("Compare &#60;img");
+        var tiles = ChatResearchService.KeyFiguresHtml(new List<ChatResearchService.KeyFigure>
+        {
+            new() { Label = Hostile, Value = "$1.2M", Note = "x\n\n![x](https://evil.test/x.png)", Step = 1 },
+        });
+        Inert(tiles);
+        tiles.Should().StartWith("<ul data-key-figures>").And.Contain("$1.2M").And.Contain("data-figure-step=\"1\"");
+        tiles.TrimEnd().Should().NotContain("\n");
+    }
+
+    [Fact]
+    public void ModelTextAutolinksAreNeutralisedInAnyCase()
+    {
+        var safe = ChatResearchService.Md("see WWW.Evil.test or ask mail@evil.test");
+        safe.Should().NotContain("WWW.").And.NotContain("@");
+    }
+
     [Fact]
     public void OnlyTheOwnerSeesAPlanAndAnApprovedPlanIsTakenOnce()
     {

@@ -46,6 +46,21 @@ public sealed class SchemaImpactService
     public static string? FirstMentioned(IEnumerable<string?> texts, IReadOnlyCollection<string> columns) =>
         columns.FirstOrDefault(c => texts.Any(t => Mentions(t, c)));
 
+    /// <summary>Data products the viewer may open are listed; the others are only counted, never named.</summary>
+    public static (List<ImpactItem> Shown, int Hidden) OpenableProducts(IEnumerable<(string Id, string Name, string? Owner)> products, Func<string, bool> canOpen, string? viaText)
+    {
+        var shown = new List<ImpactItem>();
+        var hidden = 0;
+        foreach (var (id, name, owner) in products)
+            if (canOpen(id)) shown.Add(new ImpactItem("data product", id, name, $"/products/{id}", owner, null, viaText ?? "built on this table"));
+            else hidden++;
+        return (shown, hidden);
+    }
+
+    /// <summary>Finishes a list for one viewer: one entry per item, and a count (never names) of what they may not open.</summary>
+    public static ImpactResult Finish(IEnumerable<ImpactItem> items, int hidden) =>
+        new(items.GroupBy(i => (i.Type, i.Id)).Select(g => g.First()).OrderBy(i => i.Type).ThenBy(i => i.Name).ToList(), hidden, Basis);
+
     public async Task<ImpactResult> ImpactAsync(long companyId, long userId, ClaimsPrincipal user, string tableKey, IReadOnlyCollection<string> columns, CancellationToken ct)
     {
         tableKey = tableKey.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? tableKey[6..] : tableKey;
@@ -84,10 +99,10 @@ public sealed class SchemaImpactService
             if (products.Count > 0)
             {
                 var allowed = await _access.EvaluatePermissionsForManyAsync(ResourceGrantKinds.Product, products.Select(p => p.Id.ToString()).ToList(), new[] { "productDetailsRead" }, user, ct);
-                foreach (var p in products)
-                    if (allowed.TryGetValue(p.Id.ToString(), out var f) && f.GetValueOrDefault("productDetailsRead"))
-                        items.Add(new ImpactItem("data product", p.Id.ToString(), p.Name, $"/products/{p.Id}", p.Owner?.Name, null, viaText ?? "built on this table"));
-                    else hidden.Count++;
+                var (shown, notShown) = OpenableProducts(products.Select(p => (p.Id.ToString(), p.Name, p.Owner?.Name)).ToList(),
+                    id => allowed.TryGetValue(id, out var f) && f.GetValueOrDefault("productDetailsRead"), viaText);
+                items.AddRange(shown);
+                hidden.Count += notShown;
             }
 
             // KPIs and semantic models are table-scoped: shown when the viewer may read the table's details
@@ -123,7 +138,6 @@ public sealed class SchemaImpactService
                 items.Add(new ImpactItem(type, u.Id, u.Name, string.IsNullOrEmpty(u.Route) ? null : u.Route, u.Owner, null, viaText ?? (u.Via != null ? $"built on {u.Via}" : u.How)));
             }
         }
-        var distinct = items.GroupBy(i => (i.Type, i.Id)).Select(g => g.First()).OrderBy(i => i.Type).ThenBy(i => i.Name).ToList();
-        return new ImpactResult(distinct, hidden.Count, Basis);
+        return Finish(items, hidden.Count);
     }
 }

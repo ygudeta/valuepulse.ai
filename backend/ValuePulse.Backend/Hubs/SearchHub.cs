@@ -114,6 +114,9 @@ namespace ValuePulse.Backend.API.Hubs
                 // a question about the work of people and agents is answered from the work tracker
                 if (request.Source == null && request.Mode is SearchMode.Auto or SearchMode.Enterprise && await WorkTrackerAnswerAsync(request) is { } tracked)
                     return await KeepAsync(request, tracked, "work-tracker");
+                // "what breaks if I remove <column> from <table>?" is answered from the schema impact list, as this person
+                if (request.Source == null && request.Mode is SearchMode.Auto or SearchMode.Enterprise && await SchemaImpactAnswerAsync(request) is { } impact)
+                    return await KeepAsync(request, impact, "schema-impact");
                 switch (request.Mode)
                 {
                     case SearchMode.Auto:
@@ -156,6 +159,17 @@ namespace ValuePulse.Backend.API.Hubs
             session.LastWork = question;
             await SendReasoningStep("Looking at the work tracker...");
             return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = question.Trim() } } };
+        }
+
+        private async Task<Conversation?> SchemaImpactAnswerAsync(HubSearchRequest request)
+        {
+            if (ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion.Parse(request.Query) == null) return null;
+            using var scope = _scopes.CreateScope();
+            var q = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion>();
+            var md = await q.AnswerAsync(_currentUser.CompanyId, _currentUser.UserId, Context.User!, request.Query, Context.ConnectionAborted);
+            if (md == null) return null;
+            await SendReasoningStep("Checking what rests on that column...");
+            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = md } } };
         }
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)

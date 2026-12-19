@@ -87,6 +87,8 @@ public class SchemaDriftController : ControllerBase
         if (deny != null) return StatusCode(403, new { message = deny });
         var cols = SchemaDiff.ReadList<SchemaChange>(c.ChangesJson).Where(x => x.Breaking && x.Column != "").Select(x => x.Column).Distinct().ToList();
         var dropped = SchemaDiff.ReadList<SchemaChange>(c.ChangesJson).Any(x => x.Kind == "dropped");
+        // a safe-only change breaks nothing: an empty column list would mean "every column"
+        if (!dropped && cols.Count == 0) return Ok(SchemaImpactService.Finish(Array.Empty<ImpactItem>(), 0));
         var r = await _impact.ImpactAsync(_user.CompanyId, _user.UserId, User, c.TableKey, dropped ? Array.Empty<string>() : cols, ct);
         return Ok(r);
     }

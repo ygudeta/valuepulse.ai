@@ -109,10 +109,23 @@ FOR d IN Database
 
         var made = new List<SchemaChangeDb>();
         var now = DateTime.UtcNow;
+        var graphByKey = tables.GroupBy(t => t.Key).ToDictionary(g => g.Key, g => g.First());
+        var seenKeys = seen.Select(t => t.Key).ToHashSet();
+        // a table or column the run did not touch is only reported gone when the source confirms it (where the source can be asked)
+        var unseen = latest.Where(x => !x.Value.Dropped && !seenKeys.Contains(x.Key)).Select(x => x.Key).ToList();
+        HashSet<string>? presentAtSource = null;
+        var sourceColumns = new Dictionary<string, HashSet<string>>();
+        try
+        {
+            var toCheck = unseen.Where(k => graphByKey.TryGetValue(k, out var g) && !g.Removed).Select(k => graphByKey[k]).Concat(seen).ToList();
+            var found = await SourceStateAsync(c, toCheck, ct);
+            if (found != null) { presentAtSource = found.Value.Tables; sourceColumns = found.Value.Columns; }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Schema drift: source check failed for connection {Connection}", c.Id); presentAtSource = null; sourceColumns = new(); }
         foreach (var t in seen)
         {
-            var cols = t.Columns.Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Seen >= since)
-                .Select(x => new SchemaColumn(x.Name!, x.Type ?? "", x.Nullable)).ToList();
+            sourceColumns.TryGetValue(t.Key, out var stillAtSource);
+            var cols = ColumnsToCompare(t.Columns, since, stillAtSource);
             if (cols.Count == 0) continue; // columns not written this run: nothing reliable to compare
             latest.TryGetValue(t.Key, out var prev);
             var snapshotJson = SchemaDiff.Serialize(cols.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList());
@@ -128,8 +141,8 @@ FOR d IN Database
             await _db.SaveChangesAsync(ct);
             made.Add(NewChange(c, t.Key, snap.TableName, prev.Id, snap.Id, changes, now));
         }
-        var seenKeys = seen.Select(t => t.Key).ToHashSet();
-        foreach (var (key, prev) in latest.Where(x => !x.Value.Dropped && !seenKeys.Contains(x.Key)))
+        var gone = DroppedKeys(unseen, graphByKey, presentAtSource);
+        foreach (var (key, prev) in latest.Where(x => gone.Contains(x.Key)))
         {
             var snap = new SchemaSnapshotDb { CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = key, TableName = prev.TableName, TakenAt = now, ColumnsJson = "[]", Dropped = true };
             _db.SchemaSnapshots.Add(snap);
@@ -141,6 +154,64 @@ FOR d IN Database
         await _db.SaveChangesAsync(ct);
 
         foreach (var ch in made.Where(m => m.Breaking > 0)) await NotifyAsync(c, ch, ct);
+    }
+
+    /// <summary>
+    /// The columns to compare: those this run wrote, plus any the run did not touch but the source still has (a table that failed
+    /// half way must not look like it lost columns). <paramref name="stillAtSource"/> is null when the source cannot be asked.
+    /// </summary>
+    public static List<SchemaColumn> ColumnsToCompare(IEnumerable<GraphColumnRow> columns, long since, ISet<string>? stillAtSource) =>
+        columns.Where(x => !string.IsNullOrWhiteSpace(x.Name) && (x.Seen >= since || (stillAtSource != null && stillAtSource.Contains(x.Name!.ToLowerInvariant()))))
+            .Select(x => new SchemaColumn(x.Name!, x.Type ?? "", x.Nullable)).ToList();
+
+    /// <summary>
+    /// Which tables the run did not see are really gone: removed from the graph, or (when the source can be asked,
+    /// <paramref name="presentAtSource"/> not null) absent from the source. A table that is still at the source but was not
+    /// refreshed (its extraction failed) is never reported as dropped.
+    /// </summary>
+    public static HashSet<string> DroppedKeys(IEnumerable<string> unseen, IReadOnlyDictionary<string, GraphTableRow> graph, ISet<string>? presentAtSource)
+    {
+        var gone = new HashSet<string>();
+        foreach (var key in unseen)
+        {
+            if (!graph.TryGetValue(key, out var row) || row.Removed) gone.Add(key);
+            else if (presentAtSource == null || !presentAtSource.Contains(key)) gone.Add(key);
+        }
+        return gone;
+    }
+
+    /// <summary>Tables (by graph key) and columns that exist at the source right now. Postgres only; null when the source cannot be asked.</summary>
+    private async Task<(HashSet<string> Tables, Dictionary<string, HashSet<string>> Columns)?> SourceStateAsync(ConnectionDB c, List<GraphTableRow> rows, CancellationToken ct)
+    {
+        if (!string.Equals(c.PlatformName, "postgresql", StringComparison.OrdinalIgnoreCase)) return null;
+        await using var pg = await OpenPostgresAsync(c, ct);
+        var tables = new HashSet<string>();
+        var columns = new Dictionary<string, HashSet<string>>();
+        foreach (var t in rows.GroupBy(r => r.Key).Select(g => g.First()))
+        {
+            if (string.IsNullOrEmpty(t.Name)) continue;
+            await using var cmd = new NpgsqlCommand("SELECT lower(column_name) FROM information_schema.columns WHERE table_schema = @s AND table_name = @t", pg);
+            cmd.Parameters.AddWithValue("s", t.SchemaName ?? "public");
+            cmd.Parameters.AddWithValue("t", t.Name);
+            var names = new HashSet<string>();
+            await using (var r = await cmd.ExecuteReaderAsync(ct)) while (await r.ReadAsync(ct)) names.Add(r.GetString(0));
+            if (names.Count == 0) continue; // not at the source (or not readable): not confirmed present
+            tables.Add(t.Key);
+            columns[t.Key] = names;
+        }
+        return (tables, columns);
+    }
+
+    private static async Task<NpgsqlConnection> OpenPostgresAsync(ConnectionDB c, CancellationToken ct)
+    {
+        var b = new NpgsqlConnectionStringBuilder
+        {
+            Host = c.Resource.Host, Port = (int)c.Resource.Port, Database = c.Resource.Database,
+            Username = c.Auth.Credentials.Username, Password = c.Auth.Credentials.Password, SslMode = SslMode.Prefer,
+        };
+        var pg = new NpgsqlConnection(b.ConnectionString);
+        await pg.OpenAsync(ct);
+        return pg;
     }
 
     private static SchemaChangeDb NewChange(ConnectionDB c, string key, string name, long fromId, long toId, List<SchemaChange> changes, DateTime at) => new()
@@ -175,13 +246,7 @@ FOR d IN Database
     {
         var found = new List<(string, string, string)>();
         if (!string.Equals(c.PlatformName, "postgresql", StringComparison.OrdinalIgnoreCase)) return found;
-        var b = new NpgsqlConnectionStringBuilder
-        {
-            Host = c.Resource.Host, Port = (int)c.Resource.Port, Database = c.Resource.Database,
-            Username = c.Auth.Credentials.Username, Password = c.Auth.Credentials.Password, SslMode = SslMode.Prefer,
-        };
-        await using var pg = new NpgsqlConnection(b.ConnectionString);
-        await pg.OpenAsync(ct);
+        await using var pg = await OpenPostgresAsync(c, ct);
         var queue = new List<(string S, string T, IReadOnlyCollection<string> Cols)> { (schema, table, columns) };
         var visited = new HashSet<string> { schema + "." + table };
         for (var depth = 0; depth < 2 && queue.Count > 0; depth++)

@@ -34,7 +34,7 @@ public static class WikiImportPlanner
 {
     private static readonly string[] Docs = { ".html", ".htm", ".md", ".markdown" };
     public const int MaxFolderDepth = 32;
-    private static readonly Regex NotionId = new(@"\s+[0-9a-f]{32}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ExportHashSuffix = new(@"\s+[0-9a-f]{32}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private sealed class Resolver(Dictionary<string, int> pages, Dictionary<string, byte[]> images, ZipLimits limits) : IImportResolver
     {
@@ -80,7 +80,7 @@ public static class WikiImportPlanner
 
     private static string TitleFromName(string name)
     {
-        var t = NotionId.Replace(name, "").Replace('_', ' ').Replace('-', ' ').Trim();
+        var t = ExportHashSuffix.Replace(name, "").Replace('_', ' ').Replace('-', ' ').Trim();
         return t.Length == 0 ? "Untitled page" : char.ToUpperInvariant(t[0]) + t[1..];
     }
 
@@ -101,7 +101,7 @@ public static class WikiImportPlanner
         }
         if (docs.Count == 0) throw new ImportRefusedException($"The zip's HTML and Markdown files are all inside more than {MaxFolderDepth} nested folders, so none can be imported.");
 
-        // a folder's own page: a file beside it with the same name (Notion, Confluence), or an index / readme inside it
+        // a folder's own page: a file beside it with the same name (as some wiki exports do), or an index / readme inside it
         var byPath = docs.ToDictionary(d => d.Path.ToLowerInvariant(), d => d, StringComparer.Ordinal);
         string? FolderDoc(string dir)
         {

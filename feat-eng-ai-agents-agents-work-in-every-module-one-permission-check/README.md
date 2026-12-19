@@ -30,3 +30,4 @@ Screenshots:
 ![09-api-reference.png](after/09-api-reference.png)
 ![10-document.png](after/10-document.png)
 ![11-collab-channel.png](after/11-collab-channel.png)
+![failure.png](after/failure.png)

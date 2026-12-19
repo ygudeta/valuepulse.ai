@@ -92,6 +92,26 @@ public sealed class WorkIqSheetLinkSaveGuardTests
     }
 
     [Fact]
+    public void A_table_reference_claiming_the_whole_sheet_costs_only_the_cells_that_exist()
+    {
+        // a crafted upload: the linked table claims every row and column the format allows
+        var bytes = Workbook(c =>
+        {
+            c["B3"] = Text("B3", "typed over");
+            c["B5"] = Text("B5", "stale row");        // past the stored rows, inside what the table claims
+            c["C900000"] = Num("C900000", 7);         // far down, still "inside" the claimed table
+        }, tableRef: "A1:XFD1048576");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var after = SheetLinkSaveGuard.Restore(bytes, new[] { (Link, (SheetLinkDataDoc?)Stored()) }, out var restored);
+        sw.Stop();
+        Assert.True(sw.ElapsedMilliseconds < 5000, $"took {sw.ElapsedMilliseconds} ms");
+        Assert.Equal("South", Value(after, "Sales", "B3"));
+        Assert.Null(Value(after, "Sales", "B5"));
+        Assert.Null(Value(after, "Sales", "C900000"));
+        Assert.True(restored >= 3);
+    }
+
+    [Fact]
     public void Typed_over_cleared_and_formula_cells_in_the_range_are_written_back_from_the_stored_values()
     {
         var bytes = Workbook(c =>

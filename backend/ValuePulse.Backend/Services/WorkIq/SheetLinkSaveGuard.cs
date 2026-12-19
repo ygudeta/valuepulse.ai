@@ -68,15 +68,26 @@ public static class SheetLinkSaveGuard
             lastRow = Math.Max(lastRow, r.R2);
             lastCol = Math.Max(lastCol, r.C2);
         }
-        var rows = sheetData.Elements<Row>().Where(x => x.RowIndex != null).ToDictionary(x => (int)x.RowIndex!.Value);
+        var rows = new Dictionary<int, Row>();
+        foreach (var x in sheetData.Elements<Row>()) if (x.RowIndex != null) rows.TryAdd((int)x.RowIndex.Value, x);
         var changed = 0;
-        for (var ri = 1; ri <= lastRow; ri++)
+        // The stored range (header + stored rows, stored columns) is checked cell by cell. Past it, the table reference comes
+        // from the uploaded file and may claim any size, so only rows and cells that really exist there are visited: the work
+        // is bounded by the stored data plus the file's own content, never by the size the file claims.
+        int dataRow = data.Rows.Count + 1;
+        var visit = Enumerable.Range(1, dataRow).Concat(rows.Keys.Where(k => k > dataRow && k <= lastRow).OrderBy(k => k)).ToList();
+        foreach (var ri in visit)
         {
             rows.TryGetValue(ri, out var row);
-            for (var ci = 1; ci <= lastCol; ci++)
+            var cols = ri <= dataRow ? Enumerable.Range(1, nCols) : Enumerable.Empty<int>();
+            if (row != null)
+                cols = cols.Concat(row.Elements<Cell>().Select(c => ColOf(c.CellReference?.Value)).Where(c => c > 0 && c <= lastCol && (ri > dataRow || c > nCols)));
+            var byRef = new Dictionary<string, Cell>();
+            if (row != null) foreach (var c in row.Elements<Cell>()) if (c.CellReference?.Value is { } cr) byRef.TryAdd(cr, c);
+            foreach (var ci in cols.Distinct().ToList())
             {
                 object? want = ci > nCols ? null : ri == 1 ? data.Columns[ci - 1] : ri - 2 < data.Rows.Count ? At(data.Rows[ri - 2], ci - 1) : null;
-                var cell = row?.Elements<Cell>().FirstOrDefault(c => c.CellReference?.Value == Ref(ci, ri));
+                byRef.TryGetValue(Ref(ci, ri), out var cell);
                 if (Same(cell, want, strings, header: ri == 1)) continue;
                 if (cell == null && want == null) continue;
                 row ??= rows[ri] = InsertRow(sheetData, ri);
@@ -87,6 +98,15 @@ public static class SheetLinkSaveGuard
         }
         if (!string.IsNullOrEmpty(link.LockKey)) changed += KeepLocked(ws, link.LockKey, (1, 1, lastCol, lastRow));
         return changed;
+    }
+
+    /// <summary>Column number of a cell reference such as "C12" (0 if it can't be read).</summary>
+    private static int ColOf(string? cellRef)
+    {
+        if (string.IsNullOrEmpty(cellRef)) return 0;
+        var c = 0;
+        foreach (var ch in cellRef) { if (ch is >= 'A' and <= 'Z') c = c * 26 + (ch - 'A' + 1); else break; if (c > 16384) return 0; }
+        return c;
     }
 
     /// <summary>

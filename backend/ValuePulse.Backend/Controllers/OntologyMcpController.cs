@@ -58,7 +58,11 @@ public sealed partial class OntologyMcpController : ControllerBase
 
     private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
         .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props))))
-        .Concat(VaultTools()).ToArray();
+        .Concat(VaultTools())
+        .Concat(AgentToolCatalogue.New).ToArray();
+
+    /// <summary>Every tool of the endpoint (the one catalogue behind /mcp and /api/agent-tools).</summary>
+    public static IEnumerable<(string Name, string Description, JsonObject Schema)> AllTools => Tools.Concat(DrawingTools);
 
     // no tool returns a value, so a value never enters a model conversation through ValuePulse
     private static (string Name, string Description, JsonObject Schema)[] VaultTools() => new (string, string, JsonObject)[]
@@ -170,7 +174,10 @@ public sealed partial class OntologyMcpController : ControllerBase
 
     /// <summary>Plain GET: a description, so a person who opens the URL sees what it is.</summary>
     [HttpGet("/mcp")]
-    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)", tools = Tools.Concat(DrawingTools).Select(t => t.Name) });
+    public IActionResult Get() => Ok(new { name = "ValuePulse ontology", protocol = Protocol, transport = "streamable-http (POST JSON-RPC)",
+        tools = Tools.Concat(DrawingTools).Select(t => t.Name).Where(n => !AgentToolCatalogue.IsNew(n)),
+        // the cross-module tools (catalogue, queries, dashboards, documents, channels); tools/list returns all of them
+        crossModuleTools = AgentToolCatalogue.New.Select(t => t.Name), reference = "/developers/agent-tools" });
 
     private async Task<JsonNode?> HandleAsync(JsonElement msg, CancellationToken ct)
     {
@@ -452,6 +459,7 @@ public sealed partial class OntologyMcpController : ControllerBase
                 .ToDictionary(x => x.Name, x => x.Value))
             : McpBuildInputs.Known.ContainsKey(name ?? "") ? McpBuildInputs.AuditArguments(args)
             : args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "";
+        if (!AgentToolCatalogue.IsNew(name)) // the cross-module tools write their own row, once the outcome is known
         await HttpContext.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.AccessEventLog>()
             .WriteAsync(_user.CompanyId, "Mcp", name ?? "?", _user.UserId, $"mcp.{name}", true, "mcp",
                 detail: argsText.Length > 400 ? argsText[..400] + "…" : argsText, collapse: false, ct: ct);
@@ -463,6 +471,7 @@ public sealed partial class OntologyMcpController : ControllerBase
                 throw new UnauthorizedAccessException("You don't have permission to do this on that product.");
         }
         if (DrawingTools.Any(t => t.Name == name)) return await CallDrawingAsync(name!, args, ct);
+        if (AgentToolCatalogue.IsNew(name)) return await CallAgentToolAsync(name!, args, ct);
         try
         {
             switch (name)
@@ -616,6 +625,50 @@ public sealed partial class OntologyMcpController : ControllerBase
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status, version = e.Version }, true);
         }
+    }
+
+    /// <summary>
+    /// The cross-module tools: one audit row per call, allowed or refused, with the reason code and ids (never values),
+    /// written once the outcome is known. A refusal is a tool error the agent can read: a code and one plain sentence.
+    /// </summary>
+    private async Task<JsonObject> CallAgentToolAsync(string name, JsonElement args, CancellationToken ct)
+    {
+        var audit = HttpContext.RequestServices.GetRequiredService<AccessEventLog>();
+        AgentToolOutcome outcome;
+        try
+        {
+            outcome = await HttpContext.RequestServices.GetRequiredService<AgentToolService>().CallAsync(name, args, User, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // a client disconnect still leaves its audit row (written without the cancelled token), then the cancellation goes on
+            await audit.WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", false, "failed",
+                detail: "cancelled", collapse: false, ct: CancellationToken.None);
+            throw;
+        }
+        catch (Exception)
+        {
+            await audit.WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", false, "failed",
+                detail: "unexpected_error", collapse: false, ct: CancellationToken.None);
+            return Result(new { error = "The tool failed unexpectedly. Nothing was changed by this call that you can rely on; try again.", code = "internal_error" }, isError: true);
+        }
+        await audit
+            .WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", outcome.Ok,
+                // the log shows a refusal's reason code next to "Denied" (a failure is recognised by "failed"; its code is in the detail)
+                outcome.Ok ? "mcp" : outcome.Result == "denied" ? outcome.Code : "failed",
+                detail: outcome.Detail, collapse: false, ct: CancellationToken.None);
+        return outcome.Ok ? Result(outcome.Value!) : Result(new { error = outcome.Message, code = outcome.Code }, isError: true);
+    }
+
+    /// <summary>The REST door (/api/agent-tools/{name}): the same call as tools/call, run by the same code.</summary>
+    [NonAction]
+    public async Task<JsonObject> InvokeToolAsync(string name, JsonElement args, CancellationToken ct)
+    {
+        if (!AllTools.Any(t => t.Name == name)) return Result(new { error = $"Unknown tool: {name}", code = "not_found" }, isError: true);
+        var call = new JsonObject { ["name"] = name, ["arguments"] = args.ValueKind == JsonValueKind.Object ? JsonNode.Parse(args.GetRawText()) : new JsonObject() };
+        using var doc = JsonDocument.Parse(call.ToJsonString());
+        try { return await CallAsync(doc.RootElement.Clone(), ct); }
+        catch (McpError e) { return Result(new { error = e.Message, code = "invalid_input" }, isError: true); }
     }
 
     /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>

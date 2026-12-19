@@ -44,6 +44,8 @@ type Detail = {
     chain: Array<{ id: number; step: number; from: string; to: string; summary?: string | null; state: State; error?: string | null }>;
     trail: Array<{ action: string; by: string; at: string; detail?: string }>;
 };
+type PanelTool = { name: string; description: string; module: string; access: "read" | "write"; usable: boolean; reason?: string | null; lastUsed?: string | null };
+type ToolsPanel = { agent: string; role?: string | null; usable: number; tools: PanelTool[] };
 type Secret = { id: string; label: string; hint: string; expiresAt: string; lastUsedAt?: string; state: string };
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
@@ -68,7 +70,10 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         denied = "",
         error = "",
         busy = false,
-        tab: "queue" | "triggers" | "keys" = "queue",
+        tab: "queue" | "triggers" | "tools" | "keys" = "queue",
+        tools: ToolsPanel | null = null,
+        toolsAsked = false,
+        toolsError = "",
         filter: State | "" = "",
         detail: Detail | null = null,
         resume: Set<number> | null = null,
@@ -129,6 +134,63 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         m.redraw();
     };
     const pending = () => agent!.events.filter((x) => x.e.state == "pending");
+    const openTools = async () => {
+        tab = "tools";
+        toolsError = "";
+        try {
+            tools = await api<ToolsPanel>(`/access/agents/${attrs.id}/tools`);
+        } catch (e: any) {
+            toolsError = errorOf(e);
+        }
+        m.redraw();
+    };
+    /** What this agent's role lets it use over MCP and REST, with the reason for each tool it cannot. */
+    const toolsTab = () => (
+        <div data-tab-body data-agent-tools>
+            <p data-explain>
+                Tools this agent can call on <code>/mcp</code> and <code>/api/agent-tools</code>. They use the same permission checks as the screens; a tool the role
+                does not allow is listed with the reason. {m(m.route.Link, { href: "/developers/agent-tools" }, "API reference")}
+            </p>
+            {toolsError && <p data-error role="alert">{toolsError}</p>}
+            {!toolsError && !tools && <p>Loading…</p>}
+            {tools && (
+                <p data-hint role="status">
+                    {tools.usable} of {tools.tools.length} tools usable{tools.role ? ` with the role ${tools.role}` : ""}.
+                </p>
+            )}
+            {tools && (
+                <table data-am-table>
+                    <caption class="vp:sr-only">Tools of {tools.agent}</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Tool</th>
+                            <th scope="col">Module</th>
+                            <th scope="col">Access</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Last used</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {tools.tools.map((t) => (
+                            <tr data-tool={t.name} data-usable={t.usable ? "true" : "false"}>
+                                <th scope="row">
+                                    <code>{t.name}</code>
+                                    <br />
+                                    <small>{t.description.length > 110 ? t.description.slice(0, t.description.lastIndexOf(" ", 110)) + "…" : t.description}</small>
+                                </th>
+                                <td>{t.module}</td>
+                                <td>
+                                    <span class={`vp:badge vp:badge-sm ${t.access == "write" ? "vp:badge-warning" : "vp:badge-ghost"}`}>{t.access == "write" ? "Write" : "Read"}</span>
+                                </td>
+                                <td>{t.usable ? "Usable" : `Not available: ${t.reason}`}</td>
+                                <td>{t.lastUsed ? when(t.lastUsed) : "Never"}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+        </div>
+    );
 
     const button = (label: string, onclick: () => void, style = "", disabled = false) => (
         <button type="button" class={`vp:btn vp:btn-sm ${style}`} disabled={busy || disabled} onclick={onclick}>
@@ -431,21 +493,30 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                     {a.paused && <p data-hint role="status">Paused by an admin. New requests are kept and none is handed out.</p>}
                     {resumePanel()}
                     {!a.isAgent ? (
-                        <p data-explain>
-                            {a.agentAccount
-                                ? "Switch on “AI agent” to let people mention, mail and invite this agent, and to choose what wakes it."
-                                : "Only AI agents can have triggers. Add one under Access management → Agents."}
-                        </p>
+                        [
+                            <p data-explain>
+                                {a.agentAccount
+                                    ? "Switch on “AI agent” to let people mention, mail and invite this agent, and to choose what wakes it."
+                                    : "Only AI agents can have triggers. Add one under Access management → Agents."}
+                            </p>,
+                            // what the agent's role lets it call over MCP and REST does not depend on its triggers
+                            a.agentAccount && (toolsAsked || (toolsAsked = (openTools(), true))) && (
+                                <section aria-label="Tools">
+                                    <h2 class="vp:text-lg vp:font-semibold">Tools</h2>
+                                    {toolsTab()}
+                                </section>
+                            ),
+                        ]
                     ) : (
                         [
                             <nav data-tabs role="tablist">
-                                {(["queue", "triggers", "keys"] as const).map((k) => (
-                                    <button type="button" role="tab" aria-selected={tab == k ? "true" : "false"} onclick={() => (k == "keys" ? keys() : (tab = k))}>
-                                        {k == "queue" ? "Queue" : k == "triggers" ? "Triggers" : "Keys"}
+                                {(["queue", "triggers", "tools", "keys"] as const).map((k) => (
+                                    <button type="button" role="tab" aria-selected={tab == k ? "true" : "false"} onclick={() => (k == "keys" ? keys() : k == "tools" ? openTools() : (tab = k))}>
+                                        {k == "queue" ? "Queue" : k == "triggers" ? "Triggers" : k == "tools" ? "Tools" : "Keys"}
                                     </button>
                                 ))}
                             </nav>,
-                            tab == "queue" ? queue() : tab == "triggers" ? triggers() : (
+                            tab == "queue" ? queue() : tab == "triggers" ? triggers() : tab == "tools" ? toolsTab() : (
                                 <div data-tab-body>
                                     <p>
                                         Client id <code>{a.clientId}</code>

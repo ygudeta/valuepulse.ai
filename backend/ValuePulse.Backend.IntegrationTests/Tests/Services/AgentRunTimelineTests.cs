@@ -204,6 +204,7 @@ public class AgentRunTimelineTests
         other.GetProperty("link").ValueKind.Should().Be(JsonValueKind.Null);
         other.GetProperty("label").ValueKind.Should().Be(JsonValueKind.Null);
         other.GetProperty("kind").GetString().Should().Be("document");
+        other.GetProperty("id").ValueKind.Should().Be(JsonValueKind.Null); // the file's id is not shown either
     }
 
     [Fact]

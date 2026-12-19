@@ -243,7 +243,8 @@ public sealed class AgentAdminController : ControllerBase
                 id = s.Id, sequence = s.Sequence, kind = s.Kind, tool = s.Tool, outcome = s.Outcome, errorCode = s.ErrorCode,
                 durationMs = s.DurationMs, rows = s.Rows, inputTokens = s.InputTokens, outputTokens = s.OutputTokens, costUsd = s.CostUsd,
                 at = AgentDto.Utc(s.CreatedAt),
-                target = s.TargetKind == null ? null : new { kind = s.TargetKind, id = s.TargetId, label, link },
+                // an item this viewer may not open shows its kind only: its id can itself say something private
+                target = s.TargetKind == null ? null : new { kind = s.TargetKind, id = link != null || s.Kind == AgentStepWords.Approval ? s.TargetId : null, label, link },
                 approval,
             });
         }

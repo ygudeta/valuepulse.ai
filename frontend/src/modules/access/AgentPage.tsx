@@ -44,6 +44,23 @@ type Detail = {
     chain: Array<{ id: number; step: number; from: string; to: string; summary?: string | null; state: State; error?: string | null }>;
     trail: Array<{ action: string; by: string; at: string; detail?: string }>;
 };
+type Step = {
+    id: number;
+    sequence: number;
+    kind: "claimed" | "call" | "approval" | "reply";
+    tool?: string | null;
+    outcome: "ok" | "failed" | "refused";
+    errorCode?: string | null;
+    durationMs?: number | null;
+    rows?: number | null;
+    inputTokens?: number | null;
+    outputTokens?: number | null;
+    costUsd?: number | null;
+    at: string;
+    target?: { kind: string; id?: string | null; label?: string | null; link?: string | null } | null;
+    approval?: { status: string; decidedBy?: string | null } | null;
+};
+type Steps = { keepDays: number; steps: Step[] };
 type Secret = { id: string; label: string; hint: string; expiresAt: string; lastUsedAt?: string; state: string };
 
 const api = <T,>(url: string, method = "GET", body?: unknown): Promise<T> =>
@@ -53,6 +70,32 @@ const when = (s?: string | null) => (s ? new Date(s).toLocaleString(undefined, {
 const value = (e: Event) => (e.target as HTMLInputElement).value;
 
 const STATE: Record<State, string> = { pending: "Pending", in_progress: "In progress", done: "Done", failed: "Failed", dismissed: "Dismissed" };
+const NOT_RECORDED = "Not recorded";
+const OUTCOME = { ok: "OK", failed: "Failed", refused: "Refused" } as const;
+const REASON: Record<string, string> = { not_allowed: "not allowed", failed: "failed", invalid_input: "invalid input", reply_refused: "reply refused" };
+const APPROVAL: Record<string, string> = { pending: "waiting", approved: "approved", rejected: "rejected", expired: "expired", withdrawn: "withdrawn" };
+
+const stepTitle = (s: Step) =>
+    s.kind == "claimed" ? "Claimed" : s.kind == "reply" ? "Reply" : s.kind == "approval" ? "Approval asked" : s.tool || "Call";
+const stepTarget = (s: Step) => (s.target ? s.target.label || `${s.target.kind.replace("_", " ")} ${s.target.id ?? ""}`.trim() : "");
+const stepTokens = (s: Step) =>
+    s.inputTokens == null && s.outputTokens == null ? NOT_RECORDED : `${s.inputTokens ?? 0} in, ${s.outputTokens ?? 0} out`;
+const stepCost = (s: Step) => (s.costUsd == null ? NOT_RECORDED : `$${s.costUsd.toFixed(4)}`);
+const stepApproval = (s: Step) =>
+    s.approval ? `${APPROVAL[s.approval.status] ?? s.approval.status}${s.approval.decidedBy ? ` by ${s.approval.decidedBy}` : ""}` : "";
+/** One sentence per step, for screen readers. */
+const stepSentence = (s: Step) => {
+    const parts = [`Step ${s.sequence}: ${stepTitle(s)}`];
+    if (s.target) parts.push(`on ${stepTarget(s)}`);
+    parts.push(OUTCOME[s.outcome]);
+    if (s.errorCode) parts.push(`reason ${REASON[s.errorCode] ?? s.errorCode}`);
+    if (s.durationMs != null) parts.push(`${s.durationMs} milliseconds`);
+    if (s.rows != null) parts.push(`${s.rows} rows`);
+    if (s.kind == "call") parts.push(`tokens ${stepTokens(s)}`, `cost ${stepCost(s)}`);
+    if (s.approval) parts.push(stepApproval(s));
+    return parts.join(", ") + ".";
+};
+
 const TRIGGERS: Array<[Trigger, string, string]> = [
     ["email", "Email", "Mail from people in the company to the agent's address."],
     ["mention", "Mention or direct message", "In channels it belongs to, or a direct message. @channel and @here never wake it."],
@@ -71,6 +114,10 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         tab: "queue" | "triggers" | "keys" = "queue",
         filter: State | "" = "",
         detail: Detail | null = null,
+        timeline: Steps | null = null,
+        timelineError = "",
+        failedOnly = false,
+        stepFocus = 0,
         resume: Set<number> | null = null,
         secret = "",
         secrets: Array<Secret> | null = null,
@@ -78,6 +125,19 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         schedule: { cron: string; timeZone: string; rate: string } | null = null,
         timer = 0;
 
+    /** The run timeline of the open event; kept apart so a refusal here never hides the event itself. */
+    const loadSteps = async (id: number) => {
+        timeline = null;
+        timelineError = "";
+        failedOnly = false;
+        stepFocus = 0;
+        try {
+            const t = await api<Steps>(`${base}/events/${id}/steps`);
+            if (detail?.e.id == id) timeline = t;
+        } catch (e: any) {
+            if (detail?.e.id == id) timelineError = errorOf(e);
+        }
+    };
     const load = async () => {
         try {
             agent = await api<Agent>(base);
@@ -89,7 +149,10 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
             denied = "";
             // the open request is read again only when it moved, so its buttons match its state
             const row = detail && agent.events.find((x) => x.e.id == detail!.e.id);
-            if (row && row.e.state != detail!.e.state) detail = await api<Detail>(`${base}/events/${row.e.id}`);
+            if (row && row.e.state != detail!.e.state) {
+                detail = await api<Detail>(`${base}/events/${row.e.id}`);
+                await loadSteps(row.e.id);
+            }
         } catch (e: any) {
             if (!agent) denied = errorOf(e);
         }
@@ -112,6 +175,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
     const open = (id: number) =>
         act(async () => {
             detail = detail?.e.id == id ? null : await api<Detail>(`${base}/events/${id}`);
+            if (detail) await loadSteps(id);
         });
     const change = (id: number, what: "retry" | "dismiss") =>
         act(async () => {
@@ -143,6 +207,98 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         </a>
     );
 
+    const stepKeys = (e: KeyboardEvent, count: number) => {
+        const next = e.key == "ArrowDown" ? stepFocus + 1 : e.key == "ArrowUp" ? stepFocus - 1 : e.key == "Home" ? 0 : e.key == "End" ? count - 1 : null;
+        if (next == null || count == 0) return;
+        e.preventDefault();
+        stepFocus = Math.max(0, Math.min(count - 1, next));
+        m.redraw.sync();
+        ((e.currentTarget as HTMLElement).children[stepFocus] as HTMLElement | undefined)?.focus();
+    };
+
+    const timelineView = () => {
+        if (timelineError)
+            return (
+                <section data-agent-timeline class="vp:mt-3">
+                    <h5 class="vp:font-semibold">Timeline</h5>
+                    <p data-timeline-error>{timelineError}</p>
+                </section>
+            );
+        if (!timeline)
+            return (
+                <section data-agent-timeline class="vp:mt-3">
+                    <h5 class="vp:font-semibold">Timeline</h5>
+                    <p>Loading the steps…</p>
+                </section>
+            );
+        const all = Array.isArray(timeline.steps) ? timeline.steps : [];
+        const shown = failedOnly ? all.filter((s) => s.outcome != "ok") : all;
+        if (stepFocus >= shown.length) stepFocus = 0;
+        return (
+            <section data-agent-timeline class="vp:mt-3" aria-labelledby="agent-timeline-title">
+                <h5 id="agent-timeline-title" class="vp:font-semibold">
+                    Timeline
+                </h5>
+                <p>
+                    <small>Steps are kept for {timeline.keepDays ?? 30} days.</small>
+                </p>
+                {all.length > 0 && (
+                    <label class="vp:flex vp:items-center vp:gap-2">
+                        <input
+                            type="checkbox"
+                            data-failed-only
+                            checked={failedOnly}
+                            onchange={(e: Event) => {
+                                failedOnly = (e.target as HTMLInputElement).checked;
+                                stepFocus = 0;
+                            }}
+                        />
+                        Failed steps only
+                    </label>
+                )}
+                <p data-timeline-count role="status" aria-live="polite">
+                    {all.length == 0 ? "No steps were recorded for this request." : `${shown.length} of ${all.length} steps shown`}
+                </p>
+                {shown.length > 0 && (
+                    <ol data-timeline-list role="list" aria-label="Run timeline" class="vp:list-none vp:p-0" onkeydown={(e: KeyboardEvent) => stepKeys(e, shown.length)}>
+                        {shown.map((s, i) => (
+                            <li
+                                key={s.id}
+                                data-step={s.sequence}
+                                data-outcome={s.outcome}
+                                tabindex={i == stepFocus ? "0" : "-1"}
+                                aria-label={stepSentence(s)}
+                                onfocus={() => (stepFocus = i)}
+                                class="vp:my-1 vp:rounded-box vp:border vp:border-base-300 vp:p-2"
+                            >
+                                <strong>{stepTitle(s)}</strong> · <span data-step-outcome>{OUTCOME[s.outcome]}</span>
+                                {s.errorCode && (
+                                    <span>
+                                        {" "}
+                                        · reason <code data-step-reason>{s.errorCode}</code>
+                                    </span>
+                                )}
+                                <small class="vp:block">
+                                    {when(s.at)}
+                                    {s.target && ` · ${stepTarget(s)}`}
+                                    {s.durationMs != null && ` · ${s.durationMs} ms`}
+                                    {s.rows != null && ` · ${s.rows} rows`}
+                                </small>
+                                {s.kind == "call" && (
+                                    <small class="vp:block">
+                                        Tokens: <span data-step-tokens>{stepTokens(s)}</span> · Cost: <span data-step-cost>{stepCost(s)}</span>
+                                    </small>
+                                )}
+                                {s.approval && <small class="vp:block">Approval {stepApproval(s)}</small>}
+                                {s.target?.link && link(s.target.link, "Open")}
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </section>
+        );
+    };
+
     const eventDetail = () =>
         detail && (
             <section
@@ -159,6 +315,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                 <p class="vp:break-words">{detail.e.summary}</p>
                 {detail.e.link && link(detail.e.link, "Open where it was asked")}
                 {detail.e.error && <p data-error>{detail.e.error}</p>}
+                {timelineView()}
                 <h5 class="vp:mt-3 vp:font-semibold">Payload (untrusted content)</h5>
                 <pre class="vp:max-h-48 vp:overflow-auto vp:whitespace-pre-wrap vp:break-words">{detail.e.payload ?? "Not kept."}</pre>
                 <h5 class="vp:mt-3 vp:font-semibold">Reply</h5>

@@ -39,6 +39,11 @@ public sealed class OntologyActionRunDoc : ArangoVertex
     [JsonPropertyName("note")] public string? Note { get; set; }
     [JsonPropertyName("sql")] public string? Sql { get; set; }
     [JsonPropertyName("via")] public string? Via { get; set; }
+    /// <summary>Set when the request was made from an app (A32): the app's id and name.</summary>
+    [JsonPropertyName("appId")] public string? AppId { get; set; }
+    [JsonPropertyName("appName")] public string? AppName { get; set; }
+    /// <summary>person | agent (who made the request)</summary>
+    [JsonPropertyName("actorKind")] public string? ActorKind { get; set; }
     [JsonPropertyName("error")] public string? Error { get; set; }
     [JsonPropertyName("revertedBy")] public string? RevertedBy { get; set; }
     [JsonPropertyName("revertedAt")] public DateTime? RevertedAt { get; set; }
@@ -52,6 +57,9 @@ public sealed class ActionRunRequest
     [JsonPropertyName("row")] public Dictionary<string, System.Text.Json.JsonElement>? Row { get; set; }
     [JsonPropertyName("values")] public Dictionary<string, string?> Values { get; set; } = new();
     [JsonPropertyName("reason")] public string? Reason { get; set; }
+    /// <summary>Server-side only (never read from a request body): the app this request comes from.</summary>
+    [JsonIgnore] public string? AppId { get; set; }
+    [JsonIgnore] public string? AppName { get; set; }
 }
 
 public sealed class ActionDecision
@@ -64,7 +72,8 @@ public static class ActionAuditDetail
 {
     public static string Build(string state, OntologyActionRunDoc run, string? automation) =>
         $"{state}; action \"{run.ActionName}\"; {run.KeyColumn} = {run.KeyValue}; columns: {string.Join(", ", run.Changes.Keys)}; run {run.Key}"
-        + (automation == null ? "" : $"; automation \"{automation}\"");
+        + (automation == null ? "" : $"; automation \"{automation}\"")
+        + (string.IsNullOrEmpty(run.AppName) ? "" : $"; run from app \"{run.AppName}\"");
 }
 
 public sealed class ActionException(int status, string message) : Exception(message)
@@ -122,6 +131,16 @@ public sealed class OntologyActionService
             "FOR r IN @@c FILTER r.productId == @p AND r.companyId == @co SORT r.requestedAt DESC LIMIT 200 RETURN r",
             new Dictionary<string, object> { { "@c", RunCollection }, { "p", productId.ToString() }, { "co", _user.CompanyId } });
         return new { version = ontology?.Version ?? 1, actions = ontology?.Content?.Actions ?? new(), runs };
+    }
+
+    /// <summary>The runs made from one app (newest first): who, person or agent, status and approver. No cell values.</summary>
+    public async Task<List<OntologyActionRunDoc>> RunsFromAppAsync(long productId, string appId, CancellationToken ct)
+    {
+        await EnsureAsync();
+        var runs = await _arango.QueryAsync<OntologyActionRunDoc>(
+            "FOR r IN @@c FILTER r.productId == @p AND r.companyId == @co AND r.appId == @a SORT r.requestedAt DESC LIMIT 100 RETURN r",
+            new Dictionary<string, object> { { "@c", RunCollection }, { "p", productId.ToString() }, { "co", _user.CompanyId }, { "a", appId } });
+        return runs.ToList();
     }
 
     /// <summary>The company's requests still waiting, on any product (the approvals inbox filters them by who may decide).</summary>
@@ -198,6 +217,8 @@ public sealed class OntologyActionService
             KeyColumn = target.KeyColumn, KeyValue = req.Key.Trim(), Changes = changes, Previous = previous,
             Reason = string.IsNullOrWhiteSpace(req.Reason) ? null : req.Reason.Trim(), RequestedBy = automation == null ? who.Name : $"Automation \"{automation}\" (set up by {who.Name})",
             RequestedById = automation == null ? who.Id : 0,
+            AppId = req.AppId, AppName = req.AppName,
+            ActorKind = automation != null ? "automation" : AgentActionScope.Current is { } sc && sc.UserId == who.Id ? "agent" : "person",
         };
         if (!action.RequiresApproval)
         {

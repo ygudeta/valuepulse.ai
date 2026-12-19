@@ -66,3 +66,34 @@ public class AgentEventDb
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     [ConcurrencyCheck] public int Version { get; set; }
 }
+
+/// <summary>
+/// One step an agent took while working on a queued event, written by the server from the agent's authenticated call.
+/// Metadata only: never a request or result body, a secret, a result row or exception text (only a fixed error code).
+/// </summary>
+public class AgentRunStepDb
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long AgentId { get; set; }
+    public long EventId { get; set; }
+    /// <summary>1, 2, 3 ... within the event.</summary>
+    public int Sequence { get; set; }
+    /// <summary>claimed, call, approval, reply</summary>
+    [MaxLength(12)] public string Kind { get; set; } = "";
+    [MaxLength(80)] public string? Tool { get; set; }
+    /// <summary>What the step touched, by reference only: product, document, board, approval.</summary>
+    [MaxLength(24)] public string? TargetKind { get; set; }
+    [MaxLength(64)] public string? TargetId { get; set; }
+    /// <summary>ok, failed, refused</summary>
+    [MaxLength(8)] public string Outcome { get; set; } = "ok";
+    /// <summary>A fixed code (not_allowed, failed, invalid_input ...), never the error's text.</summary>
+    [MaxLength(32)] public string? ErrorCode { get; set; }
+    public int? DurationMs { get; set; }
+    /// <summary>How many rows came back: a count, never the rows.</summary>
+    public int? Rows { get; set; }
+    public int? InputTokens { get; set; }
+    public int? OutputTokens { get; set; }
+    public decimal? CostUsd { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

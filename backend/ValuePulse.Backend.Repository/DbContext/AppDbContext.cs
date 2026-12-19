@@ -93,6 +93,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
         public DbSet<AgentProfileDb> AgentProfiles { get; set; }
         public DbSet<AgentEventDb> AgentEvents { get; set; }
+        public DbSet<AgentRunStepDb> AgentRunSteps { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -107,6 +108,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkIqDeviceDb> WorkIqDevices { get; set; }
         public DbSet<WorkIqTemplateDb> WorkIqTemplates { get; set; }
         public DbSet<AssetLinkDb> AssetLinks { get; set; }
+        public DbSet<SchemaSnapshotDb> SchemaSnapshots { get; set; }
+        public DbSet<SchemaChangeDb> SchemaChanges { get; set; }
+        public DbSet<SchemaRefreshDb> SchemaRefreshes { get; set; }
         public DbSet<WriteBackDb> WriteBacks { get; set; }
         public DbSet<WikiSpaceDb> WikiSpaces { get; set; }
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
@@ -193,6 +197,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<SourceSyncRunDb> SourceSyncRuns { get; set; }
         public DbSet<SourceSyncSettingDb> SourceSyncSettings { get; set; }
         public DbSet<SourceDetailAcceptDb> SourceDetailAccepts { get; set; }
+        public DbSet<AppDb> Apps { get; set; }
+        public DbSet<AppVersionDb> AppVersions { get; set; }
+        public DbSet<AppShareDb> AppShares { get; set; }
 
 
 
@@ -209,6 +216,27 @@ namespace ValuePulse.Backend.Repository
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
                 e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
                 e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<AppDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.EntityId).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId });
+            });
+            modelBuilder.Entity<AppVersionDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.HasOne<AppDb>().WithMany().HasForeignKey(x => x.AppId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.AppId, x.Number }).IsUnique();
+            });
+            modelBuilder.Entity<AppShareDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<AppDb>().WithMany().HasForeignKey(x => x.AppId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.AppId, x.UserId }).IsUnique();
+                e.HasIndex(x => x.UserId);
             });
             modelBuilder.Entity<ExplorerSavedSetShareDb>(e =>
             {
@@ -355,6 +383,18 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.CompanyId, e.OwnerUserId, e.ParentId });
                 entity.HasIndex(e => e.PublicToken).IsUnique();
+            });
+            modelBuilder.Entity<SchemaSnapshotDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.TableKey, e.TakenAt });
+            });
+            modelBuilder.Entity<SchemaChangeDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.TableKey, e.DetectedAt });
+            });
+            modelBuilder.Entity<SchemaRefreshDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.At });
             });
             modelBuilder.Entity<AssetLinkDb>(entity =>
             {
@@ -847,6 +887,13 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.CompanyId, e.RefKind, e.RefId });
                 entity.HasIndex(e => new { e.AgentId, e.Source, e.DeliveryId }).IsUnique();
                 entity.HasIndex(e => new { e.AgentId, e.BodyHash }).IsUnique();
+            });
+
+            modelBuilder.Entity<AgentRunStepDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.EventId, e.Sequence });
+                entity.HasIndex(e => e.CreatedAt);
+                entity.Property(e => e.CostUsd).HasPrecision(18, 6);
             });
 
             modelBuilder.Entity<ApprovalRequestDb>(entity =>

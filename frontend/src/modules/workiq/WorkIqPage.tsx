@@ -446,7 +446,12 @@ export const WorkIqPage: m.ClosureComponent = () => {
                 {
                     label: $L.l1972,
                     icon: "vp:i-[solar--restart-linear]",
-                    run: () => many([f], (x) => WorkIq.api.patch(x.id, { trashed: false })),
+                    run: () =>
+                        many([f], async (x) => {
+                            const restored = await WorkIq.api.patch(x.id, { trashed: false });
+                            // a file whose folder is still in the trash goes to My files: tell the person
+                            if (restored?.notice) $U.toast.open({ type: "success", message: restored.notice });
+                        }),
                 },
                 {
                     label: $L.l1973,

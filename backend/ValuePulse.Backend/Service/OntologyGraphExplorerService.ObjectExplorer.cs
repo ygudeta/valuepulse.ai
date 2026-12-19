@@ -555,7 +555,7 @@ namespace ValuePulse.Backend.API.Service
                 var runs = await _arango.QueryAsync<OntologyActionRunDoc>(
                     "FOR r IN @@c FILTER r.productId == @p AND r.entityId == @e AND (r.keyValue == @k OR LENGTH(FOR x IN @ks FILTER x.c == LOWER(r.keyColumn) AND x.v == r.keyValue RETURN 1) > 0) SORT r.requestedAt DESC LIMIT 20 RETURN r",
                     new Dictionary<string, object> { { "@c", OntologyActionService.RunCollection }, { "p", productId }, { "e", c.Entity.Id }, { "k", id }, { "ks", keys } });
-                history = runs.Select(r => new ExploreHistory(r.Key, r.ActionName, r.Status, r.RequestedBy, r.RequestedAt, r.DecidedBy, r.DecidedAt, r.Via)).ToList();
+                history = runs.Select(r => new ExploreHistory(r.Key, r.ActionName, r.Status, r.RequestedBy, r.RequestedAt, r.DecidedBy, r.DecidedAt, r.Via, r.AppName)).ToList();
             }
             catch (Exception ex) { _logger.LogDebug(ex, "Action history not read for {Entity}", c.Entity.Id); }
             return new ExploreObject(id, string.IsNullOrWhiteSpace(name) ? $"{c.Entity.Name} {id}" : name, c.Entity.Id, c.Entity.Name, props, links, offered, history);

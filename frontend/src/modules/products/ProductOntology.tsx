@@ -11,6 +11,7 @@ import { OntologyData } from "@modules/products/OntologyData";
 import { OntologyEngineChip, ontologyEngine } from "@modules/products/OntologyEngine";
 import { OntologyActionsButton, OntologyActionsPanel } from "@modules/products/OntologyActions";
 import { OntologyAutomationsButton, OntologyAutomationsPanel } from "@modules/products/OntologyAutomations";
+import { AppsButton } from "@modules/products/AppBuilder";
 import { OntologyGraph } from "@modules/products/OntologyGraph";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
@@ -502,6 +503,10 @@ export const ProductOntology: m.ClosureComponent<ProductOntology> = ({ attrs }) 
                                     entities: (ontologyState.data?.entities ?? []) as any,
                                     canEdit: !attrs.readonly && review.canEdit(),
                                 })}
+                            {/** Operational screens on this product's objects, built without code */}
+                            {!noOntology &&
+                                product?.id &&
+                                m(AppsButton, { productId: product.id, canEdit: !attrs.readonly && review.canEdit() })}
                             {openRequestedPanel(noOntology)}
                             {/** Where the data is read: the source (default) or an engine on its Iceberg tables */}
                             {!noOntology &&

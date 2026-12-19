@@ -1,0 +1,49 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/ai-usage",
+  "/access/agents/116",
+  "/access/agents",
+  "/notifications"
+ ],
+ "a11y": [],
+ "seconds": 34.7,
+ "steps": [
+  "Set up a factory-test agent and seed AI usage rows",
+  "Open Admin, AI usage: the last 30 days",
+  "Every chart has a Table view with the same numbers",
+  "Change the period: a custom range finds the older row",
+  "Download the CSV of this breakdown",
+  "Open the agent's queue and run it by hand",
+  "Pause the agent: new events wait and the status says so",
+  "Resume the agent: the events are handed out again",
+  "Set a daily and a monthly limit in the Budget panel",
+  "At 80% the owner gets one notice",
+  "At 100% the agent's new events wait with 'Budget reached'",
+  "Ask for more budget: a Spend request goes to the approvals inbox"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-usage-30-days.png",
+  "03-usage-table-view.png",
+  "04-usage-custom-range.png",
+  "05-usage-csv-downloaded.png",
+  "06-queue-queued.png",
+  "07-queue-paused.png",
+  "08-queue-resumed.png",
+  "09-budget-bad-value.png",
+  "09-budget-saved-ok.png",
+  "10-budget-warning.png",
+  "10-notification-80.png",
+  "11-budget-reached.png",
+  "11-queue-budget-reached.png",
+  "12-budget-ask-form.png",
+  "12-budget-request-sent.png",
+  "failure.png"
+ ]
+}

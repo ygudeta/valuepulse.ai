@@ -44,3 +44,4 @@ Screenshots:
 ![13-action-history.png](after/13-action-history.png)
 ![13-run-action-form.png](after/13-run-action-form.png)
 ![15-phone.png](after/15-phone.png)
+![failure.png](after/failure.png)

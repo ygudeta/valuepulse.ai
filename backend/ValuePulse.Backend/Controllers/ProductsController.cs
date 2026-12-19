@@ -773,9 +773,16 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
             if (product == null) return NotFound();
+            if (!await CanReadGlossary(id)) return GlossaryForbidden();
 
             return Ok(new DocumentApiResponse<Glossary> { Data = await GlossaryResponse(product) });
         }
+
+        // every glossary endpoint returns the glossary body, so each needs the product's own productGlossaryRead rule
+        private Task<bool> CanReadGlossary(long id) => _resourceAccess.HasProductPermissionAsync(id, "productGlossaryRead", User);
+
+        private ObjectResult GlossaryForbidden() =>
+            StatusCode(403, new { message = "You can see this product, but not its glossary. Request access to the product." });
 
         /// <summary>The glossary with its versions, certification, any held-back AI suggestion, and who can review it.</summary>
         private async Task<Glossary> GlossaryResponse(ProductDB product)
@@ -798,6 +805,7 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
             if (product == null) return NotFound();
+            if (!await CanReadGlossary(id)) return GlossaryForbidden();
             var g = product.GlossaryGovernance;
             var name = await CurrentUserName();
             var note = string.IsNullOrWhiteSpace(input?.Note) ? null : input!.Note!.Trim();
@@ -864,6 +872,7 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
             if (product == null) return NotFound();
+            if (!await CanReadGlossary(id)) return GlossaryForbidden();
             var g = product.GlossaryGovernance;
             if (g.Suggestion == null) return BadRequest(new { error = "There is no suggested update." });
             var name = await CurrentUserName();
@@ -890,6 +899,7 @@ namespace ValuePulse.Backend.API.Controllers
         {
             var product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.CompanyId == _currentUser.CompanyId);
             if (product == null) return NotFound();
+            if (!await CanReadGlossary(id)) return GlossaryForbidden();
 
             // a person's version: it is theirs from now on (the AI only suggests), and a certification of an older version goes stale
             if (!string.Equals(product.Glossary ?? "", payload.Content ?? "", StringComparison.Ordinal))
@@ -912,6 +922,7 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 return NotFound(new { message = $"Product with ID {id} not found." });
             }
+            if (!await CanReadGlossary(id)) return GlossaryForbidden();
 
             try
             {

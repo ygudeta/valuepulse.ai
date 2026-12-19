@@ -229,12 +229,14 @@ public class SchemaDriftControllerScopeTests
 
     /// <summary>
     /// The advisory lock that makes the check-and-insert atomic across app instances: while one transaction holds a connection's
-    /// lock, another waits for it; a different connection is not blocked. Runs when a local Postgres is reachable.
+    /// lock, another waits for it; a different connection is not blocked. Runs only when TEST_POSTGRES_CONNECTION names a scratch
+    /// Postgres; it never falls back to a local app database.
     /// </summary>
     [Fact]
     public async Task The_postgres_lock_serialises_refreshes_of_one_connection_only()
     {
-        var cs = Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION") ?? "Host=localhost;Port=5433;Database=postgres;Username=postgres;Password=postgres;Timeout=3";
+        var cs = Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION");
+        if (string.IsNullOrWhiteSpace(cs)) return; // opt-in: no scratch Postgres named, the in-process tests above still run
         AppDbContext Pg() => new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(cs).Options);
         await using var a = Pg();
         try { await a.Database.OpenConnectionAsync(); }

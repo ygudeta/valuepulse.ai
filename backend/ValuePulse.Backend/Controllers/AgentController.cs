@@ -129,10 +129,11 @@ public sealed class AgentAdminController : ControllerBase
     private bool CanManage => DirectoryGuard.Has(User, "roles", "roleUpdate") && User.FindFirst("principal_type")?.Value != "service";
 
     /// <summary>The integration, if the caller may see its agent page.</summary>
-    private async Task<ServicePrincipalDB> RequireAsync(long id, CancellationToken ct)
+    private async Task<ServicePrincipalDB> RequireAsync(long id, CancellationToken ct, bool supervisorToo = false)
     {
         var sp = await _db.ServicePrincipals.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == id && p.CompanyId == _current.CompanyId, ct);
-        var owner = sp != null && sp.OwnerUserId == _current.UserId && User.FindFirst("principal_type")?.Value != "service";
+        var owner = sp != null && User.FindFirst("principal_type")?.Value != "service"
+            && (sp.OwnerUserId == _current.UserId || (supervisorToo && sp.SupervisorUserId == _current.UserId));
         if (!CanManage && !owner) throw new AgentException(403, "You don't have access to this agent.");
         return sp ?? throw new AgentException(404, "Integration not found.");
     }
@@ -213,6 +214,65 @@ public sealed class AgentAdminController : ControllerBase
             }),
             trail = trail.Select(t => new { action = t.Action, by = t.UserId == null ? "system" : people.GetValueOrDefault(t.UserId.Value), at = AgentDto.Utc(t.AtUtc), detail = t.Detail }),
         });
+    }
+
+    /// <summary>
+    /// The run timeline of one event: every step the server recorded for it, in order. For the agent's owner or supervisor
+    /// and people who manage roles. A step links to an item only when this viewer may open that item.
+    /// </summary>
+    [HttpGet("events/{eventId:long}/steps")]
+    public async Task<IActionResult> Steps(long id, long eventId, CancellationToken ct)
+    {
+        var sp = await RequireAsync(id, ct, supervisorToo: true);
+        if (!await _db.AgentEvents.AsNoTracking().AnyAsync(x => x.Id == eventId && x.AgentId == id && x.CompanyId == _current.CompanyId, ct))
+            throw new AgentException(404, "Event not found.");
+        var rows = await _db.AgentRunSteps.AsNoTracking().Where(s => s.CompanyId == _current.CompanyId && s.AgentId == id && s.EventId == eventId)
+            .OrderBy(s => s.Sequence).ThenBy(s => s.Id).ToListAsync(ct);
+        var approvalIds = rows.Where(s => s.Kind == AgentStepWords.Approval && long.TryParse(s.TargetId, out _)).Select(s => long.Parse(s.TargetId!)).ToList();
+        var approvals = await _db.ApprovalRequests.AsNoTracking().Where(a => a.CompanyId == _current.CompanyId && a.RequesterUserId == id && approvalIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.Status, a.DecidedBy }).ToDictionaryAsync(a => a.Id, ct);
+        var deciders = approvals.Values.Where(a => a.DecidedBy != null).Select(a => a.DecidedBy!.Value).Distinct().ToList();
+        var names = await _db.Users.AsNoTracking().Where(u => deciders.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        var steps = new List<object>();
+        foreach (var s in rows)
+        {
+            var (label, link) = await OpenableAsync(s, ct);
+            var approval = s.Kind == AgentStepWords.Approval && long.TryParse(s.TargetId, out var aid) && approvals.TryGetValue(aid, out var a)
+                ? new { status = a.Status, decidedBy = a.DecidedBy == null ? null : names.GetValueOrDefault(a.DecidedBy.Value) } : null;
+            steps.Add(new
+            {
+                id = s.Id, sequence = s.Sequence, kind = s.Kind, tool = s.Tool, outcome = s.Outcome, errorCode = s.ErrorCode,
+                durationMs = s.DurationMs, rows = s.Rows, inputTokens = s.InputTokens, outputTokens = s.OutputTokens, costUsd = s.CostUsd,
+                at = AgentDto.Utc(s.CreatedAt),
+                target = s.TargetKind == null ? null : new { kind = s.TargetKind, id = s.TargetId, label, link },
+                approval,
+            });
+        }
+        return Ok(new { keepDays = AgentRunRecorder.KeepDays, steps });
+    }
+
+    /// <summary>The item a step touched, named and linked only if the person looking may open it.</summary>
+    private async Task<(string? Label, string? Link)> OpenableAsync(AgentRunStepDb s, CancellationToken ct)
+    {
+        try
+        {
+            var access = _services.GetService<IResourceAccessEvaluator>();
+            switch (s.TargetKind)
+            {
+                case "product" when long.TryParse(s.TargetId, out var pid) && access != null
+                    && await access.HasProductPermissionAsync(pid, "productOntologyRead", User, ct):
+                    var product = await _db.Products.AsNoTracking().Where(p => p.Id == pid && p.CompanyId == _current.CompanyId).Select(p => p.Name).FirstOrDefaultAsync(ct);
+                    return product == null ? (null, null) : (product, $"/products/{pid}");
+                case "bi_board" when s.TargetId != null && access != null && await access.HasBiBoardPermissionAsync(s.TargetId, "biBoardDetailsRead", User, ct):
+                    return ("Dashboard", OntologyMcpController.UrlFor("dashboard", s.TargetId));
+                case "document" when Guid.TryParse(s.TargetId, out var fid) && _services.GetService<Services.WorkIq.WorkIqService>() is { } workiq:
+                    await workiq.RequireAsync(_current.CompanyId, _current.UserId, fid, Services.WorkIq.WorkIqService.Viewer, ct);
+                    var name = await _db.WorkIqFiles.AsNoTracking().Where(f => f.Id == fid && f.CompanyId == _current.CompanyId).Select(f => f.Name).FirstOrDefaultAsync(ct);
+                    return (name, OntologyMcpController.UrlFor("document", s.TargetId!));
+            }
+        }
+        catch (Exception e) when (e is Services.WorkIq.WorkIqException or UnauthorizedAccessException) { /* not openable by this viewer: no name, no link */ }
+        return (null, null);
     }
 
     /// <summary>Switches the integration to an agent, and changes its triggers, schedule and rate limit.</summary>

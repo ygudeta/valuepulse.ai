@@ -724,6 +724,44 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("AiUsageRecords");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.AnswerThreadMemoryDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ChoicesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EditsJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ThreadKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "UserId", "ThreadKey")
+                        .IsUnique();
+
+                    b.ToTable("AnswerThreadMemories");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.ApprovalEventDb", b =>
                 {
                     b.Property<long>("Id")
@@ -5656,6 +5694,17 @@ namespace ValuePulse.Backend.API.Migrations
                     b.Navigation("JobExecution");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.AnswerThreadMemoryDb", b =>
+                {
+                    b.HasOne("ValuePulse.Backend.Models.DB.CompanyDB", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.BOAdmin", b =>

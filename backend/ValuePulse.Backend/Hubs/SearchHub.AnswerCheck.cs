@@ -40,6 +40,7 @@ namespace ValuePulse.Backend.API.Hubs
                 var (entry, connection, _) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
                 if (entry == null || connection == null) return response;
                 // what the thread chose and edited is kept on the server (the browser's own copy is never trusted)
+                await LoadThreadMemoryAsync(entry);
                 var choices = ThreadMemory.Choices(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId);
                 var choiceKey = string.Join("|", choices.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => c.Key + "=" + c.Value));
                 // the same answer shown again (a redraw, the thread reopened) costs nothing
@@ -119,6 +120,13 @@ namespace ValuePulse.Backend.API.Hubs
 
         private static AnswerThreadMemory ThreadMemory => AnswerThreadMemory.Shared;
 
+        /// <summary>The thread's saved memory (database) is read into the process before it is used or changed.</summary>
+        private Task LoadThreadMemoryAsync(AnswerCheckEntry entry) =>
+            ThreadMemory.LoadAsync(new EfAnswerThreadMemoryStore(_context), entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId, Context.ConnectionAborted);
+
+        private Task SaveThreadMemoryAsync(AnswerCheckEntry entry) =>
+            ThreadMemory.SaveAsync(new EfAnswerThreadMemoryStore(_context), entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId, Context.ConnectionAborted);
+
         /// <summary>The chip edits this answer's thread has made.</summary>
         private static Dictionary<string, AnswerChipEditDto> ThreadEdits(AnswerCheckEntry entry) =>
             ThreadMemory.Edits(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId)
@@ -130,7 +138,9 @@ namespace ValuePulse.Backend.API.Hubs
             var response = new AnswerCheckResponse();
             var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, Context.GetHttpContext()!.RequestServices);
             if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
+            await LoadThreadMemoryAsync(entry);
             RememberReading(entry, req!.ReadingKey);
+            await SaveThreadMemoryAsync(entry);
             return response;
         }
 
@@ -222,10 +232,12 @@ namespace ValuePulse.Backend.API.Hubs
                     ConnectionId = entry.ConnectionId, Platform = entry.Platform, ThreadId = entry.ThreadId, SessionId = entry.SessionId,
                 });
                 // the rerun worked: the thread keeps the reading or the edit for its later answers
+                await LoadThreadMemoryAsync(entry);
                 if (reading) RememberReading(entry, req.ReadingKey);
                 else if (AnswerAssumptions.Chips(entry.Sql).FirstOrDefault(c => c.Id == req.ChipId) is { Column: not null } chip)
                     ThreadMemory.Edit(entry.CompanyId, entry.UserId, entry.ThreadId, entry.SessionId, AnswerThreadMemory.EditKey(chip.Kind, chip.Column, chip.Label),
                         new ThreadChipEdit(chip.Value, req.Operator ?? "=", (req.Value ?? "").Trim()));
+                await SaveThreadMemoryAsync(entry);
                 response.Rerun = rerun;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

@@ -52,6 +52,60 @@ namespace Valuepulse.Backend.Agents.Tests
             Assert.Empty(memory.Edits(1, 7, "t", null));
         }
 
+        private sealed class FakeStore : IAnswerThreadMemoryStore
+        {
+            public readonly Dictionary<string, ThreadMemoryRecord> Rows = new();
+            private static string K(long c, long u, string k) => $"{c}/{u}/{k}";
+            public Task<ThreadMemoryRecord?> LoadAsync(long c, long u, string k, CancellationToken ct) => Task.FromResult(Rows.TryGetValue(K(c, u, k), out var r) ? r : null);
+            public Task SaveAsync(long c, long u, string k, ThreadMemoryRecord r, CancellationToken ct) { Rows[K(c, u, k)] = r; return Task.CompletedTask; }
+            public Task DeleteAsync(long c, long u, string k, CancellationToken ct) { Rows.Remove(K(c, u, k)); return Task.CompletedTask; }
+        }
+
+        [Fact]
+        public async Task A_choice_and_an_edit_survive_a_restart_and_reach_another_instance()
+        {
+            var store = new FakeStore();
+            var first = new AnswerThreadMemory();
+            await first.LoadAsync(store, 1, 7, "t1", "s1");
+            first.Choose(1, 7, "t1", "s1", "rank:x", "count_rows");
+            first.Edit(1, 7, "t1", "s1", "filter|h", new ThreadChipEdit("h > 1", ">", "2"));
+            await first.SaveAsync(store, 1, 7, "t1", "s1");
+
+            // a new process (restart) or a second API instance: empty cache, same database
+            var second = new AnswerThreadMemory();
+            Assert.Empty(second.Choices(1, 7, "t1", "s1"));
+            await second.LoadAsync(store, 1, 7, "t1", "s1");
+            Assert.Equal("count_rows", second.Choices(1, 7, "t1", "s1")["rank:x"]);
+            Assert.Equal("2", second.Edits(1, 7, "t1", "s1")["filter|h"].Value);
+
+            // someone else's thread reads nothing
+            await second.LoadAsync(store, 1, 8, "t1", "s1");
+            Assert.Empty(second.Choices(1, 8, "t1", "s1"));
+        }
+
+        [Fact]
+        public async Task Memory_saved_under_the_session_moves_to_the_thread_and_old_memory_is_dropped()
+        {
+            var now = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+            var store = new FakeStore();
+            var a = new AnswerThreadMemory(() => now);
+            await a.LoadAsync(store, 1, 7, null, "s1");
+            a.Choose(1, 7, null, "s1", "rank:x", "count_rows");
+            await a.SaveAsync(store, 1, 7, null, "s1");
+            Assert.True(store.Rows.ContainsKey("1/7/s:s1"));
+
+            var b = new AnswerThreadMemory(() => now);
+            await b.LoadAsync(store, 1, 7, "t1", "s1");
+            Assert.Equal("count_rows", b.Choices(1, 7, "t1", "s1")["rank:x"]);
+            Assert.True(store.Rows.ContainsKey("1/7/t:t1"));
+            Assert.False(store.Rows.ContainsKey("1/7/s:s1"));
+
+            now = now.Add(AnswerThreadMemory.Lifetime).AddMinutes(1);
+            var c = new AnswerThreadMemory(() => now);
+            await c.LoadAsync(store, 1, 7, "t1", null);
+            Assert.Empty(c.Choices(1, 7, "t1", null));
+        }
+
         [Fact]
         public void An_edit_key_ignores_how_the_column_is_quoted()
         {

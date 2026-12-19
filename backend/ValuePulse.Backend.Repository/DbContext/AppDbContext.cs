@@ -126,6 +126,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CodeMapRefreshDb> CodeMapRefreshes { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
+        public DbSet<AnswerThreadMemoryDb> AnswerThreadMemories { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
         public DbSet<CollabMeetingDb> CollabMeetings { get; set; }
         public DbSet<CollabMailboxDb> CollabMailboxes { get; set; }
@@ -487,6 +488,16 @@ namespace ValuePulse.Backend.Repository
                 entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
                 entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.SetNull);
                 entity.HasOne(e => e.JobExecution).WithMany().HasForeignKey(e => e.JobExecutionId).OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<AnswerThreadMemoryDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.UserId, e.ThreadKey }).IsUnique();
+                entity.Property(e => e.ThreadKey).IsRequired().HasMaxLength(300);
+                entity.Property(e => e.ChoicesJson).IsRequired();
+                entity.Property(e => e.EditsJson).IsRequired();
+                entity.HasOne(e => e.Company).WithMany().HasForeignKey(e => e.CompanyId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<JobExecution>(entity =>

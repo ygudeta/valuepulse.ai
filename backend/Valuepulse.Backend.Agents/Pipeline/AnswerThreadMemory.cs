@@ -6,12 +6,25 @@ namespace Valuepulse.Backend.Agents.Pipeline
     /// <summary>A chip edit a thread keeps: the condition it replaced, and the comparison and value that replaced it.</summary>
     public sealed record ThreadChipEdit(string From, string Operator, string Value);
 
+    /// <summary>A thread's saved memory as the store holds it.</summary>
+    public sealed record ThreadMemoryRecord(Dictionary<string, string> Choices, Dictionary<string, ThreadChipEdit> Edits, DateTime UpdatedUtc);
+
+    /// <summary>Where a thread's memory is kept between requests (the database in the API).</summary>
+    public interface IAnswerThreadMemoryStore
+    {
+        Task<ThreadMemoryRecord?> LoadAsync(long companyId, long userId, string key, CancellationToken ct);
+        Task SaveAsync(long companyId, long userId, string key, ThreadMemoryRecord record, CancellationToken ct);
+        Task DeleteAsync(long companyId, long userId, string key, CancellationToken ct);
+    }
+
     /// <summary>
     /// What a thread has decided about its answers, kept on the server (never in the browser): which reading it chose for
     /// each ambiguous ranking and which assumption chips it edited. It belongs to one person in one company, is found by
     /// the thread's id (or, before the first answer is saved as a thread, by the chat session's id, and moves to the
     /// thread's id as soon as an answer carries both), and so survives a reload, a remount or reopening the thread.
-    /// Kept for a week of no use; after an API restart the thread simply starts with no memory.
+    /// The in-process copy is a cache: <see cref="LoadAsync"/> reads the saved memory (database) before each use and
+    /// <see cref="SaveAsync"/> writes it after each change, so it survives an API restart and is shared by every instance.
+    /// Kept for a week of no use.
     /// </summary>
     public sealed class AnswerThreadMemory
     {
@@ -95,6 +108,51 @@ namespace Valuepulse.Backend.Agents.Pipeline
             var s = Find(companyId, userId, threadId, sessionId, true);
             if (s == null) return;
             lock (s.Gate) { if (s.Edits.Count < MaxItems || s.Edits.ContainsKey(key)) s.Edits[key] = edit; }
+        }
+
+        private static string? StoreKey(string? threadId, string? sessionId) =>
+            !string.IsNullOrWhiteSpace(threadId) ? "t:" + threadId : !string.IsNullOrWhiteSpace(sessionId) ? "s:" + sessionId : null;
+
+        /// <summary>
+        /// Brings the thread's saved memory (the database, shared by every API instance and surviving a restart) into this
+        /// process before it is read. What was kept under the chat session before the thread had an id moves to the thread.
+        /// A saved memory unused for <see cref="Lifetime"/> counts as empty.
+        /// </summary>
+        public async Task LoadAsync(IAnswerThreadMemoryStore? store, long companyId, long userId, string? threadId, string? sessionId, CancellationToken ct = default)
+        {
+            var key = StoreKey(threadId, sessionId);
+            if (store == null || key == null) return;
+            var record = await store.LoadAsync(companyId, userId, key, ct);
+            if (record == null && !string.IsNullOrWhiteSpace(threadId) && !string.IsNullOrWhiteSpace(sessionId))
+            {
+                var early = await store.LoadAsync(companyId, userId, "s:" + sessionId, ct);
+                if (early != null)
+                {
+                    record = early;
+                    await store.SaveAsync(companyId, userId, key, early, ct);
+                    await store.DeleteAsync(companyId, userId, "s:" + sessionId, ct);
+                }
+            }
+            var fresh = record != null && _now() - record.UpdatedUtc <= Lifetime;
+            var slot = Find(companyId, userId, threadId, sessionId, true);
+            if (slot == null) return;
+            lock (slot.Gate)
+            {
+                slot.Choices = fresh ? new(record!.Choices, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+                slot.Edits = fresh ? new(record!.Edits, StringComparer.Ordinal) : new(StringComparer.Ordinal);
+            }
+        }
+
+        /// <summary>Writes the thread's memory to the database after a choice or an edit.</summary>
+        public async Task SaveAsync(IAnswerThreadMemoryStore? store, long companyId, long userId, string? threadId, string? sessionId, CancellationToken ct = default)
+        {
+            var key = StoreKey(threadId, sessionId);
+            if (store == null || key == null) return;
+            var slot = Find(companyId, userId, threadId, sessionId, false);
+            if (slot == null) return;
+            ThreadMemoryRecord record;
+            lock (slot.Gate) record = new ThreadMemoryRecord(new(slot.Choices, StringComparer.Ordinal), new(slot.Edits, StringComparer.Ordinal), _now());
+            await store.SaveAsync(companyId, userId, key, record, ct);
         }
 
         private void Prune()

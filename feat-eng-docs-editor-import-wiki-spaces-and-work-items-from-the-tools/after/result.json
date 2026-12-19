@@ -1,0 +1,64 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/wiki",
+  "/workiq/wiki/page/2142",
+  "/workiq/wiki/page/2147",
+  "/workiq/wiki/page/2143",
+  "/workiq/work"
+ ],
+ "a11y": [
+  {
+   "name": "import preview",
+   "selector": "[data-import-panel]",
+   "violations": [],
+   "passes": 11
+  },
+  {
+   "name": "import mapping",
+   "selector": "[data-import-work]",
+   "violations": [],
+   "passes": 12
+  }
+ ],
+ "seconds": 29.9,
+ "steps": [
+  "Open the space and choose Import",
+  "Upload a zip of HTML and Markdown files and preview",
+  "Import the pages",
+  "Open an imported page: headings, table, lists, code and links survived",
+  "A larger import shows progress and survives a reload",
+  "Undo the large import: its pages go to the trash, the first import stays",
+  "Open the project and choose Import CSV",
+  "Match the columns; Import stays off until Title is mapped",
+  "Preview every row before anything is created",
+  "Import the items",
+  "Undo this import: exactly the created items go to the trash"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-space-with-import.png",
+  "02-preview-tree-and-cleaned.png",
+  "03-import-finished-report.png",
+  "03-tree-after-import.png",
+  "04-imported-page.png",
+  "04-link-opens-imported-page.png",
+  "05-large-import-finished.png",
+  "05-progress-advanced.png",
+  "05-progress-after-reload.png",
+  "05-progress.png",
+  "06-undone.png",
+  "07-project-with-import-csv.png",
+  "08-mapping-done.png",
+  "08-mapping-title-missing.png",
+  "09-csv-preview-notes.png",
+  "10-board-after-import.png",
+  "10-csv-import-finished.png",
+  "11-csv-undone.png",
+  "11-imports-list.png"
+ ]
+}

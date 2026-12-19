@@ -1,0 +1,48 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab/recordings",
+  "/collab/chat"
+ ],
+ "a11y": [
+  {
+   "name": "search results",
+   "selector": "[data-rec-results]",
+   "violations": [],
+   "passes": 9
+  }
+ ],
+ "seconds": 13.9,
+ "steps": [
+  "Open the recordings library",
+  "Search every recording for 'pricing decision'",
+  "Open the matching line at its second",
+  "Open the shortcuts help",
+  "Change the speed and use keyboard shortcuts",
+  "Trim out a middle part (0:26 to 0:36)",
+  "Undo the trim, then trim again",
+  "Restore the original",
+  "Select transcript lines and Share clip",
+  "The clip card in the channel plays only that range",
+  "A clip of the private recording says who cannot play it"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-library.png",
+  "02-search-results.png",
+  "03-opened-at-moment.png",
+  "04-shortcuts.png",
+  "05-shortcuts-used.png",
+  "05-speed-menu.png",
+  "06-trimmed.png",
+  "07-undone.png",
+  "09-share-clip-dialog.png",
+  "10-clip-in-channel.png",
+  "11-private-clip-notice.png",
+  "failure.png"
+ ]
+}

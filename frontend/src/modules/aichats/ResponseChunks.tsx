@@ -2,6 +2,7 @@ import m from "mithril";
 import { WorkFileCard, parseDoc } from "@modules/home/WorkPreview";
 import { VizSnapshot } from "@elements/DataGrid/VizSnapshot";
 import * as Marked from "marked";
+import { KpiCompare, KpiEmptyNote, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -153,37 +154,62 @@ const fixTextResponse = (text?: string) =>
                         </p>
                     )}
                     <ul>
-                        {data.map(({ name, note, value, trend, sign, symbol, color }) => {
-                            const colorKPI =
-                                {
-                                    positive: " vp:text-success",
-                                    negative: " vp:text-error",
-                                }[sign as string] || "";
+                        {/* still arriving: the shared skeleton; arrived with no rows: the shared empty card */}
+                        {!data ? (
+                            <li>{m(KpiSkeleton)}</li>
+                        ) : !data.length ? (
+                            <li>
+                                <div data-kpi-card role="group" aria-label={$U.number.kpiSentence(title ?? "", "—", "", $L.l6788)}>
+                                    <div data-kpi-body>
+                                        <div data-kpi-value>
+                                            <b>—</b>
+                                        </div>
+                                        {m(KpiEmptyNote)}
+                                    </div>
+                                </div>
+                            </li>
+                        ) : null}
+                        {data?.map(({ name, note, value, sign, symbol, color, compare: recent }) => {
+                            // one card look with the dashboard KPI widget (tokens in widgets.css)
+                            const shown = $U.number.kpi(value as any),
+                                // a data-backed change (arrow and signed value) replaces the model's guessed trend word
+                                change = shown == "—" ? "" : kpiChangeWords(recent, recent?.format);
                             return (
                                 <li>
-                                    <div data-kpi-top>
-                                        <span
-                                            style={`background-color:${color || (sign == "positive" ? "var(--color-success)" : "var(--color-primary)")}; color:white;`}
-                                        >
-                                            <i class={symbol || $A.icons.ui.trendingUp} />
+                                    <div
+                                        data-kpi-card
+                                        role="group"
+                                        aria-label={$U.number.kpiSentence(
+                                            name,
+                                            shown,
+                                            "",
+                                            shown == "—" ? $L.l6788 : [change, note].filter(Boolean).join(", "),
+                                        )}
+                                    >
+                                    <span
+                                        data-kpi-symbol
+                                        aria-hidden="true"
+                                        style={`--kpi:${color || (sign == "positive" ? "var(--color-success)" : "var(--color-primary)")};`}
+                                    >
+                                        <i class={symbol || $A.icons.ui.trendingUp} />
+                                    </span>
+                                    <div data-kpi-body>
+                                        <span data-kpi-label title={name}>
+                                            {name}
                                         </span>
-                                        <div>
-                                            {/* "249.00" from the warehouse reads 249 */}
-                                            {(() => {
-                                                const text = $U.number.humanized(typeof value == "string" && /^-?[\d,]+(\.\d+)?$/.test(value.trim()) ? Number(value.replace(/,/g, "")) : value, 1, true),
-                                                    number = <b>{text}</b>;
-                                                return isTraceable(attrs.provenance)
-                                                    ? m(TraceableNumber, { provenance: attrs.provenance, text: String(text) }, number)
-                                                    : number;
-                                            })()}
-                                            {{
-                                                up: <i class={`${$A.icons.ui.trendingUp} ${colorKPI}`} />,
-                                                down: <i class={`${$A.icons.ui.trendingDown} ${colorKPI}`} />,
-                                            }[trend as string] || ""}
+                                        <div data-kpi-value>
+                                            {isTraceable(attrs.provenance) && shown != "—" ? (
+                                                m(TraceableNumber, { provenance: attrs.provenance, text: shown }, <b>{shown}</b>)
+                                            ) : (
+                                                <b>{shown}</b>
+                                            )}
+                                            {change && KpiCompare(recent, recent?.format)}
+                                            {/* no computed comparison: no good/bad change is shown, since there is no value behind it */}
                                         </div>
+                                        {shown == "—" && m(KpiEmptyNote)}
+                                        {note && <small data-kpi-note>{note}</small>}
                                     </div>
-                                    <b>{name}</b>
-                                    <small>{note}</small>
+                                    </div>
                                 </li>
                             );
                         })}
@@ -252,7 +278,10 @@ const fixTextResponse = (text?: string) =>
                             {title}
                         </p>
                     )}
-                    {m(
+                    {/* no rows (or nothing but NULLs): the shared empty message, not an empty grid */}
+                    {data.rows.every((row) => row.every((cell) => kpiMissing(cell))) ? (
+                        <p data-chart-empty>{$L.l6788}</p>
+                    ) : m(
                         ExpanderPanel,
                         <div>
                             <table class="vp:table-pin-rows vp:table vp:table-sm">
@@ -889,7 +918,7 @@ export const ResponseChunks: m.Component<ResponseChunks> = {
                     return doc ? <li data-chunk-document>{m(WorkFileCard, { doc })}</li> : null;
                 }
                 // a question about work: the cards are read now, as whoever is looking
-                if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data })}</li>;
+                if ((chunk as any).type == "work") return <li data-chunk-work>{m(WorkAnswer, { question: (chunk as any).data, action })}</li>;
                 switch (chunk.type) {
                     case "investigation":
                         return m(ChunkInvestigation, { chunk, action });

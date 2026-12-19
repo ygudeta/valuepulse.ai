@@ -13,6 +13,20 @@ import { createMentions, MentionList, type MentionHit } from "@elements/Mentions
 import { voice, canVoice, start as voiceStart, finish as voiceFinish, stop as voiceStop } from "@modules/aichats/voice";
 import { connectors, connectorIcon, ConnectorsDialog } from "@modules/home/Connectors";
 
+/** The company default for "Certified sources only" (set by an admin): off, on (locked) or choose (a toggle per chat). */
+export const certifiedSources = {
+    mode: "off" as "off" | "on" | "choose",
+    loaded: false,
+    load: async () => {
+        certifiedSources.loaded = true;
+        const res: any = await $U.http.query({ url: $V.api.endpoints.system.certifiedSources, background: true } as any).catch(() => null);
+        if (res?.mode) {
+            certifiedSources.mode = res.mode;
+            m.redraw();
+        } else certifiedSources.loaded = false; // couldn't read it: ask again on the next redraw instead of hiding the mode for good
+    },
+};
+
 interface ChatInput {
     hub: VPTypeApp.HubInstance;
     transient: VPTypeAIChats.Transient;
@@ -143,6 +157,11 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                 isProductChat = annex?.source?.from == "product",
                 canResearch = isProductChat || isAuto,
                 isResearch = canResearch && !!annex?.research;
+            !certifiedSources.loaded && certifiedSources.load();
+            // company default On: the mode is on and locked; "Let people choose": a toggle; Off: nothing is shown
+            const certifiedLocked = certifiedSources.mode == "on",
+                certifiedChoice = certifiedSources.mode == "choose",
+                isCertified = certifiedLocked || (certifiedChoice && !!annex?.certified);
             return (
                 <fieldset
                     data-chat-size={size}
@@ -673,6 +692,24 @@ export const ChatInput: m.ClosureComponent<ChatInput> = ({
                                         >
                                             <i class="vp:i-[hugeicons--search-visual]" />
                                             <span>{$L.l1792}</span>
+                                        </button>
+                                    )}
+                                    {/** Certified sources only: a switch when the company lets people choose; on and locked when the admin set it */}
+                                    {(certifiedLocked || certifiedChoice) && annex && (
+                                        <button
+                                            type="button"
+                                            data-research-toggle
+                                            data-certified-toggle
+                                            aria-pressed={isCertified ? "true" : "false"}
+                                            // locked stays focusable (a disabled button can't be reached by keyboard or read out)
+                                            aria-disabled={certifiedLocked ? "true" : undefined}
+                                            aria-label={certifiedLocked ? `${$L.l13790}. ${$L.l13792}` : $L.l13790}
+                                            title={certifiedLocked ? $L.l13792 : $L.l13791}
+                                            onclick={() => !certifiedLocked && (annex.certified = !isCertified)}
+                                        >
+                                            <i class="vp:i-[hugeicons--checkmark-badge-01]" />
+                                            <span>{$L.l13790}</span>
+                                            {certifiedLocked && <small data-certified-note>{$L.l13792}</small>}
                                         </button>
                                     )}
                                     {/** Monitor & Benchmark for the people who manage the data product */}

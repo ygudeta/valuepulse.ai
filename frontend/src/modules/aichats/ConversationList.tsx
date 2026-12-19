@@ -7,8 +7,9 @@ import { CopyText } from "@elements/CopyText";
 import { UserProfile } from "@modules/users/UserProfile";
 import { ThoughtBox } from "@modules/aichats/ThoughtBox";
 import { ResponseChunks } from "@modules/aichats/ResponseChunks";
+import { KpiError, KpiSkeleton } from "@elements/KpiStates";
 import { BIBuildTrace } from "@modules/bi/BIBuildTrace";
-import { answerContextOf, answerTrace, AnswerTitle, KeyFigures } from "@modules/aichats/AnswerContext";
+import { answerContextOf, answerTrace, AnswerTitle, KeyFigures, certifiedSources } from "@modules/aichats/AnswerContext";
 import { AnswerActions } from "@modules/aichats/AnswerActions";
 
 interface ConversationList {
@@ -391,6 +392,20 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                               }))
                                 }
                                 {
+                                    /** "Certified sources only": the mode was on, and which certified items were used (or that none could be) */
+                                    !thinking &&
+                                        (type == "thought" || (type == "response" && (list[index - 1] as any)?.type != "thought")) &&
+                                        certifiedSources(context?.certified)
+                                }
+                                {
+                                    /** The answer is on its way: the same skeleton the dashboard card loads with */
+                                    type == "thought" && thinking && (
+                                        <div data-answer-loading>
+                                            {m(KpiSkeleton)}
+                                        </div>
+                                    )
+                                }
+                                {
                                     /** Reasoning of a saved answer */
                                     // a saved thread has no thought step: the reasoning sits above the answer
                                     type == "response" &&
@@ -447,6 +462,17 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                                     context?.productId &&
                                                     m(AnswerActions, { question: questionBefore(list, index), conversation, context }),
                                                 cut < chunks.length && m(NextSteps, { chunks: chunks.slice(cut), action }),
+                                                // the latest answer failed: the dashboard card's message and "Try again", which asks again
+                                                type == "error" &&
+                                                    action &&
+                                                    index == list.length - 1 &&
+                                                    !!questionBefore(list, index) &&
+                                                    m(KpiError, {
+                                                        onretry: () => {
+                                                            const question = questionBefore(list, index);
+                                                            action({ type: "followup", prompt: question, reference: question } as any);
+                                                        },
+                                                    }),
                                             ];
                                         })()
                                 }

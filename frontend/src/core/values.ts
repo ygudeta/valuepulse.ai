@@ -171,6 +171,7 @@ export const $V = {
             access: "/access",
             approvals: "/approvals",
             approvalsitem: "/approvals/:id",
+            notifications: "/notifications",
             accesssection: "/access/:section",
             accessitem: "/access/:section/:id",
             workflows: "/workflows",
@@ -449,6 +450,7 @@ export const $V = {
             system: {
                 info: "/proto/data/system.info.json",
                 privacy: "/proto/data/system.privacy.json",
+                certifiedSources: "/proto/data/system.certified-sources.json",
             },
             connections: {
                 collection: "/proto/data/connections.collection.json",
@@ -674,6 +676,7 @@ export const $V = {
             system: {
                 info: "/system/info",
                 privacy: "/proto/data/system.privacy.json",
+                certifiedSources: "/system/certified-sources",
             },
             connections: {
                 collection: "/connections",
@@ -912,6 +915,7 @@ export const $V = {
             system: {
                 info: "/system/info",
                 privacy: "/system/privacy",
+                certifiedSources: "/system/certified-sources",
             },
             connections: {
                 collection: "/connections",

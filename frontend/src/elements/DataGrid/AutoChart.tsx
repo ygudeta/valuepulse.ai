@@ -1,4 +1,5 @@
 import m from "mithril";
+import { KpiEmptyNote, KpiError, KpiSkeleton, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
@@ -670,9 +671,12 @@ const formatOf = (name: string, p?: Profile) => {
     return DURATION.test(name) ? "number|1" : undefined;
 };
 const fmtNumber = (v: unknown, name: string, p?: Profile) => {
-    const n = Number(val(v));
+    const raw = val(v);
+    // a NULL measure is missing, never 0 (Number(null) is 0)
+    if (kpiMissing(raw)) return $U.number.kpi(null);
+    const n = Number(raw);
     if (!Number.isFinite(n)) return txt(v);
-    return String($U.number.formatted(n, formatOf(name, p)) ?? n);
+    return $U.number.kpi(n, formatOf(name, p));
 };
 /** A measure as a PulseBI dataset dimension (its label and number format, which PulseBI's axes and labels use). */
 const mdim = (name: string, p: Profile, title = label(name)) => ({ name: title, format: formatOf(name, p) });
@@ -1223,15 +1227,19 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
         m.redraw();
         try {
             if (!prof) {
-                prof = await profile(attrs.table, attrs.columns);
-                auto = pickType(prof, await sqlRows(`SELECT * FROM ${ident(attrs.table)} LIMIT 12`));
-                auto = askedSpec(attrs.ask, prof, auto) ?? auto;
+                // kept only once the sample is read too, so "Try again" repeats whatever failed
+                const next = await profile(attrs.table, attrs.columns);
+                auto = pickType(next, await sqlRows(`SELECT * FROM ${ident(attrs.table)} LIMIT 12`));
+                auto = askedSpec(attrs.ask, next, auto) ?? auto;
                 spec = auto;
+                prof = next;
             }
             out = spec ? await render(attrs.table, spec, prof) : null;
             renders++;
             spec && attrs.onChart?.(spec);
         } catch (e) {
+            // the card shows the shared message; the detail stays in the console
+            console.error(e);
             error = String((e as Error)?.message ?? e);
             out = null;
         }
@@ -1275,17 +1283,24 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                             </p>
                         )}
                         {error ? (
-                            <p data-chart-empty>{error}</p>
+                            m(KpiError, { onretry: load })
                         ) : !prof || (busy && !out) ? (
-                            <p data-chart-empty>{$L.l2543}</p>
+                            m(KpiSkeleton)
                         ) : !spec || !out ? (
                             <p data-chart-empty>{$L.l2544}</p>
                         ) : out.kind == "kpi" ? (
                             <div data-chart-kpis>
                                 {out.tiles.map((k) => (
-                                    <div>
-                                        <small>{k.label}</small>
-                                        <b>{k.value}</b>
+                                    <div data-kpi-card role="group" aria-label={$U.number.kpiSentence(k.label, k.value, "", k.value == "—" ? $L.l6788 : "")}>
+                                        <div data-kpi-body>
+                                            <span data-kpi-label title={k.label}>
+                                                {k.label}
+                                            </span>
+                                            <div data-kpi-value>
+                                                <b>{k.value}</b>
+                                            </div>
+                                            {k.value == "—" && m(KpiEmptyNote)}
+                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -1304,6 +1319,10 @@ export const AutoChart: m.ClosureComponent<AutoChart> = ({ attrs }) => {
                                 // keyed on the theme too: a chart's inks are set when it is built
                                 <section key={`${renders}-${i}-${$U.color.isDark()}`}>
                                     {p.title && <h5>{p.title}</h5>}
+                                    {/* a one-line text summary of the chart for screen readers */}
+                                    <p data-chart-summary>
+                                        {[spec?.type, ...(spec?.measures ?? []).map((x) => label(x))].filter(Boolean).join(", ")}
+                                    </p>
                                     <div data-chart-panel style={`height: ${p.height}px`}>
                                         {m(ChartBoard, { option: $U.chart.buildOption({ colorStore, view: p.view }) })}
                                     </div>

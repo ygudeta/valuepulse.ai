@@ -32,6 +32,7 @@ import {
 import { canDecodeGif, followGifs } from "@modules/workiq/WorkIqGif";
 import { editorMenus } from "@modules/workiq/WorkIqEditorMenus";
 import { loadFromDataSource } from "@modules/workiq/WorkIqDataSource";
+import { LinkedBanner, insertLiveData, type LinkCtx } from "@modules/workiq/WorkIqLinked";
 import { saveSheetToDatabase } from "@modules/workiq/WorkIqSaveToDatabase";
 import { WorkIqChartGallery, WorkIqVisualViewer, visualsHere, type VisualSpec } from "@modules/workiq/WorkIqCharts";
 
@@ -434,6 +435,13 @@ export const WorkIqEditor: m.ClosureComponent = () => {
     const editor = () =>
         (frame?.contentWindow as any)?.[WorkIq.editorFor(state.file?.name ?? "") ?? ""] as
             undefined | { execute: (c: string, p?: unknown) => Promise<any> };
+    /** the open spreadsheet, for its linked ranges (live data) */
+    const linkCtx = (file: WorkIq.File, rank: number): LinkCtx => ({
+        file,
+        rank,
+        editor: () => editor() as any,
+        ready: () => !!editor() && state.save != "loading",
+    });
     const exec = async (command: string, params?: unknown) => {
         try {
             const r = await editor()?.execute(command, params ?? {});
@@ -2001,6 +2009,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                                   $U.dialog.open(WorkIqChartGallery, { editor: () => editor() as any } as any),
                               visuals: state.visualsAll.length ? () => openVisuals() : undefined,
                               loadData: () => loadFromDataSource(() => editor() as any, f.id),
+                              linkData: () => insertLiveData(linkCtx(f, rank)),
                               versions: () => setPanel("versions"),
                               details: () =>
                                   m.route.set($V.routes.list.workiq, { ...(f.parentId ? { folder: f.parentId } : {}) }),
@@ -2350,6 +2359,7 @@ export const WorkIqEditor: m.ClosureComponent = () => {
                             )}
                         </div>
                     </header>
+                    {f && app == "gridcraft" && m(LinkedBanner, { ctx: linkCtx(f, rank) })}
                     {f &&
                         app &&
                         canvasOn() &&

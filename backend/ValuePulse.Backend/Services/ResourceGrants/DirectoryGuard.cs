@@ -34,6 +34,8 @@ public sealed class GovernanceSettingsDoc : ArangoVertex
     [JsonPropertyName("directory")] public EntraDirectoryState? Directory { get; set; }
     /// <summary>The connected Google Workspace directory, or null.</summary>
     [JsonPropertyName("googleDirectory")] public GoogleDirectoryState? GoogleDirectory { get; set; }
+    /// <summary>PulseIQ "Certified sources only" company default: off | on | choose. Null = never set (configuration fallback, then off).</summary>
+    [JsonPropertyName("certifiedSourcesMode")] public string? CertifiedSourcesMode { get; set; }
     [JsonPropertyName("updatedBy")] public string? UpdatedBy { get; set; }
     [JsonPropertyName("updatedAt")] public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -115,6 +117,13 @@ public sealed class DirectorySyncCounts
     [JsonPropertyName("groups")] public int Groups { get; set; }
 }
 
+/// <summary>The company's governance settings could not be read, so they are not written either.</summary>
+public sealed class GovernanceSettingsUnavailableException : Exception
+{
+    public GovernanceSettingsUnavailableException(long companyId)
+        : base($"Governance settings for company {companyId} could not be read; nothing was saved.") { }
+}
+
 public sealed class GovernanceSettingsService
 {
     public const string Collection = "GovernanceSettings";
@@ -134,9 +143,15 @@ public sealed class GovernanceSettingsService
         _ready = true;
     }
 
-    public async Task<GovernanceSettingsDoc> GetAsync(long companyId)
+    public async Task<GovernanceSettingsDoc> GetAsync(long companyId) => (await GetWithStatusAsync(companyId)).Doc;
+
+    /// <summary>
+    /// The settings, and whether they could be trusted: Readable is false only when the store failed and nothing was ever
+    /// loaded for this company (a stale cached copy still counts as readable, it is the last known value).
+    /// </summary>
+    public async Task<(GovernanceSettingsDoc Doc, bool Readable)> GetWithStatusAsync(long companyId)
     {
-        if (Cache.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < Ttl) return hit.Doc;
+        if (Cache.TryGetValue(companyId, out var hit) && DateTime.UtcNow - hit.At < Ttl) return (hit.Doc, true);
         GovernanceSettingsDoc doc;
         try
         {
@@ -147,12 +162,12 @@ public sealed class GovernanceSettingsService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // fail closed only when the company already chose closed (cached); otherwise keep the historical default
+            // keep the last known value; with none, callers that must fail closed (Certified sources only) see Readable=false
             _log.LogWarning(ex, "Governance settings unavailable for company {Company}", companyId);
-            return hit.Doc ?? new GovernanceSettingsDoc { CompanyId = companyId };
+            return hit.Doc != null ? (hit.Doc, true) : (new GovernanceSettingsDoc { CompanyId = companyId }, false);
         }
         Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
+        return (doc, true);
     }
 
     public async Task<GovernanceSettingsDoc> SaveAsync(long companyId, string accessDefault, string? by)
@@ -162,6 +177,26 @@ public sealed class GovernanceSettingsService
         var doc = await GetAsync(companyId);
         doc.Key = $"c{companyId}";
         doc.AccessDefault = accessDefault == "closed" ? "closed" : "open";
+        doc.UpdatedBy = by;
+        doc.UpdatedAt = DateTime.UtcNow;
+        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
+        Cache[companyId] = (doc, DateTime.UtcNow);
+        return doc;
+    }
+
+    /// <summary>
+    /// Saves the PulseIQ "Certified sources only" company default (off | on | choose). The whole settings document is
+    /// written back, so when the current one can't be read nothing is written: saving over an empty stand-in would wipe
+    /// the company's sign-in and directory settings. Throws <see cref="GovernanceSettingsUnavailableException"/> then.
+    /// </summary>
+    public async Task<GovernanceSettingsDoc> SaveCertifiedSourcesAsync(long companyId, string mode, string? by)
+    {
+        await EnsureAsync();
+        Cache.TryRemove(companyId, out _);
+        var (doc, readable) = await GetWithStatusAsync(companyId);
+        if (!readable) throw new GovernanceSettingsUnavailableException(companyId);
+        doc.Key = $"c{companyId}";
+        doc.CertifiedSourcesMode = mode is "on" or "choose" ? mode : "off";
         doc.UpdatedBy = by;
         doc.UpdatedAt = DateTime.UtcNow;
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);

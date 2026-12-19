@@ -19,10 +19,12 @@
 @import "../styles/help.css";
 @import "../styles/home.css";
 @import "../styles/jobs.css";
+@import "../styles/notifications.css";
 @import "../styles/products.css";
 @import "../styles/datasets.css";
 @import "../styles/repositories.css";
 @import "../styles/roles.css";
 @import "../styles/sandboxes.css";
 @import "../styles/users.css";
+@import "../styles/widgets.css";
 @import "../styles/workflows.css";

@@ -1,6 +1,7 @@
 import m from "mithril";
 import { ontologyEngine } from "@modules/products/OntologyEngine";
 import { RowActions } from "@modules/products/OntologyActions";
+import { ObjectExplorer } from "@modules/products/ObjectExplorer";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -283,6 +284,7 @@ const OntologyTrail: m.ClosureComponent<OntologyTrail> = () => {
 
 export const OntologyData: m.ClosureComponent<OntologyData> = ({ attrs: { data, product } }) => {
     let state = (data.state ??= resolveState(data, product.id)),
+        exploring = false,
         trailElement: HTMLElement | undefined,
         previewTableElement: HTMLElement | undefined;
     state.touched || state.get({ drop: true, reset: false });
@@ -339,8 +341,20 @@ export const OntologyData: m.ClosureComponent<OntologyData> = ({ attrs: { data, 
                 properties = list.entity.attributes,
                 indices = displayIndices(trail),
                 disabled = !state.touched || state.loading;
+            if (exploring)
+                return m(ObjectExplorer, {
+                    productId: product.id,
+                    entityKey: list.entity.key,
+                    onClose: () => (exploring = false),
+                });
             return (
                 <div data-preview-body>
+                    <div class="vp:flex vp:justify-end vp:px-2 vp:pt-1 vp:print:hidden">
+                        <button type="button" class="vp:btn vp:btn-sm" data-explore-open onclick={() => (exploring = true)}>
+                            <i class="vp:i-[hugeicons--search-list-01]" />
+                            Explore objects
+                        </button>
+                    </div>
                     <div data-preview-nav>
                         <fieldset class="vp:join" disabled={disabled}>
                             {m(EntityExport, {

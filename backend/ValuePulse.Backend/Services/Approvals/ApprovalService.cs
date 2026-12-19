@@ -48,9 +48,12 @@ public sealed class ApprovalService
     private readonly AccessEventLog _audit;
     private readonly string _app;
 
-    public ApprovalService(AppDbContext db, IApprovalPeople people, IApprovalNotifier notify, IApprovalEvidence evidence, AccessEventLog audit, IConfiguration cfg)
+    private readonly Notifications.NotificationEmitter? _centre;
+
+    public ApprovalService(AppDbContext db, IApprovalPeople people, IApprovalNotifier notify, IApprovalEvidence evidence, AccessEventLog audit, IConfiguration cfg,
+        Notifications.NotificationEmitter? centre = null)
     {
-        _db = db; _people = people; _notify = notify; _evidence = evidence; _audit = audit;
+        _db = db; _people = people; _notify = notify; _evidence = evidence; _audit = audit; _centre = centre;
         _app = (cfg["Collab:AppUrl"] ?? "").TrimEnd('/');
     }
 
@@ -196,6 +199,10 @@ public sealed class ApprovalService
         // A link only. Nothing the request's author wrote goes into a notice: chat reads mention syntax and links from the text.
         var who = (agent?.Name ?? "An agent").Replace("@", "").Replace("[", "").Replace("]", "");
         var line = $"{who} asks for your approval ({r.Risk} risk).";
+        // the notification centre points at the request; the decision stays on its own page
+        if (_centre != null)
+            await _centre.EmitAsync(new Notifications.NotifyEvent(r.CompanyId, "approval", "approval", r.Id.ToString(), "asked", r.RequesterUserId,
+                $"{who} asks for your approval", $"{Clip(r.Title, 150)} · {r.Risk} risk", new[] { to.Id }));
         var chat = await _notify.ChatAsync(r.CompanyId, r.RequesterUserId, to.Id, $"{line}\nOpen the request: {link}", ct);
         // a send that failed half-way must not leave unsaved rows behind for the next save to trip over
         if (chat != null) _db.ChangeTracker.Clear();

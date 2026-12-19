@@ -130,6 +130,9 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalNotifier, ValuePulse.Backend.API.Services.Approvals.ApprovalNotifier>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.IApprovalEvidence, ValuePulse.Backend.API.Services.Approvals.ApprovalEvidence>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Approvals.ApprovalService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Notifications.NotificationCentre>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Notifications.NotificationEmitter>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Notifications.FailedJobNotifier>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Approvals.ApprovalExpiryWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.AccessLevelService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ResourceGrants.WhoHasAccessService>();
@@ -391,6 +394,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqComments>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAssistant>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiComments>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Memory.AgentMemoryService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.CodeMaps.CodeMapService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.CodeMaps.GitRepo>();
@@ -398,6 +402,8 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqOrgTemplates>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();
             builder.Services.AddScoped<AzureOpenAIEmbeddingService>();
             builder.Services.AddScoped<ValuePulse.Backend.Connectors.AI.IAiCallerContext, ValuePulse.Backend.API.Services.AiModels.AiCallerContext>();
@@ -641,6 +647,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
+            // the object explorer reads through the same scoped instance (same viewer, same engine)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Service.IObjectExplorerQueries>(sp => (OntologyGraphExplorerService)sp.GetRequiredService<IOntologyGraphExplorerService>());
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.ObjectExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.IExplorerReadCheck, ValuePulse.Backend.API.Services.ObjectExplorer.ExplorerReadCheck>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.McpApprovalService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();

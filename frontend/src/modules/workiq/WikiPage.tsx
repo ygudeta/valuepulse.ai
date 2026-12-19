@@ -13,6 +13,36 @@ import { WorkIqDialog } from "@modules/workiq/WorkIqDialog";
 import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
 import { CodeMapBanner } from "@modules/workiq/AgentKnowledge";
 import { stripTags } from "@core/html";
+import { WikiComments, type WikiAnchor, type WikiThread } from "@modules/workiq/WikiComments";
+import { DataBlockNode, insertDataBlock, mountDataBlocks } from "@modules/workiq/WikiDataBlock";
+
+type WikiNote = {
+    id: number;
+    kind: "mention" | "reply" | "update";
+    text: string;
+    count: number;
+    at: string;
+    read: boolean;
+    actor: string;
+    pageId: number;
+    threadId?: string | null;
+    pageTitle: string;
+    spaceName: string;
+};
+
+/** The page's text with whitespace dropped, and where each character sits in the DOM (to find and mark a quoted passage). */
+const squashed = (root: HTMLElement) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const chars: Array<string> = [];
+    const where: Array<[Text, number]> = [];
+    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null)
+        for (let i = 0; i < n.data.length; i++) {
+            if (/\s/.test(n.data[i]!)) continue;
+            chars.push(n.data[i]!);
+            where.push([n, i]);
+        }
+    return { text: chars.join(""), where };
+};
 
 type Space = {
     id: number;
@@ -182,7 +212,22 @@ export const WikiPage: m.ClosureComponent = () => {
         collapsed: new Set<number>(),
         filter: "",
         dragging: 0,
-        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai",
+        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments",
+        /** page discussion: threads, whether I follow the page, the selected passage, and my notifications */
+        cm: {
+            threads: [] as Array<WikiThread>,
+            following: false,
+            active: "",
+            /** changes each time Comment is chosen (0 = not asked) */
+            compose: 0,
+            anchor: null as WikiAnchor | null,
+            lastSel: null as WikiAnchor | null,
+            scrollTo: false,
+            sig: "",
+            unread: 0,
+            notes: [] as Array<WikiNote>,
+            said: "",
+        },
         versions: [] as Array<{
             version: number;
             title: string;
@@ -235,13 +280,136 @@ export const WikiPage: m.ClosureComponent = () => {
         state.space = state.spaces.find((s) => s.id == id) ?? null;
         state.tree = await q<Array<TreeItem>>("GET", "/wiki/spaces/:id/tree", { id }).catch(() => []);
     };
+    const keyOf = (r: Record<string, string>) => `${r.id ?? ""}|${r.space ?? ""}|${r.comment ?? ""}`;
+    const loadComments = async () => {
+        const id = state.page?.id;
+        if (!id) return;
+        const r = await q<{ threads: Array<WikiThread>; following: boolean }>("GET", "/wiki/pages/:id/comments", { id }).catch(() => null);
+        if (!r || state.page?.id != id) return;
+        state.cm.threads = r.threads;
+        state.cm.following = r.following;
+        m.redraw();
+    };
+    const loadNotes = async () => {
+        const r = await q<{ unread: number; entries: Array<WikiNote> }>("GET", "/wiki/notifications").catch(() => null);
+        if (!r) return;
+        state.cm.unread = r.unread;
+        state.cm.notes = r.entries;
+        m.redraw();
+    };
+    const follow = async (on: boolean) => {
+        if (!state.page) return;
+        await q("PUT", "/wiki/pages/:id/follow", { id: state.page.id }, { following: on });
+        state.cm.following = on;
+        say(on ? "Following this page" : "Unfollowed this page");
+        m.redraw();
+    };
+    /** a polite announcement for screen readers (reply added, thread resolved, following) */
+    const say = (t: string) => {
+        state.cm.said = "";
+        m.redraw();
+        setTimeout(() => ((state.cm.said = t), m.redraw()), 50);
+    };
+    const openNote = async (n: WikiNote) => {
+        await q("POST", "/wiki/notifications/read", undefined, { id: n.id }).catch(() => null);
+        await loadNotes();
+        m.route.set("/workiq/wiki/page/:id", n.threadId ? { id: n.pageId, comment: n.threadId } : { id: n.pageId });
+    };
+    /** Wraps every open thread's quoted passage in <mark> (the dashed underline is the non-colour marker); runs only when threads change. */
+    const applyMarks = (root: HTMLElement) => {
+        const sig = JSON.stringify([state.page?.id, state.page?.version, state.cm.active, state.cm.threads.map((t) => [t.id, t.quote, t.resolved, t.offset])]);
+        if (sig == state.cm.sig) return;
+        state.cm.sig = sig;
+        root.querySelectorAll("mark[data-wiki-cm-mark]").forEach((el) => {
+            const parent = el.parentNode!;
+            while (el.firstChild) parent.insertBefore(el.firstChild, el);
+            parent.removeChild(el);
+            parent.normalize();
+        });
+        for (const t of state.cm.threads) {
+            if (t.resolved || !t.quote) continue;
+            const { text, where } = squashed(root);
+            const needle = t.quote.replace(/\s+/g, "");
+            if (!needle) continue;
+            // a repeated phrase: take the match whose surrounding text agrees with the saved context, nearest the saved offset
+            const pre = (t.prefix ?? "").replace(/\s+/g, "");
+            const suf = (t.suffix ?? "").replace(/\s+/g, "");
+            let at = -1;
+            let best = -1;
+            for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + 1)) {
+                const score =
+                    (pre && text.slice(Math.max(0, i - pre.length), i) == pre ? 2 : 0) +
+                    (suf && text.slice(i + needle.length, i + needle.length + suf.length) == suf ? 2 : 0) +
+                    (t.offset != null && t.offset == i ? 1 : 0);
+                const nearer = t.offset != null && at >= 0 && score == best && Math.abs(i - t.offset) < Math.abs(at - t.offset);
+                if (score > best || nearer) ((best = score), (at = i));
+            }
+            if (at < 0) continue;
+            const spans = new Map<Text, [number, number]>();
+            for (let i = at; i < at + needle.length; i++) {
+                const [node, off] = where[i]!;
+                const s = spans.get(node);
+                if (s) s[1] = off + 1;
+                else spans.set(node, [off, off + 1]);
+            }
+            for (const [node, [s, e]] of [...spans].reverse()) {
+                const range = document.createRange();
+                range.setStart(node, s);
+                range.setEnd(node, e);
+                const mark = document.createElement("mark");
+                mark.setAttribute("data-wiki-cm-mark", t.id);
+                mark.setAttribute("data-active", String(state.cm.active == t.id));
+                range.surroundContents(mark);
+            }
+        }
+        if (state.cm.scrollTo && state.cm.active) {
+            const mark = root.querySelector(`mark[data-wiki-cm-mark="${state.cm.active}"]`);
+            if (mark) ((state.cm.scrollTo = false), mark.scrollIntoView({ block: "center", behavior: "smooth" }));
+        }
+    };
+    const jumpTo = (t: WikiThread) => {
+        state.cm.active = t.id;
+        const mark = document.querySelector(`[data-wiki-content] mark[data-wiki-cm-mark="${t.id}"]`);
+        mark?.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    /** the passage selected in the page's text (with a little context), kept while the Comment button is used */
+    const rememberSelection = () => {
+        const sel = window.getSelection();
+        const root = document.querySelector("[data-wiki-content]");
+        if (!sel || !root || sel.rangeCount == 0) return;
+        const range = sel.getRangeAt(0);
+        if (!root.contains(range.commonAncestorContainer)) return;
+        if (sel.isCollapsed) return void (state.cm.lastSel = null);
+        const quote = sel.toString().replace(/\s+/g, " ").trim().slice(0, 600);
+        if (!quote) return void (state.cm.lastSel = null);
+        const before = document.createRange();
+        before.setStart(root, 0);
+        before.setEnd(range.startContainer, range.startOffset);
+        const after = document.createRange();
+        after.setStart(range.endContainer, range.endOffset);
+        after.setEnd(root, root.childNodes.length);
+        state.cm.lastSel = {
+            quote,
+            prefix: before.toString().replace(/\s+/g, " ").slice(-40),
+            suffix: after.toString().replace(/\s+/g, " ").slice(0, 40),
+            offset: before.toString().replace(/\s+/g, "").length,
+        };
+    };
+    const startComment = () => {
+        if (state.editing || !state.page) return;
+        state.cm.anchor = state.cm.lastSel;
+        state.cm.compose = Date.now();
+        state.panel = "comments";
+        m.redraw();
+    };
     const load = async () => {
         const r = route();
-        state.key = `${r.id ?? ""}|${r.space ?? ""}`;
+        state.key = keyOf(r);
         state.loading = true;
         if (unsaved()) await saveDraft(); // moving to another page: typed text is sent first
         endEdit();
         state.panel = "";
+        state.cm.sig = "";
         m.redraw();
         await loadSpaces();
         if (r.id) {
@@ -249,6 +417,17 @@ export const WikiPage: m.ClosureComponent = () => {
                 state.page = await q<Page>("GET", "/wiki/pages/:id", { id: Number(r.id) });
                 if (state.space?.id != state.page.spaceId || !state.tree.length) await openSpace(state.page.spaceId);
                 document.title = `${state.page.title} - ${state.page.spaceName}`;
+                state.cm.threads = [];
+                await loadComments();
+                if (r.comment) {
+                    // a link from a notification: the page opens at the highlighted passage with the thread focused
+                    state.panel = "comments";
+                    state.cm.active = r.comment;
+                    state.cm.scrollTo = true;
+                    state.cm.compose = 0;
+                    await q("POST", "/wiki/notifications/read", undefined, { pageId: state.page.id, threadId: r.comment }).catch(() => null);
+                }
+                void loadNotes();
             } catch {
                 state.page = null;
             }
@@ -434,6 +613,7 @@ export const WikiPage: m.ClosureComponent = () => {
             state.page = r.page!;
             endEdit(false);
             await reloadTree();
+            await loadComments();
             $U.toast.open({ type: "success", message: r.status == "merged" ? $L.l14149 : $L.l1989 });
         } finally {
             state.publishing = false;
@@ -678,6 +858,18 @@ export const WikiPage: m.ClosureComponent = () => {
     );
 
     const sidePanel = () => {
+        if (state.panel == "comments" && state.page)
+            return m(WikiComments, {
+                pageId: state.page.id,
+                threads: state.cm.threads,
+                reload: loadComments,
+                anchor: () => state.cm.anchor,
+                compose: state.cm.compose,
+                active: state.cm.active,
+                setActive: (id: string) => (state.cm.active = id),
+                jump: jumpTo,
+                close: () => ((state.panel = ""), (state.cm.compose = 0)),
+            });
         if (state.panel == "ai") {
             const title = state.page?.title ?? "this page";
             const starts: Array<[string, string, string]> = [
@@ -1064,6 +1256,22 @@ export const WikiPage: m.ClosureComponent = () => {
                         <span class="vp:opacity-60">
                             {$L.l2329} {when(p.updatedDate)} {p.updatedBy ? `· ${p.updatedBy}` : ""} · v{p.version}
                         </span>
+                        {!state.editing && (
+                            <button
+                                type="button"
+                                data-wiki-follow
+                                class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-xs"
+                                aria-pressed={state.cm.following}
+                                title={state.cm.following ? "Stop getting notifications for this page" : "Get notified about replies and updates"}
+                                onclick={() => follow(!state.cm.following)}
+                            >
+                                <i
+                                    class={state.cm.following ? "vp:i-[solar--bell-bold]" : "vp:i-[solar--bell-linear]"}
+                                    aria-hidden="true"
+                                />{" "}
+                                {state.cm.following ? "Following" : "Follow"}
+                            </button>
+                        )}
                     </div>
                     {!state.editing && p.summary && <p data-summary>{p.summary}</p>}
                 </header>
@@ -1178,6 +1386,8 @@ export const WikiPage: m.ClosureComponent = () => {
                                 });
                             },
                             onUnmount: () => (editor = null),
+                            extensions: [DataBlockNode],
+                            inserts: [{ label: "Data block", icon: "vp:i-[solar--database-linear]", run: insertDataBlock }],
                             className: "WikiEditor",
                             controls: () => (
                                 <div>
@@ -1316,7 +1526,16 @@ export const WikiPage: m.ClosureComponent = () => {
                         <div
                             class="vp:sh-prose"
                             data-wiki-content
+                            oncreate={({ dom }) => (mountDataBlocks(dom as HTMLElement), (state.cm.sig = ""), applyMarks(dom as HTMLElement))}
+                            onupdate={({ dom }) => (mountDataBlocks(dom as HTMLElement), applyMarks(dom as HTMLElement))}
                             onclick={(e: MouseEvent) => {
+                                // a highlighted passage opens its thread
+                                const mark = (e.target as HTMLElement).closest("mark[data-wiki-cm-mark]");
+                                if (mark) {
+                                    state.cm.active = mark.getAttribute("data-wiki-cm-mark") ?? "";
+                                    state.panel = "comments";
+                                    state.cm.compose = 0;
+                                }
                                 // links to data products / tables / boards (the page's lineage) open in the app
                                 const href = (e.target as HTMLElement).closest("a")?.getAttribute("href") ?? "";
                                 if (/^\/(products|repository|bi)\//.test(href))
@@ -1370,13 +1589,33 @@ export const WikiPage: m.ClosureComponent = () => {
         );
     };
 
+    const onSelection = () => rememberSelection();
+    const onKey = (e: KeyboardEvent) => {
+        // Ctrl/Cmd + Alt + M: comment on the selected text
+        if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() == "m") (e.preventDefault(), startComment());
+    };
+    let poll = 0;
     return {
-        oninit: load,
-        // the page is closed (menu, another module): this person stops being listed as editing
-        onremove: () => endEdit(),
+        oninit: () => {
+            document.addEventListener("selectionchange", onSelection);
+            document.addEventListener("keydown", onKey);
+            poll = window.setInterval(() => {
+                if (document.hidden || state.editing) return;
+                void loadNotes();
+                void loadComments();
+            }, 20000);
+            return load();
+        },
+        onremove: () => {
+            document.removeEventListener("selectionchange", onSelection);
+            document.removeEventListener("keydown", onKey);
+            clearInterval(poll);
+            // the page is closed (menu, another module): this person stops being listed as editing
+            endEdit();
+        },
         onupdate: () => {
             const r = route();
-            if (`${r.id ?? ""}|${r.space ?? ""}` != state.key) load();
+            if (keyOf(r) != state.key) load();
             if (r.edit == "1" && state.page && !state.editing && !state.loading) {
                 startEdit();
                 m.route.set("/workiq/wiki/page/:id", { id: state.page.id }, { replace: true });
@@ -1542,6 +1781,76 @@ export const WikiPage: m.ClosureComponent = () => {
                                         <i class="vp:i-[solar--pen-new-square-linear]" /> {$L.l2227}
                                     </button>
                                 )}
+                                {!state.editing && (
+                                    <button
+                                        type="button"
+                                        data-wiki-comment
+                                        class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                                        title="Comment on the selected text (Ctrl+Alt+M)"
+                                        onmousedown={(e: Event) => e.preventDefault()}
+                                        onclick={startComment}
+                                    >
+                                        <i class="vp:i-[solar--chat-round-line-linear] vp:text-lg" aria-hidden="true" /> Comment
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    data-wiki-comments-toggle
+                                    class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm vp:relative"
+                                    aria-label={`Comments, ${state.cm.threads.filter((t) => !t.resolved).length} open`}
+                                    aria-pressed={state.panel == "comments"}
+                                    onclick={() => {
+                                        state.panel = state.panel == "comments" ? "" : "comments";
+                                        state.cm.compose = 0;
+                                    }}
+                                >
+                                    <i class="vp:i-[solar--chat-square-linear] vp:text-lg" aria-hidden="true" />
+                                    {state.cm.threads.some((t) => !t.resolved) && (
+                                        <span data-count aria-hidden="true">
+                                            {state.cm.threads.filter((t) => !t.resolved).length}
+                                        </span>
+                                    )}
+                                </button>
+                                {m(FloatingPopper, {
+                                    options: { placement: "bottom-end" },
+                                    anchor: (
+                                        <button
+                                            type="button"
+                                            data-wiki-bell
+                                            class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm vp:relative"
+                                            aria-label={`Notifications, ${state.cm.unread} unread`}
+                                            onclick={() => loadNotes()}
+                                        >
+                                            <i class="vp:i-[solar--bell-linear] vp:text-lg" aria-hidden="true" />
+                                            {state.cm.unread > 0 && (
+                                                <span data-count data-unread aria-hidden="true">
+                                                    {state.cm.unread}
+                                                </span>
+                                            )}
+                                        </button>
+                                    ),
+                                    content: (close: () => void) => (
+                                        <div data-wiki-notify role="region" aria-label="Wiki notifications">
+                                            {state.cm.notes.length == 0 && <p class="vp:p-3 vp:text-sm">No notifications.</p>}
+                                            {state.cm.notes.map((n) => (
+                                                <button
+                                                    type="button"
+                                                    data-entry
+                                                    data-unread={!n.read}
+                                                    onclick={() => (close(), openNote(n))}
+                                                >
+                                                    <span>
+                                                        {n.actor} {n.text}
+                                                        {n.count > 1 && n.kind != "update" ? ` (${n.count})` : ""}
+                                                    </span>
+                                                    <small>
+                                                        {n.pageTitle} · {n.spaceName}
+                                                    </small>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ),
+                                })}
                                 <button
                                     type="button"
                                     class="vp:btn vp:btn-circle vp:btn-ghost vp:btn-sm"
@@ -1606,6 +1915,9 @@ export const WikiPage: m.ClosureComponent = () => {
                                 })}
                             </div>
                         )}
+                        <div class="vp:sr-only" role="status" aria-live="polite">
+                            {state.cm.said}
+                        </div>
                         {state.loading && !state.page ? (
                             <div class="vp:m-6 vp:h-60 vp:skeleton vp:rounded-xl" />
                         ) : state.page ? (

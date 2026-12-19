@@ -1,0 +1,343 @@
+/*
+ * One card, three renderers: the KPI tile in a PulseIQ answer ([data-chunk-kpis]), the AutoChart tile
+ * ([data-chart-kpis]) and the PulseBI KPI widget ([data-widget-kpi]) all read these tokens, so a pinned answer
+ * is the same card the person saw in chat, in light, dark and on a phone. Colours come from the daisyUI theme;
+ * light-dark() picks the darker text mix in light mode so the change text clears 4.5:1.
+ * Imported after bi.css and elements.css so these rules win ties.
+ */
+:root {
+    --vp-kpi-bg: var(--color-base-100);
+    --vp-kpi-border: 1px solid color-mix(in oklab, var(--color-base-content) 13%, transparent);
+    --vp-kpi-radius: var(--radius-box);
+    --vp-kpi-pad: 16px;
+    --vp-kpi-gap: 8px;
+    --vp-kpi-grid-gap: 16px;
+    --vp-kpi-label-size: 12px;
+    --vp-kpi-label-color: color-mix(in oklab, var(--color-base-content) 74%, transparent);
+    --vp-kpi-value-size: 28px;
+    --vp-kpi-value-color: var(--color-base-content);
+    --vp-kpi-note-size: 12px;
+    --vp-kpi-min-width: 160px;
+    --vp-kpi-good-text: light-dark(
+        color-mix(in oklab, var(--color-success) 65%, var(--color-base-content)),
+        var(--color-success)
+    );
+    --vp-kpi-bad-text: light-dark(
+        color-mix(in oklab, var(--color-error) 65%, var(--color-base-content)),
+        var(--color-error)
+    );
+    --vp-skel-bar: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+    --vp-skel-bar-peak: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+}
+@media (max-width: 480px) {
+    :root {
+        --vp-kpi-pad: 12px;
+        --vp-kpi-grid-gap: 12px;
+        --vp-kpi-value-size: 24px;
+    }
+}
+
+/* ---- the grid of cards in an answer and in AutoChart: 1 column on a phone, 2 from 480px, 4 from 1024px */
+[data-chunk-kpis] > ul,
+[data-chart-kpis] {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--vp-kpi-grid-gap);
+    align-content: start;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+@media (min-width: 480px) {
+    [data-chunk-kpis] > ul,
+    [data-chart-kpis] {
+        grid-template-columns: repeat(2, minmax(var(--vp-kpi-min-width), 1fr));
+    }
+}
+@media (min-width: 1024px) {
+    [data-chunk-kpis] > ul,
+    [data-chart-kpis] {
+        grid-template-columns: repeat(auto-fit, minmax(var(--vp-kpi-min-width), 1fr));
+    }
+}
+
+/* ---- card chrome (the dashboard widget already has its own card around it, with the same radius) */
+[data-kpi-card]:not([data-widget-kpi]) {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    padding: var(--vp-kpi-pad);
+    background: var(--vp-kpi-bg);
+    border: var(--vp-kpi-border);
+    border-radius: var(--vp-kpi-radius);
+    text-align: left;
+}
+[data-kpi-card] [data-kpi-body] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--vp-kpi-gap);
+    min-width: 0;
+    flex: 1 1 auto;
+}
+[data-kpi-card] > [data-kpi-symbol] {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 0.75rem;
+    font-size: 18px;
+    background: color-mix(in oklab, var(--kpi) 14%, transparent);
+    color: var(--kpi);
+}
+
+/* the dashboard widget's own card takes the same radius and border as the answer card */
+:root .BIWidgetsGrid .grid-stack-item-content[data-widget-type="kpi"] {
+    border: var(--vp-kpi-border);
+    border-radius: var(--vp-kpi-radius);
+}
+
+/* ---- label: sentence case, 12px, wraps to 2 lines then ends with an ellipsis (full text in title) */
+[data-kpi-card] [data-kpi-label],
+.BIWidgetsGrid [data-widget-header] > [data-kpi-label] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    padding: 0;
+    font-size: var(--vp-kpi-label-size);
+    line-height: 1.3;
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--vp-kpi-label-color);
+    overflow-wrap: anywhere;
+}
+
+/* the list item only places the card: the card inside carries the group role and fills the cell */
+[data-chunk-kpis] > ul > li {
+    display: grid;
+    min-width: 0;
+}
+/* a traceable value adds no box of its own: the number stays a direct item of the value row */
+[data-kpi-card] [data-kpi-value] > [data-traceable] {
+    display: contents;
+}
+
+/* in the dashboard header the label gives way (and wraps) instead of pushing the symbol out of the card */
+.BIWidgetsGrid [data-widget-header] > [data-kpi-label] {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* ---- value row: value left, change on the same baseline to its right, change wraps under when narrow */
+[data-kpi-card] [data-kpi-value] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    min-width: 0;
+    font-stretch: normal;
+}
+[data-kpi-card] [data-kpi-value] > b,
+[data-kpi-card] [data-kpi-value] [data-traceable-number] > b,
+[data-widget-kpi][data-kpi-card] [data-kpi-value] > b {
+    font-size: var(--vp-kpi-value-size);
+    line-height: 1.1;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-stretch: normal;
+    font-variant-numeric: tabular-nums;
+    color: var(--vp-kpi-value-color);
+    white-space: nowrap;
+}
+/* the dashboard widget is laid out label (header), value, change, goal */
+[data-widget-kpi][data-kpi-card] {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--vp-kpi-gap);
+    height: 100%;
+    min-width: 0;
+}
+[data-widget-type="kpi"] [data-widget-wrapper] {
+    padding: var(--vp-kpi-pad);
+}
+
+/* ---- change line: glyph + sign are always printed, colour is only a second signal; no pill, no background */
+[data-kpi-card] [data-kpi-compare] {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    margin: 0;
+    font-size: var(--vp-kpi-note-size);
+    line-height: 1.3;
+    font-weight: 500;
+    font-stretch: normal;
+    text-align: left;
+    color: var(--vp-kpi-label-color);
+    & > span:first-child {
+        padding: 0;
+        background: none;
+        font-weight: 500;
+    }
+    &[data-kpi-compare="good"] > span:first-child {
+        color: var(--vp-kpi-good-text);
+        & > i {
+            color: var(--color-success);
+        }
+    }
+    &[data-kpi-compare="bad"] > span:first-child {
+        color: var(--vp-kpi-bad-text);
+        & > i {
+            color: var(--color-error);
+        }
+    }
+    &[data-kpi-compare="flat"] > span:first-child {
+        color: var(--vp-kpi-label-color);
+    }
+    & > i {
+        font-style: normal;
+    }
+    [data-kpi-recent] {
+        font-size: var(--vp-kpi-note-size);
+        color: var(--vp-kpi-label-color);
+    }
+}
+[data-kpi-card] [data-kpi-compare] > span > i {
+    font-style: normal;
+}
+[data-kpi-card] [data-kpi-note] {
+    font-size: var(--vp-kpi-note-size);
+    line-height: 1.3;
+    color: var(--vp-kpi-label-color);
+    opacity: 1;
+}
+
+/* ---- goal bar (dashboard only) */
+[data-widget-kpi] [data-kpi-goal] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--vp-kpi-note-size);
+    color: var(--vp-kpi-label-color);
+    & > [data-bar] {
+        position: relative;
+        width: 80px;
+        height: 6px;
+        overflow: hidden;
+        border-radius: 9999px;
+        background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+        & > span {
+            position: absolute;
+            inset: 0 auto 0 0;
+            border-radius: 9999px;
+            background: var(--color-warning);
+        }
+    }
+    &[data-kpi-goal="met"] > [data-bar] > span {
+        background: var(--color-success);
+    }
+}
+
+/* ---- states: one empty text, one error line with a retry, one skeleton, on both surfaces */
+[data-chart-empty] {
+    margin: auto;
+    max-width: 24rem;
+    text-align: center;
+    font-size: 14px;
+    color: var(--vp-kpi-label-color);
+    &[data-state="error"] {
+        display: grid;
+        justify-items: center;
+        gap: 8px;
+        color: light-dark(
+            color-mix(in oklab, var(--color-error) 65%, var(--color-base-content)),
+            var(--color-error)
+        );
+    }
+}
+/* an answer on its way: one card's width, not the whole conversation */
+[data-answer-loading] {
+    max-width: 20rem;
+}
+[data-kpi-card][data-state="loading"] {
+    min-height: 112px;
+    flex-direction: column;
+    gap: var(--vp-kpi-gap);
+    & > span {
+        display: block;
+        border-radius: 6px;
+        background: var(--vp-skel-bar);
+        animation: vp-skel-pulse 1.2s ease-in-out infinite;
+        &:nth-child(1) {
+            width: 80px;
+            height: 12px;
+        }
+        &:nth-child(2) {
+            width: 120px;
+            height: 28px;
+        }
+        &:nth-child(3) {
+            width: 100px;
+            height: 12px;
+        }
+    }
+}
+/* a dashboard widget already is the card: its skeleton adds no second border or inset */
+.BIWidgetsGrid [data-kpi-card][data-state="loading"] {
+    padding: 0;
+    border: 0;
+    background: none;
+}
+@keyframes vp-skel-pulse {
+    50% {
+        background: var(--vp-skel-bar-peak);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-kpi-card][data-state="loading"] > span {
+        animation: none;
+        background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+    }
+}
+/* the board's loading skeleton wears the same card shape */
+.BIBoardSkeleton [data-skel-kpis] [data-skel-card] {
+    min-height: 112px;
+    border-radius: var(--vp-kpi-radius);
+    padding: var(--vp-kpi-pad);
+}
+.BIBoardSkeleton [data-skel-kpis] {
+    grid-template-columns: 1fr;
+    @media (min-width: 480px) {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    @media (min-width: 1024px) {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+/* ---- chart cards: same chrome, minimum height, axis labels never push out of the card */
+[data-chart-panel] {
+    min-height: 240px;
+}
+[data-auto-chart] [data-chart-canvas] > section > h5 {
+    font-size: var(--vp-kpi-label-size);
+    font-weight: 500;
+    color: var(--vp-kpi-label-color);
+}
+
+/* ---- visually hidden text summary of a chart for screen readers */
+[data-chart-summary] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

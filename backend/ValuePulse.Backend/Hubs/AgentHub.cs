@@ -128,7 +128,13 @@ namespace ValuePulse.Backend.API.Hubs
             // =========================================================================
             // 🚀 FAST-LANE: PRE-COMPUTED KPI INTERCEPT
             // =========================================================================
-            var cachedKpi = await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
+            // (not under "Certified sources only": the pre-computed KPI may not be certified, so the question takes the normal, checked path)
+            var companyCertifiedMode = await CompanyCertifiedModeAsync();
+            // company On is forced by the server whatever the client sent; "choose" follows the toggle (unset counts as on)
+            var normalizedCompanyMode = CertifiedSourcesPolicy.NormalizeMode(companyCertifiedMode);
+            var maybeCertified = normalizedCompanyMode == CertifiedSourcesPolicy.On
+                || (normalizedCompanyMode == CertifiedSourcesPolicy.Choose && request.CertifiedOnly != false);
+            var cachedKpi = maybeCertified ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
             if (cachedKpi != null)
             {
                 // 1. Get fully initialized context (Loads metadata, semantics, connections)
@@ -177,6 +183,8 @@ namespace ValuePulse.Backend.API.Hubs
             context.ResolvedConceptLabels = new List<string>();
             context.AnswerBasis = null;
             context.Mode = string.IsNullOrWhiteSpace(request.Mode) ? null : request.Mode.Trim().ToLowerInvariant();
+            // applies to this question only; an earlier answer keeps the mode it was given under (it is saved with the answer)
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(companyCertifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             // 3. Invoke the orchestrator, which will now handle the entire agentic workflow.
@@ -213,6 +221,35 @@ namespace ValuePulse.Backend.API.Hubs
                 if (!await access.HasProductPermissionAsync(pid, permission, Context.User!)) return "You don't have access to this data product. Ask its owner for access.";
             }
             return null;
+        }
+
+        /// <summary>
+        /// The signed-in company's default for "Certified sources only" (off / on / choose), see
+        /// CertifiedSourcesController.CompanyModeAsync.
+        /// </summary>
+        private async Task<string?> CompanyCertifiedModeAsync()
+        {
+            var services = Context.GetHttpContext()?.RequestServices;
+            return services == null ? null
+                : await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(services, Context.User?.FindFirstValue("company_id"));
+        }
+
+        /// <summary>The plain refusal for a KPI run while "Certified sources only" is on.</summary>
+        public static Conversation CertifiedKpiRefusal(OrchestrationContext context) =>
+            CertifiedRefusalConversation(context.Message, "A suggested KPI's query was composed by AI, not taken from a certified metric.");
+
+        /// <summary>The plain "I can't answer this from certified data" reply, with Reasoning showing the mode on and nothing used.</summary>
+        public static Conversation CertifiedRefusalConversation(string? question, string reason)
+        {
+            return new Conversation
+            {
+                Type = "response",
+                Chunks = new List<FormatCompoundBaseDto>
+                {
+                    new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(CertifiedSourcesPolicy.RefusalText(reason, new List<string>())) },
+                    new FormatAnswerContextDto { Data = new AnswerContext { Question = question, Certified = new CertifiedSourcesInfo { Refused = true, Reason = reason, NotUsed = new List<string>() } } },
+                }
+            };
         }
 
         /// <summary>A table opened in Explorer: the same check as the table's own endpoints.</summary>
@@ -323,6 +360,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (context.ConversationHistory.All(m => m.Content != request.Message))
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(await CompanyCertifiedModeAsync(), request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             var result = await _orchestrator.ProcessAsync(context);
@@ -350,6 +388,12 @@ namespace ValuePulse.Backend.API.Hubs
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
+
+            // "Certified sources only": a suggested KPI's SQL was composed by AI, not taken from a certified metric, so under
+            // the mode (company On, or the chat's own toggle) it doesn't run: the same plain refusal as in the chat.
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(await CompanyCertifiedModeAsync(), context.CertifiedOnly);
+            if (context.CertifiedOnly)
+                return CertifiedKpiRefusal(context);
 
             await JoinSessionGroupAndWireProgressAsync(context);
             await context.ReportProgressAsync("Understanding your question...", "working", null);
@@ -473,6 +517,49 @@ namespace ValuePulse.Backend.API.Hubs
                         Steps = new List<ReasoningStep> { new ReasoningStep { Id = Guid.NewGuid().ToString("N"), Title = title, Flag = "system_status", Status = status, Created = DateTime.UtcNow, Html = html, Items = new List<ReasoningItem>() } }
                     });
                 static string Enc(string? t) => System.Net.WebUtility.HtmlEncode(t ?? "");
+
+                // ---- the Pivot tab is open: the answer is a change to the pivot layout, not a query ----
+                if (request.Pivot is { Columns.Count: > 0 })
+                {
+                    await Step("Reading the pivot", $"{request.Pivot.Columns.Count} columns in the result");
+                    var answer = await _sqlAssistantTool.PivotLayoutAsync(request.UserPrompt ?? "", request.Pivot.Columns, request.Pivot.Layout ?? "{}", context);
+                    if (answer.Values == null || answer.Values.Count == 0)
+                    {
+                        await Step("Arranging the pivot", "No layout could be made from that request", "info");
+                        return new Conversation
+                        {
+                            Type = "response",
+                            Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = Enc(string.IsNullOrWhiteSpace(answer.Summary) ? "I could not turn that into a pivot layout. Name the columns for rows, columns and values." : answer.Summary) } }
+                        };
+                    }
+                    await Step("Arranging the pivot", Enc(answer.Summary), "success");
+                    var layoutValue = new
+                    {
+                        v = 1,
+                        rows = answer.Rows ?? new(),
+                        cols = answer.Cols ?? new(),
+                        values = answer.Values,
+                        collapsed = new List<string>(),
+                    };
+                    var layoutJson = System.Text.Json.JsonSerializer.SerializeToElement(layoutValue, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+                    return new Conversation
+                    {
+                        Type = "response",
+                        Chunks = new List<FormatCompoundBaseDto>
+                        {
+                            new FormatHtmlDto { Data = Enc(string.IsNullOrWhiteSpace(answer.Summary) ? "I changed the pivot layout." : answer.Summary) },
+                            new FormatButtonsDto
+                            {
+                                Justify = "right",
+                                Data = new List<FormatButtonsDto.ButtonItem>
+                                {
+                                    // applied as soon as the answer arrives; the layout history lists it as an agent change with Undo
+                                    new FormatButtonsDto.ButtonItem { Html = "Apply again", Color = "base", Action = new ResponseActionDto { Type = "pivot", Value = layoutJson, Prompt = answer.Summary } },
+                                }
+                            }
+                        }
+                    };
+                }
 
                 var platform = context.Connection?.PlatformName ?? "";
                 var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
@@ -1435,8 +1522,18 @@ namespace ValuePulse.Backend.API.Hubs
         public string RepoId { get; set; } // e.g., "Table/123"
         public string UserPrompt { get; set; } // e.g., "Change the filter to 2024"
         public string? CurrentSql { get; set; } // The existing code
-        
+
         public SourceRequest Source { get; set; }
+
+        /// <summary>Set while the Pivot tab is open: the result's columns and the layout now shown; the answer is a layout change</summary>
+        public SqlAssistPivot? Pivot { get; set; }
+    }
+
+    public class SqlAssistPivot
+    {
+        public List<SqlAssistantTool.PivotColumnInfo> Columns { get; set; } = new();
+        /// <summary>The current layout as JSON text</summary>
+        public string? Layout { get; set; }
     }
 
    

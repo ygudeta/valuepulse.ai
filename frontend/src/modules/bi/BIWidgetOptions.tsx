@@ -7,6 +7,7 @@ import { ListSplice } from "@elements/ListSplice";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { ThreadDrawer } from "@modules/aichats/ThreadDrawer";
 import type { BIWidgetsGrid } from "@modules/bi/BIWidgetsGrid";
+import { canDrill, exportWidget, openRecords, startDrill } from "@modules/bi/BIDrill";
 
 export interface BIWidgetOptions {
     entity: VPTypeBI.WidgetCompound;
@@ -63,6 +64,47 @@ export const BIWidgetOptions: m.ClosureComponent<BIWidgetOptions> = () => {
                             </button>
                         </li>
                     ),
+                ],
+                /** Drill down through levels, the records behind a number, and the widget's own data as a file */
+                explore = !canDrill(entity) || ["html", "image", "seatmap"].includes(entity.type) ? [] : [
+                    !$U.data.isChart(entity.type) ? undefined : (
+                        <li>
+                            <button
+                                data-drill-start
+                                onclick={() => {
+                                    startDrill(entity);
+                                    document.body.click();
+                                }}
+                            >
+                                <i class={$A.icons.ui.widget} />
+                                {$L.l14200}
+                            </button>
+                        </li>
+                    ),
+                    <li>
+                        <button
+                            data-records-open
+                            onclick={() => {
+                                openRecords(entity);
+                                document.body.click();
+                            }}
+                        >
+                            <i class={$A.icons.ui.widget} />
+                            {$L.l14201}
+                        </button>
+                    </li>,
+                    <li>
+                        <button data-export-csv onclick={() => (exportWidget(entity, "csv"), document.body.click())}>
+                            <i class={$A.icons.ui.downloadImage} />
+                            {$L.l14202}
+                        </button>
+                    </li>,
+                    <li>
+                        <button data-export-xlsx onclick={() => (exportWidget(entity, "xlsx"), document.body.click())}>
+                            <i class={$A.icons.ui.downloadImage} />
+                            {$L.l14203}
+                        </button>
+                    </li>,
                 ],
                 output = [
                     /** Image */
@@ -133,7 +175,7 @@ export const BIWidgetOptions: m.ClosureComponent<BIWidgetOptions> = () => {
                         </li>
                     ),
                 ],
-                options = $U.menuOptions([operations, output, manage]);
+                options = $U.menuOptions([operations, explore, output, manage]);
             return (
                 !!options.length &&
                 m(FloatingPopper, {

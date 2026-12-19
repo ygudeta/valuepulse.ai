@@ -900,6 +900,29 @@ namespace ValuePulse.Backend.Services
         }
 
         /// <summary>
+        /// Wiki data blocks: the first <paramref name="limit"/> + 1 rows of a catalog table (one extra, so the caller can tell the
+        /// result was cut). Null when the table is no longer in the catalog. The caller has already checked the viewer's access.
+        /// </summary>
+        public async Task<bool> TableExistsAsync(string tableKey) =>
+            (await _arangoService.GetTablesWithFullContextByAnyIdAsync("Table/" + tableKey, "Table")).FirstOrDefault()?.TableVertex != null;
+
+        public async Task<(string Name, QueryResultTable Result)?> ReadTableRowsAsync(string tableKey, int limit)
+        {
+            var tableId = "Table/" + tableKey;
+            var context = (await _arangoService.GetTablesWithFullContextByAnyIdAsync(tableId, "Table")).FirstOrDefault();
+            if (context?.TableVertex == null) return null;
+            var table = UnifiedConverter.FromVertices(context.TableVertex, context.ColumnsWithProfiles.Select(c => c.Column).ToList());
+            if (table == null) return null;
+            string platformName = null;
+            var dataBaseVertex = await _arangoService.GetDatabaseByTableIdAsync(tableId);
+            if (dataBaseVertex?.ConnectionId != null)
+                platformName = (await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId)))?.PlatformName;
+            var sql = $"SELECT * FROM {_dialectFactory.GetProvider(platformName).GetQualifiedTableName(table)} LIMIT {limit + 1}";
+            var run = await ExecuteQueryAsync(tableKey, new QueryRequestModel { Input = sql });
+            return (table.Name, run.Output ?? new QueryResultTable());
+        }
+
+        /// <summary>
         /// Generates a comprehensive business glossary and data product specification sheet for a given table.
         /// This method fetches the table's schema and sample data, then uses the GlossaryGeneratorAgent
         /// to produce a detailed, business-friendly Markdown document.

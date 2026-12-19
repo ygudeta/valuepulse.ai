@@ -434,7 +434,35 @@ declare global {
             | VPTypeAIChats.ChunkContext
             | VPTypeAIChats.ChunkEvidence
             | VPTypeAIChats.ChunkIntroduction
+            | VPTypeAIChats.ChunkResearchPlan
             | VPTypeAIChats.ChunkInvestigation;
+
+        type ResearchSource = { kind: "product" | "files" | "web"; productId?: number | null; name: string };
+        type ResearchStep = {
+            title: string;
+            purpose: string;
+            question: string;
+            source: VPTypeAIChats.ResearchSource;
+            query?: string | null;
+            status: "waiting" | "running" | "done" | "failed" | "skipped";
+            note?: string | null;
+        };
+        type ResearchPlan = {
+            id: string;
+            question: string;
+            title: string;
+            phase: "planned" | "approved" | "running" | "done";
+            max: number;
+            steps: Array<VPTypeAIChats.ResearchStep>;
+            savedUrl?: string | null;
+        };
+        /** Deep research: the plan to review and run (mode "plan"), or the save-to-WorkIQ control under the report (mode "saved") */
+        type ChunkResearchPlan = {
+            id: string;
+            type: "research_plan";
+            mode: "plan" | "saved";
+            data: VPTypeAIChats.ResearchPlan;
+        };
 
         /** An answer traced through the product's ontology: KPI path, explanation, graph, SQL per step */
         type ChunkInvestigation = {

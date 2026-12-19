@@ -44,6 +44,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Turn meeting action items and chat messages into Work items](feat-eng-docs-editor-turn-meeting-action-items-and-chat-messages-into/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/83)
 - [Wiki autosaved drafts, who-is-editing and safe merge of simultaneous edits](feat-eng-docs-editor-wiki-autosaved-drafts-who-is-editing-and-safe-me/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/84)
 - [Wiki comments, mentions, following and page notifications](feat-eng-docs-editor-wiki-comments-mentions-following-and-page-notifi/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/68)
+- [Wiki organisation: space home, own templates, move and copy, and export](feat-eng-docs-editor-wiki-organisation-space-home-own-templates-move/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/108)
 - [Wiki pages with live data blocks: KPI tiles, charts and tables that stay current](feat-eng-docs-editor-wiki-pages-with-live-data-blocks-kpi-tiles-chart/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/75)
 - [Wiki suggestions and version comparison](feat-eng-docs-editor-wiki-suggestions-and-version-comparison/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/104)
 - [Work tracker for people and agents](feat-eng-docs-editor-work-tracker/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/27)

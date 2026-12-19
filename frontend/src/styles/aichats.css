@@ -1357,6 +1357,36 @@
     [data-search-empty] {
         @apply vp:rounded-field vp:bg-base-content/4 vp:px-3 vp:py-2 vp:text-[13.5px] vp:text-base-content/70;
     }
+    /* cited answers: decisions and action items kept apart, each statement with its citation */
+    [data-cited-answer] {
+        @apply vp:grid vp:gap-3 vp:text-[14px];
+        h4 {
+            @apply vp:mb-1 vp:text-[13px] vp:font-semibold vp:tracking-wide vp:text-base-content/80;
+        }
+        ul {
+            @apply vp:grid vp:gap-2;
+        }
+        [data-cited-item] {
+            @apply vp:flex vp:flex-wrap vp:items-baseline vp:gap-x-2 vp:gap-y-1;
+        }
+        [data-cited-meta] {
+            @apply vp:text-[12.5px] vp:text-base-content/70;
+        }
+        a[data-cite] {
+            @apply vp:rounded-sm vp:px-0.5 vp:font-medium vp:text-primary vp:underline;
+        }
+        [data-cited-sources] {
+            @apply vp:grid vp:gap-1 vp:rounded-field vp:bg-base-content/4 vp:px-3 vp:py-2 vp:pl-8 vp:text-[12.5px] vp:text-base-content/75;
+            list-style: decimal;
+            q {
+                @apply vp:italic;
+            }
+        }
+        [data-cited-note],
+        [data-cited-none] {
+            @apply vp:rounded-field vp:bg-base-content/4 vp:px-3 vp:py-2 vp:text-[13px] vp:text-base-content/75;
+        }
+    }
     [data-search-heading] {
         @apply vp:mb-2 vp:flex vp:items-center vp:gap-2 vp:text-[13px] vp:font-semibold vp:tracking-wide vp:text-base-content/70;
         span {

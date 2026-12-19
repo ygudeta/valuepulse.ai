@@ -168,6 +168,16 @@ export const WorkIqEditor: m.ClosureComponent = () => {
         const f = state.file;
         if (!f) return;
         void loadMedia();
+        // a citation in a PulseIQ answer opens a deck at its slide (?slide=<0-based index>) once the editor is ready
+        const slide = m.route.param("slide");
+        if (slide != null && /^\d+$/.test(String(slide)) && /\.pptx?$/i.test(f.name)) {
+            let tries = 0;
+            const go = () => {
+                if (editor() && state.save != "loading") void exec("slide.go", { index: Number(slide) });
+                else if (tries++ < 40) setTimeout(go, 500);
+            };
+            go();
+        }
         // a link from an access-request email: the owner lands in sharing with the person ready to add
         const who = Number(m.route.param("share"));
         if (who && WorkIq.rank(f.role) >= 4)

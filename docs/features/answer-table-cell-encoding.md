@@ -46,6 +46,16 @@ Normal answers (numbers, dates, traceable numbers) look unchanged.
 Prose answers written by the model (markdown rendering of the assistant's own text), chat history HTML, sanitising
 model output, any redesign of the table. Fixing other `m.trust` uses not fed by query results.
 
+## Markup quoted in model prose
+The model quotes warehouse values in its own text ("The value '<img src=x onerror=...>' starts with...", "regions
+starting with \"<img\""). Answer text has always been rendered as HTML, and models and server widgets rely on a few
+formatting tags (`<b>`, `<sup>`, lists, links, tables), so those still render. Every other `<` (disallowed or unknown
+tags such as `<script>`, `<iframe>`, `<img src=x>`, unclosed tags such as `"<img"`, comments) is shown as text
+(`literalMarkup` in `frontend/src/core/html.ts`), before markdown rendering (raw HTML in markdown) and for html chunks,
+so the rest of the sentence is no longer swallowed. `safeHtml` still sanitises everything rendered. Applies to PulseIQ
+answer chunks, thinking steps, the prompt bubble and the slides' "Asked" line, deep-research slides, WorkIQ Ask and
+the WorkIQ page answer, ontology graph answers and glossary text.
+
 ## Risk
 Security (XSS fix). No auth, access policy, secrets, settings, migrations, CI or deletes: none needing owner approval
 beyond the security review. Tests are new files only.

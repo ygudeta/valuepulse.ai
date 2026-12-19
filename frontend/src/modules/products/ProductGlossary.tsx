@@ -1,5 +1,5 @@
 import m from "mithril";
-import { safeHtml } from "@core/html";
+import { safeHtml, modelMarkdown } from "@core/html";
 import * as Marked from "marked";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -248,7 +248,7 @@ export const ProductGlossary: m.ClosureComponent<ProductGlossary> = ({ attrs }) 
                                     {previewSuggestion && (
                                         <div class="vp:sh-prose" data-glossary-preview>
                                             {m.trust(
-                                                safeHtml(Marked.parse((glossary as any).governance.suggestion.content, { async: false })),
+                                                safeHtml(modelMarkdown((glossary as any).governance.suggestion.content)),
                                             )}
                                         </div>
                                     )}
@@ -256,7 +256,7 @@ export const ProductGlossary: m.ClosureComponent<ProductGlossary> = ({ attrs }) 
                             )}
                             {/** Content */}
                             <div class="vp:sh-prose" data-glossary-rendered>
-                                {m.trust(safeHtml(Marked.parse(glossary.content, { async: false })))}
+                                {m.trust(safeHtml(modelMarkdown(glossary.content)))}
                             </div>
                             {/* FAB */}
                             <fieldset disabled={dialog._status?.busy} class="vp:fab">

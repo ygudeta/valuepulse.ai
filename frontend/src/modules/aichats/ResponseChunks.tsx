@@ -1,8 +1,7 @@
 import m from "mithril";
-import { safeHtml } from "@core/html";
+import { safeHtml, modelHtml, modelMarkdown } from "@core/html";
 import { WorkFileCard, parseDoc } from "@modules/home/WorkPreview";
 import { VizSnapshot } from "@elements/DataGrid/VizSnapshot";
-import * as Marked from "marked";
 import { KpiCompare, KpiEmptyNote, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -137,7 +136,7 @@ const fixTextResponse = (text?: string) =>
                         onupdate={({ dom }) => traceTextFigures(dom as HTMLElement, attrs.trace)}
                         onremove={({ dom }) => traceTextFigures(dom as HTMLElement, undefined)}
                     >
-                        {m.trust(safeHtml(emphasize(Marked.parse(fixTextResponse(data), { async: false }) as string)))}
+                        {m.trust(safeHtml(emphasize(modelMarkdown(fixTextResponse(data)))))}
                     </div>
                 </li>
             );
@@ -249,10 +248,10 @@ const fixTextResponse = (text?: string) =>
                                     >
                                         {isNavigation && <i class={$A.icons.ui.external} />}
                                         {symbol && <i class={symbol} />}
-                                        <span>{m.trust(safeHtml(truncate ? $U.text.ellipsis(html, 32) : html))}</span>
+                                        <span>{m.trust(modelHtml(truncate ? $U.text.ellipsis(html, 32) : html))}</span>
                                     </button>
                                 ),
-                                content: action.prompt || <div>{m.trust(safeHtml(html))}</div>,
+                                content: action.prompt || <div>{m.trust(modelHtml(html))}</div>,
                             });
                         })}
                     </div>
@@ -380,7 +379,7 @@ const fixTextResponse = (text?: string) =>
                                 {symbol && (
                                     <div data-icon-header>{m(EntityAvatar, { symbol, color, border: true })}</div>
                                 )}
-                                <div>{m.trust(safeHtml(html))}</div>
+                                <div>{m.trust(modelHtml(html))}</div>
                                 <i data-icon-footer class={$A.icons.ui.arrowRight} />
                             </button>
                         ))}
@@ -422,7 +421,7 @@ const fixTextResponse = (text?: string) =>
                                     {isDecimal && <b>{`${index + 1}.`}</b>}
                                     <div data-chunk-list-item>
                                         {m.trust(
-                                            safeHtml(
+                                            modelHtml(
                                                 isNavigation
                                                     ? `<a data-chunk-list-navigate target="_blank" href="${String(action.value || "#").replace(/"/g, "&quot;")}">${html} <i class="${$A.icons.ui.external}"></i></a>`
                                                     : html,

@@ -4,7 +4,6 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { WorkIq } from "@modules/workiq/workiq";
 import { BuildSteps, BuildPage, workPanel, parseDoc, type WorkDoc, type WorkProgress } from "@modules/home/WorkPreview";
-import { marked } from "marked";
 import { AssistantComposer } from "@elements/AssistantPanel";
 import { catalogQuery, type MentionHit } from "@elements/Mentions";
 import { WorkIqSourcesButton, WorkIqSourcesPill, type SourcesState } from "@modules/workiq/WorkIqSources";
@@ -15,7 +14,7 @@ import {
     speak,
     speakStop,
 } from "@modules/aichats/voice";
-import { stripTags, safeHtml } from "@core/html";
+import { stripTags, safeHtml, literalMarkup, modelMarkdown } from "@core/html";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { workQuestion } from "@modules/work/cards";
 
@@ -148,6 +147,22 @@ const STARTERS: Array<{ icon: string; text: string; create?: boolean }> = [
  * The page in the middle while PulseIQ makes a file (like Gemini writing in a new Doc): the title, what it's doing, and
  * the document taking shape. The thinking stays in the Ask PulseIQ (in WorkIQ) panel on the right.
  */
+/**
+ * A PulseIQ answer's text chunks as the WorkIQ answer's HTML (rendered through safeHtml). The text is model-written:
+ * its formatting renders, markup it quotes from data ("<img src=x …>", "<img") shows as text.
+ */
+export const answerHtmlOf = (chunks: Array<any>): string =>
+    chunks
+        .map((c) =>
+            c?.type == "markdown" && typeof c.data == "string"
+                ? modelMarkdown(c.data)
+                : c?.type == "html" && typeof c.data == "string"
+                  ? literalMarkup(c.data)
+                  : "",
+        )
+        .filter(Boolean)
+        .join("");
+
 export const WorkIqBuildPage: m.Component = {
     view: () => {
         const b = workiqAsk.building;
@@ -374,16 +389,7 @@ export const WorkIqAsk: m.ClosureComponent<{
                     answer.steps = stepsOf(answer);
                     answer.seconds = Math.round((Date.now() - (answer.started ?? Date.now())) / 1000);
                     const chunks: Array<any> = response?.chunks ?? response?.data?.chunks ?? [];
-                    const parts = chunks
-                        .map((c) =>
-                            c?.type == "markdown" && typeof c.data == "string"
-                                ? (marked.parse(c.data, { async: false }) as string)
-                                : c?.type == "html" && typeof c.data == "string"
-                                  ? c.data
-                                  : "",
-                        )
-                        .filter(Boolean);
-                    answer.html = parts.join("") || `<p>${$L.l104}</p>`;
+                    answer.html = answerHtmlOf(chunks) || `<p>${$L.l104}</p>`;
                     if (response?.thread)
                         answer.html += `<p><a href="/?thread=${encodeURIComponent(response.thread)}">${$L.l3016} →</a></p>`;
                     done();

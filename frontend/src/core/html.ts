@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { Marked } from "marked";
 
 /**
  * An HTML snippet's text with its tags removed. The removal repeats until nothing changes, so a nested fragment such
@@ -173,3 +174,61 @@ export const safeHtml = (html: unknown): string => {
     cleaned.set(text, out);
     return out;
 };
+
+/* ---------------------------------------------------------------- markup the model writes as text */
+
+const FORMAT_TAGS = new Set(SAFE_TAGS);
+/** one complete start or end tag at `lastIndex`: a name, attributes (quoted or not) and the closing ">" */
+const COMPLETE_TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>`]+))?)*)\s*\/?>/y;
+
+/**
+ * Model text with the markup it quotes kept as text. Answers repeat warehouse values and documents word for word, so a
+ * sentence like `The value '<img src=x onerror=...>' starts with…` or `regions starting with "<img"` is prose, not a
+ * tag: given to the HTML parser, the first loses its quoted value and the second swallows the rest of the sentence.
+ * Every "<" that does not open a complete, allow-listed formatting tag (the tags safeHtml keeps: <b>, <strong>, <em>,
+ * <br>, <code>, lists, tables, links…) becomes "&lt;", so it shows as typed. <img> counts as formatting only with an
+ * http(s) address (citation favicons). Disallowed or unknown tags (<script>, <iframe>, <img src=x>, <region>),
+ * unclosed tags and comments end up as visible text. Only "<" changes: entities and "&" stay as they are, so nothing
+ * is encoded twice. safeHtml still runs after this on everything that is rendered.
+ */
+export const literalMarkup = (html: unknown): string => {
+    const s = String(html ?? "");
+    if (!s.includes("<")) return s;
+    let out = "",
+        from = 0,
+        at: number;
+    while ((at = s.indexOf("<", from)) >= 0) {
+        out += s.slice(from, at);
+        COMPLETE_TAG.lastIndex = at;
+        const tag = COMPLETE_TAG.exec(s),
+            name = tag?.[2].toLowerCase() ?? "",
+            allowed =
+                !!tag &&
+                FORMAT_TAGS.has(name) &&
+                (name != "img" || (!tag[1] && /\ssrc\s*=\s*["']?https?:\/\//i.test(tag[3])));
+        if (allowed) {
+            out += tag![0];
+            from = at + tag![0].length;
+        } else {
+            out += "&lt;";
+            from = at + 1;
+        }
+    }
+    return out + s.slice(from);
+};
+
+/** markdown whose raw HTML is model text: allow-listed formatting tags pass, any other markup shows as text */
+const modelMarked = new Marked({
+    renderer: {
+        html: ({ text }) => literalMarkup(text),
+    },
+});
+
+/**
+ * Model-written markdown (answer summaries, slide text, WorkIQ answers) as HTML. Markdown escapes its own text and
+ * code; raw HTML in it goes through literalMarkup. Render the result through safeHtml (or modelHtml) as usual.
+ */
+export const modelMarkdown = (text: unknown): string => modelMarked.parse(String(text ?? ""), { async: false }) as string;
+
+/** Model-written HTML ready for m.trust: quoted markup kept as text (literalMarkup), then sanitised (safeHtml). */
+export const modelHtml = (html: unknown): string => safeHtml(literalMarkup(html));

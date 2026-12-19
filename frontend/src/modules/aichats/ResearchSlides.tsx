@@ -1,5 +1,4 @@
 import m from "mithril";
-import * as Marked from "marked";
 import * as htmlToImage from "html-to-image";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -8,7 +7,7 @@ import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { emphasize } from "@modules/aichats/AnswerContext";
 import PptxGenJS from "pptxgenjs";
 import { WorkIq } from "@modules/workiq/workiq";
-import { stripTags, safeHtml } from "@core/html";
+import { stripTags, safeHtml, literalMarkup, modelMarkdown } from "@core/html";
 
 
 /** Slides are laid out at a fixed 16:9 size and scaled to fit, so the screen and the PDF look the same. */
@@ -25,7 +24,8 @@ type Slide =
     | { kind: "text"; title: string; html: string }
     | { kind: "list"; title: string; items: Array<string> };
 
-const md = (text: string) => Marked.parse(text, { async: false }) as string;
+/** slide text is model text: its formatting renders, markup it quotes (warehouse values) shows as text */
+const md = (text: string) => modelMarkdown(text);
 /** "[3] Most impacted routes" → { step: "3", title: "Most impacted routes" } */
 const stepTitle = (title?: string) => {
     const s = /^\[(\d+)\]\s*(.*)$/.exec(title ?? "");
@@ -104,7 +104,7 @@ export const slidesOf = (chunks: Array<Chunk>, meta: { question?: string; produc
             }
             // a quick answer: its summary is the cover, under the answer's title
             if (!slides.length && meta.title && !/^#{2,3}\s/.test(text.trim())) {
-                slides.push(coverOf(meta.title, c.type == "html" ? text : md(text)));
+                slides.push(coverOf(meta.title, c.type == "html" ? literalMarkup(text) : md(text)));
                 continue;
             }
             // "### Heading" blocks: a finding, with the visual that follows it

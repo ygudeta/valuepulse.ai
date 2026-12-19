@@ -2493,10 +2493,10 @@ export const ProductDecisions: m.ClosureComponent<ProductDecisions> = ({ attrs }
                 {r.explainJob && (
                     <p data-explain-origin>
                         <i class="vp:i-[hugeicons--information-circle]" />
-                        {$L.l14310.replace("%job%", explainName(r.explainKind)).replace("%variant%", r.variant ?? "")}
+                        {$L.l14540.replace("%job%", explainName(r.explainKind)).replace("%variant%", r.variant ?? "")}
                         {r.explainBase && (
                             <button type="button" class="vp:btn vp:btn-xs" data-explain-back onclick={() => openRunLink(r.explainBase!)}>
-                                {$L.l14311}
+                                {$L.l14541}
                             </button>
                         )}
                     </p>

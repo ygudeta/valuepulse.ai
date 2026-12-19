@@ -103,8 +103,8 @@ const stopText = (j: Job) =>
           : j.stopReason == "cancelled"
             ? $L.l14286
             : j.stopReason == "interrupted"
-              ? $L.l14320
-              : $L.l14323;
+              ? $L.l14550
+              : $L.l14553;
 
 export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
     const infeasible = vnode.attrs.status == "infeasible";
@@ -216,7 +216,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
     const progress = (j: Job) =>
         j.status == "running" && (
             <div data-explain-progress role="status" aria-live="polite">
-                <progress class="vp:progress vp:progress-primary" aria-label={$L.l14325} value={j.runsDone} max={Math.max(1, j.planned)} />
+                <progress class="vp:progress vp:progress-primary" aria-label={$L.l14555} value={j.runsDone} max={Math.max(1, j.planned)} />
                 <span data-progress-text>
                     {$L.l14282
                         .replace("%done%", String(j.runsDone))
@@ -248,7 +248,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
     const jobHead = (j: Job) => (
         <div data-explain-head>
             {approx(j)}
-            {j.solver && <small>{$L.l14319.replace("%solver%", j.solver == "compare" ? "all solvers (compare)" : j.solver)}</small>}
+            {j.solver && <small>{$L.l14549.replace("%solver%", j.solver == "compare" ? "all solvers (compare)" : j.solver)}</small>}
             <small data-runs-used>
                 {j.runsDone} / {j.planned}
             </small>
@@ -315,9 +315,9 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
                         <ol data-bars>
                             {ranked.map((i) => (
                                 <li data-explain-bar data-direction={i.direction} data-status={i.status} data-effect={i.effect ?? ""} data-run={i.runKey}>
-                                    <button type="button" disabled={!i.runKey} title={$L.l14316} onclick={() => i.runKey && vnode.attrs.onOpenRun(i.runKey)}>
+                                    <button type="button" disabled={!i.runKey} title={$L.l14546} onclick={() => i.runKey && vnode.attrs.onOpenRun(i.runKey)}>
                                         <span data-bar-label>
-                                            <i class={i.direction == "up" ? "vp:i-[hugeicons--arrow-up-02]" : "vp:i-[hugeicons--arrow-down-02]"} aria-label={i.direction == "up" ? $L.l14317 : $L.l14318} />
+                                            <i class={i.direction == "up" ? "vp:i-[hugeicons--arrow-up-02]" : "vp:i-[hugeicons--arrow-down-02]"} aria-label={i.direction == "up" ? $L.l14547 : $L.l14548} />
                                             {i.label} {i.direction == "up" ? "+" : "−"}
                                             {j.settings.stepPct}%
                                             <small>
@@ -361,7 +361,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
         const sy = (v: number) => H - P - (y1 == y0 ? (H - 2 * P) / 2 : ((v - y0) / (y1 - y0)) * (H - 2 * P));
         const sel = j?.points.find((p) => p.index == picked);
         const wText = (p: Point) =>
-            $L.l14322
+            $L.l14552
                 .replace("%a%", gA?.label ?? "")
                 .replace("%wa%", String(Math.round((1 - p.weightB) * 100)))
                 .replace("%b%", gB?.label ?? "")
@@ -385,7 +385,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
         return (
             <div data-explain-pane="tradeoff">
                 {!running && (
-                    <form data-explain-form onsubmit={(e: Event) => (e.preventDefault(), goalA == goalB ? $U.toast.open({ type: "error", message: $L.l14315 }) : start("tradeoff"))}>
+                    <form data-explain-form onsubmit={(e: Event) => (e.preventDefault(), goalA == goalB ? $U.toast.open({ type: "error", message: $L.l14545 }) : start("tradeoff"))}>
                         <label>
                             <span>{$L.l14292}</span>
                             <select class="vp:select vp:select-sm" data-goal-a value={goalA} onchange={(e: Event) => (goalA = (e.target as HTMLSelectElement).value)}>
@@ -426,13 +426,13 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
                             {$L.l14295}: {gA?.label} / {gB?.label}
                         </h5>
                         {drawn.length < j.settings.plans && <small data-fewer>{$L.l14298.replace("%n%", String(drawn.length)).replace("%m%", String(j.settings.plans))}</small>}
-                        {j.status != "running" && drawn.length == 1 && <p data-no-tradeoff>{$L.l14324}</p>}
+                        {j.status != "running" && drawn.length == 1 && <p data-no-tradeoff>{$L.l14554}</p>}
                         <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`${gA?.label} / ${gB?.label}`}>
                             <line x1={P} y1={H - P} x2={W - P / 2} y2={H - P} stroke="currentColor" opacity="0.3" />
                             <line x1={P} y1={P / 2} x2={P} y2={H - P} stroke="currentColor" opacity="0.3" />
                             <polyline fill="none" stroke="currentColor" stroke-width="2" opacity="0.5" points={[...drawn].sort((a, b) => a.goalA! - b.goalA!).map((p) => `${sx(p.goalA!)},${sy(p.goalB!)}`).join(" ")} />
                             {drawn.map((p) => (
-                                <g data-point={p.index} data-selected={picked == p.index ? "true" : "false"} tabindex="0" role="button" aria-label={$L.l14314.replace("%n%", String(p.index + 1)).replace("%a%", gA?.label ?? "").replace("%av%", withUnit(p.goalA, gA?.unit)).replace("%b%", gB?.label ?? "").replace("%bv%", withUnit(p.goalB, gB?.unit))} onclick={() => (picked = p.index)} onkeydown={(e: KeyboardEvent) => (e.key == "Enter" || e.key == " ") && (picked = p.index)}>
+                                <g data-point={p.index} data-selected={picked == p.index ? "true" : "false"} tabindex="0" role="button" aria-label={$L.l14544.replace("%n%", String(p.index + 1)).replace("%a%", gA?.label ?? "").replace("%av%", withUnit(p.goalA, gA?.unit)).replace("%b%", gB?.label ?? "").replace("%bv%", withUnit(p.goalB, gB?.unit))} onclick={() => (picked = p.index)} onkeydown={(e: KeyboardEvent) => (e.key == "Enter" || e.key == " ") && (picked = p.index)}>
                                     <circle cx={sx(p.goalA!)} cy={sy(p.goalB!)} r={picked == p.index ? 9 : 7} fill={picked == p.index ? "var(--color-primary)" : "var(--color-base-100)"} stroke="var(--color-primary)" stroke-width="2" />
                                     <text x={sx(p.goalA!)} y={sy(p.goalB!) - 12} text-anchor="middle" font-size="11" fill="currentColor">
                                         {p.index + 1}
@@ -470,7 +470,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
                                         <td>
                                             {p.runKey && (
                                                 <button type="button" class="vp:btn vp:btn-xs" onclick={() => vnode.attrs.onOpenRun(p.runKey!)}>
-                                                    {$L.l14316}
+                                                    {$L.l14546}
                                                 </button>
                                             )}
                                         </td>
@@ -532,7 +532,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
         };
         return (
             <div data-explain-pane="conflict">
-                {!j && !canRun && <div class="vp:alert vp:text-sm">{$L.l14308}</div>}
+                {!j && !canRun && <div class="vp:alert vp:text-sm">{$L.l14538}</div>}
                 {!j && canRun && busy == "" && (
                     <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" data-explain-start onclick={() => start("conflict")}>
                         <i class="vp:i-[hugeicons--play]" />
@@ -540,15 +540,15 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
                     </button>
                 )}
                 {j && progress(j)}
-                {j && j.status == "running" && <small>{$L.l14307}</small>}
+                {j && j.status == "running" && <small>{$L.l14537}</small>}
                 {j && j.status != "running" && jobHead(j)}
                 {j?.error && <div class="vp:alert vp:alert-warning vp:text-sm">{j.error}</div>}
                 {c && (
                     <section data-conflict-members>
-                        <h5>{$L.l14300}</h5>
-                        {c.members.length > 0 && <p>{$L.l14301}</p>}
+                        <h5>{$L.l14530}</h5>
+                        {c.members.length > 0 && <p>{$L.l14531}</p>}
                         {c.note && <p>{c.note}</p>}
-                        {!c.minimal && <p data-not-minimal>{$L.l14309}</p>}
+                        {!c.minimal && <p data-not-minimal>{$L.l14539}</p>}
                         <ul>
                             {c.members.map((mem) => (
                                 <li data-conflict-member data-type={mem.type}>
@@ -560,23 +560,23 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
                 )}
                 {c && c.relaxations.length > 0 && (
                     <section data-relaxations>
-                        <h5>{$L.l14302}</h5>
+                        <h5>{$L.l14532}</h5>
                         <ul>
                             {c.relaxations.map((r) => (
                                 <li data-relaxation={r.index}>
                                     <div>
                                         <b>{r.text}</b>
                                         <small data-cost>
-                                            {$L.l14303}: <b>{withUnit(r.cost, r.unit)}</b>
+                                            {$L.l14533}: <b>{withUnit(r.cost, r.unit)}</b>
                                         </small>
                                     </div>
                                     {r.triedScenarioKey ? (
                                         <button type="button" class="vp:btn vp:btn-sm" data-open-copy onclick={() => vnode.attrs.onOpenScenario(r.triedScenarioKey!, r.triedRunKey)}>
-                                            {$L.l14305}
+                                            {$L.l14535}
                                         </button>
                                     ) : (
-                                        <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" data-try-this title={$L.l14306} disabled={busy == "try" + r.index} onclick={() => tryIt(r)}>
-                                            {$L.l14304}
+                                        <button type="button" class="vp:btn vp:btn-primary vp:btn-sm" data-try-this title={$L.l14536} disabled={busy == "try" + r.index} onclick={() => tryIt(r)}>
+                                            {$L.l14534}
                                         </button>
                                     )}
                                 </li>
@@ -605,7 +605,7 @@ export const RunExplain: m.ClosureComponent<RunExplainAttrs> = (vnode) => {
                 <section data-explain>
                     <header>
                         <h4>{$L.l14270}</h4>
-                        {!attrs.canRun && <small>{$L.l14308}</small>}
+                        {!attrs.canRun && <small>{$L.l14538}</small>}
                     </header>
                     <div role="tablist" class="vp:tabs-border vp:tabs">
                         {tabs.map(([t, label]) => (

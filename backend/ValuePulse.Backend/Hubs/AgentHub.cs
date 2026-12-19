@@ -176,6 +176,62 @@ namespace ValuePulse.Backend.API.Hubs
 
             await JoinSessionGroupAndWireProgressAsync(context);
 
+            // Verified answers: an approved question runs its approved SQL fresh, as this person, with a badge naming who approved it.
+            VerifiedAnswerDoc? nearVerified = null;
+            var verifiedSvc = Context.GetHttpContext()?.RequestServices.GetService<VerifiedAnswerService>();
+            if (verifiedSvc != null && request.ProductId > 0 && string.IsNullOrWhiteSpace(request.Mode))
+            {
+                try
+                {
+                    // a chosen Did-you-mean suggestion carries its entry id; the entry is loaded under this company and product
+                    // (GuardAsync above already checked this person may ask about the product). Certified-sources-only, a
+                    // changed product and every read-only check are applied here; a blocked entry goes to Needs review.
+                    var certifiedOnly = CertifiedSourcesPolicy.Effective(companyCertifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
+                    var (hit, near) = await verifiedSvc.ResolveAsync(request.TenantId, request.ProductId, request.Message, request.VerifiedId, certifiedOnly, context);
+                    nearVerified = near;
+                    if (hit != null)
+                    {
+                        // The approved SQL runs once, exactly as written (no repair, no rewrite), as this asker.
+                        var saved = (context.Message, context.ConversationHistory.Count);
+                        context.Message = request.Message;
+                        context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
+                        context.PendingActionContext = null;
+                        context.ResolvedConceptLabels = new List<string>();
+                        context.AnswerBasis = null;
+                        var direct = await _sqlAgent.ExecuteVerbatimSqlAsync(hit.Question, hit.Sql, context);
+                        if (direct.Success)
+                        {
+                            await _orchestrator.TryAttachLineageAsync(context, direct, null);
+                            var served = await _orchestrator.FinalizeOutput(direct, context);
+                            if (served.Output is Conversation sc)
+                            {
+                                var who = System.Net.WebUtility.HtmlEncode(hit.ApproverName);
+                                sc.Chunks.Insert(0, new FormatHtmlDto { Data = $"<p data-verified-badge role=\"status\"><b>✓ Verified</b> by {who} on {hit.ApprovedAt:d MMM yyyy}</p>" });
+                                await verifiedSvc.CountUseAsync(hit);
+                                await UpdateHistoryInContext(context, served);
+                                await _sessionManager.FinalizeRequestAsync(context, served, request);
+                                return sc;
+                            }
+                        }
+                        else
+                        {
+                            // undo the early message so the normal answer below adds it once
+                            context.Message = saved.Message;
+                            while (context.ConversationHistory.Count > saved.Count) context.ConversationHistory.RemoveAt(context.ConversationHistory.Count - 1);
+                            var error = direct.Output as string ?? "The query failed.";
+                            // only an error saying the approved SQL is stale (missing column/table, syntax) is the entry's fault;
+                            // an asker without access, a timeout, an outage or a rate limit just falls back to the normal answer
+                            if (VerifiedAnswerService.FailureFlagsEntry(error)) await verifiedSvc.NeedsReviewAsync(hit, error.Length > 400 ? error[..400] : error);
+                            else _logger.LogInformation("Verified answer {Key} failed for a reason not about its SQL; answering normally.", hit.Key);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Verified answer lookup failed; answering normally.");
+                }
+            }
+
             // 2. Update the context with the new user message. State from previous turns is already loaded.
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
@@ -189,6 +245,22 @@ namespace ValuePulse.Backend.API.Hubs
 
             // 3. Invoke the orchestrator, which will now handle the entire agentic workflow.
             var result = await _orchestrator.ProcessAsync(context);
+
+            // a near match to a verified question is offered, never treated as verified
+            if (nearVerified != null && result.Success && result.Output is Conversation answered)
+                answered.Chunks.Add(new FormatListDto
+                {
+                    Title = "Did you mean this verified question?",
+                    Data = new List<FormatListDto.ListItem>
+                    {
+                        new FormatListDto.ListItem
+                        {
+                            Html = System.Net.WebUtility.HtmlEncode(nearVerified.Question),
+                            // the entry's id goes with the question, so choosing it runs exactly this verified answer
+                            Action = new ResponseActionDto { Type = "follow", Prompt = nearVerified.Question, Value = new Dictionary<string, string> { { "verifiedId", nearVerified.Key ?? "" } } },
+                        },
+                    },
+                });
 
             // 4. Update the long-term history with the final assistant response.
             await UpdateHistoryInContext(context, result);

@@ -333,13 +333,20 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "postgres", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.Postgres.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "postgres", cancellationToken);
                 if (!isSafe) throw new InvalidOperationException("Unsafe SQL query detected.");
 
                 await using var connection = new NpgsqlConnection(builder.ConnectionString);
                 await connection.OpenAsync(cancellationToken);
 
-                await using var command = new NpgsqlCommand(finalSql, connection);
+                // stored SQL served to other people (verified answers) runs in a READ ONLY transaction that is rolled back,
+                // so the database itself refuses any write that got past the checks above
+                await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.Postgres, request.ReadOnlyTransaction, cancellationToken);
+
+                await using var command = readOnlyScope.Enlist(new NpgsqlCommand(finalSql, connection));
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
                 for (int i = 0; i < reader.FieldCount; i++)

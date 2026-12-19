@@ -25,13 +25,16 @@ namespace ValuePulse.Backend.API.Service
         private readonly MetadataJobRunnerService _metadataJobRunner;
         private readonly ConnectionTester _connectionTester;
         private readonly AppDbContext _context;
+        private readonly ValuePulse.Backend.API.Services.SchemaDrift.SchemaDriftService _drift;
 
         public JobExecutionService(
             ILogger<JobExecutionService> logger,
             MetadataJobRunnerService metadataJobRunner,
             ConnectionTester connectionTester,
-            AppDbContext context)
+            AppDbContext context,
+            ValuePulse.Backend.API.Services.SchemaDrift.SchemaDriftService drift)
         {
+            _drift = drift;
             _logger = logger;
             _metadataJobRunner = metadataJobRunner;
             _connectionTester = connectionTester;
@@ -42,6 +45,9 @@ namespace ValuePulse.Backend.API.Service
         public async Task RunMetadataExtractionJob(long jobExecutionId, MetadataExtractionRequest request, CancellationToken cancellationToken)
         {
             JobExecution jobExecution = null;
+            ValuePulse.Backend.Models.DB.ConnectionDB driftConnection = null;
+            var driftStart = DateTime.UtcNow;
+            var driftCaptured = false;
             var stopwatch = Stopwatch.StartNew();
 
             try
@@ -77,7 +83,13 @@ namespace ValuePulse.Backend.API.Service
                     Platform = connection.PlatformName
                 };
 
+                driftConnection = connection;
+                driftStart = DateTime.UtcNow;
                 await _metadataJobRunner.RunJobAsync(connection, runRequest.Platform, cancellationToken);
+
+                // Schema drift: compare what this run found with the previous snapshot (never fails the job)
+                driftCaptured = true;
+                await _drift.CaptureAsync(connection, driftStart, false, null, CancellationToken.None);
 
                 // Step 3: If the runner completes without error, mark the job as 'Succeeded'.
                 jobExecution.Status = JobStatus.Succeeded;
@@ -85,6 +97,9 @@ namespace ValuePulse.Backend.API.Service
             }
             catch (Exception ex)
             {
+                // A failed refresh keeps the last good snapshot and reports no removals
+                if (driftConnection != null && !driftCaptured)
+                    await _drift.CaptureAsync(driftConnection, driftStart, true, ex.Message, CancellationToken.None);
                 // Step 4: If any exception occurs, mark the job as 'Failed' and record the error.
                 if (jobExecution != null)
                 {

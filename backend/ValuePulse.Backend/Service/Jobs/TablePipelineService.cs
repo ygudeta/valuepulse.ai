@@ -129,6 +129,32 @@ namespace ValuePulse.Backend.API.Service.Jobs
         }
 
         /// <summary>
+        /// Copies onto <paramref name="column"/> (read before a long AI call) what a person saved on the stored copy since:
+        /// description, classification, facts and value meanings. The AI's write would otherwise put the old values back.
+        /// </summary>
+        public static void KeepPersonEdits(ColumnVertex column, ColumnVertex? stored)
+        {
+            if (stored == null) return;
+            var mine = column.Stewardship ??= new ColumnStewardship();
+            var theirs = stored.Stewardship;
+            if (theirs?.PersonDescribed == true)
+            {
+                column.Description = stored.Description;
+                (mine.DescriptionBy, mine.DescriptionByName, mine.DescriptionAt) = (theirs.DescriptionBy, theirs.DescriptionByName, theirs.DescriptionAt);
+            }
+            if (theirs?.PersonClassified == true)
+            {
+                column.Classification = stored.Classification;
+                (mine.ClassificationBy, mine.ClassificationByName, mine.ClassificationAt) = (theirs.ClassificationBy, theirs.ClassificationByName, theirs.ClassificationAt);
+            }
+            if (stored.Facts?.By == "person") column.Facts = stored.Facts;
+            if (stored.Values != null && column.Values != null)
+                foreach (var v in stored.Values.Where(v => v.MeaningBy == "person"))
+                    if (column.Values.FirstOrDefault(x => x.Value == v.Value) is { } e)
+                        (e.Meaning, e.MeaningBy, e.MeaningByName, e.MeaningAt) = (v.Meaning, v.MeaningBy, v.MeaningByName, v.MeaningAt);
+        }
+
+        /// <summary>
         /// Classifies (and describes) a table's columns from evidence. A person's classification or description is kept;
         /// a different AI answer is stored as a suggestion.
         /// </summary>
@@ -155,6 +181,10 @@ namespace ValuePulse.Backend.API.Service.Jobs
                 {
                     var column = tableDto.Columns.FirstOrDefault(c => c.Name == col.Name);
                     if (column == null) continue;
+
+                    // the AI call takes minutes: a person may have described or classified the column meanwhile (a fresh
+                    // table, right after it appeared). Take their answer from the stored column so it is not overwritten.
+                    KeepPersonEdits(column, await _graphService.GetVertexByKeyAsync<ColumnVertex>("Column", column.Key));
 
                     // a person's classification and description are theirs: the AI keeps a different answer as a suggestion
                     var now = DateTime.UtcNow;

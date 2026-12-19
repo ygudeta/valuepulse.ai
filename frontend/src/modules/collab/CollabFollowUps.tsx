@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
 import type { Collab } from "./collab";
+import { chatWork, openCreateFromMessage } from "./CollabWorkItems";
 
 /**
  * Chat follow-ups: save for later, reminders, mark unread, scheduled messages and drafts that follow the person to
@@ -145,6 +146,7 @@ const TimePick: m.ClosureComponent<TimePickAttrs> = () => {
 
 interface MoreAttrs {
     msg: Collab.ChatMessage;
+    channelId?: string;
     onUnread: (res: { channelId: string; unread: number; lastReadAt: string }) => void;
 }
 
@@ -159,7 +161,7 @@ export const MoreActions: m.ClosureComponent<MoreAttrs> = () => {
         m.redraw();
     };
     return {
-        view: ({ attrs: { msg, onUnread } }) => {
+        view: ({ attrs: { msg, onUnread, channelId } }) => {
             const saved = follow.later.find((x) => x.messageId == msg.id && x.kind == "saved");
             const item = "vp:block vp:w-full vp:rounded vp:px-3 vp:py-2 vp:text-left vp:text-sm vp:hover:bg-base-200";
             return (
@@ -218,6 +220,22 @@ export const MoreActions: m.ClosureComponent<MoreAttrs> = () => {
                                         <i class="vp:i-[solar--bell-linear] vp:mr-2" />
                                         {tx("Remind me…")}
                                     </button>
+                                    {chatWork.canCreate && !chatWork.has(msg.id) && (
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            class={item}
+                                            data-create-item
+                                            onclick={() => {
+                                                const where = channelId;
+                                                close(false);
+                                                void openCreateFromMessage(msg.id, () => where && chatWork.again(where, msg.id));
+                                            }}
+                                        >
+                                            <i class="vp:i-[solar--checklist-minimalistic-linear] vp:mr-2" />
+                                            {tx("Create item")}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         role="menuitem"

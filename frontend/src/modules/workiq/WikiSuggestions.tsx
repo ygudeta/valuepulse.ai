@@ -321,10 +321,9 @@ export const ReviewView: m.ClosureComponent<ReviewAttrs> = (vnode) => {
                                         data-kind={c.kind}
                                         data-status={c.status}
                                         tabindex={-1}
-                                        role="group"
-                                        aria-label={`Change ${i + 1} of ${s.changes.length}: ${changeName(c)}${statusText(c) ? ", " + statusText(c) : ""}`}
                                     >
                                         <header>
+                                            <span class="vp:sr-only">{`Change ${i + 1} of ${s.changes.length}: `}</span>
                                             <b>{changeName(c)}</b>
                                             {statusText(c) && <span data-sg-status>{statusText(c)}</span>}
                                         </header>
@@ -502,10 +501,9 @@ export const CompareView: m.ClosureComponent<CompareAttrs> = ({ attrs }) => {
                                                     data-sg-change
                                                     data-kind={c.kind}
                                                     tabindex={-1}
-                                                    role="group"
-                                                    aria-label={`Change ${c.index + 1} of ${r.changes.length}: ${changeName(c)}`}
                                                 >
                                                     <header>
+                                                        <span class="vp:sr-only">{`Change ${c.index + 1} of ${r.changes.length}: `}</span>
                                                         <b>{changeName(c)}</b>
                                                     </header>
                                                     <p data-diff-text>{DiffText(c.segments)}</p>

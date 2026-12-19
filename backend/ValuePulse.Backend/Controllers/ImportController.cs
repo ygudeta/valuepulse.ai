@@ -11,6 +11,7 @@ namespace ValuePulse.Backend.API.Controllers;
 
 /// <summary>Import a zip of HTML or Markdown pages into a wiki space: preview first, then import, then undo if needed.</summary>
 [ApiController]
+[Authorize]
 [WorkIqScope("workiqAccess")]
 public sealed class WikiImportController(ImportService import, ICurrentUserContext user) : ControllerBase
 {

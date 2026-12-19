@@ -359,6 +359,133 @@ public class ImportTests
             .And.Contain("<ol><li>a</li><li>b</li></ol>").And.Contain("<th>h1</th>").And.Contain("<td>c2</td>").And.Contain("language-js").And.Contain("1 &lt; 2");
     }
 
+    // ------------------------------------------------------------------ folder pages and deep nesting
+
+    private static (WikiPlan Plan, WikiImportReport Report) Plan(params (string Name, string Text)[] files)
+    {
+        var zip = new ZipContents();
+        foreach (var (n, t) in files) zip.Files.Add(new ZipFileEntry(n, T(t)));
+        return WikiImportPlanner.Build(zip, ZipLimits.Default);
+    }
+
+    [Fact]
+    public void A_folder_whose_only_file_is_its_index_page_still_becomes_a_page()
+    {
+        var (plan, report) = Plan(("docs/index.html", "<html><head><title>Docs home</title></head><body><p>hello</p></body></html>"));
+        plan.Pages.Should().ContainSingle();
+        plan.Pages[0].Title.Should().Be("Docs home");
+        plan.Pages[0].FolderPage.Should().BeFalse();
+        plan.Pages[0].Html.Should().Contain("hello");
+        report.Pages.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_folder_readme_beside_an_unrelated_top_page_is_not_dropped()
+    {
+        var (plan, report) = Plan(("docs/readme.md", "# Read me\n\nabout docs"), ("top.md", "# Top"));
+        plan.Pages.Select(p => p.Title).Should().BeEquivalentTo(new[] { "Read me", "Top" });
+        plan.Pages.Should().OnlyContain(p => p.ParentIndex == null && !p.FolderPage);
+        report.Pages.Should().Be(2);
+    }
+
+    [Fact]
+    public void A_nested_index_with_nothing_else_keeps_its_folder_chain()
+    {
+        var (plan, report) = Plan(("a/b/index.md", "# Bee\n\ntext"));
+        plan.Pages.Should().HaveCount(2);
+        var a = plan.Pages.Single(p => p.FolderPage);
+        a.Title.Should().Be("A");
+        var b = plan.Pages.Single(p => !p.FolderPage);
+        b.Title.Should().Be("Bee");
+        b.ParentIndex.Should().Be(a.Index);
+        report.FolderPages.Should().Be(1);
+    }
+
+    [Fact]
+    public void Pages_inside_too_many_folders_are_skipped_and_reported_not_a_crash()
+    {
+        var deep = string.Concat(Enumerable.Repeat("f/", 5000)) + "deep.md";
+        var (plan, report) = Plan((deep, "# Deep"), ("ok.md", "# Ok"));
+        plan.Pages.Select(p => p.Title).Should().Equal("Ok");
+        report.Skipped.Should().ContainSingle(s => s.Reason.Contains("nested folders"));
+    }
+
+    /// <summary>Runs on a thread with a small stack, so unbounded recursion fails here rather than passing by luck on a big stack.</summary>
+    private static T OnSmallStack<T>(Func<T> f)
+    {
+        T result = default!;
+        Exception? error = null;
+        var t = new Thread(() => { try { result = f(); } catch (Exception e) { error = e; } }, 512 * 1024);
+        t.Start();
+        t.Join(TimeSpan.FromSeconds(30)).Should().BeTrue("the conversion must finish quickly");
+        if (error != null) throw error;
+        return result;
+    }
+
+    [Fact]
+    public void A_line_of_twenty_thousand_quote_markers_imports_fast_and_flattens()
+    {
+        var notes = new List<string>();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var html = OnSmallStack(() => ImportMarkdown.ToHtml(new string('>', 19_980) + " deep text", notes));
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        html.Should().Contain("deep text");
+        System.Text.RegularExpressions.Regex.Matches(html, "<blockquote>").Count.Should().Be(ImportMarkdown.MaxDepth);
+        notes.Should().ContainSingle(n => n.Contains("plain text"));
+    }
+
+    [Fact]
+    public void A_five_thousand_level_list_imports_fast_and_flattens()
+    {
+        var md = string.Join("\n", Enumerable.Range(0, 5000).Select(k => new string(' ', k) + "- item" + k));
+        var notes = new List<string>();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var html = OnSmallStack(() => ImportMarkdown.ToHtml(md, notes));
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        html.Should().Contain("item0").And.Contain("item4999");
+        System.Text.RegularExpressions.Regex.Matches(html, "<ul>").Count.Should().BeLessThanOrEqualTo(ImportMarkdown.MaxDepth + 1);
+        notes.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Deeply_nested_html_and_quotes_through_the_planner_do_not_crash_the_preview()
+    {
+        var html = "<html><body>" + string.Concat(Enumerable.Repeat("<div>", 100_000)) + "bottom<script>evil()</script>" + "</body></html>";
+        var (plan, report) = OnSmallStack(() => Plan(("deep.html", html), ("quotes.md", new string('>', 20_000) + " q")));
+        plan.Pages.Should().HaveCount(2);
+        var deep = plan.Pages.Single(p => p.Path == "deep.html").Html;
+        deep.Should().Contain("bottom").And.NotContain("evil");
+        report.Notes.Should().Contain(n => n.StartsWith("deep.html:") && n.Contains("plain text"));
+        report.Cleaned.Should().ContainKey("deepNesting");
+        report.Notes.Should().Contain(n => n.StartsWith("quotes.md:") && n.Contains("plain text"));
+    }
+
+    [Fact]
+    public void Html_nested_past_the_element_cap_but_under_the_source_cap_keeps_its_text_and_formatting_above()
+    {
+        var depth = ImportHtml.MaxSourceDepth - 10;
+        var html = "<html><body><h2>Top</h2>" + string.Concat(Enumerable.Repeat("<blockquote>", depth)) + "inner<script>evil()</script>" + string.Concat(Enumerable.Repeat("</blockquote>", depth)) + "</body></html>";
+        var counts = new CleanCounts();
+        var cleaned = OnSmallStack(() => ImportHtml.Clean(html, "x.html", new NoResolver(), counts));
+        cleaned.Html.Should().Contain("<h2>Top</h2>").And.Contain("inner").And.NotContain("evil");
+        System.Text.RegularExpressions.Regex.Matches(cleaned.Html, "<blockquote>").Count.Should().BeLessThanOrEqualTo(ImportHtml.MaxDepth);
+        counts.Items.Should().ContainKey("deepNesting");
+        ImportHtml.SourceDepth("<p>a<p>b<li>c<br><img src=x><div><span>t</span></div>").Should().Be(2);
+    }
+
+    private sealed class NoResolver : IImportResolver
+    {
+        public int? PageFor(string fromPath, string href) => null;
+        public string? ImageFor(string fromPath, string src, out string? why) { why = "none"; return null; }
+    }
+
+    [Fact]
+    public void Placeholder_control_characters_in_markdown_are_not_a_server_error()
+    {
+        var html = ImportMarkdown.ToHtml("text \u000199999999999\u0002 and \u00010\u0002 and `code`");
+        html.Should().Contain("<code>code</code>").And.NotContain("\u0001");
+    }
+
     // ------------------------------------------------------------------ work items (CSV)
 
     private const string Csv =

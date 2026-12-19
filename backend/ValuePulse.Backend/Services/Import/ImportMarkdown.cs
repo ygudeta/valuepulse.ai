@@ -14,15 +14,42 @@ public static class ImportMarkdown
     /// <summary>Every pattern has a match timeout and a line is cut at MaxLine characters, so a crafted file cannot hang the preview.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(250);
     private const int MaxLine = 20_000;
+    /// <summary>Block quotes and lists nest at most this deep; anything deeper becomes plain paragraph text, so a crafted file cannot exhaust the stack.</summary>
+    public const int MaxDepth = 32;
 
-    public static string ToHtml(string markdown)
+    /// <summary>Converts Markdown to HTML. When <paramref name="notes"/> is given, a note is added for content that had to be flattened.</summary>
+    public static string ToHtml(string markdown, List<string>? notes = null)
     {
-        var lines = (markdown ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        // \u0001 and \u0002 mark protected code spans inside Inline, so they may not come from the file itself
+        var text = (markdown ?? "").Replace("\u0001", "").Replace("\u0002", "");
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         for (var k = 0; k < lines.Length; k++) if (lines[k].Length > MaxLine) lines[k] = lines[k][..MaxLine];
         var sb = new StringBuilder();
-        try { Blocks(lines, 0, lines.Length, sb); }
+        var state = new State();
+        try { Blocks(lines, 0, lines.Length, sb, 0, state); }
         catch (RegexMatchTimeoutException) { throw new ImportRefusedException("A Markdown file in the zip is too complex to convert. Simplify its long lines and try again."); }
+        if (state.Flattened && notes != null)
+            notes.Add($"Block quotes or lists nested more than {MaxDepth} levels deep were kept as plain text.");
         return sb.ToString();
+    }
+
+    private sealed class State { public bool Flattened; }
+
+    /// <summary>Lines past the nesting cap: one paragraph of their text, with quote and list markers removed.</summary>
+    private static void Flat(string[] lines, int from, int to, StringBuilder sb, State state)
+    {
+        state.Flattened = true;
+        var parts = new List<string>();
+        for (var k = from; k < to; k++)
+        {
+            var t = lines[k].TrimStart(' ', '\t', '>');
+            var m = Bullet.Match(t);
+            if (!m.Success) m = Numbered.Match(t);
+            if (m.Success) t = m.Groups[3].Value;
+            t = t.Trim();
+            if (t.Length > 0) parts.Add(t);
+        }
+        if (parts.Count > 0) sb.Append("<p>").Append(Inline(string.Join(" ", parts))).Append("</p>");
     }
 
     private static string Sub(string input, string pattern, MatchEvaluator ev) => Regex.Replace(input, pattern, ev, RegexOptions.None, Timeout);
@@ -38,8 +65,9 @@ public static class ImportMarkdown
     private static bool IsBlank(string l) => string.IsNullOrWhiteSpace(l);
     private static bool IsRawHtml(string l) => Regex.IsMatch(l, @"^\s{0,3}</?[a-zA-Z][\w:-]*(\s|/?>|$)", RegexOptions.None, Timeout);
 
-    private static void Blocks(string[] lines, int from, int to, StringBuilder sb)
+    private static void Blocks(string[] lines, int from, int to, StringBuilder sb, int depth, State state)
     {
+        if (depth >= MaxDepth) { Flat(lines, from, to, sb, state); return; }
         var i = from;
         while (i < to)
         {
@@ -70,7 +98,7 @@ public static class ImportMarkdown
                 var inner = new List<string>();
                 while (i < to && lines[i].TrimStart().StartsWith('>')) { inner.Add(Sub(lines[i], @"^\s*>\s?", "")); i++; }
                 var arr = inner.ToArray();
-                sb.Append("<blockquote>"); Blocks(arr, 0, arr.Length, sb); sb.Append("</blockquote>");
+                sb.Append("<blockquote>"); Blocks(arr, 0, arr.Length, sb, depth + 1, state); sb.Append("</blockquote>");
                 continue;
             }
             if (line.Contains('|') && i + 1 < to && TableSep.IsMatch(lines[i + 1]) && lines[i + 1].Contains('-'))
@@ -89,7 +117,7 @@ public static class ImportMarkdown
                 sb.Append("</tbody></table>");
                 continue;
             }
-            if (Bullet.IsMatch(line) || Numbered.IsMatch(line)) { i = List(lines, i, to, sb); continue; }
+            if (Bullet.IsMatch(line) || Numbered.IsMatch(line)) { i = List(lines, i, to, sb, depth, state); continue; }
             // paragraph: until a blank line or the start of another block
             var para = new List<string>();
             while (i < to && !IsBlank(lines[i]) && !(para.Count > 0 && (Heading.IsMatch(lines[i]) || Fence.IsMatch(lines[i]) || Bullet.IsMatch(lines[i]) || Numbered.IsMatch(lines[i]) || Rule.IsMatch(lines[i]))))
@@ -109,7 +137,7 @@ public static class ImportMarkdown
     private static int Indent(string l) => l.Length - l.TrimStart().Length;
 
     /// <summary>A list starting at line i (nesting by indentation); returns the next line.</summary>
-    private static int List(string[] lines, int i, int to, StringBuilder sb)
+    private static int List(string[] lines, int i, int to, StringBuilder sb, int depth, State state)
     {
         var first = Bullet.Match(lines[i]);
         var ordered = !first.Success;
@@ -129,7 +157,7 @@ public static class ImportMarkdown
             {
                 var inner = new StringBuilder();
                 var sub = lines[start..i];
-                Blocks(sub, 0, sub.Length, inner);
+                Blocks(sub, 0, sub.Length, inner, depth + 1, state);
                 sb.Append(inner);
             }
             sb.Append("</li>");

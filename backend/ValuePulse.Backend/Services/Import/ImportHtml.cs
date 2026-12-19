@@ -31,6 +31,20 @@ public interface IImportResolver
 public static class ImportHtml
 {
     public const int MaxPageHtml = 1_000_000;
+    /// <summary>Elements nest at most this deep inside the body; deeper content is kept as its plain text, so serialising and sanitising (both recursive) cannot exhaust the stack.</summary>
+    public const int MaxDepth = 64;
+    /// <summary>
+    /// A source whose tags nest deeper than this is not handed to the HTML parser at all: the parser's scope checks walk the
+    /// open-element stack for every tag, so a file of 100,000 nested tags takes minutes. Such a file is kept as plain text.
+    /// </summary>
+    public const int MaxSourceDepth = 256;
+    private static readonly HashSet<string> NoDepth = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // void elements, and elements the parser closes on its own when a sibling starts, so a well-formed page never looks deep
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr", "param",
+        "p", "li", "dt", "dd", "td", "th", "tr", "thead", "tbody", "tfoot", "option", "optgroup", "rb", "rt", "rp", "colgroup",
+    };
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(500);
     private static readonly string[] Allowed =
     {
         "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "ul", "ol", "li", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption",
@@ -52,10 +66,23 @@ public static class ImportHtml
     /// <summary>Cleans one document. <paramref name="path"/> is its place in the zip, used to find relative links and images.</summary>
     public static Cleaned Clean(string html, string path, IImportResolver resolver, CleanCounts counts)
     {
-        var doc = new HtmlParser().ParseDocument(html ?? "");
+        html ??= "";
+        var notes = new List<string>();
+        if (SourceDepth(html) > MaxSourceDepth)
+        {
+            counts.Add("deepNesting");
+            return new Cleaned("", PlainText(html), new List<UnresolvedRef>(),  0,
+                new List<string> { $"Its tags nest more than {MaxSourceDepth} levels deep, so it was imported as plain text without formatting, links or images." });
+        }
+        var doc = new HtmlParser().ParseDocument(html);
+        // before anything else walks the tree: flatten whatever nests too deep (head and body both)
+        if (doc.DocumentElement is { } root && FlattenDeep(root) is var flat and > 0)
+        {
+            counts.Add("deepNesting", flat);
+            notes.Add($"Content nested more than {MaxDepth} levels deep was kept as plain text.");
+        }
         var title = doc.QuerySelector("head > title")?.TextContent?.Trim() ?? "";
         var unresolved = new List<UnresolvedRef>();
-        var notes = new List<string>();
         var images = 0;
 
         // active content goes first, with its text: a script's source must not turn into page text
@@ -113,6 +140,79 @@ public static class ImportHtml
         if (title.Length == 0 && body.QuerySelector("h1") is { } h1) title = h1.TextContent.Trim();
         var cleanedHtml = Sanitize(body.InnerHtml, counts);
         return new Cleaned(title, cleanedHtml, unresolved, images, notes);
+    }
+
+    /// <summary>A cheap, linear estimate of how deep the tags of a source nest (never parses it).</summary>
+    public static int SourceDepth(string html)
+    {
+        int depth = 0, max = 0, i = 0, n = html.Length;
+        while (i < n)
+        {
+            var lt = html.IndexOf('<', i);
+            if (lt < 0 || lt + 1 >= n) break;
+            if (string.CompareOrdinal(html, lt, "<!--", 0, 4) == 0)
+            {
+                var end = html.IndexOf("-->", lt + 4, StringComparison.Ordinal);
+                if (end < 0) break;
+                i = end + 3; continue;
+            }
+            var closing = html[lt + 1] == '/';
+            var start = lt + (closing ? 2 : 1);
+            if (start >= n || !char.IsAsciiLetter(html[start])) { i = lt + 1; continue; }
+            var j = start;
+            while (j < n && (char.IsAsciiLetterOrDigit(html[j]) || html[j] is '-' or ':')) j++;
+            var name = html[start..j];
+            var gt = html.IndexOf('>', j);
+            if (gt < 0) break;
+            if (closing) { if (!NoDepth.Contains(name)) depth = Math.Max(0, depth - 1); }
+            else if (!NoDepth.Contains(name) && html[gt - 1] != '/') { depth++; if (depth > max) max = depth; }
+            i = gt + 1;
+        }
+        return max;
+    }
+
+    /// <summary>The text of a source without parsing it: active blocks and their content dropped, tags removed, the rest encoded.</summary>
+    private static string PlainText(string html)
+    {
+        try
+        {
+            var t = Regex.Replace(html, @"<(script|style|noscript|template|iframe|object|svg|math)\b.*?</\1\s*>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline, RegexTimeout);
+            t = Regex.Replace(t, @"<!--.*?-->", " ", RegexOptions.Singleline, RegexTimeout);
+            t = Regex.Replace(t, @"<[^>]*>", " ", RegexOptions.None, RegexTimeout);
+            t = Regex.Replace(System.Net.WebUtility.HtmlDecode(t), @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
+            if (t.Length > MaxPageHtml / 2) t = t[..(MaxPageHtml / 2)];
+            return t.Length == 0 ? "<p></p>" : "<p>" + System.Net.WebUtility.HtmlEncode(t) + "</p>";
+        }
+        catch (RegexMatchTimeoutException) { return "<p></p>"; }
+    }
+
+    /// <summary>Replaces every element deeper than MaxDepth with a text node of its text. Iterative: no recursion over the tree. Returns how many were replaced.</summary>
+    private static int FlattenDeep(IElement root)
+    {
+        var deep = new List<IElement>();
+        var stack = new Stack<(IElement El, int Depth)>();
+        stack.Push((root, 0));
+        while (stack.Count > 0)
+        {
+            var (el, depth) = stack.Pop();
+            if (depth > MaxDepth) { deep.Add(el); continue; } // its children go with it
+            foreach (var child in el.Children) stack.Push((child, depth + 1));
+        }
+        foreach (var el in deep)
+        {
+            var text = new System.Text.StringBuilder();
+            var nodes = new Stack<INode>();
+            nodes.Push(el);
+            while (nodes.Count > 0)
+            {
+                var n = nodes.Pop();
+                if (n is IText t) { text.Append(t.Data); continue; }
+                if (n is IElement e && e.LocalName is "script" or "style" or "noscript" or "template") continue; // active content's source never becomes text
+                for (var k = n.ChildNodes.Length - 1; k >= 0; k--) nodes.Push(n.ChildNodes[k]);
+            }
+            el.Replace(el.Owner!.CreateTextNode(text.ToString()));
+        }
+        return deep.Count;
     }
 
     /// <summary>The allow-list pass (also the backstop for anything the parse step missed). Counts what it removes.</summary>

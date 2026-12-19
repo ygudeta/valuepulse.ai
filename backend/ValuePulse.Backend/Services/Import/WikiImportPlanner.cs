@@ -33,6 +33,7 @@ public sealed class WikiImportReport
 public static class WikiImportPlanner
 {
     private static readonly string[] Docs = { ".html", ".htm", ".md", ".markdown" };
+    public const int MaxFolderDepth = 32;
     private static readonly Regex NotionId = new(@"\s+[0-9a-f]{32}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private sealed class Resolver(Dictionary<string, int> pages, Dictionary<string, byte[]> images, ZipLimits limits) : IImportResolver
@@ -88,9 +89,17 @@ public static class WikiImportPlanner
         var report = new WikiImportReport { Skipped = new(zip.Skipped), Limits = limits.Describe() };
         var twin = zip.Files.GroupBy(f => f.Path.ToLowerInvariant(), StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1);
         if (twin != null) throw new ImportRefusedException($"The zip holds two files with the same name (ignoring capital letters): {twin.First().Path}. Rename one and upload again.");
-        var docs = zip.Files.Where(f => Docs.Contains(System.IO.Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
-        var images = zip.Files.Except(docs).ToDictionary(f => f.Path.ToLowerInvariant(), f => f.Bytes, StringComparer.Ordinal);
-        if (docs.Count == 0) throw new ImportRefusedException("The zip holds no HTML or Markdown files to import.");
+        var allDocs = zip.Files.Where(f => Docs.Contains(System.IO.Path.GetExtension(f.Path), StringComparer.OrdinalIgnoreCase)).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var images = zip.Files.Except(allDocs).ToDictionary(f => f.Path.ToLowerInvariant(), f => f.Bytes, StringComparer.Ordinal);
+        if (allDocs.Count == 0) throw new ImportRefusedException("The zip holds no HTML or Markdown files to import.");
+        // folders become nested pages, so a page is never placed deeper than MaxFolderDepth folders
+        var docs = new List<ZipFileEntry>();
+        foreach (var d in allDocs)
+        {
+            if (d.Path.Count(c => c == '/') > MaxFolderDepth) report.Skipped.Add(new SkippedEntry(d.Path.Length > 120 ? d.Path[..120] + "…" : d.Path, $"The file is inside more than {MaxFolderDepth} nested folders."));
+            else docs.Add(d);
+        }
+        if (docs.Count == 0) throw new ImportRefusedException($"The zip's HTML and Markdown files are all inside more than {MaxFolderDepth} nested folders, so none can be imported.");
 
         // a folder's own page: a file beside it with the same name (Notion, Confluence), or an index / readme inside it
         var byPath = docs.ToDictionary(d => d.Path.ToLowerInvariant(), d => d, StringComparer.Ordinal);
@@ -128,6 +137,8 @@ public static class WikiImportPlanner
             if (folderPage.TryGetValue(dir, out var known)) return known;
             var parent = EnsureFolder(Dir(dir));
             var doc = folderDocOf.GetValueOrDefault(dir);
+            // one file can be the own page of two folders (x/index.md for x and for x/index); it is placed once
+            if (doc != null && filePage.ContainsKey(doc.ToLowerInvariant())) doc = null;
             int idx;
             var name = TitleFromName(dir.Contains('/') ? dir[(dir.LastIndexOf('/') + 1)..] : dir);
             if (doc != null) idx = Add(doc, name, parent, false, byPath[doc.ToLowerInvariant()]);
@@ -138,8 +149,13 @@ public static class WikiImportPlanner
 
         foreach (var d in docs)
         {
-            // a file that is a folder's own page is added when its folder is
-            if (consumed.Contains(d.Path)) continue;
+            // a file that is a folder's own page is placed as that folder, even when nothing else is inside it
+            if (consumed.Contains(d.Path))
+            {
+                foreach (var dir in folderDocOf.Where(x => x.Value.Equals(d.Path, StringComparison.OrdinalIgnoreCase)).Select(x => x.Key).OrderBy(x => x.Length))
+                    EnsureFolder(dir);
+                continue;
+            }
             var parent = EnsureFolder(Dir(d.Path));
             Add(d.Path, TitleFromName(Stem(d.Path)), parent, false, d);
         }
@@ -153,19 +169,22 @@ public static class WikiImportPlanner
             var f = source[p.Index];
             var text = Decode(f.Bytes);
             var ext = System.IO.Path.GetExtension(f.Path).ToLowerInvariant();
-            var html = ext is ".md" or ".markdown" ? ImportMarkdown.ToHtml(StripFrontMatter(text)) : text;
+            var mdNotes = new List<string>();
+            var html = ext is ".md" or ".markdown" ? ImportMarkdown.ToHtml(StripFrontMatter(text), mdNotes) : text;
             var cleaned = ImportHtml.Clean(html, f.Path, resolver, counts);
             if (cleaned.Title.Length > 0) p.Title = cleaned.Title.Length > 200 ? cleaned.Title[..200] : cleaned.Title;
             p.Html = cleaned.Html;
             if (p.Html.Length > ImportHtml.MaxPageHtml) { p.Html = "<p></p>"; report.Notes.Add($"{f.Path}: the page is too large to import, so it was created empty."); }
             report.Images += cleaned.ImagesStored;
             report.Unresolved.AddRange(cleaned.Unresolved);
-            report.Notes.AddRange(cleaned.Notes.Select(n => $"{f.Path}: {n}"));
+            report.Notes.AddRange(mdNotes.Concat(cleaned.Notes).Select(n => $"{f.Path}: {n}"));
         }
         // the first heading that became the title is not repeated in the body
         foreach (var p in plan.Pages.Where(x => !x.FolderPage))
             p.Html = Regex.Replace(p.Html, @"^\s*<h1[^>]*>.*?</h1>", "", RegexOptions.Singleline);
         report.Pages = plan.Pages.Count;
+        if (plan.Pages.Count == 0) report.Notes.Add("No pages could be made from this zip, so importing it would create nothing.");
+        else if (plan.Pages.Count(p => !p.FolderPage) < docs.Count) report.Notes.Add($"{docs.Count - plan.Pages.Count(p => !p.FolderPage)} file(s) could not be placed as pages.");
         report.Cleaned = counts.Items;
         return (plan, report);
     }

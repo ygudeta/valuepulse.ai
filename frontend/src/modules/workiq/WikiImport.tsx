@@ -42,6 +42,7 @@ const CLEANED: Record<string, string> = {
     remoteImages: "remote images turned into links",
     remoteLoads: "remote loads removed",
     otherTags: "other unsupported tags removed",
+    deepNesting: "deeply nested parts kept as plain text",
 };
 
 const root = () => $V.api.endpoints.root as string;

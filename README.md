@@ -8,6 +8,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [MCP tools that create dashboards and documents, with approval](feat-eng-ai-agents-mcp-build-tools/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/61)
 - [Scheduled questions that send their answer](feat-eng-ai-agents-scheduled-ai-tasks/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/60)
 - [Every number in an answer or dashboard shows where it came from](feat-eng-ai-agents-traceable-numbers/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/23)
+- [Verified answers: data owners approve an answer once and everyone gets it](feat-eng-ai-agents-verified-answers-data-owners-approve-an-answer-o/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/82)
 - [Dashboards of the work agents and people completed](feat-eng-bi-viz-agent-work-dashboards/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/51)
 - [Answer quality insights: what people ask and where answers fall short](feat-eng-bi-viz-answer-quality-insights/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/53)
 - [Dashboards: click any mark to filter the whole board](feat-eng-bi-viz-dashboards-click-any-mark-to-filter-the-whole-bo/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/72)

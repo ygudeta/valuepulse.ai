@@ -4,12 +4,12 @@
  "appScreens": [
   "/products",
   "/explorer",
-  "/products/497",
-  "/products/496",
+  "/products/515",
+  "/products/514",
   "/"
  ],
  "a11y": [],
- "seconds": 48.2,
+ "seconds": 44,
  "steps": [
   "Two factory-test tables are queried, the busier one is certified",
   "Explorer search: certified and much-used first, usage as counts",

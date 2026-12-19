@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { DataStaleBadge, freshnessOf } from "@elements/DataFreshness";
+import { literalMarkup } from "@core/html";
 import { BIOntologyModel, BIOntologyGraph } from "@modules/bi/BIOntologyGraph";
 import { newBuildTrace, type BuildTrace, type TraceStageName } from "@modules/bi/BIBuildTrace";
 
@@ -357,7 +358,8 @@ export const emphasize = (html: string) => {
 
 export const highlightFigures = (text: string) =>
     /<[a-z]/i.test(text)
-        ? text
+        ? // HTML: its formatting tags stay, markup it quotes as text ("<img src=x …>", "<img") shows as text
+          literalMarkup(text)
         : text
               .replace(/&/g, "&amp;")
               .replace(/</g, "&lt;")

@@ -1,5 +1,5 @@
 import m from "mithril";
-import * as Marked from "marked";
+import { safeHtml, modelMarkdown } from "@core/html";
 import * as echarts from "echarts";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
@@ -874,7 +874,7 @@ export const OntologyGraph: m.ClosureComponent<OntologyGraph> = ({
                                                             ]
                                                         ) : (
                                                             <div class="vp:sh-prose vp:text-sm vp:[&_*:last-child]:mb-0">
-                                                                {m.trust(Marked.parse(result, { async: false }))}
+                                                                {m.trust(safeHtml(modelMarkdown(result)))}
                                                             </div>
                                                         )}
                                                     </li>

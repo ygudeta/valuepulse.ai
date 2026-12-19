@@ -6,7 +6,13 @@ import type { Answer, Item } from "./model";
  * The answer to a question about work, as cards. Read when shown, as whoever is looking, so it only ever holds what
  * that person may see. `onanswer(false)` tells the caller the question wasn't about work.
  */
-export const WorkAnswer: m.ClosureComponent<{ question: string; onopen?: (i: Item) => void; onanswer?: (found: boolean) => void }> = () => {
+export const WorkAnswer: m.ClosureComponent<{
+    question: string;
+    onopen?: (i: Item) => void;
+    onanswer?: (found: boolean) => void;
+    /** in a chat: asks a follow-up question (the chips and the "which one" choices) */
+    action?: VPTypeAIChats.ResponseAction;
+}> = () => {
     let answer: Answer | null = null,
         asked = "",
         state: "loading" | "ready" | "none" | "error" = "loading";
@@ -41,6 +47,16 @@ export const WorkAnswer: m.ClosureComponent<{ question: string; onopen?: (i: Ite
                     ) : (
                         [
                             <p data-answer-summary>{answer!.summary}</p>,
+                            answer!.notes?.map((n) => <p data-answer-note>{n}</p>),
+                            answer!.choices && answer!.choices.length > 0 && (
+                                <div data-answer-choices role="group" aria-label="Which one do you mean?">
+                                    {answer!.choices.map((c) => (
+                                        <button type="button" class="vp:btn vp:btn-sm" data-answer-choice onclick={() => attrs.action?.({ type: "follow", prompt: c.question })}>
+                                            {c.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            ),
                             answer!.groups.map((g) => (
                                 <div data-answer-group={g.title}>
                                     <h4>
@@ -58,11 +74,26 @@ export const WorkAnswer: m.ClosureComponent<{ question: string; onopen?: (i: Ite
                                         )}
                                         {g.who && g.title !== g.who.name && <span data-group-status>{g.title}</span>}
                                         <small>{g.items.length}</small>
+                                        {g.note && <small data-group-note>{g.note}</small>}
                                     </h4>
                                     <ul>{g.items.map((i) => answerCard(i, attrs.onopen))}</ul>
                                 </div>
                             )),
                             answer!.more > 0 && <p data-muted>{answer!.more} more on the board.</p>,
+                            answer!.filter && (
+                                <p data-answer-filter>
+                                    <b>Filter used:</b> {answer!.filter}
+                                </p>
+                            ),
+                            answer!.chips && answer!.chips.length > 0 && attrs.action && (
+                                <div data-answer-chips role="group" aria-label="Follow-up questions">
+                                    {answer!.chips.map((c) => (
+                                        <button type="button" class="vp:btn vp:btn-sm" data-answer-chip onclick={() => attrs.action?.({ type: "follow", prompt: c })}>
+                                            {c}
+                                        </button>
+                                    ))}
+                                </div>
+                            ),
                             answer!.boardLink && (
                                 <button type="button" class="vp:btn vp:btn-sm" data-show-on-board onclick={() => m.route.set(answer!.boardLink!)}>
                                     Show on board

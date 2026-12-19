@@ -171,7 +171,108 @@ public sealed class ChatAnswerContextService
                           + (model?.ProductName is { Length: > 0 } pn ? $" · {pn} ontology" : ""),
             },
         });
+        if (context.CertifiedOnly) answer.Certified = await CertifiedInfoAsync(context, product.Id, answer, definitions, k, sql);
         return answer;
+    }
+
+    /// <summary>
+    /// "Certified sources only": which certified products, glossary terms and metrics the answer used. When it used a metric
+    /// that isn't certified (semantic layer only, or composed by AI) or an asset that isn't, the info says Refused with why,
+    /// and the caller replaces the answer with the plain refusal. Anything that can't be read counts as uncertified.
+    /// </summary>
+    private async Task<CertifiedSourcesInfo> CertifiedInfoAsync(OrchestrationContext context, long productId, AnswerContext answer,
+        TraceDefinitions? definitions, DashboardBusinessKnowledge? k, string? sql)
+    {
+        var info = new CertifiedSourcesInfo();
+        // the tables the executed SQL reads, from the SQL itself: the answer's asset list only names what it recognised,
+        // so a table it missed (another product's, or one it couldn't match) must not slip through
+        var read = AnswerProvenanceBuilder.TablesRead(sql);
+        var readSet = (read ?? new List<string>()).Select(Last).Where(n => n.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = answer.Assets.Select(a => a.Id).Append(productId).Distinct().ToList();
+        var all = await _db.Products.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name, p.Status, p.CertificationJson, p.GlossaryGovernanceJson }).ToListAsync();
+        string Clean(string? n) => Regex.Replace(n ?? "", @"\s+Product$", "");
+        bool IsCertified(long id) => all.Any(r => r.Id == id
+            && CertifiedSourcesPolicy.IsCertifiedProduct(r.Status, CertifiedSourcesPolicy.CertificationStatusOf(r.CertificationJson)));
+
+        // what the answer drew on: the chat's product, the assets marked used, and every asset whose table the SQL reads
+        var relevant = answer.Assets.Where(a => a.Used || (!string.IsNullOrWhiteSpace(a.Table) && readSet.Contains(Last(a.Table!))))
+            .Select(a => a.Id).Append(productId).ToHashSet();
+        var rows = all.Where(r => relevant.Contains(r.Id)).ToList();
+        var uncertified = rows.Where(r => !IsCertified(r.Id)).ToList();
+        info.Products = rows.Except(uncertified).Select(r => Clean(r.Name)).ToList();
+        // every table the SQL reads must be a table of a certified asset of this product
+        var certifiedTables = answer.Assets.Where(a => IsCertified(a.Id) && !string.IsNullOrWhiteSpace(a.Table))
+            .Select(a => Last(a.Table!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var outside = readSet.Where(t => !certifiedTables.Contains(t)).ToList();
+        // the tables a certified formula may come from: a certified asset of this product whose table the SQL reads.
+        // A KPI or glossary metric certified for another product's table, or with no table at all, never counts
+        var scopedKeys = answer.Assets.Where(a => IsCertified(a.Id) && a.TableKey != null && !string.IsNullOrWhiteSpace(a.Table)
+                && readSet.Contains(Last(a.Table!)))
+            .Select(a => Key(a.TableKey)).Where(t => t.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool InScope(string? tableId) => !string.IsNullOrWhiteSpace(tableId) && scopedKeys.Contains(Key(tableId));
+        var scopedKpis = (k?.SavedKpis ?? new()).Where(x => x.Certified && InScope(x.TableId)).ToList();
+        // the glossary's sign-off belongs to the chat's own certified product (not to any asset that happens to have one):
+        // an unsigned or stale glossary never certifies a term, whatever else is attached
+        var glossaryCertified = rows.Any(r => r.Id == productId && !uncertified.Contains(r)
+            && CertifiedSourcesPolicy.IsCertifiedGlossaryJson(r.GlossaryGovernanceJson));
+
+        var certifiedKpis = scopedKpis.Select(x => Normalize(x.Expression)).Where(x => x.Length > 0).ToHashSet();
+        var semanticSource = (context.SemanticViews ?? new()).SelectMany(v => v.Measures ?? new())
+            .Where(m => !string.IsNullOrWhiteSpace(m.Expression))
+            .GroupBy(m => Normalize(m.Expression)).ToDictionary(g => g.Key, g => g.First().BusinessSource);
+        var bad = new List<string>();
+        foreach (var m in definitions?.Metrics ?? new())
+        {
+            var f = Normalize(m.Formula);
+            semanticSource.TryGetValue(f, out var businessSource);
+            var viaKpi = certifiedKpis.Contains(f);
+            var viaGlossary = m.Kind == "business" && glossaryCertified && (m.Source ?? "").Contains("glossary", StringComparison.OrdinalIgnoreCase);
+            if (CertifiedSourcesPolicy.IsCertifiedMetric(m.Kind, viaKpi || viaGlossary, businessSource))
+            {
+                (viaGlossary && !viaKpi ? info.GlossaryTerms : info.Metrics).Add(m.Name);
+                continue;
+            }
+            bad.Add($"{m.Name} ({(m.Kind == "semantic" ? "semantic layer, not certified" : m.Kind == "composed" ? "composed by AI" : "not certified")})");
+        }
+        if (uncertified.Count > 0 || !all.Any(r => r.Id == productId))
+        {
+            info.Refused = true;
+            info.NotUsed = uncertified.Select(r => Clean(r.Name)).ToList();
+            info.Reason = "Part of the data it needs isn't certified.";
+        }
+        else if (read == null || readSet.Count == 0)
+        {
+            info.Refused = true;
+            info.Reason = "Which data it read couldn't be told, so it is treated as not certified.";
+        }
+        else if (outside.Count > 0)
+        {
+            info.Refused = true;
+            info.Reason = "Part of the data it needs isn't in a certified data product.";
+        }
+        else if (bad.Count > 0)
+        {
+            info.Refused = true;
+            info.Reason = $"It would need {string.Join(", ", bad.Take(3))}, and only certified metrics are used.";
+        }
+        else
+        {
+            // the definitions above only name what they recognise: everything the query computes must be certified too
+            // only formulas certified for the tables it reads: one certified for another product's data is not certified here
+            var formulas = scopedKpis.Select(x => x.Expression)
+                .Concat((context.SemanticViews ?? new()).Where(v => InScope(v.TableId)).SelectMany(v => v.Measures ?? new())
+                    .Where(m => CertifiedSourcesPolicy.IsCertifiedMetric("semantic", false, m.BusinessSource)).Select(m => m.Expression))
+                .Concat((k?.Metrics ?? new()).Where(b => glossaryCertified && (b.Source ?? "").Contains("glossary", StringComparison.OrdinalIgnoreCase)
+                    && InScope(b.TableKey)).Select(b => b.Formula));
+            if (!CertifiedSqlCheck.ComputesOnlyCertified(sql, formulas))
+            {
+                info.Refused = true;
+                info.Reason = "It would need a calculation that isn't a certified metric.";
+            }
+        }
+        if (info.Refused) { info.Products.Clear(); info.GlossaryTerms.Clear(); info.Metrics.Clear(); }
+        return info;
     }
 
     /// <summary>A table as the metadata graph holds it: how many columns it has, and which of them are protected.</summary>

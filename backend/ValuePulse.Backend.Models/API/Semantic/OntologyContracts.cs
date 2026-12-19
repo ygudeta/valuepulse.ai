@@ -121,6 +121,10 @@ namespace ValuePulse.Backend.Models.API.Semantic
 
         [JsonPropertyName("review")]
         public OntologyEntityReviewDto? Review { get; set; }
+
+        /// <summary>Names of the entity's computed properties (usable as conditions in automations). The definitions are read through the computed-property endpoints.</summary>
+        [JsonPropertyName("computed")]
+        public List<string>? Computed { get; set; }
     }
 
     public class OntologyEntityReviewDto

@@ -16,6 +16,7 @@ import { AgentsSection } from "@modules/access/AgentsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
 import { AccessDefaultSetting } from "@modules/access/AccessDefaultSetting";
+import { CertifiedSourcesSetting } from "@modules/access/CertifiedSourcesSetting";
 import { entra, liveSearch, EntraChip, directoryIcon } from "@modules/access/EntraDirectory";
 import type { EntraPerson, EntraGroupHit, DirectorySource } from "@modules/access/EntraDirectory";
 import { UserUpsert } from "@modules/users/UserUpsert";
@@ -2666,6 +2667,7 @@ export const AccessManagementPage: m.Component = {
                                       ? [
                                             // the company's default General access for new products (governance setting)
                                             m(AccessDefaultSetting, { key: "access-default" }),
+                                            m(CertifiedSourcesSetting, { key: "certified-sources" }),
                                             m(DataAccessSection, { key: "data" }),
                                         ]
                                       : section == "users"

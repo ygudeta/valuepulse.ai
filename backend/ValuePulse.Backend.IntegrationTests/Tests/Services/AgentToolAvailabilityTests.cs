@@ -120,7 +120,7 @@ public class AgentToolAvailabilityTests
     private static string HandlerOf(string tool) =>
         AgentToolCatalogue.IsNew(tool) ? Source("Services", "Mcp", "AgentToolService.cs")
         : tool.EndsWith("_drawing") ? Source("Controllers", "OntologyMcpController.Drawings.cs")
-        : WorkMcpTools.Names.Contains(tool) ? Source("Services", "WorkTracker", "WorkTrackerService.cs")
+        : WorkMcpTools.Names.Contains(tool) || WorkMcpTools.ReleaseNames.Contains(tool) ? Source("Services", "WorkTracker", "WorkTrackerService.cs")
         : tool is "create_document" or "create_deck" or "create_wiki_page" or "update_document" ? Source("Services", "WorkIq", "AgentContentService.cs")
         : Source("Controllers", "OntologyMcpController.cs");
 

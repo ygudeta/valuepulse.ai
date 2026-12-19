@@ -335,8 +335,20 @@ public sealed class CollabService
         var earlier = await _db.CollabMeetings.Where(x => x.CompanyId == companyId && x.Id != m.Id && x.StartsAt < m.StartsAt
                 && ((m.SeriesId != null && x.SeriesId == m.SeriesId) || x.Title.ToLower() == title)).Select(x => x.Id).ToListAsync(ct);
         var notes = await _db.CollabRecordings.Where(r => r.MeetingId != null && (earlier.Contains(r.MeetingId.Value) || r.MeetingId == m.Id) && r.Summary != null)
-            .OrderByDescending(r => r.StartedAt).Take(3).Select(r => new { r.StartedAt, r.Summary, r.NotesJson }).ToListAsync(ct);
+            .OrderByDescending(r => r.StartedAt).Take(3).Select(r => new { r.Id, r.StartedAt, r.Summary, r.NotesJson }).ToListAsync(ct);
+        // skipped (trimmed) ranges never reach the brief: a trimmed recording contributes only the summary written from
+        // its trimmed transcript, and nothing at all while that is not (yet) available
+        var noteIds = notes.Select(n => n.Id).ToList();
+        var noteCuts = await CollabTrims.ForAsync(_db, noteIds, ct);
+        var trimSummaries = await _db.CollabRecordingTrimSummaries.AsNoTracking().Where(x => noteIds.Contains(x.RecordingId)).ToDictionaryAsync(x => x.RecordingId, ct);
+        var usable = new List<(DateTime StartedAt, string? Summary, string? NotesJson)>();
         foreach (var n in notes)
+        {
+            if (!noteCuts.TryGetValue(n.Id, out var cut) || cut.Count == 0) usable.Add((n.StartedAt, n.Summary, n.NotesJson));
+            else if (trimSummaries.TryGetValue(n.Id, out var t) && t.TrimKey == CollabTrims.Key(cut) && !string.IsNullOrWhiteSpace(t.Summary))
+                usable.Add((n.StartedAt, t.Summary, t.NotesJson));
+        }
+        foreach (var n in usable)
             sources.Add($"Notes from {n.StartedAt:MMM d}: {CollabAi.Clip(n.Summary, 700)}{(n.NotesJson != null ? " Action items: " + CollabAi.Clip(System.Text.RegularExpressions.Regex.Match(n.NotesJson, "\"actionItems\":\\[.*?\\]").Value, 700) : "")}");
         // the meeting's chat
         var channel = await _db.CollabChannels.Where(c => c.MeetingId == m.Id || (m.SeriesId != null && c.MeetingId == m.SeriesId)).Select(c => c.Id).FirstOrDefaultAsync(ct);
@@ -362,7 +374,7 @@ public sealed class CollabService
         sb.AppendLine($"\nMeeting: {m.Title}\nWhen: {When(m)}\nOrganizer: {organizer}\nGuests: {string.Join(", ", m.Attendees.Select(a => a.Name ?? a.Email))}\nAgenda: {m.Agenda ?? "(none)"}");
         if (sources.Count > 0) sb.AppendLine("\nMaterial:\n" + string.Join("\n", sources));
         var json = await CollabAi.JsonAsync(_services, companyId, userId, sb.ToString(), 2200, ct);
-        return new { brief = json, sources = new { notes = notes.Count, chat = sources.Count(x => x.StartsWith("Meeting chat")), emails = sources.Count(x => x.StartsWith("Email")) } };
+        return new { brief = json, sources = new { notes = usable.Count, chat = sources.Count(x => x.StartsWith("Meeting chat")), emails = sources.Count(x => x.StartsWith("Email")) } };
     }
 
     /// <summary>"Let PulseIQ take notes": who gets them, in which language, and whether it starts by itself — for

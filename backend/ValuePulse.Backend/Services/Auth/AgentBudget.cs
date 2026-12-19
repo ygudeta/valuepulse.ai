@@ -14,6 +14,9 @@ public sealed class AiBudgetExceededException : Exception
 
     private AiBudgetExceededException(string message) : base(message) { }
 
+    public static AiBudgetExceededException Monthly(decimal budget) => new(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"Budget reached: this agent's AI budget is ${budget:0.00} a month. It resets next month, or its owner can ask for more on the agent's page."));
+
     public static AiBudgetExceededException Company(decimal limit) => new(string.Create(System.Globalization.CultureInfo.InvariantCulture,
         $"Monthly agent spend limit reached: this company's agents may use ${limit:0.00} of AI a month. It resets next month, or your provider can raise it."));
 }
@@ -35,7 +38,8 @@ public sealed class AgentSpend
         _catalog = catalog;
     }
 
-    public sealed record Used(decimal Today, decimal Month);
+    /// <param name="UnknownToday">requests with neither a recorded cost nor a catalog price: they add 0 here, but are counted</param>
+    public sealed record Used(decimal Today, decimal Month, int UnknownToday = 0, int UnknownMonth = 0);
 
     /// <summary>"none" (no budget), "ok", "warning" from 80 %, "reached" at 100 % (a $0 budget is always reached).</summary>
     public static string State(decimal? budget, decimal today) =>
@@ -52,8 +56,9 @@ public sealed class AgentSpend
             .ToListAsync();
         return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g =>
         {
-            var costs = g.Select(r => (r.CreatedAt, Cost: Price(r.ProviderId, r.ModelId, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.EstimatedTotalCost))).ToList();
-            return new Used(costs.Where(c => c.CreatedAt >= today).Sum(c => c.Cost), costs.Sum(c => c.Cost));
+            var costs = g.Select(r => (r.CreatedAt, Cost: PriceOrNull(r.ProviderId, r.ModelId, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.EstimatedTotalCost))).ToList();
+            return new Used(costs.Where(c => c.CreatedAt >= today).Sum(c => c.Cost ?? 0), costs.Sum(c => c.Cost ?? 0),
+                costs.Count(c => c.CreatedAt >= today && c.Cost == null), costs.Count(c => c.Cost == null));
         });
     }
 
@@ -85,11 +90,16 @@ public sealed class AgentSpend
     }
 
     /// <summary>The recorded cost, else the catalog's per-1M prices (as the AI Models page estimates it).</summary>
-    private decimal Price(string providerId, string modelId, int input, int output, int cacheRead, decimal recorded)
+    private decimal Price(string providerId, string modelId, int input, int output, int cacheRead, decimal recorded) =>
+        PriceOrNull(providerId, modelId, input, output, cacheRead, recorded) ?? 0;
+
+    /// <summary>As <see cref="Price"/>, but null when the cost cannot be worked out (no recorded cost, no catalog price, and tokens were used).
+    /// A request that used no tokens costs a known 0.</summary>
+    public decimal? PriceOrNull(string providerId, string modelId, int input, int output, int cacheRead, decimal recorded)
     {
         if (recorded > 0) return recorded;
         var c = (_catalog?.TryGetModel(providerId, modelId) ?? _catalog?.TryGetModel(modelId))?.Costs;
-        if (c == null) return 0;
+        if (c == null) return input + output + cacheRead == 0 ? 0 : null;
         var fresh = Math.Max(0, input - cacheRead);
         return ((decimal)fresh * (decimal)c.Input + (decimal)cacheRead * (decimal)(c.Cache ?? c.Input) + (decimal)output * (decimal)c.Output) / 1_000_000m;
     }
@@ -104,6 +114,16 @@ public sealed class AgentSpend
         if (_hiring != null && (await _hiring.LimitsAsync(user.CompanyId)).MonthlySpendUsd is decimal limit
             && await CompanyMonthAsync(user.CompanyId) >= limit)
             throw AiBudgetExceededException.Company(limit);
+        // the agent's own budget (daily and monthly) wins; until it has one, the profile's daily value is the limit
+        var own = await _db.AgentBudgets.AsNoTracking().FirstOrDefaultAsync(b => b.CompanyId == user.CompanyId && b.AgentUserId == id);
+        if (own != null)
+        {
+            if (own.DailyUsd == null && own.MonthlyUsd == null) return;
+            var spent = (await ForAsync(user.CompanyId, new[] { id })).GetValueOrDefault(id) ?? new Used(0, 0);
+            if (own.DailyUsd is decimal d && State(d, spent.Today) == "reached") throw new AiBudgetExceededException(d);
+            if (own.MonthlyUsd is decimal mo && State(mo, spent.Month) == "reached") throw AiBudgetExceededException.Monthly(mo);
+            return;
+        }
         if ((await _profiles.ForCompanyAsync(user.CompanyId)).GetValueOrDefault(id)?.DailyBudgetUsd is not decimal budget) return;
         var used = (await ForAsync(user.CompanyId, new[] { id })).GetValueOrDefault(id)?.Today ?? 0;
         if (State(budget, used) == "reached") throw new AiBudgetExceededException(budget);
@@ -126,7 +146,19 @@ public sealed class AgentAiGate
     public async Task CheckAsync(long? userId)
     {
         using var scope = _scopes.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<AgentSpend>().EnsureWithinBudgetAsync(_caller.UserId ?? userId);
+        var who = _caller.UserId ?? userId;
+        await scope.ServiceProvider.GetRequiredService<AgentSpend>().EnsureWithinBudgetAsync(who);
+        // from 80 % the agent's owner is told once (a warning must never make the AI request itself fail)
+        if (who is long id && scope.ServiceProvider.GetService<AgentBudgetService>() is { } budgets)
+        {
+            try
+            {
+                var company = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.AsNoTracking()
+                    .Where(u => u.Id == id && u.Kind == "service").Select(u => (long?)u.CompanyId).FirstOrDefaultAsync();
+                if (company is long co) await budgets.WarnIfDueAsync(co, id);
+            }
+            catch (Exception) { /* the warning is best effort */ }
+        }
     }
 }
 

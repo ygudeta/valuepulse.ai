@@ -20,7 +20,7 @@ public sealed record CollabSegment(double Start, double End, string Text);
 /// transcribed (OpenAI speech-to-text, with timestamps); Claude writes the notes, saved as a WorkIQ document next to the
 /// video; and, when the recording belongs to a CollabIQ meeting, the meeting's chat thread gets the links.
 /// </summary>
-public sealed class CollabRecordingService
+public sealed partial class CollabRecordingService
 {
     public const long MaxVideoBytes = 2L * 1024 * 1024 * 1024;
     private const long MaxTranscribeBytes = 25L * 1024 * 1024;
@@ -411,18 +411,29 @@ public sealed class CollabRecordingService
         var names = await _db.Users.Where(u => rows.Select(x => x.UserId).Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name ?? u.Email, ct);
         var counts = await _db.CollabRecordingComments.Where(c => rows.Select(x => x.Id).Contains(c.RecordingId)).GroupBy(c => c.RecordingId)
             .Select(g => new { g.Key, n = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.n, ct);
-        return rows.Where(x => x.UserId == userId || x.Visibility == "company" || (x.MeetingId != null && mine.Contains(x.MeetingId.Value)))
-            .Select(x => (object)new { recording = Dto(x), owner = names.GetValueOrDefault(x.UserId), comments = counts.GetValueOrDefault(x.Id), mine = x.UserId == userId }).ToList();
+        var seen = rows.Where(x => x.UserId == userId || x.Visibility == "company" || (x.MeetingId != null && mine.Contains(x.MeetingId.Value))).ToList();
+        var cuts = await CollabTrims.ForAsync(_db, seen.Select(x => x.Id), ct);
+        var cutIds = cuts.Keys.ToList();
+        var cached = await _db.CollabRecordingTrimSummaries.AsNoTracking().Where(x => cutIds.Contains(x.RecordingId)).ToDictionaryAsync(x => x.RecordingId, ct);
+        return seen
+            .Select(x => (object)new { recording = cuts.TryGetValue(x.Id, out var cut) ? Dto(x, true, cached.GetValueOrDefault(x.Id) is { } c && c.TrimKey == CollabTrims.Key(cut) ? c.Summary : null) : Dto(x), owner = names.GetValueOrDefault(x.UserId), comments = counts.GetValueOrDefault(x.Id), mine = x.UserId == userId }).ToList();
     }
 
     public async Task<object> GetAsync(long companyId, long userId, Guid id, CancellationToken ct)
     {
         var r = await VisibleAsync(companyId, userId, id, ct);
-        var transcript = r.Transcript == null ? new List<CollabSegment>() : JsonSerializer.Deserialize<List<CollabSegment>>(r.Transcript, Json) ?? new();
-        JsonElement? notes = r.NotesJson == null ? null : JsonSerializer.Deserialize<JsonElement>(r.NotesJson);
+        var cuts = await CutsAsync(r.Id, ct);
+        var transcript = CollabTrims.Apply(Segments(r), cuts);
+        var shown = await NotesForAsync(r, cuts, ct);
+        JsonElement? notes = shown.NotesJson == null ? null : JsonSerializer.Deserialize<JsonElement>(shown.NotesJson);
         var owner = await _db.Users.Where(u => u.Id == r.UserId).Select(u => u.Name ?? u.Email).FirstOrDefaultAsync(ct);
         var meeting = r.MeetingId == null ? null : await _db.CollabMeetings.Where(m => m.Id == r.MeetingId).Select(m => new { m.Id, m.Title }).FirstOrDefaultAsync(ct);
-        return new { recording = Dto(r), transcript, notes, owner, mine = r.UserId == userId, meeting, comments = await CommentsAsync(r.Id, ct), viewers = await ViewersAsync(r, userId, ct) };
+        var comments = await CommentsAsync(r.Id, ct, cuts);
+        return new
+        {
+            recording = shown.Trimmed ? Dto(r, true, shown.Summary) : Dto(r), transcript, notes, owner, mine = r.UserId == userId, meeting, comments, viewers = await ViewersAsync(r, userId, ct),
+            trims = await TrimStateAsync(r, userId, ct), summaryPending = shown.Pending,
+        };
     }
 
     public async Task<CollabRecordingDb> VisibleAsync(long companyId, long userId, Guid id, CancellationToken ct)
@@ -468,6 +479,9 @@ public sealed class CollabRecordingService
         var ids = new[] { r.VideoFileId, r.AudioFileId, r.NotesFileId, r.ThumbFileId, r.CameraFileId }.Where(x => x != null).Select(x => x!.Value).ToList();
         _db.CollabRecordingComments.RemoveRange(_db.CollabRecordingComments.Where(c => c.RecordingId == r.Id));
         _db.CollabRecordingViews.RemoveRange(_db.CollabRecordingViews.Where(v => v.RecordingId == r.Id));
+        _db.CollabRecordingTrims.RemoveRange(_db.CollabRecordingTrims.Where(v => v.RecordingId == r.Id));
+        _db.CollabRecordingClips.RemoveRange(_db.CollabRecordingClips.Where(v => v.RecordingId == r.Id));
+        _db.CollabRecordingTrimSummaries.RemoveRange(_db.CollabRecordingTrimSummaries.Where(v => v.RecordingId == r.Id));
         foreach (var f in await _db.WorkIqFiles.Where(f => ids.Contains(f.Id)).ToListAsync(ct)) f.TrashedAt = DateTime.UtcNow;
         _db.CollabRecordings.Remove(r);
         await _db.SaveChangesAsync(ct);
@@ -493,9 +507,11 @@ public sealed class CollabRecordingService
         return (content, type);
     }
 
-    private async Task<List<object>> CommentsAsync(Guid id, CancellationToken ct)
+    private async Task<List<object>> CommentsAsync(Guid id, CancellationToken ct, List<CollabRange>? cuts = null)
     {
         var rows = await _db.CollabRecordingComments.Where(c => c.RecordingId == id).OrderBy(c => c.AtSeconds).ThenBy(c => c.Id).ToListAsync(ct);
+        cuts ??= await CutsAsync(id, ct);
+        if (cuts.Count > 0) rows = rows.Where(c => !CollabTrims.IsCut(c.AtSeconds, cuts)).ToList();
         var names = await _db.Users.Where(u => rows.Select(x => x.UserId).Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name ?? u.Email, ct);
         return rows.Select(c => (object)new { id = c.Id, userId = c.UserId, author = names.GetValueOrDefault(c.UserId) ?? "Someone", at = c.AtSeconds, body = c.Body, emoji = c.Emoji, createdAt = Utc(c.CreatedAt) }).ToList();
     }
@@ -549,7 +565,8 @@ public sealed class CollabRecordingService
         if (!string.IsNullOrWhiteSpace(title)) r.Title = title.Trim().Length > 300 ? title.Trim()[..300] : title.Trim();
         if (visibility is "private" or "company") r.Visibility = visibility;
         await _db.SaveChangesAsync(ct);
-        return Dto(r);
+        var cuts = await CutsAsync(r.Id, ct);
+        return cuts.Count == 0 ? Dto(r) : Dto(r, true, (await NotesForAsync(r, cuts, ct)).Summary);
     }
 
     /// <summary>Ask the recording: an answer from the transcript, citing [m:ss] moments.</summary>
@@ -558,7 +575,7 @@ public sealed class CollabRecordingService
         var r = await VisibleAsync(companyId, userId, id, ct);
         question = (question ?? "").Trim();
         if (question.Length == 0) throw new CollabException(400, "Ask a question.");
-        var segments = r.Transcript == null ? new List<CollabSegment>() : JsonSerializer.Deserialize<List<CollabSegment>>(r.Transcript, Json) ?? new();
+        var segments = await TrimmedSegmentsAsync(r, ct);
         if (segments.Count == 0) throw new CollabException(409, "This recording has no transcript yet.");
         var sb = new StringBuilder();
         sb.AppendLine("Answer the question using only this recording's transcript. Be brief (1-4 sentences or a short list).");
@@ -576,10 +593,11 @@ public sealed class CollabRecordingService
 
     private static DateTime Utc(DateTime d) => d.Kind == DateTimeKind.Utc ? d : DateTime.SpecifyKind(d, DateTimeKind.Utc);
 
-    private static object Dto(CollabRecordingDb r) => new
+    /// <param name="trimmed">ranges are skipped: the original summary and the notes document (which holds the full transcript) are not shown</param>
+    private static object Dto(CollabRecordingDb r, bool trimmed = false, string? trimmedSummary = null) => new
     {
         id = r.Id, title = r.Title, source = r.Source, sourceUrl = r.SourceUrl, startedAt = Utc(r.StartedAt), durationSeconds = r.DurationSeconds,
-        meetingId = r.MeetingId, videoFileId = r.VideoFileId, notesFileId = r.NotesFileId, summary = r.Summary, status = r.Status, error = r.Error,
+        meetingId = r.MeetingId, videoFileId = r.VideoFileId, notesFileId = trimmed ? null : r.NotesFileId, summary = trimmed ? trimmedSummary : r.Summary, status = r.Status, error = r.Error,
         createdDate = Utc(r.CreatedDate), userId = r.UserId, hasThumb = r.ThumbFileId != null, hasCamera = r.CameraFileId != null, visibility = r.Visibility, viewCount = r.ViewCount,
     };
 }

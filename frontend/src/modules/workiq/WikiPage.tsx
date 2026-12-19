@@ -14,6 +14,8 @@ import { WorkIqMenu } from "@modules/workiq/WorkIqMenu";
 import { CodeMapBanner } from "@modules/workiq/AgentKnowledge";
 import { stripTags } from "@core/html";
 import { WikiComments, type WikiAnchor, type WikiThread } from "@modules/workiq/WikiComments";
+import { DataBlockNode, insertDataBlock, mountDataBlocks } from "@modules/workiq/WikiDataBlock";
+import { WikiImport } from "@modules/workiq/WikiImport";
 
 type WikiNote = {
     id: number;
@@ -211,7 +213,7 @@ export const WikiPage: m.ClosureComponent = () => {
         collapsed: new Set<number>(),
         filter: "",
         dragging: 0,
-        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments",
+        panel: "" as "" | "versions" | "members" | "templates" | "space" | "ai" | "comments" | "import",
         /** page discussion: threads, whether I follow the page, the selected passage, and my notifications */
         cm: {
             threads: [] as Array<WikiThread>,
@@ -251,7 +253,24 @@ export const WikiPage: m.ClosureComponent = () => {
         dataHits: [] as Array<{ type: string; name: string; route: string; description?: string }>,
         key: "",
         editingSpace: false,
+        /** the editor's starting text: the published page, or the draft that came back */
+        editContent: "",
+        /** autosave: idle (nothing typed yet) | dirty (typed, not yet sent) | saving | saved | error (retrying) */
+        save: "idle" as "idle" | "dirty" | "saving" | "saved" | "error",
+        /** the published version this edit started from (sent with the first autosave) */
+        baseVersion: 0,
+        restored: false,
+        /** other people who have this page open in the editor */
+        others: [] as Array<string>,
+        /** overlapping changes the second publisher must settle; null when there are none */
+        conflicts: null as null | Array<{ id: string; baseHtml: string; mineHtml: string; theirsHtml: string }>,
+        choices: {} as Record<string, "mine" | "theirs" | "both">,
+        publishing: false,
     };
+    let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+    let beatTimer: ReturnType<typeof setInterval> | undefined;
+    /** the editor's latest text, kept so a save still has it while the editor is out of the page (conflict screen) */
+    let latestHtml = "";
     let editor: Editor | null = null;
     const route = () => m.route.param() as Record<string, string>;
 
@@ -388,7 +407,8 @@ export const WikiPage: m.ClosureComponent = () => {
         const r = route();
         state.key = keyOf(r);
         state.loading = true;
-        state.editing = false;
+        if (unsaved()) await saveDraft(); // moving to another page: typed text is sent first
+        endEdit();
         state.panel = "";
         state.cm.sig = "";
         m.redraw();
@@ -448,8 +468,83 @@ export const WikiPage: m.ClosureComponent = () => {
         await reloadTree();
         m.route.set("/workiq/wiki/page/:id", { id: p.id, edit: 1 });
     };
-    const startEdit = () => {
+    // ---------- private draft: autosave, who is editing, publish with merge ----------
+    const unsaved = () => state.editing && (state.save == "dirty" || state.save == "saving" || state.save == "error");
+    /** Closing the tab with typed text that is not yet autosaved raises the browser's own warning. */
+    const warnLeave = (e: BeforeUnloadEvent) => {
+        if (!unsaved()) return;
+        e.preventDefault();
+        e.returnValue = "";
+    };
+    const draftBody = () => ({
+        title: state.draft.title,
+        html: editor?.getHTML() ?? latestHtml,
+        settings: JSON.stringify({
+            type: state.draft.type,
+            category: state.draft.category,
+            summary: state.draft.summary,
+            reviewBy: state.draft.reviewBy ? new Date(state.draft.reviewBy).toISOString() : null,
+            clearReview: !state.draft.reviewBy,
+        }),
+        baseVersion: state.baseVersion,
+    });
+    const saveDraft = async () => {
+        clearTimeout(autosaveTimer);
+        const pageId = state.page?.id;
+        if (!pageId || !state.editing) return;
+        state.save = "saving";
+        m.redraw();
+        try {
+            await q("PUT", "/wiki/pages/:id/draft", { id: pageId }, draftBody());
+            // typing during the request leaves it dirty again
+            if (state.save == "saving") state.save = "saved";
+        } catch {
+            state.save = "error";
+            autosaveTimer = setTimeout(saveDraft, 5000);
+        }
+        m.redraw();
+    };
+    /** Typing (or changing a setting): the draft is sent about three seconds after the last change. */
+    const touched = () => {
+        if (!state.editing) return;
+        state.save = "dirty";
+        clearTimeout(autosaveTimer);
+        autosaveTimer = setTimeout(saveDraft, 3000);
+    };
+    const beat = async () => {
+        const id = state.page?.id;
+        if (!id || !state.editing) return;
+        try {
+            const r = await q<Array<{ userId: number; name: string }>>("POST", "/wiki/pages/:id/editing", { id });
+            state.others = r.map((x) => x.name);
+            m.redraw();
+        } catch {
+            /* offline: the next beat tries again */
+        }
+    };
+    /** The edit is over (published, discarded, left): timers stop and this person stops being listed. */
+    const endEdit = (leave = true) => {
+        clearTimeout(autosaveTimer);
+        clearInterval(beatTimer);
+        beatTimer = undefined;
+        window.removeEventListener("beforeunload", warnLeave);
+        const id = state.page?.id;
+        if (state.editing && leave && id) q("DELETE", "/wiki/pages/:id/editing", { id }).catch(() => {});
+        state.editing = false;
+        state.save = "idle";
+        state.others = [];
+        state.conflicts = null;
+        state.choices = {};
+        state.restored = false;
+    };
+    const startEdit = async () => {
         const p = state.page!;
+        const mine = await q<{
+            baseVersion: number;
+            title: string;
+            html: string;
+            settings?: string | null;
+        } | null>("GET", "/wiki/pages/:id/draft", { id: p.id }).catch(() => null);
         state.draft = {
             title: p.title,
             type: p.type,
@@ -457,28 +552,74 @@ export const WikiPage: m.ClosureComponent = () => {
             summary: p.summary ?? "",
             reviewBy: p.reviewBy?.slice(0, 10) ?? "",
         };
+        state.editContent = p.contentHtml;
+        latestHtml = p.contentHtml;
+        state.baseVersion = p.version;
+        state.restored = false;
+        state.conflicts = null;
+        state.choices = {};
+        if (mine) {
+            // a draft came back (reload, closed tab): its text, title and settings, started from the version it was made on
+            state.draft.title = mine.title;
+            try {
+                const s = JSON.parse(mine.settings ?? "{}");
+                state.draft.type = s.type ?? state.draft.type;
+                state.draft.category = s.category ?? state.draft.category;
+                state.draft.summary = s.summary ?? state.draft.summary;
+                state.draft.reviewBy = s.reviewBy ? String(s.reviewBy).slice(0, 10) : "";
+            } catch {
+                /* settings stay as published */
+            }
+            state.editContent = mine.html;
+            latestHtml = mine.html;
+            state.baseVersion = mine.baseVersion;
+            state.restored = true;
+        }
+        state.save = mine ? "saved" : "idle";
         state.editing = true;
+        window.addEventListener("beforeunload", warnLeave);
+        clearInterval(beatTimer);
+        beatTimer = setInterval(beat, 10000);
+        beat();
+        m.redraw();
     };
+    const discard = async () => {
+        const p = state.page!;
+        if (!(await WorkIqDialog.confirm({ title: $L.l14146, message: $L.l14158, ok: $L.l14146, danger: true }))) return;
+        clearTimeout(autosaveTimer);
+        await q("DELETE", "/wiki/pages/:id/draft", { id: p.id });
+        endEdit();
+        m.redraw();
+    };
+    /** Sends the draft (so nothing typed is lost), then publishes it; overlapping changes open the conflict screen. */
     const save = async () => {
         const p = state.page!;
-        state.page = await q<Page>(
-            "PUT",
-            "/wiki/pages/:id",
-            { id: p.id },
-            {
-                title: state.draft.title,
-                html: editor?.getHTML() ?? p.contentHtml,
-                type: state.draft.type,
-                category: state.draft.category,
-                summary: state.draft.summary,
-                reviewBy: state.draft.reviewBy ? new Date(state.draft.reviewBy).toISOString() : null,
-                clearReview: !state.draft.reviewBy,
-            },
-        );
-        state.editing = false;
-        await reloadTree();
-        await loadComments();
-        $U.toast.open({ type: "success", message: $L.l1989 });
+        if (state.publishing) return;
+        state.publishing = true;
+        try {
+            if (!state.conflicts) await saveDraft(); // while settling conflicts the draft is already saved
+            if (state.save == "error") return;
+            const r = await q<{
+                status: "published" | "merged" | "conflicts";
+                page?: Page;
+                conflicts?: Array<{ id: string; baseHtml: string; mineHtml: string; theirsHtml: string }>;
+            }>("POST", "/wiki/pages/:id/draft/publish", { id: p.id }, { resolutions: state.conflicts ? state.choices : null });
+            if (r.status == "conflicts") {
+                // the editor leaves the page while conflicts are settled; "Back to editing" brings the same text back
+                state.editContent = editor?.getHTML() ?? latestHtml;
+                state.conflicts = r.conflicts ?? [];
+                state.choices = {};
+                return;
+            }
+            state.page = r.page!;
+            endEdit(false);
+            await reloadTree();
+            await loadComments();
+            $U.toast.open({ type: "success", message: r.status == "merged" ? $L.l14149 : $L.l1989 });
+        } finally {
+            state.publishing = false;
+            m.redraw();
+        }
     };
     const verify = async (on: boolean) => {
         state.page = await q<Page>("PUT", "/wiki/pages/:id/verify", { id: state.page!.id }, { on });
@@ -817,6 +958,27 @@ export const WikiPage: m.ClosureComponent = () => {
                     </ol>
                 </aside>
             );
+        if (state.panel == "import" && state.space)
+            return (
+                <aside data-wiki-panel data-import-panel aria-label="Import pages">
+                    <header>
+                        <b>Import pages</b>
+                        <button type="button" aria-label="Close" onclick={() => (state.panel = "")}>
+                            <i class="vp:i-[solar--close-circle-linear]" />
+                        </button>
+                    </header>
+                    {m(WikiImport, {
+                        spaceId: state.space.id,
+                        canUndoAny: canManage(),
+                        onChanged: async () => {
+                            await loadSpaces();
+                            await reloadTree();
+                            m.redraw();
+                        },
+                        onClose: () => (state.panel = ""),
+                    })}
+                </aside>
+            );
         if (state.panel == "members" && state.space)
             return (
                 <aside data-wiki-panel>
@@ -1084,7 +1246,7 @@ export const WikiPage: m.ClosureComponent = () => {
                         <input
                             data-title-input
                             value={state.draft.title}
-                            oninput={(e: Event) => (state.draft.title = (e.target as HTMLInputElement).value)}
+                            oninput={(e: Event) => ((state.draft.title = (e.target as HTMLInputElement).value), touched())}
                         />
                     ) : (
                         <h1>{p.title}</h1>
@@ -1135,12 +1297,110 @@ export const WikiPage: m.ClosureComponent = () => {
                     </div>
                     {!state.editing && p.summary && <p data-summary>{p.summary}</p>}
                 </header>
-                {state.editing ? (
+                {state.editing && (state.others.length > 0 || state.restored || state.baseVersion != p.version) && (
+                    <div data-wiki-editors role="status">
+                        {state.others.length > 0 && (
+                            <span data-editing-others>
+                                <i class="vp:i-[solar--users-group-rounded-linear]" />{" "}
+                                {$L.l14148.replace("%n%", state.others.join(", "))}
+                            </span>
+                        )}
+                        {state.restored && (
+                            <span data-draft-restored>
+                                <i class="vp:i-[solar--history-linear]" /> {$L.l14147}
+                            </span>
+                        )}
+                        {state.baseVersion != p.version && <span data-draft-behind>{$L.l14160}</span>}
+                    </div>
+                )}
+                {state.editing && state.conflicts ? (
+                    <div
+                        data-wiki-conflicts
+                        role="region"
+                        aria-label={$L.l14150}
+                        tabindex={-1}
+                        oncreate={({ dom }) => (dom as HTMLElement).focus()}
+                    >
+                        <p>{$L.l14150}</p>
+                        {state.conflicts.map((c, i) => (
+                            <fieldset data-conflict key={c.id}>
+                                <legend>
+                                    {$L.l14156.replace("%n%", String(i + 1)).replace("%m%", String(state.conflicts!.length))}
+                                </legend>
+                                <div data-conflict-sides>
+                                    <section
+                                        data-conflict-mine
+                                        tabindex={0}
+                                        aria-label={$L.l14151}
+                                        data-picked={state.choices[c.id] == "mine" || state.choices[c.id] == "both"}
+                                    >
+                                        <b>{$L.l14151}</b>
+                                        {c.mineHtml ? m.trust(c.mineHtml) : <em>{$L.l14161}</em>}
+                                    </section>
+                                    <section
+                                        data-conflict-theirs
+                                        tabindex={0}
+                                        aria-label={$L.l14152}
+                                        data-picked={state.choices[c.id] == "theirs" || state.choices[c.id] == "both"}
+                                    >
+                                        <b>{$L.l14152}</b>
+                                        {c.theirsHtml ? m.trust(c.theirsHtml) : <em>{$L.l14161}</em>}
+                                    </section>
+                                </div>
+                                <div data-conflict-choices role="group" aria-label={$L.l14156.replace("%n%", String(i + 1)).replace("%m%", String(state.conflicts!.length))}>
+                                    {(
+                                        [
+                                            ["mine", $L.l14153],
+                                            ["theirs", $L.l14154],
+                                            ["both", $L.l14155],
+                                        ] as const
+                                    ).map(([v, label]) => (
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:btn-sm vp:rounded-full"
+                                            data-choice={v}
+                                            aria-pressed={state.choices[c.id] == v}
+                                            onclick={() => (state.choices[c.id] = v)}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </fieldset>
+                        ))}
+                        <div data-conflict-actions>
+                            <button type="button" class="vp:btn vp:btn-sm vp:rounded-full" data-conflict-back onclick={() => (state.conflicts = null)}>
+                                {$L.l14157}
+                            </button>
+                            <button
+                                type="button"
+                                class="vp:btn vp:btn-sm vp:btn-primary vp:rounded-full"
+                                data-editor-save
+                                disabled={state.publishing || state.conflicts.some((c) => !state.choices[c.id])}
+                                onclick={save}
+                            >
+                                {$L.l14145}
+                            </button>
+                            {state.conflicts.some((c) => !state.choices[c.id]) && (
+                                <span role="status" class="vp:text-xs vp:opacity-70">
+                                    {$L.l14159}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                ) : state.editing ? (
                     <div data-wiki-editing>
                         {m(EditorText, {
-                            content: p.contentHtml,
+                            content: state.editContent,
                             onMount: (e: Editor) => {
                                 editor = e;
+                                latestHtml = e.getHTML();
+                                // typing: remembered, and sent as the private draft a few seconds after the last key
+                                e.on("update", () => {
+                                    latestHtml = e.getHTML();
+                                    touched();
+                                    m.redraw();
+                                });
                                 // the PulseIQ composer's "Only the selected text" chip shows while text is selected
                                 e.on("selectionUpdate", () => {
                                     const has = !e.state.selection.empty;
@@ -1148,14 +1408,25 @@ export const WikiPage: m.ClosureComponent = () => {
                                 });
                             },
                             onUnmount: () => (editor = null),
+                            extensions: [DataBlockNode],
+                            inserts: [{ label: "Data block", icon: "vp:i-[solar--database-linear]", run: insertDataBlock }],
                             className: "WikiEditor",
                             controls: () => (
                                 <div>
-                                    <button data-editor-cancel onclick={() => (state.editing = false)}>
-                                        {$L.l080}
+                                    <span data-save-state data-state={state.save} role="status" aria-live="polite">
+                                        {state.save == "saving"
+                                            ? $L.l14142
+                                            : state.save == "saved"
+                                              ? $L.l14143
+                                              : state.save == "error"
+                                                ? $L.l14144
+                                                : ""}
+                                    </span>
+                                    <button data-editor-cancel onclick={discard}>
+                                        {$L.l14146}
                                     </button>
-                                    <button data-editor-save onclick={save}>
-                                        {$L.l047}
+                                    <button data-editor-save disabled={state.publishing} onclick={save}>
+                                        {$L.l14145}
                                     </button>
                                 </div>
                             ),
@@ -1166,7 +1437,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                 <span>{$L.l1980}</span>
                                 <select
                                     class="vp:select vp:select-sm"
-                                    onchange={(e: Event) => (state.draft.type = (e.target as HTMLSelectElement).value)}
+                                    onchange={(e: Event) => ((state.draft.type = (e.target as HTMLSelectElement).value), touched())}
                                 >
                                     {TYPES.map(([v, t]) => (
                                         <option value={v} selected={state.draft.type == v}>
@@ -1181,7 +1452,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                     class="vp:input vp:input-sm"
                                     value={state.draft.category}
                                     oninput={(e: Event) =>
-                                        (state.draft.category = (e.target as HTMLInputElement).value)
+                                        ((state.draft.category = (e.target as HTMLInputElement).value), touched())
                                     }
                                 />
                             </label>
@@ -1192,7 +1463,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                     rows={2}
                                     value={state.draft.summary}
                                     oninput={(e: Event) =>
-                                        (state.draft.summary = (e.target as HTMLTextAreaElement).value)
+                                        ((state.draft.summary = (e.target as HTMLTextAreaElement).value), touched())
                                     }
                                 />
                             </label>
@@ -1203,7 +1474,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                     class="vp:input vp:input-sm"
                                     value={state.draft.reviewBy}
                                     oninput={(e: Event) =>
-                                        (state.draft.reviewBy = (e.target as HTMLInputElement).value)
+                                        ((state.draft.reviewBy = (e.target as HTMLInputElement).value), touched())
                                     }
                                 />
                             </label>
@@ -1277,8 +1548,21 @@ export const WikiPage: m.ClosureComponent = () => {
                         <div
                             class="vp:sh-prose"
                             data-wiki-content
-                            oncreate={({ dom }) => ((state.cm.sig = ""), applyMarks(dom as HTMLElement))}
-                            onupdate={({ dom }) => applyMarks(dom as HTMLElement)}
+                            oncreate={({ dom }) => {
+                                mountDataBlocks(dom as HTMLElement);
+                                state.cm.sig = "";
+                                applyMarks(dom as HTMLElement);
+                                // a citation in a PulseIQ answer opens the page at its heading (?h=<index of the h2/h3>)
+                                const h = new URLSearchParams(location.search).get("h");
+                                if (h != null && /^\d+$/.test(h)) {
+                                    const target = (dom as HTMLElement).querySelector<HTMLElement>(`#wiki-h-${h}`);
+                                    target?.scrollIntoView({ block: "start" });
+                                    target?.setAttribute("data-cited", "");
+                                    target?.setAttribute("tabindex", "-1");
+                                    target?.focus({ preventScroll: true });
+                                }
+                            }}
+                            onupdate={({ dom }) => (mountDataBlocks(dom as HTMLElement), applyMarks(dom as HTMLElement))}
                             onclick={(e: MouseEvent) => {
                                 // a highlighted passage opens its thread
                                 const mark = (e.target as HTMLElement).closest("mark[data-wiki-cm-mark]");
@@ -1361,6 +1645,8 @@ export const WikiPage: m.ClosureComponent = () => {
             document.removeEventListener("selectionchange", onSelection);
             document.removeEventListener("keydown", onKey);
             clearInterval(poll);
+            // the page is closed (menu, another module): this person stops being listed as editing
+            endEdit();
         },
         onupdate: () => {
             const r = route();
@@ -1484,6 +1770,16 @@ export const WikiPage: m.ClosureComponent = () => {
                                     >
                                         <i class="vp:i-[solar--users-group-rounded-linear]" /> {$L.l2314}
                                     </button>
+                                    {["owner", "editor"].includes(s.role) && (
+                                        <button
+                                            type="button"
+                                            class="vp:btn vp:rounded-full vp:btn-ghost vp:btn-sm"
+                                            data-wiki-import
+                                            onclick={() => (state.panel = "import")}
+                                        >
+                                            <i class="vp:i-[solar--import-linear]" /> Import
+                                        </button>
+                                    )}
                                     {canManage() && (
                                         <button
                                             type="button"
@@ -1524,6 +1820,7 @@ export const WikiPage: m.ClosureComponent = () => {
                                     <button
                                         type="button"
                                         class="vp:btn vp:rounded-full vp:btn-primary vp:btn-sm"
+                                        data-wiki-edit
                                         onclick={startEdit}
                                     >
                                         <i class="vp:i-[solar--pen-new-square-linear]" /> {$L.l2227}

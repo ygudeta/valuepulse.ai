@@ -382,6 +382,8 @@ public sealed partial class WorkTrackerService
             case "parent": return (await ScheduleAsync(company, item.Id, ct))?.ParentId?.ToString(CultureInfo.InvariantCulture);
             case WorkRecorded.CostField:
                 return (await WorkRecorded.CostsAsync(_db, company, new() { item.Id }, ct)).TryGetValue(item.Id, out var cost) ? Money(cost) : null;
+            case PointsField: return await CurrentPointsAsync(item, ct);
+            case SprintField: return await CurrentPlacementAsync(item, ct);
             case "epic":
                 return (await _db.WorkItemEpics.AsNoTracking().FirstOrDefaultAsync(e => e.CompanyId == company && e.ItemId == item.Id, ct))?.EpicId.ToString(CultureInfo.InvariantCulture);
             case BlockedField:
@@ -419,6 +421,8 @@ public sealed partial class WorkTrackerService
             "parent" => input with { ParentId = Number() },
             WorkRecorded.CostField => old == null ? input with { ClearCost = true } : input with { CostUsd = decimal.Parse(old, CultureInfo.InvariantCulture) },
             "epic" => input with { EpicId = Number() },
+            PointsField => old == null ? input with { ClearPoints = true } : input with { Points = decimal.Parse(old, CultureInfo.InvariantCulture) },
+            SprintField => RestorePlacement(input, old),
             _ => input with { Merged = (input.Merged ?? new()).Append(new MergeInput(LinkId: c.Field[MergedField.Length..], Date: old ?? "")).ToList() },
         };
     }
@@ -449,6 +453,10 @@ public sealed partial class WorkTrackerService
 
     private async Task<object> ReverseAsync(WorkActor a, List<Change> changes, CancellationToken ct)
     {
+        // a sprint's own state (started, completed, deleted) is put back first, so its items can go back in
+        var states = changes.Where(c => c.Field.StartsWith(SprintStatePrefix, StringComparison.Ordinal)).ToList();
+        changes = changes.Except(states).ToList();
+        await CheckSprintStatesAsync(a, states, ct);
         // every change is checked before any is reversed
         var expected = new Dictionary<(long, string), string?>();
         foreach (var c in changes) // newest first
@@ -472,6 +480,7 @@ public sealed partial class WorkTrackerService
             }
             expected[slot] = c.Before;
         }
+        await RestoreSprintStatesAsync(a, states, ct);
         var views = new Dictionary<long, object>();
         foreach (var group in changes.GroupBy(c => c.ItemId))
         {
@@ -498,7 +507,7 @@ public sealed partial class WorkTrackerService
             views[group.Key] = (await ViewsAsync(a, new() { await ItemAsync(a, group.Key, ct) }, ct))[0];
         }
         await _db.SaveChangesAsync(ct);
-        return new { undone = changes.Count, items = views.Values.ToList() };
+        return new { undone = changes.Count + states.Count, items = views.Values.ToList() };
     }
 
     /// <summary>History lines made by an agent or a rule that this caller may still undo: event id to change id.</summary>

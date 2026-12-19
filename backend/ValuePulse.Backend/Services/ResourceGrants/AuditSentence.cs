@@ -45,6 +45,7 @@ public static class AuditSentence
                 "connect" => "Connected", "read" => "Opened", "refresh" => "Refreshed", "share" => "Changed who can see", "delete" => "Removed",
                 "accept" => "Accepted a page update in", _ => "Dismissed a page update in",
             }) + $" code map {resourceId}";
+        if (action == "decisioniq.propose") return "Proposed a DecisionIQ scenario from a plain-words request";
         if (action == "query.run") return $"Ran a query on {named ?? "a connection"}";
         if (action.StartsWith("mcp.", StringComparison.Ordinal) && kind == "mcp") return $"Used the MCP tool {method}";
         if (action == "chat.ask" || action == "search.PerformSearch") return "Asked PulseIQ a question";

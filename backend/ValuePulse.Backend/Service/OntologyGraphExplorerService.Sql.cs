@@ -87,6 +87,9 @@ namespace ValuePulse.Backend.API.Service
             {
                 await UseViewerAsync(productId);
                 if (string.IsNullOrWhiteSpace(answer.Question)) return Fail("Ask a question.");
+                // a saved computed property ("at risk") answers from its own definition, the same as the Data tab
+                var computedAnswer = await TryAnswerComputedAsync(productId, answer.Question, ct);
+                if (computedAnswer != null) { computedAnswer.Previous = previous; return computedAnswer; }
                 var ontology = await _arango.GetOntologyByProductIdAsync(productId);
                 if (ontology?.Content?.Entities == null) return Fail("This product has no ontology yet.");
                 var connection = await GetProductConnectionAsync(productId);

@@ -104,6 +104,17 @@ namespace ValuePulse.Backend.API.Hubs
                 request.Mode = SearchMode.Enterprise;
             if (!Can("pulseiqConnectors")) request.Connectors = null;
 
+            // "Certified sources only": web pages, documents, apps and routed answers can't be certified, so under the mode
+            // (company On, or the chat's own toggle under "Let people choose") only a question pinned to one data product
+            // goes on, and the orchestrator's gate then checks that product.
+            var companyMode = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.NormalizeMode(
+                await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+                    Context.GetHttpContext()!.RequestServices, Context.User?.FindFirst("company_id")?.Value));
+            if (Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Effective(companyMode, request.CertifiedOnly ?? false)
+                && (request.Mode != SearchMode.Source || !string.IsNullOrEmpty(request.Work)))
+                return AgentHub.CertifiedRefusalConversation(request.Query,
+                    "Web pages, documents and apps aren't certified sources. Ask this about a certified data product instead.");
+
             try
             {
                 // a chat shared with this person continues in their own copy
@@ -145,13 +156,17 @@ namespace ValuePulse.Backend.API.Hubs
         /// </summary>
         private async Task<Conversation?> WorkTrackerAnswerAsync(HubSearchRequest request)
         {
-            if (ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.ParseQuestion(request.Query) == null) return null;
+            var session = PulseSupervisor.SessionFor(request.SessionId);
+            // "only mine" / "by person" after a work answer: the earlier question with that added, so its filters stay
+            var question = ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.Compose(session.LastWork, request.Query) ?? request.Query;
+            if (ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService.Parse(question) == null) { session.LastWork = null; return null; }
             using var scope = _scopes.CreateScope();
             var work = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
             var actor = await work.ActorAsync(Context.User!, _currentUser.CompanyId, _currentUser.UserId, false, Context.ConnectionAborted);
-            if (!await work.IsWorkQuestionAsync(actor, request.Query, Context.ConnectionAborted)) return null;
+            if (!await work.IsWorkQuestionAsync(actor, question, Context.ConnectionAborted)) { session.LastWork = null; return null; }
+            session.LastWork = question;
             await SendReasoningStep("Looking at the work tracker...");
-            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = request.Query.Trim() } } };
+            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatWorkDto { Data = question.Trim() } } };
         }
 
         private async Task<Conversation> ExecuteWebSearch(HubSearchRequest request)
@@ -233,6 +248,9 @@ namespace ValuePulse.Backend.API.Hubs
         private static async Task<SearchBranch> EnterpriseAsync(IServiceProvider sp, AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId,
             System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct, string? notes = null)
         {
+            // what was decided, who owes what, what was missed: a cited answer from meetings, chat, mail, wiki pages and files
+            var intent = CitedPassages.Detect(query);
+            if (intent != CitedIntent.None && await CitedAsync(sp, router, search, query, intent, companyId, userId, user, ct) is { } cited) return cited;
             var decision = await router.RouteQueryAsync(query);
             // the question's own words are always searched (the router may move one of them into a context field);
             // the router's rewrite only when the question has no searchable words
@@ -266,6 +284,9 @@ namespace ValuePulse.Backend.API.Hubs
                     ? $"The data product {lk.Name} covers this question but the person can't use its data. Never suggest querying, exploring or asking about it, its datasets or concepts, and give no example questions for it; a note above your answer already tells them how to get access."
                     : "Some company data that covers this question isn't available to the person. Never name it or suggest querying a data product for it.");
             }
+            // a question that names a deprecated asset: the answer says so, with the reason and the replacement
+            var deprecated = EverythingRenderer.DeprecatedNamed(everything, query);
+            if (deprecated.Count > 0) allNotes.Add(EverythingRenderer.DeprecationNote(deprecated));
             var noteText = allNotes.Count > 0 ? string.Join("\n", allNotes) : null;
             if (everything.Total == 0)
                 return lockedNote != null
@@ -290,9 +311,52 @@ namespace ValuePulse.Backend.API.Hubs
             summary ??= await router.SummarizeSearchResultsAsync(query, isWebSearch: false, decision, EverythingRenderer.ForSummary(everything), ct, noteText);
             var chunks = new List<FormatCompoundBaseDto>();
             if (lockedNote != null) chunks.Add(new FormatHtmlDto { Data = lockedNote });
+            if (deprecated.Count > 0) chunks.Add(new FormatHtmlDto { Data = EverythingRenderer.DeprecationWarning(deprecated) });
             // an answer written from documents shows only the documents it used (compact linked cards), not every match
             chunks.Add(new FormatHtmlDto { Data = read != null ? EverythingRenderer.RenderSources(read, summary) : EverythingRenderer.Render(everything) });
             return new SearchBranch { Summary = summary, Chunks = chunks, FromDocuments = read != null, LockedNote = lockedNote != null };
+        }
+
+        /// <summary>
+        /// The cited answer: passages are read only from sources the asker may open (each by its own page's rule), the
+        /// model sees numbered passages only, and every statement kept carries a citation that opens its source at the
+        /// right place. Null when the model could not write it, so the usual enterprise answer follows.
+        /// </summary>
+        private static async Task<SearchBranch?> CitedAsync(IServiceProvider sp, AiOrchestratorService router, InternalSearchService search, string query, CitedIntent intent,
+            long companyId, long userId, System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct)
+        {
+            try
+            {
+                var db = sp.GetRequiredService<AppDbContext>();
+                var workIq = CitedPassages.MayReadWorkIq(user);
+                var reader = new CitedPassages(db, sp.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>(),
+                    sp.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabChatService>(), sp.GetRequiredService<ValuePulse.Backend.API.Services.Wiki.WikiService>());
+                var set = await reader.ReadAsync(query, intent, companyId, userId, workIq, ct);
+                var terms = CitedPassages.Topic(query);
+                if (terms.Count > 0)
+                {
+                    var everything = await search.SearchEverythingAsync(string.Join(" ", terms), null, companyId, userId, ct);
+                    CitedPassages.Add(set, await CitedPassages.FromSearchAsync(sp, everything, terms, companyId, userId, workIq, ct));
+                }
+                CitedAnswer answer;
+                if (set.Items.Count == 0) answer = new CitedAnswer();
+                else
+                {
+                    var name = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "the asker";
+                    var json = await router.ComposeCitedAsync(CitedComposer.BuildPrompt(query, name, DateTime.UtcNow, set.Items, set.ChatOnly.Values.ToList()), ct);
+                    if (json == null) return null;
+                    answer = CitedComposer.Check(json, set.Items);
+                }
+                // the chat-only note only for a meeting the answer actually cites
+                var chatOnly = set.ChatOnly.Where(kv => answer.Sources.Any(s => s.MeetingKey == kv.Key)).Select(kv => kv.Value).ToList();
+                var html = CitedComposer.Render(answer, set.Dropped, chatOnly);
+                return new SearchBranch { Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = html } }, FromDocuments = true };
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: the cited answer failed, using the usual answer: {ex.Message}");
+                return null;
+            }
         }
 
         /// <summary>
@@ -469,7 +533,13 @@ namespace ValuePulse.Backend.API.Hubs
 
             // Fast lane: cached KPI from product intro (same connection as CacheInitialKpisAsync).
             // deep research is a planned, multi-step analysis: never the single-KPI fast lane
-            var cachedKpi = request.Research ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);
+            // (and not under "Certified sources only": the pre-computed KPI may not be certified)
+            var certifiedMode = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.NormalizeMode(
+                await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+                    Context.GetHttpContext()!.RequestServices, Context.User?.FindFirst("company_id")?.Value));
+            var certifiedMaybe = certifiedMode == Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.On
+                || (certifiedMode == Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Choose && request.CertifiedOnly != false);
+            var cachedKpi = request.Research || certifiedMaybe ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Query);
             if (cachedKpi != null)
             {
                 var kpiContext = await _sessionManager.GetActiveContextForRequestAsync(agentRequest, Context.ConnectionId);
@@ -541,6 +611,8 @@ namespace ValuePulse.Backend.API.Hubs
             }
             // the Deep research switch in the chat input (product chats)
             context.Mode = request.Research ? "research" : null;
+            // applies to this question only; the company default wins over what the client sent
+            context.CertifiedOnly = Valuepulse.Backend.Agents.Pipeline.CertifiedSourcesPolicy.Effective(certifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
 
             var result = await _agentOrchestrator.ProcessAsync(context);
             context.SkipPersist = skipPersist;
@@ -641,6 +713,15 @@ namespace ValuePulse.Backend.API.Hubs
                 if (plan.Targets.Count == 0 && rerun == null) plan.Targets.Add(PulseSupervisor.Enterprise);
             }
 
+            // what was decided, owed or missed in this company's meetings, chat, mail, wiki or files: the cited answer
+            // (enterprise search reads those sources), not a connected app's or the web's guess at the same question
+            if (rerun == null && !(request.Connectors?.Count > 0) && CitedPassages.TakesCitedAnswer(request.Query, plan.Targets))
+            {
+                plan.Targets = new() { PulseSupervisor.Enterprise };
+                plan.Reason = "it asks what was decided, owed or missed in your meetings, chat, mail and documents";
+                fan?.Skipped.RemoveAll(sk => sk.Target == PulseSupervisor.Enterprise); // it is searched now, not "not searched"
+            }
+
             if (plan.Targets.Count == 0)
             {
                 // a chip asked for a source this person can't use or that has nothing for the question
@@ -688,7 +769,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (lockedBest != null)
                 notes.Add("A data product covers this question but this person can't use its data: never tell them to query or explore a data product for it; say some company data isn't available to them.");
             var searchNotes = notes.Count > 0 ? string.Join("\n", notes) : null;
-            var searchRequest = new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Mode = request.Mode, ThreadId = request.ThreadId, Research = request.Research, Connectors = request.Connectors };
+            var searchRequest = new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Mode = request.Mode, ThreadId = request.ThreadId, Research = request.Research, CertifiedOnly = request.CertifiedOnly, Connectors = request.Connectors };
 
             var labels = plan.Targets.Select(t => PulseSupervisor.Label(t, plan.ProductName)).ToList();
             await SendReasoningStep(plan.Broadcast
@@ -742,7 +823,7 @@ namespace ValuePulse.Backend.API.Hubs
                 answer = new Conversation { Type = "response", Chunks = (await DecisionsAnswerAsync(request.Query, session.Turns.Select(t => t.Question).ToList(), ct)).Chunks };
             else if (!plan.Broadcast)
                 answer = plan.Targets[0] == PulseSupervisor.Web
-                    ? await ExecuteWebSearch(new HubSearchRequest { SessionId = searchRequest.SessionId, Query = webQuery, Mode = searchRequest.Mode, ThreadId = searchRequest.ThreadId, Research = searchRequest.Research, Connectors = searchRequest.Connectors })
+                    ? await ExecuteWebSearch(new HubSearchRequest { SessionId = searchRequest.SessionId, Query = webQuery, Mode = searchRequest.Mode, ThreadId = searchRequest.ThreadId, Research = searchRequest.Research, CertifiedOnly = searchRequest.CertifiedOnly, Connectors = searchRequest.Connectors })
                     : await ExecuteEnterpriseSearch(searchRequest, searchNotes);
             else
             {
@@ -1105,6 +1186,7 @@ namespace ValuePulse.Backend.API.Hubs
             Mode = SearchMode.Source,
             Source = new SourceRequest { From = "product", Entity = plan.ProductId.ToString() },
             Research = request.Research,
+            CertifiedOnly = request.CertifiedOnly,
             ThreadId = threadId,
         };
 
@@ -1152,7 +1234,7 @@ namespace ValuePulse.Backend.API.Hubs
                     if (target == PulseSupervisor.Product)
                     {
                         // a follow-up ("and what about Denver?") reaches the analyst as the standalone question too
-                        var asked = string.Equals(searchQuery, request.Query, StringComparison.Ordinal) ? request : new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Research = request.Research, Connectors = request.Connectors };
+                        var asked = string.Equals(searchQuery, request.Query, StringComparison.Ordinal) ? request : new HubSearchRequest { SessionId = request.SessionId, Query = searchQuery, Research = request.Research, CertifiedOnly = request.CertifiedOnly, Connectors = request.Connectors };
                         var c = await ExecuteSourceAgent(ProductRequest(asked, plan, null, productNote), persist: false);
                         var chunks = c?.Chunks ?? new List<FormatCompoundBaseDto>();
                         return (target, label, PulseSupervisor.TextOf(chunks), chunks, null, false);
@@ -1819,6 +1901,8 @@ namespace ValuePulse.Backend.API.Hubs
 
     public class HubSearchRequest
     {
+        /// <summary>The chat's "Certified sources only" toggle (the company default can force it on or off).</summary>
+        public bool? CertifiedOnly { get; set; }
         public string SessionId { get; set; }
         public string Query { get; set; }
 

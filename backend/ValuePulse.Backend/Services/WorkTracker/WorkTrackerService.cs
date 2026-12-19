@@ -36,10 +36,11 @@ public sealed record MergeInput(string? LinkId = null, string? Url = null, strin
 public sealed record ItemInput(long? ProjectId = null, string? Title = null, string? Description = null, string? Type = null,
     string? Status = null, string? Priority = null, long? AssigneeId = null, List<string>? Labels = null, string? DueDate = null,
     double? Rank = null, List<LinkInput>? AddLinks = null, decimal? CostUsd = null, bool? ClearCost = null, List<MergeInput>? Merged = null, long? EpicId = null,
-    string? StartDate = null, decimal? EffortHours = null, bool? ClearEffort = null, string? Repeat = null, long? ParentId = null);
+    string? StartDate = null, decimal? EffortHours = null, bool? ClearEffort = null, string? Repeat = null, long? ParentId = null,
+    decimal? Points = null, bool? ClearPoints = null, long? SprintId = null, double? BacklogRank = null, bool? ClearBacklogRank = null);
 public sealed record ItemFilter(long? Project = null, string? Status = null, long? Assignee = null, string? Label = null,
     string? Type = null, string? ActorKind = null, int Page = 1, int PageSize = 100,
-    string? Q = null, bool Mine = false, bool NeedsMe = false, bool Agents = false, bool Blocked = false, bool Recent = false);
+    string? Q = null, bool Mine = false, bool NeedsMe = false, bool Agents = false, bool Blocked = false, bool Recent = false, string? Sprint = null);
 
 /// <summary>Checks that a CollabIQ thread or WorkIQ document exists and that this caller can see it.</summary>
 public interface IWorkLinkTargets
@@ -167,6 +168,13 @@ public sealed partial class WorkTrackerService
     /// <summary>For the read views built on the tracker: refused callers are recorded like everywhere else.</summary>
     public Task RequireReadAsync(WorkActor a, CancellationToken ct = default) => NeedReadAsync(a, ct);
 
+    /// <summary>For the routes that make items from a source: a refused caller is recorded like everywhere else.</summary>
+    public async Task RequireWriteAsync(WorkActor a, string action, CancellationToken ct = default)
+    {
+        await NeedReadAsync(a, ct);
+        await NeedWriteAsync(a, action, null, null, ct);
+    }
+
     private async Task NeedWriteAsync(WorkActor a, string action, long? itemId, long? projectId, CancellationToken ct)
     {
         if (!a.CanWrite) await DenyAsync(a, action, "You can read work items but not change them.", itemId, projectId, ct);
@@ -191,7 +199,8 @@ public sealed partial class WorkTrackerService
     {
         await NeedReadAsync(a, ct);
         var rows = await _db.WorkProjects.AsNoTracking().Where(p => p.CompanyId == a.CompanyId).OrderBy(p => p.Name).ToListAsync(ct);
-        return new { projects = rows.Select(ProjectView).ToList(), canWrite = a.CanWrite, canAdmin = a.CanAdmin, me = a.UserId.ToString() };
+        var planning = (await _db.WorkProjectSprints.AsNoTracking().Where(s => s.CompanyId == a.CompanyId).Select(s => s.ProjectId).ToListAsync(ct)).ToHashSet();
+        return new { projects = rows.Select(p => new { id = p.Id.ToString(), name = p.Name, key = p.Key, description = p.Description, archived = p.Archived, sprints = planning.Contains(p.Id) }).ToList(), canWrite = a.CanWrite, canAdmin = a.CanAdmin, me = a.UserId.ToString() };
     }
 
     public async Task<object> CreateProjectAsync(WorkActor a, ProjectInput input, CancellationToken ct = default)
@@ -386,6 +395,7 @@ public sealed partial class WorkTrackerService
         var epic = input.EpicId is > 0 ? await EpicAsync(a, input.EpicId.Value, project.Id, null, item.Type, ct) : null;
         var newCost = Cost(input.CostUsd);
         var plan = await PlanAsync(a, null, input, item.Type, item.DueDate, project.Id, null, ct);
+        var points = input.ClearPoints == true ? null : CheckPoints(input.Points);
 
         // the item and its first history events are written together, or not at all
         await AtomicAsync(async () =>
@@ -411,6 +421,11 @@ public sealed partial class WorkTrackerService
             AddLinks(a, item, links);
             await CreatedPlanAsync(a, item, plan, ct);
             if (assignee != null) await NotifyAsync(a, item, "assigned", "assigned it to you", new[] { assignee.Id }, ct);
+            if (points != null)
+            {
+                await SetPointsAsync(a.CompanyId, item.Id, points, ct);
+                Event(a, "field", item.Id, project.Id, PointsField, null, points.Value.ToString(CultureInfo.InvariantCulture));
+            }
             if (epic != null)
             {
                 _db.WorkItemEpics.Add(new WorkItemEpicDb { CompanyId = a.CompanyId, ItemId = item.Id, EpicId = epic.Id });
@@ -468,6 +483,11 @@ public sealed partial class WorkTrackerService
         var plan = await PlanAsync(a, current, input, type, due, item.ProjectId, item.Id, ct);
         var scheduleChanges = (plan.Start, plan.Effort, plan.Repeat, plan.ParentId) != (current?.StartDate, current?.EffortHours, current?.Repeat, current?.ParentId);
 
+        int? pointsWas = (await _db.WorkItemPoints.AsNoTracking().FirstOrDefaultAsync(p => p.CompanyId == a.CompanyId && p.ItemId == item.Id, ct))?.Points;
+        var pointsNow = input.ClearPoints == true ? null : input.Points != null ? CheckPoints(input.Points) : pointsWas;
+        var placement = input.SprintId != null || input.BacklogRank != null || input.ClearBacklogRank == true
+            ? await PlaceAsync(a, item, input.SprintId, input.BacklogRank, input.ClearBacklogRank == true, await TopAsync(item.ProjectId, 1, ct), ct) : null;
+
         var membership = await _db.WorkItemEpics.FirstOrDefaultAsync(e => e.CompanyId == a.CompanyId && e.ItemId == item.Id, ct);
         var epicChanges = input.EpicId != null && (input.EpicId > 0 ? input.EpicId : null) != membership?.EpicId;
         var newEpic = epicChanges && input.EpicId > 0 ? await EpicAsync(a, input.EpicId!.Value, item.ProjectId, item.Id, type, ct) : null;
@@ -477,7 +497,7 @@ public sealed partial class WorkTrackerService
             throw new WorkTrackerException(400, "This epic has items. Move them out before changing its type.");
 
         // an update that changes nothing is still recorded, but does not count as the item's last change
-        if (links.Count == 0 && merges.Count == 0 && cost == costBefore && !epicChanges && !scheduleChanges && (title,description, type, status, priority, due) == (item.Title, item.Description, item.Type, item.Status, item.Priority, item.DueDate)
+        if (links.Count == 0 && merges.Count == 0 && cost == costBefore && pointsNow == pointsWas && placement == null && !epicChanges && !scheduleChanges && (title,description, type, status, priority, due) == (item.Title, item.Description, item.Type, item.Status, item.Priority, item.DueDate)
             && labels.SequenceEqual(item.Labels) && (input.AssigneeId == null || (input.AssigneeId > 0 ? input.AssigneeId : null) == item.AssigneeId)
             && (input.Rank == null || input.Rank == item.Rank))
         {
@@ -509,6 +529,18 @@ public sealed partial class WorkTrackerService
         // after the assignee: a later assignee event always means a change made after this move
         Undoable(Changed("status", "status", item.Status, status), "status", item.Status, status);
         Undoable(Changed("field", WorkRecorded.CostField, Money(costBefore), Money(cost)), WorkRecorded.CostField, Money(costBefore), Money(cost));
+        if (pointsNow != pointsWas)
+        {
+            string? Pts(int? v) => v?.ToString(CultureInfo.InvariantCulture);
+            Undoable(Changed("field", PointsField, Pts(pointsWas), Pts(pointsNow)), PointsField, Pts(pointsWas), Pts(pointsNow));
+            await SetPointsAsync(a.CompanyId, item.Id, pointsNow, ct);
+        }
+        if (placement != null)
+        {
+            await ApplyPlacementAsync(a, item, placement, batch, ct);
+            undoable = true;
+            changed.Add("sprint");
+        }
         foreach (var (link, before, date) in merges)
         {
             var mergedLink = link.ToString(CultureInfo.InvariantCulture);

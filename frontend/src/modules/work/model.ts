@@ -1,7 +1,37 @@
 /** Work tracker: the shapes the API returns and the small rules the page shares with its tests. */
 
 export type Who = { id: string; name: string; kind: "person" | "agent" | "integration" };
-export type Project = { id: string; name: string; key: string; description?: string; archived: boolean };
+export type Project = { id: string; name: string; key: string; description?: string; archived: boolean; /** The project chose to plan sprints. */ sprints?: boolean };
+
+/** The story point scale, the same on the card, the panel and the list. */
+export const POINTS = [0, 1, 2, 3, 5, 8, 13, 21];
+export type SprintState = "Planned" | "Active" | "Completed";
+export type Totals = {
+    items: number;
+    points: number;
+    donePoints: number;
+    notEstimated: number;
+    perAssignee: Array<{ assignee: Who | null; items: number; points: number; donePoints: number }>;
+};
+export type Sprint = {
+    id: string;
+    name: string;
+    goal?: string | null;
+    startDate: string;
+    endDate: string;
+    state: SprintState;
+    itemIds: Array<string>;
+    totals: Totals;
+    record?: { items: number; points: number; donePoints: number; at?: string } | null;
+};
+export type SprintBoard = { enabled: boolean; canPlan: boolean; canWrite: boolean; sprints: Array<Sprint>; backlog: Array<string>; items: Array<Item> };
+
+/** "Sprint 3" is followed by "Sprint 4"; any other name gets " (next)". */
+export const nextSprintName = (name: string) => (/\d+\s*$/.test(name) ? name.replace(/(\d+)(\s*)$/, (_, n, s) => `${Number(n) + 1}${s}`) : `${name} (next)`);
+
+/** The text of a points total in one line. */
+export const totalsLine = (t: Totals) =>
+    `${t.items} ${t.items === 1 ? "item" : "items"}, ${t.points} ${t.points === 1 ? "point" : "points"}, ${t.donePoints} done${t.notEstimated ? `, ${t.notEstimated} not estimated` : ""}`;
 export type Item = {
     id: string;
     key: string;
@@ -37,6 +67,9 @@ export type Item = {
     waiting?: { on: Array<string>; rejected: Array<string> } | null;
     /** Other projects that show this item, besides its home project. */
     otherProjects?: Array<{ id: string; name: string; key: string }>;
+    /** Story points; absent when not estimated (which is not the same as 0). */
+    points?: number | null;
+    sprint?: { id: string; name: string; state: string } | null;
 };
 export type Clash = { blockerId: string; blockerKey: string; blockerDue: string; dependentKey: string; dependentStart: string };
 export type ShiftLine = {
@@ -80,10 +113,17 @@ export const groupFor = (dueDate: string | null | undefined, group: string, toda
 export const mentionAt = (text: string, caret: number) => /(?:^|\s)@([\p{L}\p{N} ]{0,30})$/u.exec(text.slice(0, caret))?.[1] ?? null;
 export type Answer = {
     summary: string;
-    groups: Array<{ title: string; who?: Who | null; items: Array<Item> }>;
+    groups: Array<{ title: string; who?: Who | null; items: Array<Item>; note?: string | null }>;
     total: number;
     more: number;
     boardLink?: string | null;
+    /** the filter used, in plain words */
+    filter?: string | null;
+    notes?: Array<string> | null;
+    /** more than one person matched: each choice is a full question to ask */
+    choices?: Array<{ label: string; question: string }> | null;
+    /** follow-ups that keep the filters ("only mine", "by person") */
+    chips?: Array<string> | null;
 };
 export type Link = { id: string; kind: string; title: string; url?: string | null; targetId?: string | null };
 export type Comment = { id: string; author?: Who | null; text: string; createdAt: string; reactions?: Array<Reaction> };
@@ -93,6 +133,8 @@ export type Detail = {
     comments: Array<Comment>;
     canEdit: boolean;
     canComment: boolean;
+    /** where the item came from; absent unless this viewer may open that source */
+    source?: { kind: "recording" | "message"; label: string; recordingId?: string; second?: number | null; channelId?: string; messageId?: string };
     following?: boolean;
     canDecide?: boolean;
     subtasks?: Array<Item>;
@@ -214,6 +256,18 @@ export const describeEvent = (e: Event): string => {
             if (e.field === "none") return "saved it with no changes";
             if (e.field === "description") return "edited the description";
             if (e.field === "rank") return "changed its place in the list";
+            if (e.field === "backlog rank") return "changed its place in the backlog";
+            if (e.field === "sprint") return `moved it from ${e.oldValue ?? "the backlog"} to ${e.newValue ?? "the backlog"}`;
+            if (e.field === "story points") return e.newValue == null ? "cleared the story points" : `set the story points to ${e.newValue}`;
+            if (e.field === "sprints") return "turned on sprints for the project";
+            if (e.field === "sprint created") return `created the sprint “${e.newValue ?? ""}”`;
+            if (e.field === "sprint started") return "started the sprint";
+            if (e.field === "sprint completed") return "completed the sprint";
+            if (e.field === "sprint deleted") return "deleted the sprint";
+            if (e.field === "sprint restored") return `put the sprint back to ${e.newValue ?? ""}`;
+            if (e.field === "sprint name") return `renamed the sprint from “${e.oldValue ?? ""}” to “${e.newValue ?? ""}”`;
+            if (e.field === "sprint goal") return "changed the sprint goal";
+            if (e.field === "sprint dates") return `changed the sprint dates from ${e.oldValue ?? ""} to ${e.newValue ?? ""}`;
             if (e.oldValue == null && e.newValue != null) return `set ${e.field ?? "a field"} to “${label(e.newValue)}”`;
             if (e.newValue == null && e.oldValue != null) return `cleared ${e.field ?? "a field"} (was “${label(e.oldValue)}”)`;
             return `changed ${e.field ?? "a field"} from “${label(e.oldValue)}” to “${label(e.newValue)}”`;

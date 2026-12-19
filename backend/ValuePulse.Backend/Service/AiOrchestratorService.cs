@@ -262,6 +262,24 @@ Rules:
             }
         }
 
+        /// <summary>The cited answer about meetings, chat, mail, wiki pages and files: the model's JSON (checked by <see cref="CitedComposer"/>), or null.</summary>
+        public async Task<string?> ComposeCitedAsync(string prompt, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var completion = await CompleteForAsync("pulseiq-cited-answer", "PulseIQ Cited Answer",
+                    new AiChatCompletionRequest { SystemPrompt = CitedComposer.SystemPrompt, Prompt = prompt, MaxTokens = 3000 },
+                    cancellationToken);
+                var text = completion.Text?.Trim();
+                return string.IsNullOrWhiteSpace(text) ? null : text;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Writing the cited answer failed.");
+                return null;
+            }
+        }
+
         /// <summary>
         /// Runs a search call as a named AI component, so the AI Models page decides its model (company override or
         /// default, then platform routing) and usage is logged. Falls back to the fixed router model when the request

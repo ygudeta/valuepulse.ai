@@ -110,6 +110,9 @@ namespace ValuePulse.Backend.Models.Graph.Semantic
 
         /// <summary>Human review state of this AI-generated entity (null = never reviewed, still as the AI suggested it).</summary>
         public EntityReview? Review { get; set; }
+
+        /// <summary>Computed properties and business rules defined on this entity.</summary>
+        public List<ComputedProperty> Computed { get; set; } = new();
     }
 
     /// <summary>Who last edited and/or reviewed an ontology entity.</summary>

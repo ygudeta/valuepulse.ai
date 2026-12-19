@@ -6,11 +6,26 @@ declare global {
 
         type Lifecycle = "certified" | "archived" | "draft";
 
+        type Deprecation = {
+            at: string;
+            reason: string;
+            retireOn?: string | null;
+            replacementId?: string | number | null;
+            replacementName?: string | null;
+        };
+
+        type Usage = { queries: number; boards: number; people: number; days?: number };
+
         type BaseLight = VPTypeEntities.Basic & {
             status: VPTypeEntities.Status;
             kit: VPTypeProducts.Kit;
             department: VPTypeCompanies.Department;
-            certification?: VPTypeEntities.Operation;
+            certification?: VPTypeEntities.Operation & {
+                /** set while the product is deprecated: why, when, retire date and what to use instead */
+                deprecated?: Deprecation;
+            };
+            /** use over the last 30 days as counts only (never names) */
+            usage?: Usage;
             /** internal (default), confidential or restricted */
             sensitivity?: "internal" | "confidential" | "restricted";
             archival?: VPTypeEntities.Operation;
@@ -106,6 +121,8 @@ declare global {
             columns?: Array<{ name: string; type?: string; label?: string | null }> | null;
             /** Source table the entity reads (catalog full name), when it is mapped. */
             table?: string | null;
+            /** Names of the entity's computed properties (usable as automation conditions) */
+            computed?: Array<string> | null;
             color?: string;
             symbol?: string;
             description?: string;

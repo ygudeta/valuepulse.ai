@@ -138,6 +138,11 @@ public static class AgentToolCatalogue
         ["create_work_item"] = M("WorkTracker", true, "work:read", "work:write"),
         ["update_work_item"] = M("WorkTracker", true, "work:read", "work:write"),
         ["comment_work_item"] = M("WorkTracker", true, "work:read", "work:write"),
+        ["work_sprint_report"] = M("WorkTracker", false, "work:read"),
+        ["work_velocity_report"] = M("WorkTracker", false, "work:read"),
+        ["work_releases"] = M("WorkTracker", false, "work:read"),
+        // a lead's decision: also refused for any service account (agents included) by WorkTrackerService
+        ["work_release_change"] = M("WorkTracker", true, "work:read", "work:write"),
         // VaultService: no role permission; what an agent sees and gets is per secret, granted by its owner
         ["list_secrets"] = M("Vault", false),
         ["request_secret_access"] = M("Vault", true),

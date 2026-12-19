@@ -34,6 +34,8 @@ export interface EditorMenuActions {
     visuals?: () => void;
     /** Spreadsheets: a new sheet with a catalog table's rows (Data › Load from data source). */
     loadData?: () => void;
+    /** Spreadsheets: Insert live data, a range linked to a saved query or catalog table that refreshes. */
+    linkData?: () => void;
     /** Company admin: can save this file as an organization template. */
     canTemplate?: boolean;
     /** Spreadsheets: save a sheet to a database as a table (Sigma-style input table). */
@@ -297,6 +299,7 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
             ? [
                   { label: $L.l2165, icon: "vp:i-[solar--widget-2-linear]", run: run("insert.table", {}) },
                   !!a.loadData && { label: $L.l2517, icon: "vp:i-[solar--database-linear]", run: a.loadData! },
+                  !!a.linkData && { label: $L.linkedInsert, icon: "vp:i-[solar--link-round-linear]", run: a.linkData! },
                   { label: $L.l2166, icon: "vp:i-[solar--chart-2-linear]", run: a.charts ?? run("insert.chart", {}) },
                   !!a.visuals && { label: $L.l3046, icon: "vp:i-[solar--cursor-square-linear]", run: a.visuals },
                   { label: $L.l2181, icon: "vp:i-[solar--pie-chart-2-linear]", run: run("insert.pivotTable", {}) },
@@ -535,6 +538,7 @@ export const editorMenus = (app: string, a: EditorMenuActions): Menus => {
               },
               "divider",
               ed && !!a.loadData && { label: $L.l2517, icon: "vp:i-[solar--database-linear]", run: a.loadData! },
+              ed && !!a.linkData && { label: $L.linkedInsert, icon: "vp:i-[solar--link-round-linear]", run: a.linkData! },
               ed &&
                   !!a.saveToDatabase && {
                       label: $L.l2527,

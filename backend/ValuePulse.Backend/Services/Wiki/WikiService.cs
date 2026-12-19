@@ -67,7 +67,7 @@ public sealed class WikiPageDto
 /// space owners and company admins manage. Pages keep every version, can be verified by their owner, and go into
 /// PulseIQ enterprise search (verified first).
 /// </summary>
-public sealed class WikiService
+public sealed partial class WikiService
 {
     public const int Viewer = 1, Editor = 3, Owner = 4;
     private static readonly HashSet<string> Types = new() { "overview", "guide", "reference", "troubleshooting" };
@@ -85,7 +85,17 @@ public sealed class WikiService
         var s = new HtmlSanitizer();
         s.AllowedAttributes.Add("data-type"); s.AllowedAttributes.Add("data-callout"); s.AllowedAttributes.Add("data-checked");
         s.AllowedAttributes.Add("colspan"); s.AllowedAttributes.Add("rowspan");
+        // live data blocks keep only their source reference and display type (data-live-block, data-table, data-product, data-display, data-title)
+        foreach (var a in new[] { "data-live-block", "data-table", "data-product", "data-display", "data-title" }) s.AllowedAttributes.Add(a);
         s.AllowedSchemes.Add("mailto");
+        // imported pages keep the pictures that came in the zip as small inline raster images; no other data: address (svg, html) is ever kept
+        s.AllowedSchemes.Add("data");
+        s.FilterUrl += (_, e) =>
+        {
+            if (!e.OriginalUrl.TrimStart().StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+            if (e.Tag.LocalName == "img" && System.Text.RegularExpressions.Regex.IsMatch(e.OriginalUrl.Trim(), @"^data:image/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return;
+            e.SanitizedUrl = null;
+        };
         return s;
     }
 
@@ -464,6 +474,11 @@ public sealed class WikiService
         var gone = new List<WikiPageDb> { p };
         for (var i = 0; i < gone.Count; i++) gone.AddRange(all.Where(x => x.ParentId == gone[i].Id));
         foreach (var g in gone) { g.TrashedAt = DateTime.UtcNow; QueueUnindex(g.Id); }
+        await _db.SaveChangesAsync(ct);
+        // nobody can edit a deleted page: its drafts and "is editing" rows go too
+        var goneIds = gone.Select(g => g.Id).ToList();
+        _db.WikiPageDrafts.RemoveRange(await _db.WikiPageDrafts.Where(x => goneIds.Contains(x.PageId)).ToListAsync(ct));
+        _db.WikiPageEditors.RemoveRange(await _db.WikiPageEditors.Where(x => goneIds.Contains(x.PageId)).ToListAsync(ct));
         await _db.SaveChangesAsync(ct);
     }
 

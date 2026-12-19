@@ -146,6 +146,7 @@ export const $V = {
             boBilling: "/bo/billing", //Plans, assignments, statements (Back Office)
             threads: "/threads",
             aimodels: "/aimodels",
+            aiusage: "/ai-usage",
             auth: "/auth",
             mfa: "/mfa",
             bi: "/bi",
@@ -402,6 +403,10 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                verified: "/pulseiq/verified",
+                verifiedItem: "/pulseiq/verified/:key",
+                verifiedPreview: "/pulseiq/verified/preview",
+                verifiedRecheck: "/pulseiq/verified/:key/recheck",
                 scheduledTasks: "/pulseiq/scheduled-tasks",
                 scheduledTask: "/pulseiq/scheduled-tasks/:key",
                 scheduledTaskRun: "/pulseiq/scheduled-tasks/:key/run",
@@ -450,6 +455,7 @@ export const $V = {
             system: {
                 info: "/proto/data/system.info.json",
                 privacy: "/proto/data/system.privacy.json",
+                certifiedSources: "/proto/data/system.certified-sources.json",
             },
             connections: {
                 collection: "/proto/data/connections.collection.json",
@@ -498,6 +504,7 @@ export const $V = {
                 ontologyTemplateApply: "/products/:id/ontology/template/apply",
                 decisions: "/products/:id/decisioniq",
                 decisionScenarios: "/products/:id/decisioniq/scenarios",
+                decisionDescribe: "/products/:id/decisioniq/describe",
                 decisionScenario: "/products/:id/decisioniq/scenarios/:key",
                 decisionRunScenario: "/products/:id/decisioniq/scenarios/:key/run",
                 decisionRun: "/products/:id/decisioniq/runs/:run",
@@ -620,6 +627,10 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                verified: "/pulseiq/verified",
+                verifiedItem: "/pulseiq/verified/:key",
+                verifiedPreview: "/pulseiq/verified/preview",
+                verifiedRecheck: "/pulseiq/verified/:key/recheck",
                 scheduledTasks: "/pulseiq/scheduled-tasks",
                 scheduledTask: "/pulseiq/scheduled-tasks/:key",
                 scheduledTaskRun: "/pulseiq/scheduled-tasks/:key/run",
@@ -675,6 +686,7 @@ export const $V = {
             system: {
                 info: "/system/info",
                 privacy: "/proto/data/system.privacy.json",
+                certifiedSources: "/system/certified-sources",
             },
             connections: {
                 collection: "/connections",
@@ -729,6 +741,7 @@ export const $V = {
                 ontologyTemplateApply: "/products/:id/ontology/template/apply",
                 decisions: "/products/:id/decisioniq",
                 decisionScenarios: "/products/:id/decisioniq/scenarios",
+                decisionDescribe: "/products/:id/decisioniq/describe",
                 decisionScenario: "/products/:id/decisioniq/scenarios/:key",
                 decisionRunScenario: "/products/:id/decisioniq/scenarios/:key/run",
                 decisionRun: "/products/:id/decisioniq/runs/:run",
@@ -865,6 +878,10 @@ export const $V = {
                 benchmark: "/pulseiq/benchmark",
                 benchmarkItem: "/pulseiq/benchmark/:key",
                 benchmarkRun: "/pulseiq/benchmark/run",
+                verified: "/pulseiq/verified",
+                verifiedItem: "/pulseiq/verified/:key",
+                verifiedPreview: "/pulseiq/verified/preview",
+                verifiedRecheck: "/pulseiq/verified/:key/recheck",
                 scheduledTasks: "/pulseiq/scheduled-tasks",
                 scheduledTask: "/pulseiq/scheduled-tasks/:key",
                 scheduledTaskRun: "/pulseiq/scheduled-tasks/:key/run",
@@ -913,6 +930,7 @@ export const $V = {
             system: {
                 info: "/system/info",
                 privacy: "/system/privacy",
+                certifiedSources: "/system/certified-sources",
             },
             connections: {
                 collection: "/connections",
@@ -960,6 +978,7 @@ export const $V = {
                 ontologyTemplateApply: "/products/:id/ontology/template/apply",
                 decisions: "/products/:id/decisioniq",
                 decisionScenarios: "/products/:id/decisioniq/scenarios",
+                decisionDescribe: "/products/:id/decisioniq/describe",
                 decisionScenario: "/products/:id/decisioniq/scenarios/:key",
                 decisionRunScenario: "/products/:id/decisioniq/scenarios/:key/run",
                 decisionRun: "/products/:id/decisioniq/runs/:run",

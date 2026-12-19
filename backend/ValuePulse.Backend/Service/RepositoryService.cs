@@ -54,6 +54,21 @@ namespace ValuePulse.Backend.Services
         private readonly GlossaryGeneratorAgent _glossaryGeneratorAgent;
         private readonly DataQualityService _dataQualityService;
         private readonly DialectProviderFactory _dialectFactory;
+        private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _http;
+
+        /// <summary>
+        /// The query log is what catalog usage counts come from: for a query a person runs on a table, say which table
+        /// and who (an id, never shown as a name) when the caller left them out. Background reads (samples, profiling)
+        /// don't call this, so they never count as use.
+        /// </summary>
+        public QueryRequestModel Attribute(QueryRequestModel request, string tableKey)
+        {
+            if (request == null) return request!;
+            if (string.IsNullOrEmpty(request.TableId)) request.TableId = tableKey;
+            if (string.IsNullOrEmpty(request.UserId))
+                request.UserId = _http?.HttpContext?.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            return request;
+        }
 
 
         public PlatformProfile PlatformProfile { get; set; }
@@ -74,8 +89,10 @@ namespace ValuePulse.Backend.Services
             OpenAiConnector openAIService,
             GlossaryGeneratorAgent glossaryGeneratorAgent,
             DataQualityService dataQualityService,
-            DialectProviderFactory dialectFactory)
+            DialectProviderFactory dialectFactory,
+            Microsoft.AspNetCore.Http.IHttpContextAccessor? http = null)
         {
+            _http = http;
             _arangoService = arangoService;
             _logger = logger;
             _context = context;
@@ -738,16 +755,17 @@ namespace ValuePulse.Backend.Services
             if (dataBaseVertex?.ConnectionId == null) throw new KeyNotFoundException($"Could not find a valid database or connection associated with entity '{entityId}'.");
             var connectionDb = await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId))
                 ?? throw new KeyNotFoundException($"Connection with ID '{dataBaseVertex.ConnectionId}' not found.");
-            await StreamOnConnectionAsync(connectionDb, input, maxRows, response, ct, req => ExecuteQueryAsync(entityId, req));
+            await StreamOnConnectionAsync(connectionDb, input, maxRows, response, ct, req => ExecuteQueryAsync(entityId, Attribute(req, entityId)), entityId);
         }
 
         /// <summary>A query on a connection as an Arrow stream (the same path as a table's: the driver's reader, BigQuery's Storage
         /// Read API or Databricks' cloud fetch). <paramref name="fallback"/> runs it the slow way on platforms that don't stream;
         /// without one those platforms throw <see cref="NotSupportedException"/> (a dashboard widget then keeps its server data).</summary>
         public async Task StreamOnConnectionAsync(ValuePulse.Backend.Models.DB.ConnectionDB connectionDb, string input, int maxRows, Microsoft.AspNetCore.Http.HttpResponse response, CancellationToken ct,
-            Func<QueryRequestModel, Task<RepositoryQueryResponse>>? fallback = null)
+            Func<QueryRequestModel, Task<RepositoryQueryResponse>>? fallback = null, string? tableKey = null)
         {
             var request = new QueryRequestModel { Input = input, Limit = maxRows };
+            if (tableKey != null) Attribute(request, tableKey);
             var platform = connectionDb.PlatformName?.ToLowerInvariant();
             // the client writes SQL over this result (a dashboard widget of the chart): it needs the dialect
             response.Headers["X-VP-Platform"] = platform ?? "";
@@ -897,6 +915,47 @@ namespace ValuePulse.Backend.Services
                 _logger.LogError(ex, "An unhandled exception occurred during query execution for entity {EntityId}", LogSafe.Clean(entityId));
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Wiki data blocks: the first <paramref name="limit"/> + 1 rows of a catalog table (one extra, so the caller can tell the
+        /// result was cut). Null when the table is no longer in the catalog. The caller has already checked the viewer's access.
+        /// </summary>
+        public async Task<bool> TableExistsAsync(string tableKey) =>
+            (await _arangoService.GetTablesWithFullContextByAnyIdAsync("Table/" + tableKey, "Table")).FirstOrDefault()?.TableVertex != null;
+
+        /// <summary>
+        /// The plain statement that reads a whole catalog table (identifiers quoted for its platform), written by the server.
+        /// Null when the table is not in the catalog. Linked spreadsheets run this and never SQL a client wrote.
+        /// </summary>
+        public async Task<(string Sql, string Name)?> BuildSelectAllAsync(string tableKey)
+        {
+            var tableId = "Table/" + tableKey;
+            var context = (await _arangoService.GetTablesWithFullContextByAnyIdAsync(tableId, "Table")).FirstOrDefault();
+            if (context?.TableVertex == null) return null;
+            var table = UnifiedConverter.FromVertices(context.TableVertex, context.ColumnsWithProfiles.Select(c => c.Column).ToList());
+            if (table == null) return null;
+            string? platformName = null;
+            var dataBaseVertex = await _arangoService.GetDatabaseByTableIdAsync(tableId);
+            if (dataBaseVertex?.ConnectionId != null)
+                platformName = (await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId)))?.PlatformName;
+            return ($"SELECT * FROM {_dialectFactory.GetProvider(platformName).GetQualifiedTableName(table)}", table.Name);
+        }
+
+        public async Task<(string Name, QueryResultTable Result)?> ReadTableRowsAsync(string tableKey, int limit)
+        {
+            var tableId = "Table/" + tableKey;
+            var context = (await _arangoService.GetTablesWithFullContextByAnyIdAsync(tableId, "Table")).FirstOrDefault();
+            if (context?.TableVertex == null) return null;
+            var table = UnifiedConverter.FromVertices(context.TableVertex, context.ColumnsWithProfiles.Select(c => c.Column).ToList());
+            if (table == null) return null;
+            string platformName = null;
+            var dataBaseVertex = await _arangoService.GetDatabaseByTableIdAsync(tableId);
+            if (dataBaseVertex?.ConnectionId != null)
+                platformName = (await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId)))?.PlatformName;
+            var sql = $"SELECT * FROM {_dialectFactory.GetProvider(platformName).GetQualifiedTableName(table)} LIMIT {limit + 1}";
+            var run = await ExecuteQueryAsync(tableKey, new QueryRequestModel { Input = sql });
+            return (table.Name, run.Output ?? new QueryResultTable());
         }
 
         /// <summary>

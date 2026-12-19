@@ -25,8 +25,16 @@ namespace ValuePulse.Backend.API.Service
                     var kind = h.Kind == "product" && h.Badge == "360" ? "product360" : h.Kind;
                     sb.Append($"<li data-kind=\"{E(kind)}\"><a href=\"{E(h.Route ?? "#")}\" data-open=\"{E(h.Open)}\" data-id=\"{E(h.Id)}\" data-name=\"{E(h.Name)}\"{(h.Tab != null ? $" data-tab=\"{E(h.Tab)}\"" : "")}>");
                     sb.Append("<span data-result-icon></span><span data-result-body>");
-                    sb.Append($"<span data-result-title><b>{E(h.Name)}</b>{(h.Badge != null ? $"<em data-result-badge=\"{E(h.Badge.ToLowerInvariant())}\">{E(h.Badge)}</em>" : "")}</span>");
+                    sb.Append($"<span data-result-title><b>{E(h.Name)}</b>{(h.Badge != null ? $"<em data-result-badge=\"{E(h.Badge.ToLowerInvariant())}\">{E(h.Badge)}</em>" : "")}"
+                        + (h.Trust?.Certified == true ? "<em data-result-badge=\"certified\">Certified</em>" : "")
+                        + (h.Trust?.Deprecated != null ? "<em data-result-badge=\"deprecated\">Deprecated</em>" : "") + "</span>");
                     if (!string.IsNullOrWhiteSpace(h.Subtitle)) sb.Append($"<small data-result-meta>{E(h.Subtitle)}</small>");
+                    if (h.Trust is { } t)
+                    {
+                        sb.Append($"<small data-result-usage title=\"Last {Services.Catalog.CatalogTrustService.Days} days\">{t.Usage.Queries} queries · {t.Usage.Boards} boards · {t.Usage.People} people</small>");
+                        if (t.Deprecated is { } d)
+                            sb.Append($"<span data-result-deprecation>Deprecated {d.At:d MMM yyyy}: {E(d.Reason)}{(d.RetireOn is { } ro ? $" · retire by {ro:d MMM yyyy}" : "")}</span>");
+                    }
                     if (!string.IsNullOrWhiteSpace(h.Snippet)) sb.Append($"<span data-result-snippet>{SearchResultsHydrator.Snippet(h.Snippet, terms, 200)}</span>");
                     if (h.Matches.Count > 0)
                     {
@@ -35,12 +43,60 @@ namespace ValuePulse.Backend.API.Service
                         foreach (var m in h.Matches) sb.Append($"<code>{SearchResultsHydrator.Snippet(m, terms, 60)}</code>");
                         sb.Append("</span>");
                     }
-                    sb.Append("</span></a></li>");
+                    sb.Append("</span></a>");
+                    // "Use this instead" sits next to the card, not inside it (a link cannot hold a link)
+                    if (h.Trust?.Deprecated is { ReplacementId: { } rid } dep)
+                        sb.Append($"<a data-use-instead {UseInsteadLink(rid, dep.ReplacementName)}>Use this instead: {E(dep.ReplacementName ?? "replacement")}</a>");
+                    sb.Append("</li>");
                 }
                 sb.Append("</ul></section>");
             }
             return sb.Append("</div>").ToString();
         }
+
+        /// <summary>
+        /// The replacement link's attributes, the way every in-app link of a rendered answer is made: data-open / data-id /
+        /// data-name / data-tab, which the answer list's click handler opens inside the app (the product dialog, as a
+        /// search hit does); the href is the app route (no prefix) for a new tab.
+        /// </summary>
+        public static string UseInsteadLink(string id, string? name) =>
+            $"href=\"/products/{E(id)}\" data-open=\"product\" data-id=\"{E(id)}\" data-name=\"{E(name ?? "")}\" data-tab=\"details\"";
+
+        /// <summary>The deprecated assets a question names (the whole name, or every word of it, is in the question).</summary>
+        public static List<EverythingHit> DeprecatedNamed(EverythingResults r, string query)
+        {
+            static IEnumerable<string> Bits(string s) => System.Text.RegularExpressions.Regex.Matches(s.ToLowerInvariant(), @"[a-z0-9][a-z0-9_\-]*").Select(m => m.Value);
+            var asked = Bits(query).ToHashSet();
+            return r.Groups.SelectMany(g => g.Hits)
+                .Where(h => h.Kind is "product" or "table" && h.Trust?.Deprecated != null && !string.IsNullOrWhiteSpace(h.Name)
+                            && (query.Contains(h.Name, StringComparison.OrdinalIgnoreCase)
+                                || (Bits(h.Name).Where(w => w.Length >= 3).ToList() is { Count: > 0 } words && words.All(asked.Contains))))
+                .DistinctBy(h => (h.Kind, h.Id)).ToList();
+        }
+
+        /// <summary>The warning shown at the top of an answer about a deprecated asset: reason, dates and the replacement as a link.</summary>
+        public static string DeprecationWarning(IReadOnlyList<EverythingHit> hits)
+        {
+            var sb = new StringBuilder();
+            foreach (var h in hits)
+            {
+                var d = h.Trust!.Deprecated!;
+                sb.Append($"<div data-deprecation-warning role=\"alert\"><b>{E(h.Name)} is deprecated</b> (since {d.At:d MMM yyyy}). Reason: {E(d.Reason)}.");
+                if (d.RetireOn is { } ro) sb.Append($" It is meant to be retired by {ro:d MMM yyyy}.");
+                if (d.ReplacementId != null) sb.Append($" Use this instead: <a data-use-instead {UseInsteadLink(d.ReplacementId, d.ReplacementName)}>{E(d.ReplacementName ?? "the replacement")}</a>.");
+                sb.Append("</div>");
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The same facts as plain text, for the written answer to carry and to suggest the replacement.</summary>
+        public static string DeprecationNote(IReadOnlyList<EverythingHit> hits) =>
+            string.Join("\n", hits.Select(h =>
+            {
+                var d = h.Trust!.Deprecated!;
+                return $"{h.Name} is DEPRECATED since {d.At:d MMM yyyy}: {d.Reason}." + (d.RetireOn is { } ro ? $" Retire by {ro:d MMM yyyy}." : "")
+                    + (d.ReplacementName != null ? $" Tell the person plainly that it is deprecated, give the reason, and suggest {d.ReplacementName} instead." : " Tell the person plainly that it is deprecated and give the reason.");
+            }));
 
         /// <summary>
         /// The compact sources under an answer written from documents: only the documents the answer used (cited by name,

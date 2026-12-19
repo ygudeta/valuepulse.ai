@@ -865,6 +865,45 @@
 [data-wiki-editing] {
     @apply vp:grid vp:gap-6 vp:grid-cols-[minmax(0,1fr)];
 }
+/* who else is editing, a restored draft, a page that moved on */
+[data-wiki-editors] {
+    @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-4 vp:gap-y-1 vp:mt-3 vp:px-4 vp:py-2 vp:rounded-xl vp:bg-info/15 vp:text-sm;
+}
+[data-save-state] {
+    @apply vp:text-xs vp:opacity-70 vp:mr-2;
+    &[data-state="error"] {
+        @apply vp:text-error vp:opacity-100;
+    }
+}
+/* the conflict screen: mine and theirs side by side, three choices under each */
+[data-wiki-conflicts] {
+    @apply vp:grid vp:gap-5 vp:mt-4;
+    & [data-conflict] {
+        @apply vp:grid vp:gap-3 vp:p-4 vp:rounded-2xl vp:border vp:border-base-300;
+    }
+    & legend {
+        @apply vp:px-2 vp:font-semibold vp:text-sm;
+    }
+    & [data-conflict-sides] {
+        @apply vp:grid vp:gap-3 vp:grid-cols-1 vp:md:grid-cols-2;
+        & section {
+            @apply vp:grid vp:gap-1 vp:content-start vp:p-3 vp:rounded-xl vp:bg-base-200 vp:border-2 vp:border-transparent;
+            &[data-picked="true"] {
+                @apply vp:border-primary;
+            }
+            &:focus-visible {
+                @apply vp:outline-2 vp:outline-primary;
+            }
+        }
+    }
+    & [data-conflict-choices],
+    & [data-conflict-actions] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-2;
+    }
+    & [data-choice][aria-pressed="true"] {
+        @apply vp:btn-primary;
+    }
+}
 /* side by side only when both fit; otherwise Page settings goes under the editor instead of being cut off */
 @container (min-width: 58rem) {
     [data-wiki-editing] {
@@ -2558,6 +2597,109 @@
         @apply vp:max-w-none vp:justify-center vp:bg-base-100;
         & > video[data-media-el] {
             @apply vp:max-h-none vp:min-h-0 vp:grow;
+        }
+    }
+}
+
+/* ---- wiki live data blocks (a reference on the page; the numbers come from the viewer's own query) ---- */
+div[data-live-block] {
+    @apply vp:my-4 vp:p-3 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100 vp:text-sm;
+    & [data-live-kind] {
+        @apply vp:opacity-60;
+    }
+}
+[data-data-block] {
+    @apply vp:grid vp:gap-3;
+    & [data-block-title] {
+        @apply vp:text-sm vp:font-semibold vp:m-0;
+    }
+    & [data-kpi-card] {
+        @apply vp:max-w-xs;
+    }
+    & [data-block-notice] {
+        @apply vp:flex vp:items-center vp:gap-2 vp:m-0 vp:px-3 vp:py-3 vp:rounded-lg vp:bg-base-200 vp:text-base-content/80;
+    }
+    & [data-block-note] {
+        @apply vp:m-0 vp:text-xs vp:opacity-70;
+    }
+    & [data-block-alt] {
+        @apply vp:m-0 vp:mb-2 vp:text-xs vp:text-base-content/75;
+    }
+    & [data-block-table-wrap] {
+        @apply vp:overflow-auto vp:max-h-80 vp:rounded-lg vp:border vp:border-base-300;
+    }
+    & [data-block-table] {
+        @apply vp:w-full vp:text-xs vp:border-collapse;
+        & th {
+            @apply vp:sticky vp:top-0 vp:px-3 vp:py-2 vp:text-left vp:font-semibold vp:bg-base-200 vp:text-base-content;
+        }
+        & td {
+            @apply vp:px-3 vp:py-1.5 vp:border-t vp:border-base-300;
+            &[data-num="true"] {
+                @apply vp:text-right vp:tabular-nums;
+            }
+        }
+    }
+    & [data-block-foot] {
+        @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-4 vp:gap-y-1 vp:pt-2 vp:border-t vp:border-base-300 vp:text-xs vp:text-base-content/70;
+        & [data-block-cert] {
+            @apply vp:inline-flex vp:items-center vp:gap-1 vp:px-2 vp:py-0.5 vp:rounded-full vp:bg-base-200;
+            &[data-cert="certified"] {
+                @apply vp:bg-success/15 vp:text-success vp:font-semibold;
+            }
+        }
+        & [data-block-explorer] {
+            @apply vp:underline vp:cursor-pointer vp:text-primary;
+        }
+    }
+}
+[data-data-block-dialog] {
+    @apply vp:grid vp:gap-3 vp:p-5 vp:max-h-[85vh] vp:overflow-auto;
+    & h3 {
+        @apply vp:text-lg vp:font-semibold vp:m-0;
+    }
+    & p {
+        @apply vp:m-0 vp:text-sm vp:opacity-75;
+    }
+    & label {
+        @apply vp:grid vp:gap-1 vp:text-sm;
+        & input[type="search"],
+        & input[type="text"],
+        & select {
+            @apply vp:input vp:input-sm vp:w-full;
+        }
+    }
+    & [data-block-hits] {
+        @apply vp:grid vp:gap-1 vp:max-h-56 vp:overflow-auto vp:list-none vp:p-0 vp:m-0;
+        & button {
+            @apply vp:flex vp:w-full vp:items-baseline vp:justify-between vp:gap-3 vp:px-3 vp:py-2 vp:rounded-lg vp:text-left vp:cursor-pointer vp:bg-base-200;
+            &:hover {
+                @apply vp:bg-base-300;
+            }
+        }
+    }
+    & [data-block-picked] {
+        @apply vp:flex vp:items-center vp:gap-3 vp:text-sm;
+    }
+    & [data-block-display] {
+        @apply vp:flex vp:flex-wrap vp:gap-4 vp:border-0 vp:p-0;
+        & legend {
+            @apply vp:text-sm vp:mb-1;
+        }
+        & label {
+            @apply vp:flex vp:items-center vp:gap-2;
+        }
+    }
+    & [data-block-preview] {
+        @apply vp:p-3 vp:rounded-xl vp:border vp:border-base-300 vp:bg-base-100;
+    }
+    & [data-ask-actions] {
+        @apply vp:flex vp:justify-end vp:gap-2;
+        & button {
+            @apply vp:btn vp:btn-sm vp:rounded-full;
+        }
+        & [data-primary] {
+            @apply vp:btn-primary;
         }
     }
 }

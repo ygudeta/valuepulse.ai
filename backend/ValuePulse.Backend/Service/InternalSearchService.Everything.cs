@@ -25,6 +25,8 @@ namespace ValuePulse.Backend.API.Service
         public string? Route { get; set; }
         public string? Tab { get; set; }
         public double Score { get; set; }
+        /// <summary>products and tables that are assets: certified, deprecated (with the replacement) and 30-day use as counts</summary>
+        public ValuePulse.Backend.API.Services.Catalog.TrustSignals? Trust { get; set; }
         internal UniversalSearchDocument Doc { get; set; } = new();
     }
 
@@ -190,6 +192,9 @@ namespace ValuePulse.Backend.API.Service
                     if (authority.TryGetValue((h.Kind, h.Id ?? ""), out var boost)) h.Score *= boost;
             }
 
+            // trust: certified and much-used assets rank first; deprecated ones go last (PlaceDeprecatedLast, after any rerank)
+            await ApplyTrustAsync(all, companyId, ct);
+
             var groups = new List<(string Key, string Title, string[] Kinds, int Max)>
             {
                 ("products", "Data products", new[] { "product" }, 8),
@@ -242,6 +247,8 @@ namespace ValuePulse.Backend.API.Service
                     hits = hits.Where(h => Score(terms, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1), (string.Join(" ", h.Matches), 1)).Matched >= 2).ToList();
                 if (hits.Count > 0) result.Groups.Add((g.Key, g.Title, hits));
             }
+            // last of all, after the model's rerank and the cut-offs: deprecated assets go below every other hit
+            PlaceDeprecatedLast(result);
             // which words were found at all (in a name or text of any kept hit)
             foreach (var t in terms)
                 if (result.Groups.SelectMany(x => x.Hits).Any(h => Score(new List<string> { t }, (h.Name, 1), (h.Snippet, 1), (h.Subtitle, 1)).Matched > 0 || h.Matches.Any(m => m.Contains(t, StringComparison.OrdinalIgnoreCase))))
@@ -317,6 +324,62 @@ namespace ValuePulse.Backend.API.Service
             }
         }
 
+        /// <summary>
+        /// Deprecated assets rank below every non-deprecated hit of the whole result: last within their group, and with a
+        /// score under the lowest other score, so a list flattened across groups by score (the JSON API, the Work picker)
+        /// puts them last too. Their order among themselves is kept. Runs after the rerank, whose scores (100 - rank) would
+        /// otherwise lift a deprecated pick to the top.
+        /// </summary>
+        public static void PlaceDeprecatedLast(EverythingResults result)
+        {
+            static bool Dep(EverythingHit h) => h.Trust?.Deprecated != null;
+            for (var i = 0; i < result.Groups.Count; i++)
+            {
+                var (key, title, hits) = result.Groups[i];
+                if (hits.Any(Dep)) result.Groups[i] = (key, title, hits.Where(h => !Dep(h)).Concat(hits.Where(Dep)).ToList());
+            }
+            var all = result.Groups.SelectMany(g => g.Hits).ToList();
+            var deprecated = all.Where(Dep).ToList();
+            var live = all.Where(h => !Dep(h)).ToList();
+            if (deprecated.Count == 0 || live.Count == 0) return;
+            var floor = live.Min(h => h.Score);
+            var top = deprecated.Max(h => h.Score);
+            // strictly under the lowest other score, keeping their order among themselves (ratio 0..1)
+            foreach (var h in deprecated)
+            {
+                var ratio = top > 0 && h.Score > 0 ? h.Score / top : 0;
+                h.Score = floor > 0 ? floor * (0.5 + 0.4 * ratio) : floor - 1 + 0.5 * ratio;
+            }
+        }
+
+        /// <summary>
+        /// Trust signals for the product and table hits (after the governance filter, so only assets the asker may see):
+        /// certified and much-used assets score up to ×1.5; deprecated ones are placed last by the caller. Never fails a search.
+        /// </summary>
+        private async Task ApplyTrustAsync(List<EverythingHit> all, long companyId, CancellationToken ct)
+        {
+            var candidates = all.Where(h => h.Kind is "product" or "table").ToList();
+            if (candidates.Count == 0) return;
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var trust = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
+                var user = _http.HttpContext?.User ?? new System.Security.Claims.ClaimsPrincipal();
+                var tableAsset = await trust.AssetsOfTablesAsync(companyId, candidates.Where(h => h.Kind == "table").Select(h => h.Id).ToList(), ct);
+                long? ProductOf(EverythingHit h) => h.Kind == "product" ? (long.TryParse(h.Id, out var n) ? n : null) : tableAsset.TryGetValue(h.Id, out var a) ? a : null;
+                var ids = candidates.Select(ProductOf).Where(i => i != null).Select(i => i!.Value).Distinct().ToList();
+                var signals = await trust.SignalsAsync(companyId, user, ids, ct);
+                var most = signals.Values.Select(s => s.Usage.Queries).DefaultIfEmpty(0).Max();
+                foreach (var h in candidates)
+                    if (ProductOf(h) is { } pid && signals.TryGetValue(pid, out var s))
+                    {
+                        h.Trust = s;
+                        h.Score *= ValuePulse.Backend.API.Services.Catalog.CatalogTrustService.Boost(s, most);
+                    }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogDebug(ex, "search: trust signals"); }
+        }
+
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, (Dictionary<(string, string), double> Boost, DateTime At)> Authorities = new();
 
         /// <summary>
@@ -353,8 +416,7 @@ namespace ValuePulse.Backend.API.Service
                 foreach (var p in products)
                 {
                     if (p.Kit == "360") Add("product", p.Id.ToString(), 3);
-                    if (p.CertificationJson != null && p.CertificationJson.Contains("certified", StringComparison.OrdinalIgnoreCase)
-                        && !p.CertificationJson.Contains("uncertified", StringComparison.OrdinalIgnoreCase)) Add("product", p.Id.ToString(), 5);
+                    if (ValuePulse.Backend.Models.API.Products.Certification.IsCertifiedJson(p.CertificationJson)) Add("product", p.Id.ToString(), 5);
                     foreach (var a in p.Assets ?? new()) Add("product", a.ToString(), 2);
                     Add("table", p.RepositoryId, 3);
                 }

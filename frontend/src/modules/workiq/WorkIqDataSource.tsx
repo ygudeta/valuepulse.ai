@@ -13,6 +13,8 @@ type Table = {
     figure?: { value?: number };
     /** a saved Explorer query: its SQL runs instead of "select * from path" */
     sql?: string;
+    /** the saved Explorer query's id (a linked sheet reads the query by id; the server holds its SQL) */
+    queryId?: string;
 };
 type Saved = {
     id: string;
@@ -97,7 +99,7 @@ const DataSourcePicker: m.ClosureComponent<Picker> = ({ attrs }) => {
         picked = true;
         $U.dialog.close(attrs);
         attrs.done({
-            tables: [{ id: tableId.replace(/^Table\//, ""), path: x.name, friendlyName: x.name, sql: x.input }],
+            tables: [{ id: tableId.replace(/^Table\//, ""), path: x.name, friendlyName: x.name, sql: x.input, queryId: x.id }],
             product,
             rows,
         });
@@ -289,6 +291,9 @@ const DataSourcePicker: m.ClosureComponent<Picker> = ({ attrs }) => {
         ),
     };
 };
+
+/** The same picker for linking: the tables (or saved queries) chosen and the row limit. */
+export const pickDataSource = () => new Promise<Pick | null>((done) => $U.dialog.open(DataSourcePicker, { done } as Picker));
 
 /** Spreadsheet column letters: 1 → A, 27 → AA. */
 const colName = (n: number) => {

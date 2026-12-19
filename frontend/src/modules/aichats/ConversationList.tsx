@@ -9,7 +9,7 @@ import { ThoughtBox } from "@modules/aichats/ThoughtBox";
 import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { KpiError, KpiSkeleton } from "@elements/KpiStates";
 import { BIBuildTrace } from "@modules/bi/BIBuildTrace";
-import { answerContextOf, answerTrace, AnswerTitle, KeyFigures } from "@modules/aichats/AnswerContext";
+import { answerContextOf, answerTrace, AnswerTitle, KeyFigures, certifiedSources } from "@modules/aichats/AnswerContext";
 import { AnswerActions } from "@modules/aichats/AnswerActions";
 
 interface ConversationList {
@@ -298,6 +298,15 @@ const openResult = async (event: MouseEvent) => {
         expandedHits.has(key) ? expandedHits.delete(key) : expandedHits.add(key);
         return;
     }
+    // "Add as work card" on an action item of a cited answer: the review form opens; nothing is created until Confirm
+    const card = (event.target as Element)?.closest?.("button[data-add-work-card]") as HTMLElement | null;
+    if (card) {
+        (event as any).redraw = false;
+        const d = card.dataset;
+        const { openCreateFromAnswer } = await import("@modules/collab/CollabWorkItems");
+        await openCreateFromAnswer({ kind: d.cardKind!, sourceId: d.cardSource!, second: d.cardSecond ? Number(d.cardSecond) : null, text: d.cardTitle!, owner: d.cardOwner, due: d.cardDate, cite: d.cardCite });
+        return;
+    }
     // a synthesis source pill: scroll to that source's section of the same answer
     const cite = (event.target as Element)?.closest?.("a[data-source-jump]") as HTMLAnchorElement | null;
     if (cite) {
@@ -390,6 +399,12 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                                   thought: conversation,
                                                   thinking,
                                               }))
+                                }
+                                {
+                                    /** "Certified sources only": the mode was on, and which certified items were used (or that none could be) */
+                                    !thinking &&
+                                        (type == "thought" || (type == "response" && (list[index - 1] as any)?.type != "thought")) &&
+                                        certifiedSources(context?.certified)
                                 }
                                 {
                                     /** The answer is on its way: the same skeleton the dashboard card loads with */

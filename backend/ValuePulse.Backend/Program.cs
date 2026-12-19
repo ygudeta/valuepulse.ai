@@ -376,6 +376,8 @@ namespace ValuePulse.Backend
             builder.Services.Configure<AiModelRoutingOptions>(builder.Configuration.GetSection("Ai:Routing"));
             // every chat completion passes the agent budget first (people are unaffected)
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentSpend>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentBudgetService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.AiModels.AiUsageReportService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Auth.AgentAiGate>();
             builder.Services.AddScoped<AiRuntimeServiceFactory>();
             builder.Services.AddScoped<IAiRuntimeServiceFactory>(s => new ValuePulse.Backend.API.Services.Auth.BudgetedAiRuntime(
@@ -395,6 +397,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqAssistant>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Wiki.WikiComments>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Import.ImportService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Memory.AgentMemoryService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.CodeMaps.CodeMapService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.CodeMaps.GitRepo>();
@@ -402,6 +405,9 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqSyncService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.WorkIqOrgTemplates>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();
             builder.Services.AddScoped<AzureOpenAIEmbeddingService>();
             builder.Services.AddScoped<ValuePulse.Backend.Connectors.AI.IAiCallerContext, ValuePulse.Backend.API.Services.AiModels.AiCallerContext>();
@@ -548,6 +554,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatAnswerContextService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.ChatResearchService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.PulseIqFeedbackService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Hubs.VerifiedAnswerService>();
             // scheduled PulseIQ questions that send their answer (one Hangfire recurring job per task)
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.IScheduledAiStore, ValuePulse.Backend.API.Services.ScheduledAi.ArangoScheduledAiStore>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ScheduledAi.IScheduledAiAnswerer, ValuePulse.Backend.API.Services.ScheduledAi.OrchestratorScheduledAiAnswerer>();
@@ -645,6 +652,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<IOntologyShaclService, OntologyShaclService>();
             builder.Services.AddScoped<IOntologyReasoningService, OntologyReasoningService>();
             builder.Services.AddScoped<IOntologyGraphExplorerService, OntologyGraphExplorerService>();
+            // the object explorer reads through the same scoped instance (same viewer, same engine)
+            builder.Services.AddScoped<ValuePulse.Backend.API.Service.IObjectExplorerQueries>(sp => (OntologyGraphExplorerService)sp.GetRequiredService<IOntologyGraphExplorerService>());
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.ObjectExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.IExplorerReadCheck, ValuePulse.Backend.API.Services.ObjectExplorer.ExplorerReadCheck>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.McpApprovalService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyAutomations.OntologyAutomationService>();
@@ -721,6 +732,7 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.IAgentRecordings, ValuePulse.Backend.API.Services.WorkTracker.AgentRecordings>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.AgentWorkService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkTrackerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkTracker.WorkSourceService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Vault.VaultService>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Collab.CollabChatIndexer>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.Collab.CollabSnoozeWorker>();

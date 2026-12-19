@@ -15,8 +15,11 @@ public class AiModelsController : ControllerBase
     private readonly ICurrentUserContext _currentUser;
     private readonly AiProviderDirectory _directory;
 
-    public AiModelsController(AiModelCatalogService catalog, ICurrentUserContext currentUser, AiProviderDirectory directory)
+    private readonly AiUsageReportService? _report;
+
+    public AiModelsController(AiModelCatalogService catalog, ICurrentUserContext currentUser, AiProviderDirectory directory, AiUsageReportService? report = null)
     {
+        _report = report;
         _catalog = catalog;
         _currentUser = currentUser;
         _directory = directory;
@@ -188,6 +191,39 @@ public class AiModelsController : ControllerBase
             Meta = new MetaDocument(),
             Data = await _catalog.GetUsageSummaryAsync(_currentUser.CompanyId, cancellationToken)
         });
+    }
+
+    private static bool Day(string? s, out DateTime day) =>
+        DateTime.TryParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out day);
+
+    private async Task<(AiUsageReport? Report, ActionResult? Problem)> ReportAsync(string? from, string? to, CancellationToken ct)
+    {
+        if (!HasPermission("aimodelsList")) return (null, Forbid());
+        if (_report == null) return (null, StatusCode(503));
+        var (f, t) = AiUsageReportService.Default();
+        if (!string.IsNullOrEmpty(from) && !Day(from, out f)) return (null, BadRequest(new { message = "from must be a day like 2026-12-01." }));
+        if (!string.IsNullOrEmpty(to) && !Day(to, out t)) return (null, BadRequest(new { message = "to must be a day like 2026-12-31." }));
+        try { return (await _report.ReportAsync(_currentUser.CompanyId, f, t, ct), null); }
+        catch (AiUsageReportException e) { return (null, BadRequest(new { message = e.Message })); }
+    }
+
+    /// <summary>Spend and tokens for a period (default: the last 30 days) by model, feature, person and agent. Unknown cost is null.</summary>
+    [HttpGet("usage/report")]
+    public async Task<IActionResult> GetUsageReport([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken)
+    {
+        var (report, problem) = await ReportAsync(from, to, cancellationToken);
+        return problem ?? Ok(report);
+    }
+
+    /// <summary>The rows of one breakdown for the period, as the page shows them.</summary>
+    [HttpGet("usage/report.csv")]
+    public async Task<IActionResult> GetUsageReportCsv([FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? groupBy, CancellationToken cancellationToken)
+    {
+        var group = (groupBy ?? "model").ToLowerInvariant();
+        if (!AiUsageReportService.Groups.Contains(group)) return BadRequest(new { message = "groupBy must be model, feature, person or agent." });
+        var (report, problem) = await ReportAsync(from, to, cancellationToken);
+        if (problem != null) return problem;
+        return File(System.Text.Encoding.UTF8.GetBytes(AiUsageReportService.ToCsv(report!, group)), "text/csv; charset=utf-8", $"ai-usage-{group}-{report!.From:yyyyMMdd}-{report.To:yyyyMMdd}.csv");
     }
 
     private bool HasPermission(string permissionKey) =>

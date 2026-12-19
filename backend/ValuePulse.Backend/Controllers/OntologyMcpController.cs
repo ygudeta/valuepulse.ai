@@ -57,7 +57,7 @@ public sealed partial class OntologyMcpController : ControllerBase
     private static readonly (string, string, string, bool) WorkItemProp = ("work_item", "integer", "CollabIQ message id of the work item to link it to", false);
 
     private static readonly (string Name, string Description, JsonObject Schema)[] Tools = OntologyTools()
-        .Concat(WorkMcpTools.Definitions.Select(d => (d.Name, d.Description, Schema(d.Props))))
+        .Concat(WorkMcpTools.Definitions.Concat(WorkMcpTools.ReportDefinitions).Select(d => (d.Name, d.Description, Schema(d.Props))))
         .Concat(VaultTools())
         .Concat(AgentToolCatalogue.New).ToArray();
 
@@ -453,7 +453,7 @@ public sealed partial class OntologyMcpController : ControllerBase
         // the tools that write content keep ids and names only: what agents write is never copied into the audit log
         var agentContent = name != null && ContentTools.Contains(name) && args.ValueKind == JsonValueKind.Object
                            && (name != "create_document" || IsAgentDocument(args));
-        var argsText = WorkMcpTools.Names.Contains(name) ? WorkMcpTools.AuditArguments(args)
+        var argsText = WorkMcpTools.Names.Contains(name) || WorkMcpTools.ReleaseNames.Contains(name) ? WorkMcpTools.AuditArguments(args)
             : DrawingTools.Any(t => t.Name == name) ? DrawingAuditArguments(args)
             : agentContent ? JsonSerializer.Serialize(args.EnumerateObject().Where(x => x.Name is "kind" or "id" or "title" or "version" or "parent_id" or "work_item")
                 .ToDictionary(x => x.Name, x => x.Value))
@@ -597,14 +597,15 @@ public sealed partial class OntologyMcpController : ControllerBase
                     });
                 }
                 case "create_scenario": return await CreateScenarioAsync(args, ct);
-                case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items":
+                case "create_work_item" or "update_work_item" or "comment_work_item" or "list_work_items"
+                    or "work_sprint_report" or "work_velocity_report" or "work_releases" or "work_release_change":
                 {
                     // a host without the tracker answers with a tool error (audited as failed), not an unhandled exception
                     var work = HttpContext.RequestServices.GetService<WorkTrackerService>()
                                ?? throw new McpError(-32603, "The work tracker is not available.");
                     var actor = await work.ActorAsync(User, _user.CompanyId, _user.UserId,
                         Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase), ct);
-                    return Result(await WorkMcpTools.CallAsync(work, actor, name!, args, ct));
+                    return Result(await WorkMcpTools.CallAsync(work, actor, name!, args, ct, HttpContext.RequestServices.GetService<ValuePulse.Backend.API.Services.Wiki.WikiService>()));
                 }
                 default:
                     throw new McpError(-32602, $"Unknown tool: {name}");

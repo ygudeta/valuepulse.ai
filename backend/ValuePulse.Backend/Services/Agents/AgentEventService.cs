@@ -267,12 +267,20 @@ public sealed class AgentEventService
         return Math.Max(0, p.RatePerHour - used);
     }
 
-    /// <summary>Pending events the agent may work on now: none while paused; new ones only within the rate limit.</summary>
+    public const string BudgetReached = "Budget reached";
+
+    /// <summary>Is this agent at 100 % of a budget limit? Its new events then wait (they stay pending, so they run again when
+    /// the budget is raised or the period resets, with no further step).</summary>
+    public async Task<bool> BudgetHeldAsync(long companyId, long agentId) =>
+        _services.GetService<Auth.AgentBudgetService>() is { } budgets && await budgets.IsReachedAsync(companyId, agentId);
+
+    /// <summary>Pending events the agent may work on now: none while paused or at its budget; new ones only within the rate limit.</summary>
     public async Task<List<AgentEventDb>> ReadyAsync(long agentId, CancellationToken ct)
     {
         await ExpireAsync(agentId, ct);
         var p = await _db.AgentProfiles.AsNoTracking().FirstOrDefaultAsync(a => a.UserId == agentId && a.Enabled, ct);
         if (p == null || p.Paused) return new();
+        if (await BudgetHeldAsync(p.CompanyId, agentId)) return new();
         var room = await RoomAsync(p, ct);
         var pending = await _db.AgentEvents.AsNoTracking().Where(e => e.AgentId == agentId && e.State == "pending").OrderBy(e => e.Id).Take(100).ToListAsync(ct);
         var live = new List<AgentEventDb>();
@@ -300,6 +308,7 @@ public sealed class AgentEventService
         if (e.State != "pending") throw new AgentException(409, "This event is not waiting to be claimed.");
         var p = await RequireOnAsync(agentId, ct);
         if (p.Paused) throw new AgentException(409, "This agent is paused by an admin.");
+        if (await BudgetHeldAsync(p.CompanyId, agentId)) throw new AgentException(409, "Budget reached: this agent's new events wait until its budget is raised or the period resets.");
         if (!await StillVisibleAsync(e, ct)) throw new AgentException(409, "What this event was about is no longer available to this agent.");
         if (e.FirstClaimedAt == null && await RoomAsync(p, ct) == 0) throw new AgentException(429, "Rate limit reached; try again later.");
         var now = DateTime.UtcNow;
@@ -569,9 +578,9 @@ public sealed class AgentEventService
 
     // ---- receipts ----
 
-    public static string Receipt(AgentEventDb e, bool paused) => e.State switch
+    public static string Receipt(AgentEventDb e, bool paused, bool held = false) => e.State switch
     {
-        "pending" => paused ? "Paused by an admin" : "Queued",
+        "pending" => paused ? "Paused by an admin" : held ? BudgetReached : "Queued",
         "in_progress" => "Working",
         // a meeting has no thread for the answer, so the note is shown with the receipt
         "done" => e.RefKind == "meeting" && e.Reply != null && e.Reply != Purged ? "Done, " + e.Reply : "Done",
@@ -602,6 +611,9 @@ public sealed class AgentEventService
         var agents = await _db.AgentProfiles.AsNoTracking().Where(a => a.CompanyId == companyId).ToDictionaryAsync(a => a.UserId, ct);
         var ids = agents.Keys.ToList();
         var names = await _db.Users.Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        var held = _services.GetService<Auth.AgentBudgetService>() is { } budgets
+            ? await budgets.ReachedAsync(companyId, events.Where(e => e.State == "pending").Select(e => e.AgentId).Distinct().ToList())
+            : new HashSet<long>();
         void Add(string r, long agentId, string state, string text)
         {
             if (!result.TryGetValue(r, out var list)) result[r] = list = new();
@@ -617,7 +629,7 @@ public sealed class AgentEventService
                 _ => e.RequesterId == userId,
             };
             if (!visible) continue;
-            var text = Receipt(e, agents.GetValueOrDefault(e.AgentId)?.Paused == true);
+            var text = Receipt(e, agents.GetValueOrDefault(e.AgentId)?.Paused == true, held.Contains(e.AgentId));
             var shownOn = e.DeliveryId != null && series.TryGetValue(e.DeliveryId, out var occurrences) ? occurrences : new() { e.RefId! };
             foreach (var r in shownOn)
                 if (r == e.RefId || await InMeetingAsync(companyId, userId, Guid.Parse(r), ct)) Add(r, e.AgentId, e.State, text);

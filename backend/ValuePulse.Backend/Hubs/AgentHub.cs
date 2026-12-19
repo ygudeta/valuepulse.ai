@@ -128,7 +128,13 @@ namespace ValuePulse.Backend.API.Hubs
             // =========================================================================
             // 🚀 FAST-LANE: PRE-COMPUTED KPI INTERCEPT
             // =========================================================================
-            var cachedKpi = await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
+            // (not under "Certified sources only": the pre-computed KPI may not be certified, so the question takes the normal, checked path)
+            var companyCertifiedMode = await CompanyCertifiedModeAsync();
+            // company On is forced by the server whatever the client sent; "choose" follows the toggle (unset counts as on)
+            var normalizedCompanyMode = CertifiedSourcesPolicy.NormalizeMode(companyCertifiedMode);
+            var maybeCertified = normalizedCompanyMode == CertifiedSourcesPolicy.On
+                || (normalizedCompanyMode == CertifiedSourcesPolicy.Choose && request.CertifiedOnly != false);
+            var cachedKpi = maybeCertified ? null : await _sessionManager.GetCachedKpiAsync(Context.ConnectionId, request.Message);
             if (cachedKpi != null)
             {
                 // 1. Get fully initialized context (Loads metadata, semantics, connections)
@@ -170,6 +176,62 @@ namespace ValuePulse.Backend.API.Hubs
 
             await JoinSessionGroupAndWireProgressAsync(context);
 
+            // Verified answers: an approved question runs its approved SQL fresh, as this person, with a badge naming who approved it.
+            VerifiedAnswerDoc? nearVerified = null;
+            var verifiedSvc = Context.GetHttpContext()?.RequestServices.GetService<VerifiedAnswerService>();
+            if (verifiedSvc != null && request.ProductId > 0 && string.IsNullOrWhiteSpace(request.Mode))
+            {
+                try
+                {
+                    // a chosen Did-you-mean suggestion carries its entry id; the entry is loaded under this company and product
+                    // (GuardAsync above already checked this person may ask about the product). Certified-sources-only, a
+                    // changed product and every read-only check are applied here; a blocked entry goes to Needs review.
+                    var certifiedOnly = CertifiedSourcesPolicy.Effective(companyCertifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
+                    var (hit, near) = await verifiedSvc.ResolveAsync(request.TenantId, request.ProductId, request.Message, request.VerifiedId, certifiedOnly, context);
+                    nearVerified = near;
+                    if (hit != null)
+                    {
+                        // The approved SQL runs once, exactly as written (no repair, no rewrite), as this asker.
+                        var saved = (context.Message, context.ConversationHistory.Count);
+                        context.Message = request.Message;
+                        context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
+                        context.PendingActionContext = null;
+                        context.ResolvedConceptLabels = new List<string>();
+                        context.AnswerBasis = null;
+                        var direct = await _sqlAgent.ExecuteVerbatimSqlAsync(hit.Question, hit.Sql, context);
+                        if (direct.Success)
+                        {
+                            await _orchestrator.TryAttachLineageAsync(context, direct, null);
+                            var served = await _orchestrator.FinalizeOutput(direct, context);
+                            if (served.Output is Conversation sc)
+                            {
+                                var who = System.Net.WebUtility.HtmlEncode(hit.ApproverName);
+                                sc.Chunks.Insert(0, new FormatHtmlDto { Data = $"<p data-verified-badge role=\"status\"><b>✓ Verified</b> by {who} on {hit.ApprovedAt:d MMM yyyy}</p>" });
+                                await verifiedSvc.CountUseAsync(hit);
+                                await UpdateHistoryInContext(context, served);
+                                await _sessionManager.FinalizeRequestAsync(context, served, request);
+                                return sc;
+                            }
+                        }
+                        else
+                        {
+                            // undo the early message so the normal answer below adds it once
+                            context.Message = saved.Message;
+                            while (context.ConversationHistory.Count > saved.Count) context.ConversationHistory.RemoveAt(context.ConversationHistory.Count - 1);
+                            var error = direct.Output as string ?? "The query failed.";
+                            // only an error saying the approved SQL is stale (missing column/table, syntax) is the entry's fault;
+                            // an asker without access, a timeout, an outage or a rate limit just falls back to the normal answer
+                            if (VerifiedAnswerService.FailureFlagsEntry(error)) await verifiedSvc.NeedsReviewAsync(hit, error.Length > 400 ? error[..400] : error);
+                            else _logger.LogInformation("Verified answer {Key} failed for a reason not about its SQL; answering normally.", hit.Key);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Verified answer lookup failed; answering normally.");
+                }
+            }
+
             // 2. Update the context with the new user message. State from previous turns is already loaded.
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
@@ -177,10 +239,28 @@ namespace ValuePulse.Backend.API.Hubs
             context.ResolvedConceptLabels = new List<string>();
             context.AnswerBasis = null;
             context.Mode = string.IsNullOrWhiteSpace(request.Mode) ? null : request.Mode.Trim().ToLowerInvariant();
+            // applies to this question only; an earlier answer keeps the mode it was given under (it is saved with the answer)
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(companyCertifiedMode, request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             // 3. Invoke the orchestrator, which will now handle the entire agentic workflow.
             var result = await _orchestrator.ProcessAsync(context);
+
+            // a near match to a verified question is offered, never treated as verified
+            if (nearVerified != null && result.Success && result.Output is Conversation answered)
+                answered.Chunks.Add(new FormatListDto
+                {
+                    Title = "Did you mean this verified question?",
+                    Data = new List<FormatListDto.ListItem>
+                    {
+                        new FormatListDto.ListItem
+                        {
+                            Html = System.Net.WebUtility.HtmlEncode(nearVerified.Question),
+                            // the entry's id goes with the question, so choosing it runs exactly this verified answer
+                            Action = new ResponseActionDto { Type = "follow", Prompt = nearVerified.Question, Value = new Dictionary<string, string> { { "verifiedId", nearVerified.Key ?? "" } } },
+                        },
+                    },
+                });
 
             // 4. Update the long-term history with the final assistant response.
             await UpdateHistoryInContext(context, result);
@@ -213,6 +293,35 @@ namespace ValuePulse.Backend.API.Hubs
                 if (!await access.HasProductPermissionAsync(pid, permission, Context.User!)) return "You don't have access to this data product. Ask its owner for access.";
             }
             return null;
+        }
+
+        /// <summary>
+        /// The signed-in company's default for "Certified sources only" (off / on / choose), see
+        /// CertifiedSourcesController.CompanyModeAsync.
+        /// </summary>
+        private async Task<string?> CompanyCertifiedModeAsync()
+        {
+            var services = Context.GetHttpContext()?.RequestServices;
+            return services == null ? null
+                : await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(services, Context.User?.FindFirstValue("company_id"));
+        }
+
+        /// <summary>The plain refusal for a KPI run while "Certified sources only" is on.</summary>
+        public static Conversation CertifiedKpiRefusal(OrchestrationContext context) =>
+            CertifiedRefusalConversation(context.Message, "A suggested KPI's query was composed by AI, not taken from a certified metric.");
+
+        /// <summary>The plain "I can't answer this from certified data" reply, with Reasoning showing the mode on and nothing used.</summary>
+        public static Conversation CertifiedRefusalConversation(string? question, string reason)
+        {
+            return new Conversation
+            {
+                Type = "response",
+                Chunks = new List<FormatCompoundBaseDto>
+                {
+                    new FormatHtmlDto { Data = System.Net.WebUtility.HtmlEncode(CertifiedSourcesPolicy.RefusalText(reason, new List<string>())) },
+                    new FormatAnswerContextDto { Data = new AnswerContext { Question = question, Certified = new CertifiedSourcesInfo { Refused = true, Reason = reason, NotUsed = new List<string>() } } },
+                }
+            };
         }
 
         /// <summary>A table opened in Explorer: the same check as the table's own endpoints.</summary>
@@ -323,6 +432,7 @@ namespace ValuePulse.Backend.API.Hubs
             if (context.ConversationHistory.All(m => m.Content != request.Message))
                 context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(await CompanyCertifiedModeAsync(), request.CertifiedOnly ?? context.CertifiedOnly);
             context.FormattedHistoryForPrompt = FormatHistoryForPrompt(context.ConversationHistory);
 
             var result = await _orchestrator.ProcessAsync(context);
@@ -350,6 +460,12 @@ namespace ValuePulse.Backend.API.Hubs
             context.Message = request.Message;
             context.ConversationHistory.Add(new ChatMessage { Role = "user", Content = request.Message });
             context.PendingActionContext = null;
+
+            // "Certified sources only": a suggested KPI's SQL was composed by AI, not taken from a certified metric, so under
+            // the mode (company On, or the chat's own toggle) it doesn't run: the same plain refusal as in the chat.
+            context.CertifiedOnly = CertifiedSourcesPolicy.Effective(await CompanyCertifiedModeAsync(), context.CertifiedOnly);
+            if (context.CertifiedOnly)
+                return CertifiedKpiRefusal(context);
 
             await JoinSessionGroupAndWireProgressAsync(context);
             await context.ReportProgressAsync("Understanding your question...", "working", null);
@@ -473,6 +589,49 @@ namespace ValuePulse.Backend.API.Hubs
                         Steps = new List<ReasoningStep> { new ReasoningStep { Id = Guid.NewGuid().ToString("N"), Title = title, Flag = "system_status", Status = status, Created = DateTime.UtcNow, Html = html, Items = new List<ReasoningItem>() } }
                     });
                 static string Enc(string? t) => System.Net.WebUtility.HtmlEncode(t ?? "");
+
+                // ---- the Pivot tab is open: the answer is a change to the pivot layout, not a query ----
+                if (request.Pivot is { Columns.Count: > 0 })
+                {
+                    await Step("Reading the pivot", $"{request.Pivot.Columns.Count} columns in the result");
+                    var answer = await _sqlAssistantTool.PivotLayoutAsync(request.UserPrompt ?? "", request.Pivot.Columns, request.Pivot.Layout ?? "{}", context);
+                    if (answer.Values == null || answer.Values.Count == 0)
+                    {
+                        await Step("Arranging the pivot", "No layout could be made from that request", "info");
+                        return new Conversation
+                        {
+                            Type = "response",
+                            Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = Enc(string.IsNullOrWhiteSpace(answer.Summary) ? "I could not turn that into a pivot layout. Name the columns for rows, columns and values." : answer.Summary) } }
+                        };
+                    }
+                    await Step("Arranging the pivot", Enc(answer.Summary), "success");
+                    var layoutValue = new
+                    {
+                        v = 1,
+                        rows = answer.Rows ?? new(),
+                        cols = answer.Cols ?? new(),
+                        values = answer.Values,
+                        collapsed = new List<string>(),
+                    };
+                    var layoutJson = System.Text.Json.JsonSerializer.SerializeToElement(layoutValue, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+                    return new Conversation
+                    {
+                        Type = "response",
+                        Chunks = new List<FormatCompoundBaseDto>
+                        {
+                            new FormatHtmlDto { Data = Enc(string.IsNullOrWhiteSpace(answer.Summary) ? "I changed the pivot layout." : answer.Summary) },
+                            new FormatButtonsDto
+                            {
+                                Justify = "right",
+                                Data = new List<FormatButtonsDto.ButtonItem>
+                                {
+                                    // applied as soon as the answer arrives; the layout history lists it as an agent change with Undo
+                                    new FormatButtonsDto.ButtonItem { Html = "Apply again", Color = "base", Action = new ResponseActionDto { Type = "pivot", Value = layoutJson, Prompt = answer.Summary } },
+                                }
+                            }
+                        }
+                    };
+                }
 
                 var platform = context.Connection?.PlatformName ?? "";
                 var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
@@ -1435,8 +1594,18 @@ namespace ValuePulse.Backend.API.Hubs
         public string RepoId { get; set; } // e.g., "Table/123"
         public string UserPrompt { get; set; } // e.g., "Change the filter to 2024"
         public string? CurrentSql { get; set; } // The existing code
-        
+
         public SourceRequest Source { get; set; }
+
+        /// <summary>Set while the Pivot tab is open: the result's columns and the layout now shown; the answer is a layout change</summary>
+        public SqlAssistPivot? Pivot { get; set; }
+    }
+
+    public class SqlAssistPivot
+    {
+        public List<SqlAssistantTool.PivotColumnInfo> Columns { get; set; } = new();
+        /// <summary>The current layout as JSON text</summary>
+        public string? Layout { get; set; }
     }
 
    

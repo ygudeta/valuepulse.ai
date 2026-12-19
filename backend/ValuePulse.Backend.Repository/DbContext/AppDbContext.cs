@@ -112,10 +112,14 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
         public DbSet<WikiPageDb> WikiPages { get; set; }
         public DbSet<WikiPageVersionDb> WikiPageVersions { get; set; }
+        public DbSet<WikiPageDraftDb> WikiPageDrafts { get; set; }
+        public DbSet<WikiPageEditorDb> WikiPageEditors { get; set; }
         public DbSet<WikiCommentDb> WikiComments { get; set; }
         public DbSet<WikiCommentReactionDb> WikiCommentReactions { get; set; }
         public DbSet<WikiFollowDb> WikiFollows { get; set; }
         public DbSet<WikiNotificationDb> WikiNotifications { get; set; }
+        public DbSet<ImportRunDb> ImportRuns { get; set; }
+        public DbSet<ImportRunItemDb> ImportRunItems { get; set; }
         public DbSet<AgentMemoryDb> AgentMemories { get; set; }
         public DbSet<AgentMemoryReadDb> AgentMemoryReads { get; set; }
         public DbSet<CodeMapDb> CodeMaps { get; set; }
@@ -124,6 +128,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CodeMapRefreshDb> CodeMapRefreshes { get; set; }
         public DbSet<AiComponentModelSelectionDb> AiComponentModelSelections { get; set; }
         public DbSet<AiUsageRecordDb> AiUsageRecords { get; set; }
+        public DbSet<AgentBudgetDb> AgentBudgets { get; set; }
         public DbSet<UserConnectorDB> UserConnectors { get; set; }
         public DbSet<CollabMeetingDb> CollabMeetings { get; set; }
         public DbSet<CollabMailboxDb> CollabMailboxes { get; set; }
@@ -135,7 +140,18 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabRecordingDb> CollabRecordings { get; set; }
         public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
         public DbSet<CollabRecordingViewDb> CollabRecordingViews { get; set; }
+        public DbSet<CollabRecordingTrimDb> CollabRecordingTrims { get; set; }
+        public DbSet<CollabRecordingClipDb> CollabRecordingClips { get; set; }
+        public DbSet<CollabRecordingTrimSummaryDb> CollabRecordingTrimSummaries { get; set; }
         public DbSet<CollabCompanionKeyDb> CollabCompanionKeys { get; set; }
+        public DbSet<CollabFollowUpDb> CollabFollowUps { get; set; }
+        public DbSet<CollabScheduledMessageDb> CollabScheduledMessages { get; set; }
+        public DbSet<CollabDraftDb> CollabDrafts { get; set; }
+        public DbSet<CollabFocusDb> CollabFocus { get; set; }
+        public DbSet<CollabChannelLevelDb> CollabChannelLevels { get; set; }
+        public DbSet<CollabStarDb> CollabStars { get; set; }
+        public DbSet<CollabSectionDb> CollabSections { get; set; }
+        public DbSet<CollabSectionItemDb> CollabSectionItems { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -158,10 +174,21 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkItemScheduleDb> WorkItemSchedules { get; set; }
         public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
         public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
+        public DbSet<WorkItemSourceDb> WorkItemSources { get; set; }
+        public DbSet<WorkProjectSprintsDb> WorkProjectSprints { get; set; }
+        public DbSet<WorkSprintDb> WorkSprints { get; set; }
+        public DbSet<WorkSprintItemDb> WorkSprintItems { get; set; }
+        public DbSet<WorkBacklogRankDb> WorkBacklogRanks { get; set; }
+        public DbSet<WorkItemPointsDb> WorkItemPoints { get; set; }
+        public DbSet<WorkReleaseDb> WorkReleases { get; set; }
+        public DbSet<WorkReleaseItemDb> WorkReleaseItems { get; set; }
+        public DbSet<WorkReleaseNotesDb> WorkReleaseNotes { get; set; }
 
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
         public DbSet<AgentLessonDb> AgentLessons { get; set; }
+        public DbSet<ExplorerSavedSetDb> ExplorerSavedSets { get; set; }
+        public DbSet<ExplorerSavedSetShareDb> ExplorerSavedSetShares { get; set; }
 
 
 
@@ -170,6 +197,22 @@ namespace ValuePulse.Backend.Repository
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<ExplorerSavedSetDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.EntityId).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<ExplorerSavedSetShareDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<ExplorerSavedSetDb>().WithMany().HasForeignKey(x => x.SavedSetId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.SavedSetId, x.UserId }).IsUnique();
+                e.HasIndex(x => x.UserId);
+            });
 
             var jsonOptions = new JsonSerializerOptions
             {
@@ -242,7 +285,18 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<CollabRecordingDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId, x.StartedAt }); });
             modelBuilder.Entity<CollabRecordingCommentDb>(e => { e.HasIndex(x => new { x.RecordingId, x.AtSeconds }); });
             modelBuilder.Entity<CollabRecordingViewDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabRecordingTrimDb>(e => { e.HasIndex(x => new { x.RecordingId, x.UndoneAt }); });
+            modelBuilder.Entity<CollabRecordingClipDb>(e => { e.HasIndex(x => x.RecordingId); });
+            modelBuilder.Entity<CollabRecordingTrimSummaryDb>(e => { e.HasKey(x => x.RecordingId); });
             modelBuilder.Entity<CollabCompanionKeyDb>(e => { e.HasIndex(x => x.KeyHash).IsUnique(); });
+            modelBuilder.Entity<CollabFollowUpDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.UserId, x.MessageId, x.Kind }); });
+            modelBuilder.Entity<CollabScheduledMessageDb>(e => { e.HasIndex(x => new { x.UserId, x.Status }); e.HasIndex(x => new { x.Status, x.SendAt }); });
+            modelBuilder.Entity<CollabDraftDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); });
+            modelBuilder.Entity<CollabFocusDb>(e => { e.HasIndex(x => x.UserId).IsUnique(); });
+            modelBuilder.Entity<CollabChannelLevelDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); });
+            modelBuilder.Entity<CollabStarDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); });
+            modelBuilder.Entity<CollabSectionDb>(e => { e.HasIndex(x => x.UserId); });
+            modelBuilder.Entity<CollabSectionItemDb>(e => { e.HasIndex(x => new { x.UserId, x.ChannelId }).IsUnique(); e.HasIndex(x => x.SectionId); });
             modelBuilder.Entity<CollabMeetingDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -320,6 +374,16 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.PageId, e.Version }).IsUnique();
                 entity.HasOne(e => e.Page).WithMany().HasForeignKey(e => e.PageId).OnDelete(DeleteBehavior.Cascade);
             });
+            modelBuilder.Entity<WikiPageDraftDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
+            modelBuilder.Entity<WikiPageEditorDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.PageId, e.UserId }).IsUnique();
+            });
             modelBuilder.Entity<WikiCommentDb>(entity =>
             {
                 entity.HasKey(e => e.Id);
@@ -336,6 +400,15 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<WikiNotificationDb>(entity =>
             {
                 entity.HasIndex(e => new { e.UserId, e.ReadAt });
+            });
+            modelBuilder.Entity<ImportRunDb>(entity =>
+            {
+                entity.HasKey(e => e.Id);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind, e.TargetId });
+            });
+            modelBuilder.Entity<ImportRunItemDb>(entity =>
+            {
+                entity.HasIndex(e => e.RunId);
             });
             modelBuilder.Entity<WorkIqUserFileDb>(entity =>
             {
@@ -604,6 +677,61 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.ItemId, e.ProjectId }).IsUnique();
                 entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
             });
+            modelBuilder.Entity<WorkItemSourceDb>(entity =>
+            {
+                entity.Property(e => e.Kind).HasMaxLength(16);
+                entity.Property(e => e.SourceId).HasMaxLength(64);
+                entity.Property(e => e.TextHash).HasMaxLength(64);
+                entity.HasIndex(e => new { e.CompanyId, e.Kind, e.SourceId, e.TextHash }).IsUnique();
+                entity.HasIndex(e => e.ItemId);
+            });
+            modelBuilder.Entity<WorkProjectSprintsDb>(entity =>
+            {
+                entity.HasIndex(e => e.ProjectId).IsUnique();
+            });
+            modelBuilder.Entity<WorkSprintDb>(entity =>
+            {
+                entity.Property(e => e.Name).HasMaxLength(80);
+                entity.Property(e => e.Goal).HasMaxLength(255);
+                entity.Property(e => e.State).HasMaxLength(16);
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+                // one active sprint per project, whatever two requests do at the same moment
+                entity.HasIndex(e => e.ProjectId).IsUnique().HasFilter("\"State\" = 'Active'").HasDatabaseName("IX_WorkSprints_OneActive");
+                entity.HasIndex(e => new { e.ProjectId, e.Name }).IsUnique().HasFilter("\"State\" <> 'Deleted'").HasDatabaseName("IX_WorkSprints_Name");
+            });
+            modelBuilder.Entity<WorkSprintItemDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.SprintId });
+            });
+            modelBuilder.Entity<WorkReleaseDb>(entity =>
+            {
+                entity.Property(e => e.Name).HasMaxLength(80);
+                entity.Property(e => e.Description).HasMaxLength(500);
+                entity.Property(e => e.State).HasMaxLength(16);
+                entity.Property(e => e.OpenAtRelease).HasMaxLength(2000);
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+                entity.HasIndex(e => new { e.ProjectId, e.Name }).IsUnique().HasFilter("\"State\" <> 'Deleted'").HasDatabaseName("IX_WorkReleases_Name");
+            });
+            modelBuilder.Entity<WorkReleaseItemDb>(entity =>
+            {
+                // an item is in at most one release
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ReleaseId });
+            });
+            modelBuilder.Entity<WorkReleaseNotesDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ReleaseId });
+            });
+            modelBuilder.Entity<WorkBacklogRankDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+            });
+            modelBuilder.Entity<WorkItemPointsDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+            });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {
                 entity.HasIndex(e => new { e.ItemId, e.UserId }).IsUnique();
@@ -682,6 +810,10 @@ namespace ValuePulse.Backend.Repository
             {
                 entity.HasKey(e => e.UserId);
                 entity.HasIndex(e => e.WebhookKey).IsUnique();
+            });
+            modelBuilder.Entity<AgentBudgetDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.AgentUserId }).IsUnique(); // one budget per agent
             });
             modelBuilder.Entity<AgentEventDb>(entity =>
             {

@@ -2625,28 +2625,20 @@ export const $U = {
                 // steps of this question go to this chat (not whichever chat registered the listener last)
                 hub.connection && $U.socket.bindSteps({ connection: hub.connection, conversations, wrapper });
                 scroll();
-                //Call server
-                console.log(
-                    "request",
-                    ...(payload?.({ hub, transient, chunkAction, session }) || [
+                const args: Array<any> = payload?.({ hub, transient, chunkAction, session }) || [
                         {
                             message,
                             shadow: transient.shadow,
                             hidden: transient.hidden,
                         },
-                    ]),
-                );
+                    ],
+                    // "Did you mean this verified question?": the chosen suggestion names its verified entry, so that entry runs
+                    verifiedId = chunkAction?.type == "follow" ? (chunkAction.value as any)?.verifiedId : undefined;
+                if (verifiedId && args[0] && typeof args[0] == "object") args[0] = { ...args[0], verifiedId };
+                //Call server
+                console.log("request", ...args);
                 hub.connection
-                    ?.invoke(
-                        method,
-                        ...(payload?.({ hub, transient, chunkAction, session }) || [
-                            {
-                                message,
-                                shadow: transient.shadow,
-                                hidden: transient.hidden,
-                            },
-                        ]),
-                    )
+                    ?.invoke(method, ...args)
                     .then((response) => {
                         console.log("chat_response", response);
                         // the full answer takes the place of its partial (table and query shown first)

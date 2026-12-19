@@ -32,7 +32,7 @@ public sealed class WorkTrackerBadRequestAttribute : ActionFilterAttribute
 [Authorize]
 [Route("work-tracker")]
 [WorkTrackerBadRequest]
-public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserContext current) : ControllerBase
+public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserContext current, WorkSourceService? sources = null) : ControllerBase
 {
     public sealed record CommentPayload(string? Text);
     public sealed record FollowPayload(bool Following);
@@ -62,6 +62,75 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
     [HttpPatch("projects/{id:long}")]
     public Task<IActionResult> UpdateProject(long id, [FromBody] ProjectInput input, CancellationToken ct) => Run(a => work.UpdateProjectAsync(a, id, input, ct), ct);
 
+    // sprints and the backlog
+
+    [HttpGet("projects/{id:long}/sprints")]
+    public Task<IActionResult> Sprints(long id, CancellationToken ct) => Run(a => work.SprintsAsync(a, id, ct), ct);
+
+    [HttpPost("projects/{id:long}/sprints/enable")]
+    public Task<IActionResult> EnableSprints(long id, CancellationToken ct) => Run(a => work.EnableSprintsAsync(a, id, ct), ct);
+
+    [HttpPost("projects/{id:long}/sprints")]
+    public Task<IActionResult> CreateSprint(long id, [FromBody] SprintInput input, CancellationToken ct) => Run(a => work.CreateSprintAsync(a, id, input, ct), ct);
+
+    [HttpPost("projects/{id:long}/items/move")]
+    public Task<IActionResult> MoveItems(long id, [FromBody] MoveInput input, CancellationToken ct) => Run(a => work.MoveItemsAsync(a, id, input, ct), ct);
+
+    [HttpPost("projects/{id:long}/backlog/rank")]
+    public Task<IActionResult> RankBacklog(long id, [FromBody] RankInput input, CancellationToken ct) => Run(a => work.RankAsync(a, id, input, ct), ct);
+
+    [HttpPatch("sprints/{id:long}")]
+    public Task<IActionResult> UpdateSprint(long id, [FromBody] SprintInput input, CancellationToken ct) => Run(a => work.UpdateSprintAsync(a, id, input, ct), ct);
+
+    [HttpDelete("sprints/{id:long}")]
+    public Task<IActionResult> DeleteSprint(long id, CancellationToken ct) => Run(a => work.DeleteSprintAsync(a, id, ct), ct);
+
+    [HttpPost("sprints/{id:long}/start")]
+    public Task<IActionResult> StartSprint(long id, [FromBody] SprintInput? input, CancellationToken ct) => Run(a => work.StartSprintAsync(a, id, input ?? new SprintInput(null, null, null, null), ct), ct);
+
+    [HttpPost("sprints/{id:long}/complete")]
+    public Task<IActionResult> CompleteSprint(long id, [FromBody] CompleteInput input, CancellationToken ct) => Run(a => work.CompleteSprintAsync(a, id, input, ct), ct);
+
+    // reports and releases
+
+    [HttpGet("sprints/{id:long}/burndown")]
+    public Task<IActionResult> Burndown(long id, CancellationToken ct) => Run(a => work.BurndownAsync(a, id, ct), ct);
+
+    [HttpGet("projects/{id:long}/velocity")]
+    public Task<IActionResult> Velocity(long id, CancellationToken ct) => Run(a => work.VelocityAsync(a, id, ct), ct);
+
+    [HttpGet("projects/{id:long}/releases")]
+    public Task<IActionResult> Releases(long id, CancellationToken ct) => Run(a => work.ReleasesAsync(a, id, ct), ct);
+
+    [HttpPost("projects/{id:long}/releases")]
+    public Task<IActionResult> CreateRelease(long id, [FromBody] ReleaseInput input, CancellationToken ct) => Run(a => work.CreateReleaseAsync(a, id, input, ct), ct);
+
+    [HttpGet("releases/{id:long}")]
+    public Task<IActionResult> Release(long id, CancellationToken ct) => Run(a => work.ReleaseAsync(a, id, ct), ct);
+
+    [HttpPatch("releases/{id:long}")]
+    public Task<IActionResult> UpdateRelease(long id, [FromBody] ReleaseInput input, CancellationToken ct) => Run(a => work.UpdateReleaseAsync(a, id, input, ct), ct);
+
+    [HttpDelete("releases/{id:long}")]
+    public Task<IActionResult> DeleteRelease(long id, CancellationToken ct) => Run(a => work.DeleteReleaseAsync(a, id, ct), ct);
+
+    [HttpPost("releases/{id:long}/items")]
+    public Task<IActionResult> AddReleaseItems(long id, [FromBody] ReleaseItemsInput input, CancellationToken ct) => Run(a => work.AddReleaseItemsAsync(a, id, input, ct), ct);
+
+    [HttpPost("releases/{id:long}/items/remove")]
+    public Task<IActionResult> RemoveReleaseItems(long id, [FromBody] ReleaseItemsInput input, CancellationToken ct) => Run(a => work.RemoveReleaseItemsAsync(a, id, input, ct), ct);
+
+    [HttpPost("releases/{id:long}/released")]
+    public Task<IActionResult> MarkReleased(long id, [FromBody] ReleaseDoneInput? input, CancellationToken ct) =>
+        Run(a => work.MarkReleasedAsync(a, id, input ?? new ReleaseDoneInput(null, null, null, null), ct), ct);
+
+    [HttpPost("releases/{id:long}/reopen")]
+    public Task<IActionResult> ReopenRelease(long id, CancellationToken ct) => Run(a => work.ReopenReleaseAsync(a, id, ct), ct);
+
+    [HttpPost("releases/{id:long}/notes")]
+    public Task<IActionResult> DraftNotes(long id, [FromServices] ValuePulse.Backend.API.Services.Wiki.WikiService wiki, CancellationToken ct) =>
+        Run(a => work.DraftReleaseNotesAsync(a, id, wiki, ct), ct);
+
     [HttpGet("assignees")]
     public Task<IActionResult> Assignees(CancellationToken ct) => Run(async a => await work.AssigneesAsync(a, ct), ct);
 
@@ -73,7 +142,16 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
 
     /// <summary>By id, or by key (AIF-12) so a shared address opens the item.</summary>
     [HttpGet("items/{idOrKey}")]
-    public Task<IActionResult> Get(string idOrKey, CancellationToken ct) => Run(async a => await work.GetAsync(a, await work.ResolveItemAsync(a, idOrKey, ct), ct), ct);
+    public Task<IActionResult> Get(string idOrKey, CancellationToken ct) => Run(async a =>
+    {
+        var id = await work.ResolveItemAsync(a, idOrKey, ct);
+        var detail = await work.GetAsync(a, id, ct);
+        // where it came from: a field only when this viewer may open the source now, so a private source isn't revealed
+        if (sources == null || await sources.SourceOfAsync(a, id, ct) is not { } source) return detail;
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(detail, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.AsObject();
+        node["source"] = System.Text.Json.JsonSerializer.SerializeToNode(source, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        return node;
+    }, ct);
 
     [HttpPut("items/{id:long}/blocked")]
     public Task<IActionResult> Block(long id, [FromBody] BlockInput input, CancellationToken ct) => Run(a => work.BlockAsync(a, id, input, ct), ct);

@@ -109,3 +109,54 @@ describe("sentence note", () => {
         expect(chart.display.rules).toEqual([]);
     });
 });
+
+describe("board editor: fetched table rows are never saved", () => {
+    /** the board's save copy, built the way BIBoardUpsert builds it (without _temp, rows the editor fetched put back) */
+    const savedJson = async (board: any) => {
+        const { $U } = await import("@core/utilities");
+        const { stripFetchedRows } = await import("@modules/bi/biLive");
+        return JSON.stringify(
+            $U.object.deepCleanClone(board, ["_temp"], (cloned: any) => {
+                cloned.widgets = board.widgets.map((w: any) =>
+                    $U.object.deepCleanClone(w, ["_temp", "owner", "created"], (c: any) => stripFetchedRows(w, c)),
+                );
+            }),
+        );
+    };
+    // stands in for the live fetch (Arrow into DuckDB): a table gets its rows, as biLive's apply does
+    const fakeLoad = async (b: any) => {
+        for (const w of b.widgets) w.option = { ...(w.option ?? {}), columns: ["driver", "points"], rows: [["Hamilton", 2510]] };
+        return { widgets: 1, live: 1, ms: 1, rows: 1, bytes: 1 };
+    };
+
+    test("a board saved after the editor filled its live table stores the query only, as before", async () => {
+        const { fillTables, storedOption } = await import("@modules/bi/biLive");
+        const live = { id: "t1", type: "table", query: "select driver, points", option: { columns: [], rows: [] }, display: {} as any },
+            pasted = { id: "t2", type: "table", option: { columns: ["a"], rows: [["typed by hand"]] } },
+            board = { id: "b1", widgets: [live, pasted] };
+        await fillTables("b1", tablesToFill(board.widgets), fakeLoad as any);
+        expect(live.option.rows).toEqual([["Hamilton", 2510]]); // the canvas and the panel have the rows
+        // a display change after the fill is still saved
+        live.display.cellStyle = { points: "bars" };
+        const saved = JSON.parse(await savedJson(board));
+        expect(saved.widgets[0].option).toEqual({ columns: [], rows: [] });
+        expect(JSON.stringify(saved)).not.toContain("Hamilton");
+        expect(saved.widgets[0].display.cellStyle).toEqual({ points: "bars" });
+        expect(saved.widgets[0].query).toBe("select driver, points");
+        // a static table keeps the rows it was saved with
+        expect(saved.widgets[1].option.rows).toEqual([["typed by hand"]]);
+        // a table the editor did not fill (or one re-queried since) saves its own option
+        expect(storedOption(pasted)).toBe(pasted.option);
+        const requeried = { ...live, option: { columns: ["x"], rows: [["new"]] } };
+        expect(storedOption(requeried)).toBe(requeried.option);
+    });
+
+    test("a live table saved with no option at all is saved without one again", async () => {
+        const { fillTables } = await import("@modules/bi/biLive");
+        const live: any = { id: "t3", type: "table", queryTemplate: "q" },
+            board = { id: "b1", widgets: [live] };
+        await fillTables("b1", [live], fakeLoad as any);
+        expect(live.option.rows.length).toBe(1);
+        expect(JSON.parse(await savedJson(board)).widgets[0].option).toBeUndefined();
+    });
+});

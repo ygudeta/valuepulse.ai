@@ -44,6 +44,31 @@ export const isLive = (w: any) =>
 export const tablesToFill = (widgets?: Array<any>) =>
     (widgets ?? []).filter((w) => w?.type == "table" && isLive(w) && !w.option?.rows?.length);
 
+/**
+ * The editor's fetched table rows are transient: they were read under the editor's own access and would go stale, so a
+ * save must never store them (each viewer streams their own rows). The widget remembers the option it was saved with
+ * and the option the fetch put in its place; while that fetched option is still the widget's, the stored one is used.
+ */
+export const fillTables = async (boardId: string, widgets: Array<any>, load = loadBoard) => {
+    const before = new Map(widgets.map((w) => [w, w.option]));
+    await load({ id: boardId, widgets }, {});
+    for (const [w, saved] of before)
+        if (w.option !== saved) w._temp = { ...(w._temp ?? {}), filled: { option: w.option, saved } };
+};
+
+/** The option a save sends: the stored one while the widget still shows rows the editor fetched, else its own. */
+export const storedOption = (w: any) => {
+    const filled = w?._temp?.filled;
+    return filled && filled.option === w.option ? filled.saved : w?.option;
+};
+
+/** On a widget's save copy: put back the stored option in place of rows the editor fetched (a copy, never shared). */
+export const stripFetchedRows = (widget: any, cloned: any) => {
+    const stored = storedOption(widget);
+    if (stored !== widget?.option) cloned.option = stored === undefined ? undefined : JSON.parse(JSON.stringify(stored));
+    return cloned;
+};
+
 /** Rows into the widget: the chart's dataset (columns matched by name, else by position), the KPI value, the table. */
 const apply = (w: any, cols: Array<string>, rows: Array<Array<unknown>>) => {
     if (w.type == "kpi") {

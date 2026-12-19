@@ -321,7 +321,7 @@ export const WikiImport: m.ClosureComponent<WikiImportAttrs> = (vnode) => {
         },
         onremove: () => clearInterval(timer),
         view: () => (
-            <div data-import-wiki class="vp:grid vp:gap-3 vp:px-4 vp:pb-4">
+            <div data-import-wiki class="vp:grid vp:gap-3 vp:px-4 vp:pb-4" style={{ overflowWrap: "anywhere", minWidth: 0 }}>
                 {error && (
                     <p role="alert" data-import-error>
                         <i class="vp:i-[solar--danger-triangle-linear]" aria-hidden="true" /> {error}

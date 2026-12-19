@@ -6,6 +6,8 @@ import { ChartBoard } from "@elements/ChartBoard";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
 import { MapBoard } from "@elements/MapBoard";
 import { prepareChartView, tableCellText } from "@modules/bi/BIWidgetTools";
+import { tableCell } from "@modules/bi/tableRules";
+import { ruleLegend } from "@modules/bi/BIWidgetsGrid";
 
 /**
  * Present (Tableau's story): the board as a sequence of slides, full screen. A title slide with the board's headline
@@ -69,14 +71,18 @@ const kpiChange = (w: VPTypeBI.WidgetCompound) => {
 const slideBody = (slide: Extract<Slide, { widget: any }>, colorStore: VPTypeApp.ColorStore) => {
     if (slide.kind == "chart") {
         prepareChartView(slide.widget);
-        return m(ChartBoard, {
-            option: $U.chart.buildOption({
-                colorStore,
-                view: (slide.widget as any).view,
-                option: (slide.widget as any).option,
-                widget: slide.widget,
+        return [
+            m(ChartBoard, {
+                option: $U.chart.buildOption({
+                    colorStore,
+                    view: (slide.widget as any).view,
+                    option: (slide.widget as any).option,
+                    widget: slide.widget,
+                }),
             }),
-        });
+            // the same icons and words as the board: colour is never the only signal
+            ruleLegend(slide.widget),
+        ];
     }
     if (slide.kind == "map")
         return m(MapBoard, { option: (slide.widget as any).option, display: slide.widget.display?.map });
@@ -100,15 +106,25 @@ const slideBody = (slide: Extract<Slide, { widget: any }>, colorStore: VPTypeApp
                     {rows.map((r, i) => (
                         <tr>
                             <td>{i + 1}</td>
-                            {r.map((cell, c) => (
-                                <td data-num={num[c] ? "" : undefined}>
-                                    {tableCellText(
+                            {r.map((cell, c) => {
+                                const ruled = tableCell(
+                                    slide.widget.display,
+                                    o.columns ?? [],
+                                    o.rows ?? [],
+                                    i,
+                                    c,
+                                    tableCellText(
                                         cell,
                                         o.columns?.[c] ?? "",
                                         rows.map((x) => x[c]),
-                                    )}
-                                </td>
-                            ))}
+                                    ),
+                                );
+                                return (
+                                    <td data-num={num[c] ? "" : undefined} {...ruled.attrs}>
+                                        {ruled.content}
+                                    </td>
+                                );
+                            })}
                         </tr>
                     ))}
                 </tbody>

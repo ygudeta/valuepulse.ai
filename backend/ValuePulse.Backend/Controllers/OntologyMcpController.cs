@@ -660,15 +660,60 @@ public sealed partial class OntologyMcpController : ControllerBase
         return outcome.Ok ? Result(outcome.Value!) : Result(new { error = outcome.Message, code = outcome.Code }, isError: true);
     }
 
-    /// <summary>The REST door (/api/agent-tools/{name}): the same call as tools/call, run by the same code.</summary>
+    /// <summary>
+    /// The REST door (/api/agent-tools/{name}): the same call as tools/call, run by the same code. Every call leaves an
+    /// audit row with its outcome, as on the MCP door: a call the tool path never reaches (an unknown tool, arguments
+    /// that are not an object) is recorded here, and a malformed call that the tool path turns down (McpError) or that
+    /// fails unexpectedly is marked failed on the row the tool path wrote.
+    /// </summary>
     [NonAction]
     public async Task<JsonObject> InvokeToolAsync(string name, JsonElement args, CancellationToken ct)
     {
-        if (!AllTools.Any(t => t.Name == name)) return Result(new { error = $"Unknown tool: {name}", code = "not_found" }, isError: true);
+        var known = AllTools.Any(t => t.Name == name);
+        if (!known)
+            return await RefusedUnrunAsync(name, "not_found", $"Unknown tool: {(name.Length > 60 ? name[..60] : name)}. GET /api/agent-tools lists the tools.");
+        if (args.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined or JsonValueKind.Null))
+            return await RefusedUnrunAsync(name, "invalid_input", "The request body must be a JSON object of the tool's arguments.");
         var call = new JsonObject { ["name"] = name, ["arguments"] = args.ValueKind == JsonValueKind.Object ? JsonNode.Parse(args.GetRawText()) : new JsonObject() };
         using var doc = JsonDocument.Parse(call.ToJsonString());
         try { return await CallAsync(doc.RootElement.Clone(), ct); }
-        catch (McpError e) { return Result(new { error = e.Message, code = "invalid_input" }, isError: true); }
+        catch (McpError e)
+        {
+            // the row written when the call started says "allowed": the call was malformed, so it failed
+            await MarkFailedAsync(name, "invalid_input");
+            return Result(new { error = e.Message, code = "invalid_input" }, isError: true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) when (!AgentToolCatalogue.IsNew(name))
+        {
+            // the cross-module tools audit their own failures; an existing tool's unexpected failure is marked here
+            await MarkFailedAsync(name, "internal_error");
+            return Result(new { error = "The tool failed unexpectedly. Nothing was changed by this call that you can rely on; try again.", code = "internal_error" }, isError: true);
+        }
+    }
+
+    /// <summary>A REST call refused before any tool ran: one audit row with the reason code, and the coded answer.</summary>
+    private async Task<JsonObject> RefusedUnrunAsync(string name, string code, string message)
+    {
+        // the name is the caller's text: only its safe characters are kept in the log
+        var safe = System.Text.RegularExpressions.Regex.Replace(name ?? "", @"[^A-Za-z0-9_]", "");
+        safe = safe.Length == 0 ? "unknown" : safe.Length > 60 ? safe[..60] : safe;
+        await HttpContext.RequestServices.GetRequiredService<AccessEventLog>()
+            .WriteAsync(_user.CompanyId, "mcp", safe, _user.UserId, $"mcp.{safe}", false, AgentToolCatalogue.ResultOf(code) == "denied" ? code : "failed",
+                detail: $"code={code}", collapse: false, ct: CancellationToken.None);
+        return Result(new { error = message, code }, isError: true);
+    }
+
+    /// <summary>
+    /// Marks a call that already has its row (written when it started) as failed: inside an agent's action the row is
+    /// held and is marked; otherwise (the row is already stored) a second row records the failure with its code.
+    /// </summary>
+    private async Task MarkFailedAsync(string name, string code)
+    {
+        if (ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current is { } scope) { scope.MarkLast("failed"); return; }
+        await HttpContext.RequestServices.GetRequiredService<AccessEventLog>()
+            .WriteAsync(_user.CompanyId, "mcp", name, _user.UserId, $"mcp.{name}", false, "failed",
+                detail: $"code={code}", collapse: false, ct: CancellationToken.None);
     }
 
     /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>

@@ -77,7 +77,7 @@ public sealed partial class AgentsController : ControllerBase
         IReadOnlyList<string> Triggers);
     public sealed record OrgNode(string Id, string Name, string Kind, string Title, string? Department, string? ManagerId, string? Status);
 
-    private bool CanView => DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList");
+    private bool CanView => AgentRules.CanViewAgents(User);
     // fleet changes are for signed-in people: a service account is refused even when its role can manage roles
     private bool CanEdit => DirectoryGuard.Has(User, "roles", "roleUpdate")
         && !_db.Users.Any(u => u.Id == _current.UserId && u.Kind == "service");

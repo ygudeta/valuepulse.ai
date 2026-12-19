@@ -2230,26 +2230,65 @@ namespace ValuePulse.Backend.API.Service
         private string EngineLabel => string.IsNullOrEmpty(EngineKey) ? null : _enginePlan?.Label;
 
         /// <summary>
-        /// Runs one statement the caller has already checked as read-only (see McpWidgetSql) on the product's connection,
-        /// fetching at most <paramref name="maxRows"/> rows. Used by the agent tool run_query.
+        /// Runs one statement the caller has already checked as read-only (see McpWidgetSql) on the product's connection.
+        /// Used by the agent tool run_query. Relational sources stream: rows are read one by one and offered to the
+        /// budget, and fetching stops once it is spent (at most budget.MaxRows + 1 rows are asked for). Other sources
+        /// return at most that many rows, which the budget then caps. <paramref name="ct"/> cancels the query at the source.
         /// </summary>
-        public async Task<(List<string> Columns, List<List<object>> Rows)> RunReadOnlyAsync(string productId, string sql, int maxRows)
+        public async Task RunReadOnlyAsync(string productId, string sql, ValuePulse.Backend.API.Services.Mcp.AgentQueryBudget budget, CancellationToken ct)
         {
             var connection = await GetProductConnectionAsync(productId) ?? throw new InvalidOperationException("The product has no data connection.");
-            var res = await ExecuteRawSqlAsync(connection, sql, GetDialect(connection), maxRows, 0);
-            var columns = res?.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new List<string>();
-            var rows = res?.Output?.Rows?.Data?.Take(maxRows).Select(r => r.ToList()).ToList() ?? new List<List<object>>();
-            return (columns, rows);
+            var fetch = budget.MaxRows + 1;
+            var platform = connection.PlatformName?.ToLowerInvariant();
+            if (string.IsNullOrEmpty(EngineKey) && platform is "postgres" or "postgresql" or "mysql" or "mssql" or "sqlserver" or "oracledb" or "snowflake")
+            {
+                var request = new QueryRequestModel { Input = sql, Dialect = GetDialect(connection), Limit = fetch };
+                var q = platform switch
+                {
+                    "postgres" or "postgresql" => await _postgresRepo.OpenStreamAsync(connection, request, fetch, ct),
+                    "mysql" => await _mysqlRepo.OpenStreamAsync(connection, request, fetch, ct),
+                    "mssql" or "sqlserver" => await _sqlServerRepo.OpenStreamAsync(connection, request, fetch, ct),
+                    "snowflake" => await _snowflakeRepo.OpenStreamAsync(connection, request, fetch, ct),
+                    _ => await _oracleRepo.OpenStreamAsync(connection, request, fetch, ct),
+                };
+                var read = 0;
+                try
+                {
+                    var reader = q.Reader;
+                    budget.Start(Enumerable.Range(0, reader.FieldCount).Select(reader.GetName));
+                    while (!budget.Done && await reader.ReadAsync(ct))
+                    {
+                        var row = new List<object>(reader.FieldCount);
+                        for (var i = 0; i < reader.FieldCount; i++)
+                            row.Add(await reader.IsDBNullAsync(i, ct) ? null : reader.GetValue(i));
+                        read++;
+                        budget.Add(row);
+                    }
+                    await q.CompleteAsync(read, true);
+                }
+                catch (Exception ex)
+                {
+                    await q.CompleteAsync(read, false, ex.Message);
+                    throw;
+                }
+                return;
+            }
+            var res = await ExecuteRawSqlAsync(connection, sql, GetDialect(connection), fetch, 0, ct);
+            ct.ThrowIfCancellationRequested(); // a source that reports errors in the result: its cancellation still counts
+            if (!string.IsNullOrEmpty(res?.ErrorMessage)) throw new InvalidOperationException("The query failed at the source.");
+            budget.Start(res?.Output?.Columns?.Data?.Select(c => c.Name) ?? Enumerable.Empty<string>());
+            foreach (var r in res?.Output?.Rows?.Data?.Take(fetch) ?? Enumerable.Empty<List<object>>())
+                if (!budget.Add(r) && budget.Done) break;
         }
 
-        private async Task<QueryModel> ExecuteRawSqlAsync(ConnectionDB connection, string sql, string dialect, int? limit = null, int skip = 0)
+        private async Task<QueryModel> ExecuteRawSqlAsync(ConnectionDB connection, string sql, string dialect, int? limit = null, int skip = 0, CancellationToken ct = default)
         {
             if (!string.IsNullOrEmpty(EngineKey))
             {
                 // the same statement, read from the Iceberg tables by the chosen engine instead of the source
                 var plan = await EnginePlanAsync(connection);
                 var (cols, rows, ran) = await _services.GetRequiredService<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>()
-                    .QueryAsync(plan, sql, limit is > 0 ? limit.Value : 10_000, _services.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>(), default);
+                    .QueryAsync(plan, sql, limit is > 0 ? limit.Value : 10_000, _services.GetRequiredService<ValuePulse.Backend.Connectors.SqLGlot.SqlGlotClient>(), ct);
                 return new QueryModel
                 {
                     Input = sql, ExecutedSql = ran,
@@ -2267,13 +2306,13 @@ namespace ValuePulse.Backend.API.Service
 
             return connection.PlatformName?.ToLowerInvariant() switch
             {
-                "databricks" => await _databricksRepo.ExecuteQuery(connection, request, default),
-                "postgres" or "postgresql" => await _postgresRepo.ExecutePostgresQueryAsync(connection, request, default),
-                "mysql" => await _mysqlRepo.ExecuteMySqlQueryAsync(connection, request, default),
-                "oracledb" => await _oracleRepo.ExecuteOracleQueryAsync(connection, request, default),
-                "mssql" or "sqlserver" => await _sqlServerRepo.ExecuteSqlServerQueryAsync(connection, request, default),
-                "snowflake" => await _snowflakeRepo.ExecuteQuery(connection, request, default),
-                "bigquery" => await _bigQueryRepo.ExecuteQuery(connection, request, default),
+                "databricks" => await _databricksRepo.ExecuteQuery(connection, request, ct),
+                "postgres" or "postgresql" => await _postgresRepo.ExecutePostgresQueryAsync(connection, request, ct),
+                "mysql" => await _mysqlRepo.ExecuteMySqlQueryAsync(connection, request, ct),
+                "oracledb" => await _oracleRepo.ExecuteOracleQueryAsync(connection, request, ct),
+                "mssql" or "sqlserver" => await _sqlServerRepo.ExecuteSqlServerQueryAsync(connection, request, ct),
+                "snowflake" => await _snowflakeRepo.ExecuteQuery(connection, request, ct),
+                "bigquery" => await _bigQueryRepo.ExecuteQuery(connection, request, ct),
                 _ => throw new NotSupportedException($"Unsupported platform for ontology data query: {connection.PlatformName}")
             };
         }

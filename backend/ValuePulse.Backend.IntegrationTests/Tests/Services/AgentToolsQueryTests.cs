@@ -45,18 +45,26 @@ public class AgentToolsQueryTests
             Task.FromResult<IReadOnlyDictionary<string, IReadOnlyDictionary<string, bool>>>(resourceIds.ToDictionary(i => i, _ => (IReadOnlyDictionary<string, bool>)new Dictionary<string, bool>()));
     }
 
-    /// <summary>The data source: answers the rows it is given and remembers every statement it was asked to run.</summary>
+    /// <summary>
+    /// The data source: offers the rows it is given to the budget one by one, as a streaming source does, stops when the
+    /// budget says so, and remembers every statement it was asked to run and how many rows it produced.
+    /// </summary>
     public class Source : DispatchProxy
     {
         public List<string> Ran { get; } = new();
-        public int Rows = 0, Width = 1;
+        public int Rows = 0, Width = 1, Produced;
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             if (method?.Name != nameof(IOntologyGraphExplorerService.RunReadOnlyAsync)) throw new NotSupportedException(method?.Name);
             Ran.Add((string)args![1]!);
-            var max = (int)args[2]!;
-            var rows = Enumerable.Range(0, Math.Min(Rows, max)).Select(i => new List<object> { i, new string('x', Width) }).ToList();
-            return Task.FromResult((new List<string> { "id", "note" }, rows));
+            var budget = (AgentQueryBudget)args[2]!;
+            budget.Start(new[] { "id", "note" });
+            for (var i = 0; i < Rows && !budget.Done; i++)
+            {
+                Produced++;
+                budget.Add(new List<object?> { i, new string('x', Width) });
+            }
+            return Task.CompletedTask;
         }
     }
 
@@ -127,7 +135,7 @@ public class AgentToolsQueryTests
         json.GetProperty("truncated").GetBoolean().Should().BeTrue();
         json.GetProperty("rowCount").GetInt32().Should().BeLessThan(150).And.BeGreaterThan(0);
         json.GetProperty("note").GetString().Should().Contain("256 KB");
-        JsonSerializer.Serialize(r.Value).Length.Should().BeLessThan(AgentToolCatalogue.MaxBytes + 4096);
+        AgentToolCaps.Bytes(r.Value).Should().BeLessThanOrEqualTo(AgentToolCatalogue.MaxBytes);
     }
 
     [Theory]

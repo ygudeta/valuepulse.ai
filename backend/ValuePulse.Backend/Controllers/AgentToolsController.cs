@@ -37,7 +37,7 @@ public sealed class AgentToolsController : ControllerBase
     public IActionResult List() => Ok(new
     {
         endpoint = "/mcp", rest = "/api/agent-tools/{name}",
-        caps = new { maxRows = AgentToolCatalogue.MaxRows, maxKilobytes = AgentToolCatalogue.MaxBytes / 1024, maxDocumentKilobytes = AgentToolCatalogue.MaxDocumentChars / 1024, maxMessageCharacters = AgentToolCatalogue.MaxMessageChars, callsPerMinute = AgentToolCatalogue.CallsPerMinute },
+        caps = new { maxRows = AgentToolCatalogue.MaxRows, maxKilobytes = AgentToolCatalogue.MaxBytes / 1024, maxDocumentKilobytes = AgentToolCatalogue.MaxDocumentBytes / 1024, queryTimeoutSeconds = AgentToolCatalogue.QueryTimeoutSeconds, maxMessageCharacters = AgentToolCatalogue.MaxMessageChars, callsPerMinute = AgentToolCatalogue.CallsPerMinute },
         errorCodes = AgentToolCatalogue.ErrorCodes.Select(c => new { code = c.Key, status = c.Value }),
         tools = Catalogue(),
     });
@@ -53,7 +53,8 @@ public sealed class AgentToolsController : ControllerBase
         var body = JsonNode.Parse(text);
         if (result["isError"]?.GetValue<bool>() != true) return Content(text, "application/json");
         var code = body?["code"]?.GetValue<string>();
-        var status = code != null && AgentToolCatalogue.ErrorCodes.TryGetValue(code, out var s) ? s : 400;
+        // every code a call can answer is in the catalogue; anything else would be a server fault, not the caller's
+        var status = code != null && AgentToolCatalogue.ErrorCodes.TryGetValue(code, out var s) ? s : 500;
         return new ContentResult { Content = text, ContentType = "application/json", StatusCode = status };
     }
 
@@ -63,9 +64,9 @@ public sealed class AgentToolsController : ControllerBase
     [HttpGet("/access/agents/{id:long}/tools")]
     public async Task<IActionResult> ForAgent(long id, CancellationToken ct)
     {
-        if (!(DirectoryGuard.Has(User, "users", "usersList") || DirectoryGuard.Has(User, "roles", "rolesList")))
-            return StatusCode(403, new { message = "You don't have access to agents." });
-        var agent = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.CompanyId == _me.CompanyId && u.Kind == "service", ct);
+        // the Agents page's own rule (AgentsController.List / Get): the panel shows no more than the agent's page does
+        if (!AgentRules.CanViewAgents(User)) return StatusCode(403, new { message = "You don't have access to agents." });
+        var agent = await AgentRules.Agents(_db, _me.CompanyId).AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
         if (agent == null) return NotFound(new { message = "Agent not found." });
         var role = await _db.Roles.AsNoTracking().FirstOrDefaultAsync(r => r.Id == agent.RoleId && r.CompanyId == _me.CompanyId, ct);
         var last = await _db.AccessEvents.AsNoTracking().Where(e => e.CompanyId == _me.CompanyId && e.UserId == id && e.Action.StartsWith("mcp."))

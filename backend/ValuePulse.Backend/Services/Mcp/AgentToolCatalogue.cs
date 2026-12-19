@@ -15,14 +15,44 @@ public sealed record AgentToolMeta(string Module, bool Write, IReadOnlyList<stri
 /// </summary>
 public static class AgentToolCatalogue
 {
-    public const int MaxRows = 200, MaxBytes = 256 * 1024, MaxDocumentChars = 100 * 1024, MaxMessageChars = 4000, CallsPerMinute = 60;
+    /// <summary>
+    /// Caps. <see cref="MaxBytes"/> and <see cref="MaxDocumentBytes"/> bound the whole tool result (the JSON text an agent
+    /// gets: column names, escaping and notes included), counted in UTF-8 bytes. They are applied while the data is read,
+    /// so nothing much larger is ever held: a query stops fetching rows, a document stops reading its file.
+    /// </summary>
+    public const int MaxRows = 200, MaxBytes = 256 * 1024, MaxDocumentBytes = 100 * 1024, MaxMessageChars = 4000, CallsPerMinute = 60;
 
-    /// <summary>Stable refusal codes, with the HTTP status the REST door answers.</summary>
+    /// <summary>A query that runs longer than this is cancelled at the source and answers <c>timeout</c>.</summary>
+    public const int QueryTimeoutSeconds = 30;
+
+    /// <summary>A Word file larger than this is not opened (its text would be cut long before anyway).</summary>
+    public const long MaxDocxFileBytes = 25L * 1024 * 1024;
+
+    /// <summary>At most this much of a Word file's word/document.xml is unpacked and parsed (a small archive can expand a lot).</summary>
+    public const long MaxDocxXmlBytes = 10L * 1024 * 1024;
+
+    /// <summary>
+    /// Every code a call can answer, with the HTTP status the REST door answers it with. A tool, the REST door and the
+    /// MCP door return no other code (a test checks the sources against this list).
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, int> ErrorCodes = new Dictionary<string, int>
     {
+        // refusals: the call was understood and not allowed (audited as denied)
         ["not_permitted"] = 403, ["not_a_member"] = 403, ["write_not_allowed"] = 403, ["not_found"] = 404,
-        ["cap_exceeded"] = 413, ["rate_limited"] = 429, ["invalid_input"] = 400, ["invalid_query"] = 400, ["unavailable"] = 503,
+        ["cap_exceeded"] = 413, ["rate_limited"] = 429,
+        // failures: malformed input, or the call could not complete (audited as failed)
+        ["invalid_input"] = 400, ["invalid_query"] = 400, ["unavailable"] = 503, ["timeout"] = 504,
+        ["failed"] = 500, ["internal_error"] = 500,
     };
+
+    /// <summary>The codes that are refusals (audit result "denied"); every other code but "ok" is "failed".</summary>
+    public static readonly IReadOnlySet<string> DeniedCodes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "not_permitted", "not_a_member", "write_not_allowed", "not_found", "cap_exceeded", "rate_limited",
+    };
+
+    /// <summary>The audit result of a code: allowed, denied or failed.</summary>
+    public static string ResultOf(string code) => code == "ok" ? "allowed" : DeniedCodes.Contains(code) ? "denied" : "failed";
 
     private static JsonObject Schema(params (string Name, string Type, string Description, bool Required)[] props) => new()
     {
@@ -44,13 +74,13 @@ public static class AgentToolCatalogue
             Schema(("product_id", "integer", "Product id from list_products", true), ("depth", "integer", "How far upstream to follow (1-3, default 2)", false))),
         ("get_certification", "A data product's certification: state, who certified it and when, notes, and the state of its glossary and ontology.",
             Schema(("product_id", "integer", "Product id from list_products", true))),
-        ("run_query", "Run one read-only SELECT on a product's data (the tables its ontology maps). At most 200 rows and 256 KB come back; the answer says when it was cut. INSERT, UPDATE, DELETE, DDL and several statements are refused. Columns only the product's owners may see stay hidden.",
+        ("run_query", "Run one read-only SELECT on a product's data (the tables its ontology maps). At most 200 rows and 256 KB come back; the answer says when it was cut. A query running over 30 seconds is stopped (timeout). INSERT, UPDATE, DELETE, DDL and several statements are refused. Columns only the product's owners may see stay hidden.",
             Schema(("product_id", "integer", "Product id (you need permission to query it)", true), ("sql", "string", "One SELECT statement", true))),
         ("list_dashboard_tiles", "The tiles (widgets) of a dashboard you may view: id, title, chart type and insight.",
             Schema(("dashboard_id", "string", "Dashboard id", true))),
         ("get_tile_data", "The rows behind one tile of a dashboard you may view (at most 200 rows and 256 KB; the answer says when it was cut).",
             Schema(("dashboard_id", "string", "Dashboard id", true), ("tile_id", "string", "Tile id from list_dashboard_tiles", true))),
-        ("read_document", "Read the text of a WorkIQ file (docx, txt, md, csv, json) or wiki page you may view: at most 100 KB; the answer says when it was cut.",
+        ("read_document", "Read the text of a WorkIQ file (docx, txt, md, csv, json) or wiki page you may view: the answer is at most 100 KB; it says when the text was cut. Word files over 25 MB are refused.",
             Schema(("id", "string", "A file id (from create_document or the app) or a wiki page number", true))),
         ("list_channels", "The CollabIQ channels you are a member of (id, name, topic).", Schema()),
         ("post_message", "Post text (at most 4,000 characters) to a CollabIQ channel you are a member of. The message shows the AI agent badge. Posting to a channel you are not in is refused.",

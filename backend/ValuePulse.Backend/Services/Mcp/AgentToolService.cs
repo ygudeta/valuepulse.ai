@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
-using System.IO.Compression;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
 using ValuePulse.Backend.API.Service;
 using ValuePulse.Backend.API.Services.Auth;
@@ -29,7 +27,7 @@ public sealed record AgentToolOutcome(object? Value, string Code, string? Messag
 {
     public bool Ok => Code == "ok";
     /// <summary>The audit row's result: allowed, denied (a refusal) or failed (something went wrong or was malformed).</summary>
-    public string Result => Ok ? "allowed" : Code is "not_permitted" or "not_a_member" or "write_not_allowed" or "not_found" or "rate_limited" ? "denied" : "failed";
+    public string Result => AgentToolCatalogue.ResultOf(Code);
 }
 
 /// <summary>
@@ -100,12 +98,12 @@ public class AgentToolService
         }
         catch (WorkIqException e)
         {
-            var code = e.Status == 403 ? "not_permitted" : e.Status == 404 ? "not_found" : "invalid_input";
+            var code = CodeOf(e.Status);
             return new AgentToolOutcome(null, code, e.Message, Detail(code, detail));
         }
         catch (CollabException e)
         {
-            var code = e.Status == 403 ? "not_permitted" : e.Status == 404 ? "not_found" : "invalid_input";
+            var code = CodeOf(e.Status);
             return new AgentToolOutcome(null, code, e.Message, Detail(code, detail));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -118,6 +116,12 @@ public class AgentToolService
             return new AgentToolOutcome(null, "failed", "The tool could not complete this call. Nothing was changed. Check the arguments and try again.", Detail("failed", detail));
         }
     }
+
+    /// <summary>A module service's HTTP-style status as one of the catalogue's codes.</summary>
+    private static string CodeOf(int status) => status switch
+    {
+        403 => "not_permitted", 404 => "not_found", 413 => "cap_exceeded", 429 => "rate_limited", >= 500 => "failed", _ => "invalid_input",
+    };
 
     /// <summary>"code=ok · product 7 · rows 200": only fixed words, ids and numbers (see AgentActionScope.SafeDetail).</summary>
     private static string Detail(string code, List<string> parts) => string.Join(" · ", new[] { $"code={code}" }.Concat(parts));
@@ -297,11 +301,33 @@ public class AgentToolService
         };
     }
 
+    /// <summary>The permission the lineage screen is gated on, for the product and for every product shown in it.</summary>
+    public const string LineageReadKey = "productLineageRead";
+
+    /// <summary>Whether a table belongs to a connection of the caller's company (virtual so tests need no graph database).</summary>
+    protected virtual async Task<bool> TableInCompanyAsync(string tableKey, CancellationToken ct)
+    {
+        var database = await Svc<ArangoGraphService>().GetDatabaseByTableIdAsync("Table/" + tableKey);
+        if (!long.TryParse(database?.ConnectionId, out var connectionId)) return false;
+        return await _db.Connections.AsNoTracking().AnyAsync(c => c.Id == connectionId && c.CompanyId == _me.CompanyId, ct);
+    }
+
+    /// <summary>A table's display name (virtual so tests need no graph database).</summary>
+    protected virtual async Task<string?> TableNameAsync(string tableKey)
+    {
+        var t = await Svc<ArangoGraphService>().GetVertexByKeyAsync<Models.Graph.TableVertex>("Table", tableKey);
+        return t?.FullName ?? t?.Name;
+    }
+
+    /// <summary>What was built on a product, as the lineage screen lists it (virtual so tests need no WorkIQ or graph store).</summary>
+    protected virtual Task<List<UsageItem>> DownstreamAsync(long productId, ClaimsPrincipal user, CancellationToken ct) =>
+        Svc<AssetLinksService>().UsageAsync(_me.CompanyId, _me.UserId, user, "product", productId.ToString(), ct);
+
     private async Task<object> LineageAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
         var id = ProductId(a);
         var depth = int.TryParse(Text(a, "depth"), out var d) ? Math.Clamp(d, 1, 3) : 2;
-        var root = await ProductAsync(id, "productLineageRead", "read the lineage of", user, detail, ct);
+        var root = await ProductAsync(id, LineageReadKey, "read the lineage of", user, detail, ct);
         var nodes = new List<object>();
         const int Max = 50;
         var seen = new HashSet<long> { id };
@@ -313,7 +339,8 @@ public class AgentToolService
             {
                 if (nodes.Count >= Max || !seen.Add(childId)) continue;
                 var child = await _db.Products.AsNoTracking().FirstOrDefaultAsync(x => x.Id == childId && x.CompanyId == _me.CompanyId, ct);
-                if (child == null || !await _access.HasProductPermissionAsync(childId, "productOntologyRead", user, ct))
+                // the lineage screen's own check (LineageUsageController, ProductOptions' Lineage tab): productLineageRead
+                if (child == null || !await _access.HasProductPermissionAsync(childId, LineageReadKey, user, ct))
                 { nodes.Add(new { direction = "upstream", level, kind = "product", name = "restricted", restricted = true }); continue; }
                 nodes.Add(new { direction = "upstream", level, kind = "product", id = childId.ToString(), name = child.Name });
                 await Up(child, level + 1);
@@ -321,18 +348,16 @@ public class AgentToolService
             if (!string.IsNullOrWhiteSpace(p.RepositoryId) && nodes.Count < Max)
             {
                 var key = p.RepositoryId!.StartsWith("Table/") ? p.RepositoryId[6..] : p.RepositoryId;
-                var reason = await Svc<ITableAccessGuard>().DenyReasonAsync(key, "repositoryLineageRead", user, ct);
-                if (reason != null) nodes.Add(new { direction = "upstream", level, kind = "table", name = "restricted", restricted = true });
-                else
-                {
-                    var t = await Svc<ArangoGraphService>().GetVertexByKeyAsync<Models.Graph.TableVertex>("Table", key);
-                    nodes.Add(new { direction = "upstream", level, kind = "table", id = key, name = t?.FullName ?? t?.Name ?? key });
-                }
+                // the table lineage screen's check (repositoryLineageRead), on a table of this company's own connections
+                var allowed = await TableInCompanyAsync(key, ct)
+                              && await Svc<ITableAccessGuard>().DenyReasonAsync(key, "repositoryLineageRead", user, ct) == null;
+                if (!allowed) nodes.Add(new { direction = "upstream", level, kind = "table", name = "restricted", restricted = true });
+                else nodes.Add(new { direction = "upstream", level, kind = "table", id = key, name = await TableNameAsync(key) ?? key });
             }
         }
         await Up(root, 1);
-        // what was built on it: the service already lists only what this person can open
-        foreach (var u in await Svc<AssetLinksService>().UsageAsync(_me.CompanyId, _me.UserId, user, "product", id.ToString(), ct))
+        // what was built on it: the lineage screen's own list (LineageUsageController), which keeps only what this person can open
+        foreach (var u in await DownstreamAsync(id, user, ct))
         {
             if (nodes.Count >= Max) break;
             nodes.Add(new { direction = "downstream", level = 1, kind = u.Kind, id = u.Id, name = u.Name, how = u.How });
@@ -406,28 +431,32 @@ public class AgentToolService
             throw new AgentToolException(why.Contains("only read data") ? "write_not_allowed" : "invalid_query", why + hint + " Nothing was run.");
         }
 
-        var (columns, rows) = await Svc<IOntologyGraphExplorerService>().RunReadOnlyAsync(productId.ToString(), text, AgentToolCatalogue.MaxRows + 1);
-        var kept = new List<List<object?>>();
-        var bytes = 0;
-        var truncated = rows.Count > AgentToolCatalogue.MaxRows;
-        string? reason = truncated ? $"more than {AgentToolCatalogue.MaxRows} rows" : null;
-        foreach (var r in rows.Take(AgentToolCatalogue.MaxRows))
+        // the caps are applied while the rows are read (the source stops being read once they are spent), and a
+        // query that runs too long is cancelled at the source
+        var budget = new AgentQueryBudget();
+        using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
-            var row = r.Select(v => v is DBNull ? null : v).ToList();
-            var size = JsonSerializer.Serialize(row).Length;
-            if (bytes + size > AgentToolCatalogue.MaxBytes) { truncated = true; reason = $"over {AgentToolCatalogue.MaxBytes / 1024} KB"; break; }
-            bytes += size;
-            kept.Add(row);
+            limit.CancelAfter(QueryTimeout);
+            try
+            {
+                await RunAsync(productId, text, budget, limit.Token);
+            }
+            catch (Exception e) when (limit.IsCancellationRequested && !ct.IsCancellationRequested && e is not AgentToolException)
+            {
+                // some drivers report the cancellation as their own error: the deadline is what ended it
+                throw new AgentToolException("timeout", $"The query ran longer than {QueryTimeout.TotalSeconds:0} seconds and was stopped. Nothing was changed. Narrow it (a filter, fewer columns) and try again.");
+            }
         }
-        detail.Add($"rows {kept.Count}");
-        detail.Add($"truncated {(truncated ? "yes" : "no")}");
-        return new
-        {
-            columns, rowCount = kept.Count, truncated,
-            note = truncated ? $"The result was cut: {reason}. Only the first {kept.Count} rows are shown." : null,
-            maxRows = AgentToolCatalogue.MaxRows, maxKilobytes = AgentToolCatalogue.MaxBytes / 1024, rows = kept,
-        };
+        detail.Add($"rows {budget.Rows.Count}");
+        detail.Add($"truncated {(budget.Truncated ? "yes" : "no")}");
+        return budget.Answer(budget.Rows);
     }
+
+    /// <summary>How long a query may run (virtual so tests need not wait the full time).</summary>
+    protected virtual TimeSpan QueryTimeout => TimeSpan.FromSeconds(AgentToolCatalogue.QueryTimeoutSeconds);
+
+    private Task RunAsync(long productId, string sql, AgentQueryBudget budget, CancellationToken ct) =>
+        Svc<IOntologyGraphExplorerService>().RunReadOnlyAsync(productId.ToString(), sql, budget, ct);
 
     private async Task<object> RunQueryAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
@@ -487,57 +516,85 @@ public class AgentToolService
 
     // ---- WorkIQ ----
 
-    private static string DocxText(Stream s)
-    {
-        using var zip = new ZipArchive(s, ZipArchiveMode.Read);
-        var entry = zip.GetEntry("word/document.xml") ?? throw Invalid("That file has no readable text.");
-        using var r = entry.Open();
-        var doc = XDocument.Load(r);
-        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-        return string.Join("\n", doc.Descendants(w + "p").Select(p => string.Concat(p.Descendants().Where(x => x.Name == w + "t" || x.Name == w + "tab").Select(x => x.Name == w + "tab" ? "\t" : x.Value))).Where(l => l.Length > 0));
-    }
-
     private static string HtmlText(string html) =>
         System.Net.WebUtility.HtmlDecode(Regex.Replace(Regex.Replace(html, @"</(p|h[1-6]|li|tr|div)>", "\n", RegexOptions.IgnoreCase), "<[^>]+>", ""));
+
+    /// <summary>
+    /// A file's text, read within the cap: a text file is read only up to the cap (never further), a Word file is
+    /// refused over <see cref="AgentToolCatalogue.MaxDocxFileBytes"/> and its document part is streamed with a bound on
+    /// its unpacked size. Nothing larger than the caps is ever buffered.
+    /// </summary>
+    private static async Task<(string Text, bool More)> FileTextAsync(Stream content, string name, string type, CancellationToken ct)
+    {
+        var lower = name.ToLowerInvariant();
+        long? size = null;
+        try { if (content.CanSeek) size = content.Length; } catch (NotSupportedException) { /* unknown: bounded below */ }
+        if (lower.EndsWith(".docx"))
+        {
+            if (size > AgentToolCatalogue.MaxDocxFileBytes) throw TooLargeDocx();
+            var zip = content;
+            if (!content.CanSeek)
+            {
+                // a zip is read from its end: a stream that can't seek is copied first, but never more than the cap
+                var copy = new MemoryStream();
+                await using (var bounded = new AgentToolCaps.BoundedReadStream(content, AgentToolCatalogue.MaxDocxFileBytes) as Stream)
+                {
+                    try { await bounded.CopyToAsync(copy, ct); }
+                    catch (AgentToolCaps.BoundedReadStream.LimitException) { throw TooLargeDocx(); }
+                }
+                copy.Position = 0;
+                zip = copy;
+            }
+            return AgentToolCaps.DocxText(zip, AgentToolCatalogue.MaxDocxXmlBytes, AgentToolCatalogue.MaxDocumentBytes);
+        }
+        if (lower.EndsWith(".txt") || lower.EndsWith(".md") || lower.EndsWith(".csv") || lower.EndsWith(".json") || type.StartsWith("text/"))
+            return await AgentToolCaps.ReadPrefixAsync(content, AgentToolCatalogue.MaxDocumentBytes, ct);
+        throw new AgentToolException("invalid_input", "Only docx, txt, md, csv and json files can be read here.");
+    }
+
+    private static AgentToolException TooLargeDocx() =>
+        new("cap_exceeded", $"That Word file is larger than {AgentToolCatalogue.MaxDocxFileBytes / (1024 * 1024)} MB, so it is not read here. Nothing was read.");
 
     private async Task<object> ReadDocumentAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
         if (!JwtScopeClaims.HasScope(user, "workiq", "workiqAccess")) throw Denied("This agent's role cannot use WorkIQ.");
         var id = Required(a, "id").Trim();
         string title, text;
+        bool more;
         if (Guid.TryParse(id, out var fileId))
         {
+            id = fileId.ToString();
             detail.Add($"file {fileId}");
             var (content, name, type) = await Svc<WorkIqService>().ReadAsync(_me.CompanyId, _me.UserId, fileId, ct, markOpened: false);
             await using (content)
             {
                 title = name;
-                var lower = name.ToLowerInvariant();
-                if (lower.EndsWith(".docx"))
-                {
-                    var buffer = new MemoryStream();
-                    await content.CopyToAsync(buffer, ct);
-                    buffer.Position = 0;
-                    text = DocxText(buffer);
-                }
-                else if (lower.EndsWith(".txt") || lower.EndsWith(".md") || lower.EndsWith(".csv") || lower.EndsWith(".json") || type.StartsWith("text/"))
-                    text = await new StreamReader(content, Encoding.UTF8).ReadToEndAsync(ct);
-                else throw new AgentToolException("invalid_input", "Only docx, txt, md, csv and json files can be read here.");
+                (text, more) = await FileTextAsync(content, name, type ?? "", ct);
             }
         }
         else if (long.TryParse(id, out var pageId))
         {
+            id = pageId.ToString();
             detail.Add($"page {pageId}");
             var page = await Svc<WikiService>().GetPageAsync(_me.CompanyId, _me.UserId, false, pageId, ct);
-            (title, text) = (page.Title, HtmlText(page.ContentHtml));
+            title = page.Title;
+            // the page is stored text already in memory; only a bounded part of it is turned into text
+            var html = page.ContentHtml ?? "";
+            const int MaxHtml = 8 * AgentToolCatalogue.MaxDocumentBytes;
+            more = html.Length > MaxHtml;
+            text = HtmlText(more ? html[..MaxHtml] : html);
         }
         else throw Invalid("id must be a file id or a wiki page number.");
 
-        var cut = text.Length > AgentToolCatalogue.MaxDocumentChars;
-        if (cut) text = text[..AgentToolCatalogue.MaxDocumentChars];
-        detail.Add($"chars {text.Length}");
+        // the whole answer (title, note and text as JSON) stays within the cap
+        title = title.Length > 300 ? title[..300] + "…" : title;
+        var note = $"The text was cut to keep the answer within {AgentToolCatalogue.MaxDocumentBytes / 1024} KB.";
+        var envelope = AgentToolCaps.Bytes(new { id, title, truncated = true, note, text = "" });
+        var fitted = AgentToolCaps.FitJson(text, AgentToolCatalogue.MaxDocumentBytes - envelope);
+        var cut = more || fitted.Length < text.Length;
+        detail.Add($"chars {fitted.Length}");
         detail.Add($"truncated {(cut ? "yes" : "no")}");
-        return new { id, title, truncated = cut, note = cut ? $"The text was cut after {AgentToolCatalogue.MaxDocumentChars / 1024} KB." : null, text };
+        return new { id, title, truncated = cut, note = cut ? note : null, text = fitted };
     }
 
     // ---- CollabIQ ----
@@ -550,8 +607,11 @@ public class AgentToolService
     private async Task<object> ChannelsAsync(ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
         NeedCollab(user);
+        // CollabIQ's own read rule (the channel list and search use it: members, plus public channels of the company),
+        // narrowed to channels the agent is a member of, the only ones it may post to
+        var visible = (await Svc<CollabChatService>().VisibleChannelIdsAsync(_me.CompanyId, _me.UserId, ct)).ToList();
         var mine = _db.CollabChannelMembers.Where(m => m.UserId == _me.UserId).Select(m => m.ChannelId);
-        var channels = await _db.CollabChannels.AsNoTracking().Where(c => c.CompanyId == _me.CompanyId && c.Kind == "channel" && mine.Contains(c.Id))
+        var channels = await _db.CollabChannels.AsNoTracking().Where(c => c.CompanyId == _me.CompanyId && c.Kind == "channel" && visible.Contains(c.Id) && mine.Contains(c.Id))
             .OrderBy(c => c.Name).Take(100).Select(c => new { id = c.Id.ToString(), name = c.Name, topic = c.Topic, @private = c.Private }).ToListAsync(ct);
         detail.Add($"channels {channels.Count}");
         return new { count = channels.Count, channels };
@@ -569,6 +629,9 @@ public class AgentToolService
             throw new AgentToolException("not_a_member", "This agent is not a member of that channel, so it cannot post there. Nothing was posted.");
         if (body.Length > AgentToolCatalogue.MaxMessageChars)
             throw new AgentToolException("cap_exceeded", $"A message is limited to {AgentToolCatalogue.MaxMessageChars:N0} characters. Nothing was posted.");
+        // CollabChatService.PostAsync is the chat's own send path (the one CollabController.Post uses, behind the same
+        // collabAccess check as NeedCollab): it applies the conversation's visibility rule again (VisibleAsync) and
+        // refuses what the screen would; its refusals come back as coded outcomes (CollabException)
         await Svc<CollabChatService>().PostAsync(_me.CompanyId, _me.UserId, channelId, new CollabPostInput { Body = body }, ct);
         detail.Add($"chars {body.Length}");
         return new { posted = true, channel = channel.Name, channelId = channelId.ToString() };

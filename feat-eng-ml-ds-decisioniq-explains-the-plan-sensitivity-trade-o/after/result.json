@@ -1,0 +1,61 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/decisioniq",
+  "/decisioniq/232/b7288c9278314871",
+  "/decisioniq/232/765099cb133049e3",
+  "/decisioniq/232/a6674222290c43b8",
+  "/decisioniq/232/444095009795456a",
+  "/decisioniq/232/e552dc5f7cca4810"
+ ],
+ "a11y": [
+  {
+   "name": "explain-sensitivity",
+   "selector": "[data-explain]",
+   "violations": [],
+   "passes": 18
+  },
+  {
+   "name": "explain-conflict",
+   "selector": "[data-explain]",
+   "violations": [],
+   "passes": 14
+  }
+ ],
+ "seconds": 43.4,
+ "steps": [
+  "Open the demo scenario's finished run",
+  "What moves the result: move each limit one step up and down",
+  "Each bar is its own run: objective minus the reference run",
+  "Trade-off: operating cost against demand filled",
+  "Pick a plan on the curve and save it as a scenario",
+  "A job with a low cap stops there and is labelled approximate",
+  "Cancel a running job: no further solver run starts",
+  "An infeasible run: the smallest set of rules that conflict",
+  "Try this: a copy with the relaxation applied, the original untouched"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-run.png",
+  "02-sensitivity-chart.png",
+  "02-sensitivity-form.png",
+  "02-sensitivity-progress.png",
+  "03-bar-run.png",
+  "04-tradeoff-curve.png",
+  "04-tradeoff-form.png",
+  "05-saved-scenario.png",
+  "05-tradeoff-picked.png",
+  "05-tradeoff-saved.png",
+  "06-capped-approximate.png",
+  "07-cancel-running.png",
+  "07-cancelled-approximate.png",
+  "08-conflict.png",
+  "08-relaxations.png",
+  "09-copy-solved.png",
+  "09-try-this-done.png"
+ ]
+}

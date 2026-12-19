@@ -1,0 +1,51 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/wiki/page/126"
+ ],
+ "a11y": [],
+ "seconds": 93,
+ "steps": [
+  "Owner opens the page and presses Edit",
+  "Owner types: the bar shows Saving, then Saved",
+  "Reload mid-edit: the draft comes back",
+  "Ana opens the page: she sees only the published text",
+  "Ana presses Edit: she sees the owner is editing, and the owner sees Ana",
+  "Ana edits a different block",
+  "Typed text not yet autosaved raises the leave warning; after Saved it does not",
+  "Owner publishes first",
+  "Ana publishes second: the changes to different blocks merge",
+  "Opposite order: Ana publishes first, the owner second",
+  "Both edit the same block: the second publisher sees both versions side by side",
+  "Resolve it with the keyboard only: Keep both, then Publish",
+  "Discard removes only your own draft",
+  "Close a tab: the editing banner goes away within 45 seconds"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-editor-open.png",
+  "02-saved.png",
+  "03-draft-restored.png",
+  "04-ana-published-only.png",
+  "05-ana-sees-owner.png",
+  "05-owner-sees-ana.png",
+  "06-ana-draft-saved.png",
+  "08-owner-published.png",
+  "09-ana-merged-toast.png",
+  "09-merged-page.png",
+  "10-merged-opposite-order.png",
+  "11-conflict-screen.png",
+  "12-keep-both-chosen.png",
+  "12-kept-both.png",
+  "13-discarded.png",
+  "14-banner-gone.png",
+  "ana-draft-saved.png",
+  "ana-merged-toast.png",
+  "ana-published-only.png",
+  "ana-sees-owner.png"
+ ]
+}

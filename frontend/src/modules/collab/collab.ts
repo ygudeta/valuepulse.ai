@@ -135,6 +135,44 @@ export namespace Collab {
     /** An AI agent offered in the meeting guest picker. */
     export type GuestAgent = { id: number; name: string; shortName: string; email: string; agent: true };
     export type Person = { id: number; name: string; email: string; mailbox?: string | null; online?: boolean };
+
+    /** Find a time: free/busy only, nothing else about anybody's calendar */
+    export type FoundPerson = { userId: number; name: string; free: boolean; zone: string; offset: string; local: string; localEnd: string; clocksChange: boolean };
+    export type FoundSlot = { start: string; end: string; free: number; total: number; people: Array<FoundPerson> };
+    export type FindResult = {
+        slots: Array<FoundSlot>;
+        nearMisses: Array<FoundSlot>;
+        blockers: Array<{ userId: number; name: string; text: string }>;
+        skipped: Array<string>;
+        minutes: number;
+        days: number;
+        people: Array<{ userId: number; name: string; zone: string }>;
+    };
+    export type WorkingHours = { userId: number; timeZone: string; days: Array<number>; start: number; end: number; isDefault: boolean };
+    export type PollRow = { id: string; title: string; minutes: number; status: "open" | "closed"; organizer: string; isOrganizer: boolean; people: number; answered: boolean; meetingId?: string | null };
+    export type PollSlot = {
+        id: string;
+        start: string;
+        end: string;
+        yes: number;
+        maybe: number;
+        no: number;
+        score: number;
+        mine?: "yes" | "maybe" | "no" | null;
+        answers?: Array<{ userId: number; name: string; answer?: "yes" | "maybe" | "no" | null }> | null;
+    };
+    export type Poll = {
+        id: string;
+        title: string;
+        minutes: number;
+        status: "open" | "closed";
+        isOrganizer: boolean;
+        organizer: string;
+        meetingId?: string | null;
+        chosenSlotId?: string | null;
+        people: Array<{ userId: number; name: string }>;
+        slots: Array<PollSlot>;
+    };
     /** An active AI agent, offered when starting a new message. */
     export type Agent = {
         id: number;
@@ -298,6 +336,19 @@ export const collabApi = {
             from: from.toISOString(),
             to: to.toISOString(),
         }),
+    // find a time and availability polls
+    findTime: (body: { attendees: Array<string>; minutes: number; days: number; from?: string; timeZone: string }) =>
+        q<Collab.FindResult>("POST", "/collab/availability/find", { body, background: true }),
+    workingHours: (timeZone: string) => bg<Collab.WorkingHours>("/collab/working-hours", { timeZone }),
+    saveWorkingHours: (body: { timeZone: string; days: Array<number>; start: number; end: number }) =>
+        q<Collab.WorkingHours>("PUT", "/collab/working-hours", { body }),
+    polls: () => bg<Array<Collab.PollRow>>("/collab/polls"),
+    poll: (id: string) => bg<Collab.Poll>(`/collab/polls/${id}`),
+    createPoll: (body: { title: string; minutes: number; timeZone: string; attendees: Array<string>; slots: Array<string> }) =>
+        q<Collab.Poll>("POST", "/collab/polls", { body }),
+    votePoll: (id: string, answers: Record<string, string>) => q<Collab.Poll>("PUT", `/collab/polls/${id}/votes`, { body: { answers } }),
+    pickPoll: (id: string, slotId: string) => q<Collab.Poll>("POST", `/collab/polls/${id}/pick`, { body: { slotId } }),
+    closePoll: (id: string) => q<Collab.Poll>("POST", `/collab/polls/${id}/close`),
     respond: (id: string, response: string) =>
         q<Collab.Meeting>("POST", `/collab/meetings/${id}/respond`, { body: { response } }),
     calendar: (from: Date, to: Date) =>

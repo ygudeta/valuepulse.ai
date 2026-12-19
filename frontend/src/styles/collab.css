@@ -4504,3 +4504,162 @@
         @apply vp:fixed vp:top-28 vp:right-3 vp:left-3 vp:w-auto vp:max-w-none;
     }
 }
+
+/* ===== Find a time and polls ===== */
+[data-collab-app="calendar"] {
+    & [data-quick] {
+        @apply vp:max-h-[calc(100vh-1rem)] vp:overflow-y-auto;
+    }
+    & [data-find-a-time] {
+        @apply vp:ml-9 vp:flex vp:flex-col vp:gap-2;
+        & [data-find-open] {
+            @apply vp:flex vp:w-fit vp:items-center vp:gap-1.5 vp:rounded-full vp:border vp:border-base-300 vp:bg-base-100 vp:px-3 vp:py-1 vp:text-sm vp:font-medium;
+            &:hover {
+                @apply vp:bg-base-200;
+            }
+        }
+    }
+    & [data-find-panel] {
+        @apply vp:flex vp:flex-col vp:gap-2 vp:rounded-xl vp:bg-base-200/50 vp:p-3 vp:text-sm;
+        & [data-find-bar] {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:gap-x-4 vp:gap-y-1 vp:text-xs;
+            & label {
+                @apply vp:flex vp:items-center vp:gap-1.5;
+            }
+        }
+        & [data-find-note] {
+            @apply vp:text-xs vp:text-base-content/70;
+        }
+        & [data-find-slots] {
+            @apply vp:flex vp:flex-col vp:gap-1.5;
+            & > li > button[data-slot] {
+                @apply vp:flex vp:w-full vp:flex-wrap vp:items-baseline vp:gap-x-3 vp:rounded-lg vp:border vp:border-base-300 vp:bg-base-100 vp:px-3 vp:py-2 vp:text-left;
+                &:hover,
+                &:focus-visible {
+                    @apply vp:border-primary vp:bg-primary/5;
+                }
+                & strong {
+                    @apply vp:font-semibold;
+                }
+                & em {
+                    @apply vp:ml-auto vp:text-xs vp:not-italic vp:text-success;
+                }
+            }
+        }
+        & [data-find-people] {
+            @apply vp:mt-1 vp:flex vp:w-full vp:flex-col vp:text-xs vp:text-base-content/80;
+            & li {
+                @apply vp:flex vp:justify-between vp:gap-2;
+            }
+            & li[data-free="false"] {
+                @apply vp:text-error;
+            }
+        }
+        & [data-find-empty] {
+            @apply vp:flex vp:flex-col vp:gap-1.5 vp:rounded-lg vp:border vp:border-warning/50 vp:bg-warning/10 vp:p-3;
+            & h4 {
+                @apply vp:font-semibold;
+            }
+            & ul {
+                @apply vp:list-disc vp:pl-5 vp:text-xs;
+            }
+        }
+        & [data-find-actions] {
+            @apply vp:flex vp:flex-wrap vp:gap-x-4 vp:gap-y-1 vp:text-xs;
+        }
+        & [data-find-hours],
+        & [data-find-poll] {
+            @apply vp:flex vp:flex-col vp:gap-2 vp:rounded-lg vp:bg-base-100 vp:p-2;
+            & fieldset {
+                @apply vp:flex vp:flex-wrap vp:gap-x-3 vp:gap-y-1;
+                & legend {
+                    @apply vp:mb-1 vp:text-xs vp:font-semibold;
+                }
+                & label {
+                    @apply vp:flex vp:items-center vp:gap-1.5;
+                }
+            }
+            & > label {
+                @apply vp:flex vp:flex-col vp:gap-0.5 vp:text-xs;
+            }
+            & input[type="text"],
+            & input[type="time"] {
+                @apply vp:rounded-md vp:border vp:border-base-300 vp:bg-base-100 vp:px-2 vp:py-1 vp:text-sm;
+            }
+        }
+    }
+    & [data-polls] {
+        @apply vp:flex vp:max-h-[85vh] vp:w-[56rem] vp:max-w-[calc(100vw-2rem)] vp:flex-col vp:gap-3 vp:overflow-hidden vp:rounded-2xl vp:bg-base-100 vp:p-5 vp:shadow-2xl;
+        & > header {
+            @apply vp:flex vp:items-center vp:justify-between;
+            & h3 {
+                @apply vp:text-lg vp:font-semibold;
+            }
+            & button {
+                @apply vp:h-8 vp:w-8 vp:border-0 vp:bg-transparent vp:p-0;
+            }
+        }
+        & [data-polls-body] {
+            @apply vp:grid vp:min-h-0 vp:grow vp:grid-cols-[14rem_1fr] vp:gap-4 vp:overflow-hidden;
+            & nav {
+                @apply vp:overflow-y-auto;
+                & li button {
+                    @apply vp:flex vp:w-full vp:flex-col vp:rounded-lg vp:border-0 vp:bg-transparent vp:px-2 vp:py-1.5 vp:text-left;
+                    &:hover,
+                    &[data-active="true"] {
+                        @apply vp:bg-base-200;
+                    }
+                    & small {
+                        @apply vp:text-xs vp:text-base-content/70;
+                    }
+                }
+            }
+        }
+        & [data-poll-detail] {
+            @apply vp:flex vp:flex-col vp:gap-3 vp:overflow-auto vp:text-sm;
+            & h4 {
+                @apply vp:text-base vp:font-semibold;
+            }
+            & [data-poll-meta] {
+                @apply vp:text-xs vp:text-base-content/70;
+            }
+            & [data-poll-closed] {
+                @apply vp:rounded-md vp:bg-success/15 vp:px-3 vp:py-2;
+            }
+        }
+        & [data-poll-slots] > li {
+            @apply vp:flex vp:flex-wrap vp:items-center vp:justify-between vp:gap-2 vp:border-b vp:border-base-200 vp:py-2;
+            & [data-answers] {
+                @apply vp:flex vp:gap-1;
+                & button {
+                    @apply vp:rounded-full vp:border vp:border-base-300 vp:bg-base-100 vp:px-3 vp:py-1 vp:text-sm;
+                    &[aria-pressed="true"] {
+                        @apply vp:border-primary vp:bg-primary vp:text-primary-content;
+                    }
+                }
+            }
+        }
+        & [data-poll-grid] {
+            @apply vp:w-full vp:border-collapse vp:text-left vp:text-xs;
+            & caption {
+                @apply vp:pb-1 vp:text-left vp:text-base-content/70;
+            }
+            & th,
+            & td {
+                @apply vp:border vp:border-base-200 vp:px-2 vp:py-1;
+            }
+            & td[data-a="yes"] {
+                @apply vp:bg-success/15;
+            }
+            & td[data-a="maybe"] {
+                @apply vp:bg-warning/20;
+            }
+            & td[data-a="no"] {
+                @apply vp:bg-error/10;
+            }
+            & th[data-chosen="true"] {
+                @apply vp:bg-success/20;
+            }
+        }
+    }
+}

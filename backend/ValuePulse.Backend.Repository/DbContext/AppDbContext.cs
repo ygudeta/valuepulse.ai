@@ -158,6 +158,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabStarDb> CollabStars { get; set; }
         public DbSet<CollabSectionDb> CollabSections { get; set; }
         public DbSet<CollabSectionItemDb> CollabSectionItems { get; set; }
+        public DbSet<CollabWorkingHoursDb> CollabWorkingHours { get; set; }
+        public DbSet<CollabPollDb> CollabPolls { get; set; }
+        public DbSet<CollabPollSlotDb> CollabPollSlots { get; set; }
+        public DbSet<CollabPollVoteDb> CollabPollVotes { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -368,6 +372,22 @@ namespace ValuePulse.Backend.Repository
                             v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
+            modelBuilder.Entity<CollabWorkingHoursDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabPollDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.OrganizerUserId, e.Status });
+                entity.Property(e => e.People)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<CollabPollPerson>>(v, jsonOptions) ?? new List<CollabPollPerson>(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CollabPollPerson>>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<List<CollabPollPerson>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CollabPollSlotDb>(e => { e.HasIndex(x => x.PollId); });
+            modelBuilder.Entity<CollabPollVoteDb>(e => { e.HasIndex(x => new { x.SlotId, x.UserId }).IsUnique(); e.HasIndex(x => x.PollId); });
             modelBuilder.Entity<CeremonyDb>(entity =>
             {
                 entity.Property(e => e.State)

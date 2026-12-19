@@ -7,6 +7,7 @@ import { collabApi, clock, dayKey, hue, initials, zone } from "./collab";
 import { inviteStatus, joinMeeting, meetNow, openThread } from "./CollabMeetings";
 import { Recipients } from "./CollabMail";
 import { RepeatField } from "./CollabRepeat";
+import { CollabPolls, FindATime } from "./CollabFindTime";
 import { AgentReceipts } from "@elements/AgentReceipts";
 
 const tx = (s: string) => s;
@@ -143,6 +144,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
         hidden: new Set<CalKey>(),
         now: new Date(),
         edit: null as Editing | null,
+        /** Calendar › Polls (opened from the menu, or from a poll notification with ?poll=…) */
+        polls: ((): { open: string | null } | null => {
+            const id = new URLSearchParams(location.search).get("poll");
+            return id ? { open: id } : null;
+        })(),
         viewMenu: false,
         createMenu: false,
         miniMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
@@ -1082,6 +1088,11 @@ export const CollabCalendar: m.ClosureComponent = () => {
                                 </button>
                             </li>
                             <li>
+                                <button type="button" data-open-polls onclick={() => ((s.createMenu = false), (s.polls = { open: null }))}>
+                                    <i class="vp:i-[solar--chart-2-linear]" /> {tx("Polls")}
+                                </button>
+                            </li>
+                            <li>
                                 <button type="button" onclick={() => m.route.set("/collab/ceremonies", { new: 1 })}>
                                     <i class="vp:i-[solar--users-group-rounded-linear]" /> Ceremony
                                 </button>
@@ -1405,6 +1416,24 @@ export const CollabCalendar: m.ClosureComponent = () => {
                         <div data-quick-guests>{m(Recipients, { list: e.guests, label: "", agents: true, meetingId: e.id })}</div>
                     </div>
                     {findTime(e)}
+                    {!e.id &&
+                        m(FindATime, {
+                            guests: e.guests,
+                            minutes: e.end - e.start,
+                            title: e.title,
+                            onpick: (start: Date) => {
+                                const len = e.end - e.start;
+                                e.date = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+                                e.start = minutesOf(start);
+                                e.end = e.start + len;
+                                m.redraw();
+                            },
+                            onpolled: () => {
+                                s.edit = null;
+                                s.polls = { open: null };
+                                m.redraw();
+                            },
+                        })}
                     <div data-quick-row>
                         <i class="vp:i-[solar--videocamera-record-linear]" style="color:#db2777" />
                         <span data-quick-video>{$L.l3522}</span>
@@ -1666,6 +1695,12 @@ export const CollabCalendar: m.ClosureComponent = () => {
                     </div>
                 </div>
                 {s.edit && editor()}
+                {s.polls &&
+                    m(CollabPolls, {
+                        open: s.polls.open,
+                        onclose: () => (s.polls = null),
+                        onchange: () => load(),
+                    })}
                 {s.cancelAsk && cancelDialog()}
             </div>
         ),

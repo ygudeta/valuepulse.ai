@@ -164,6 +164,11 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkDependencyDb> WorkDependencies { get; set; }
         public DbSet<WorkItemProjectDb> WorkItemProjects { get; set; }
         public DbSet<WorkItemSourceDb> WorkItemSources { get; set; }
+        public DbSet<WorkProjectSprintsDb> WorkProjectSprints { get; set; }
+        public DbSet<WorkSprintDb> WorkSprints { get; set; }
+        public DbSet<WorkSprintItemDb> WorkSprintItems { get; set; }
+        public DbSet<WorkBacklogRankDb> WorkBacklogRanks { get; set; }
+        public DbSet<WorkItemPointsDb> WorkItemPoints { get; set; }
 
         public DbSet<CeremonyDb> CollabCeremonies { get; set; }
         public DbSet<CeremonyItemDb> CeremonyItems { get; set; }
@@ -648,6 +653,34 @@ namespace ValuePulse.Backend.Repository
                 entity.Property(e => e.TextHash).HasMaxLength(64);
                 entity.HasIndex(e => new { e.CompanyId, e.Kind, e.SourceId, e.TextHash }).IsUnique();
                 entity.HasIndex(e => e.ItemId);
+            });
+            modelBuilder.Entity<WorkProjectSprintsDb>(entity =>
+            {
+                entity.HasIndex(e => e.ProjectId).IsUnique();
+            });
+            modelBuilder.Entity<WorkSprintDb>(entity =>
+            {
+                entity.Property(e => e.Name).HasMaxLength(80);
+                entity.Property(e => e.Goal).HasMaxLength(255);
+                entity.Property(e => e.State).HasMaxLength(16);
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+                // one active sprint per project, whatever two requests do at the same moment
+                entity.HasIndex(e => e.ProjectId).IsUnique().HasFilter("\"State\" = 'Active'").HasDatabaseName("IX_WorkSprints_OneActive");
+                entity.HasIndex(e => new { e.ProjectId, e.Name }).IsUnique().HasFilter("\"State\" <> 'Deleted'").HasDatabaseName("IX_WorkSprints_Name");
+            });
+            modelBuilder.Entity<WorkSprintItemDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.SprintId });
+            });
+            modelBuilder.Entity<WorkBacklogRankDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
+                entity.HasIndex(e => new { e.CompanyId, e.ProjectId });
+            });
+            modelBuilder.Entity<WorkItemPointsDb>(entity =>
+            {
+                entity.HasIndex(e => e.ItemId).IsUnique();
             });
             modelBuilder.Entity<WorkFollowDb>(entity =>
             {

@@ -21,6 +21,7 @@ public static class WorkMcpTools
         P("cost_usd", "number", "Recorded cost of the item in US dollars, zero or more (\"\" clears it)"),
         P("start_date", "string", "YYYY-MM-DD, on or before the due date (\"\" clears it)"), P("effort_hours", "number", "Effort in hours, 0 to 1000 (\"\" clears it)"),
         P("repeat", "string", "None, Daily, Weekly or Monthly (needs a due date)"), P("parent", "string", "Key or id of the parent item, for a subtask (\"0\" makes it a top item)"),
+        P("story_points", "number", "Story points: 0, 1, 2, 3, 5, 8, 13 or 21 (\"\" clears them; any other value is refused)"),
         P("merged", "array", "Merge dates of pull request links already on the item: {url or linkId, date: YYYY-MM-DD, or \"\" to clear it}"),
     };
 
@@ -97,7 +98,8 @@ public static class WorkMcpTools
         async Task<ItemInput> Input(long? projectId) => new(projectId, S("title"), S("description"), S("type"), S("status"), S("priority"),
             Assignee(), Many<string>("labels"), S("due_date"), null, Many<LinkInput>("add_links"),
             Cost(), S("cost_usd") == "", Many<MergeInput>("merged"), await Epic(),
-            S("start_date"), Number("effort_hours"), S("effort_hours") == "", S("repeat"), await Parent());
+            S("start_date"), Number("effort_hours"), S("effort_hours") == "", S("repeat"), await Parent(),
+            Points: Number("story_points"), ClearPoints: S("story_points") == "" ? true : null);
 
         switch (name)
         {

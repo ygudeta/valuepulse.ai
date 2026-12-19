@@ -148,6 +148,27 @@ const count = (icon: string, n: number, what: string) =>
         </span>
     );
 
+/** Story points as a small badge; its words are "5 points" for a screen reader. Nothing when not estimated. */
+export const pointsChip = (i: Pick<Item, "points">) =>
+    i.points == null ? null : (
+        <span data-chip data-points={i.points} title={`${i.points} ${i.points === 1 ? "point" : "points"}`}>
+            <span aria-hidden="true">{i.points}</span>
+            <span data-sr>
+                {i.points} {i.points === 1 ? "point" : "points"}
+            </span>
+        </span>
+    );
+
+/** The sprint an item is in (a name, never colour alone). Nothing for an item in no sprint. */
+export const sprintChip = (i: Pick<Item, "sprint">) =>
+    i.sprint ? (
+        <span data-chip data-sprint-chip title={`Sprint: ${i.sprint.name}`}>
+            <i class="vp:i-[solar--calendar-mark-linear]" aria-hidden="true" />
+            <span data-sr>Sprint </span>
+            {i.sprint.name}
+        </span>
+    ) : null;
+
 /** The body of a board card. */
 export const cardBody = (i: Item) => [
     i.coverFileId && cover(i.coverFileId),
@@ -164,6 +185,7 @@ export const cardBody = (i: Item) => [
     </button>,
     <span data-chips>
         {priorityChip(i.priority)}
+        {pointsChip(i)}
         {i.dueDate && (
             <span data-chip data-due data-overdue={overdue(i) ? "true" : undefined}>
                 <i class="vp:i-[solar--calendar-linear]" aria-hidden="true" />
@@ -212,6 +234,8 @@ export const answerCard = (i: Item, onOpen?: (i: Item) => void) => (
                     {label(i.status)}
                 </span>
                 {priorityChip(i.priority)}
+                {pointsChip(i)}
+                {sprintChip(i)}
             </span>
             {blockedNote(i)}
             {waitingNote(i)}

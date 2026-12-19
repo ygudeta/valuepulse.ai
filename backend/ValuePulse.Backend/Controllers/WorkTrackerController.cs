@@ -62,6 +62,35 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
     [HttpPatch("projects/{id:long}")]
     public Task<IActionResult> UpdateProject(long id, [FromBody] ProjectInput input, CancellationToken ct) => Run(a => work.UpdateProjectAsync(a, id, input, ct), ct);
 
+    // sprints and the backlog
+
+    [HttpGet("projects/{id:long}/sprints")]
+    public Task<IActionResult> Sprints(long id, CancellationToken ct) => Run(a => work.SprintsAsync(a, id, ct), ct);
+
+    [HttpPost("projects/{id:long}/sprints/enable")]
+    public Task<IActionResult> EnableSprints(long id, CancellationToken ct) => Run(a => work.EnableSprintsAsync(a, id, ct), ct);
+
+    [HttpPost("projects/{id:long}/sprints")]
+    public Task<IActionResult> CreateSprint(long id, [FromBody] SprintInput input, CancellationToken ct) => Run(a => work.CreateSprintAsync(a, id, input, ct), ct);
+
+    [HttpPost("projects/{id:long}/items/move")]
+    public Task<IActionResult> MoveItems(long id, [FromBody] MoveInput input, CancellationToken ct) => Run(a => work.MoveItemsAsync(a, id, input, ct), ct);
+
+    [HttpPost("projects/{id:long}/backlog/rank")]
+    public Task<IActionResult> RankBacklog(long id, [FromBody] RankInput input, CancellationToken ct) => Run(a => work.RankAsync(a, id, input, ct), ct);
+
+    [HttpPatch("sprints/{id:long}")]
+    public Task<IActionResult> UpdateSprint(long id, [FromBody] SprintInput input, CancellationToken ct) => Run(a => work.UpdateSprintAsync(a, id, input, ct), ct);
+
+    [HttpDelete("sprints/{id:long}")]
+    public Task<IActionResult> DeleteSprint(long id, CancellationToken ct) => Run(a => work.DeleteSprintAsync(a, id, ct), ct);
+
+    [HttpPost("sprints/{id:long}/start")]
+    public Task<IActionResult> StartSprint(long id, [FromBody] SprintInput? input, CancellationToken ct) => Run(a => work.StartSprintAsync(a, id, input ?? new SprintInput(null, null, null, null), ct), ct);
+
+    [HttpPost("sprints/{id:long}/complete")]
+    public Task<IActionResult> CompleteSprint(long id, [FromBody] CompleteInput input, CancellationToken ct) => Run(a => work.CompleteSprintAsync(a, id, input, ct), ct);
+
     [HttpGet("assignees")]
     public Task<IActionResult> Assignees(CancellationToken ct) => Run(async a => await work.AssigneesAsync(a, ct), ct);
 

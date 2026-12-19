@@ -983,6 +983,9 @@ public partial class WorkIqService
             // keep the extension: it decides which editor opens the file
             if (f.Kind != "folder" && Path.GetExtension(n) == "" && Path.GetExtension(f.Name) != "") n += Path.GetExtension(f.Name);
             f.Name = n;
+            // the extension also decides the type and the download's content type; drawings keep theirs
+            // (a plain file renamed to the drawing extension is not turned into a drawing: it has no drawing content)
+            if (f.Kind != "folder" && f.Kind != WorkIqDrawingFile.Kind && KindOf(n) != WorkIqDrawingFile.Kind) { f.Kind = KindOf(n); f.ContentType = ContentTypeOf(n); }
         }
         if (starred != null)
         {

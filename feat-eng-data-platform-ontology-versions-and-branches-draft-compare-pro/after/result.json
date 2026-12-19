@@ -1,0 +1,63 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/products/495"
+ ],
+ "a11y": [
+  {
+   "name": "compare",
+   "selector": "[data-branch-dialog]",
+   "violations": [],
+   "passes": 13
+  },
+  {
+   "name": "merge",
+   "selector": "[data-branch-dialog]",
+   "violations": [],
+   "passes": 15
+  }
+ ],
+ "seconds": 72.1,
+ "steps": [
+  "The owner opens the certified ontology and starts a branch",
+  "On the branch the owner renames Molecule; the certified version is untouched",
+  "Questions and MCP still use the old certified model",
+  "Compare shows the change in plain words, certified left and branch right",
+  "The owner proposes the branch for review and cannot approve their own proposal",
+  "A second branch from the certified version edits the same entity",
+  "Bea has no manage rights: she can read the proposal but not approve or merge",
+  "Ana opens the proposal, reads Compare and asks for a change",
+  "Ana approves and merges the second branch: the certified version number goes up",
+  "The owner sees the comment, the branch is editable again, and proposes it once more",
+  "Ana approves; the certified version changed meanwhile, so only the conflicting item is listed",
+  "Ana keeps the branch's version; nothing uses the renamed item, so the impact list says so",
+  "The version list shows every version; Ana restores the first one with a reason"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-branch-banner.png",
+  "01-certified-ontology.png",
+  "01-start-branch.png",
+  "02-renamed-on-branch.png",
+  "04-compare.png",
+  "05-proposed.png",
+  "06-start-branch.png",
+  "07-no-manage-rights.png",
+  "08-changes-requested.png",
+  "08-manager-compare.png",
+  "09-after-first-merge.png",
+  "09-merge-clean.png",
+  "10-comment-visible.png",
+  "11-conflict.png",
+  "12-merge-ready.png",
+  "12-merged.png",
+  "13-restore.png",
+  "13-restored.png",
+  "13-version-list.png"
+ ]
+}

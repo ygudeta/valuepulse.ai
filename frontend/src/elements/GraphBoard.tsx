@@ -9,7 +9,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 export type GraphTools = {
     fit: () => Promise<void>;
     reset: () => Promise<void>;
-    move: (id?: string) => Promise<any>;
+    move: (id?: string, inner?: string) => Promise<any>;
     draw: (anchor?: string, unfit?: boolean) => Promise<any>;
     zoom: (factor?: number) => Promise<any>;
 };
@@ -44,6 +44,8 @@ export interface GraphBoard {
     resize?: "fit" | "draw" | "reset";
     /** Fitting also zooms out so the whole graph shows (a small preview); default: centre only, at full size */
     fitScale?: boolean;
+    /** With fitScale: the smallest zoom a fit may use (default 0.2); lower it so a very large graph still fits whole */
+    fitFloor?: number;
     className?: string;
     onMount?: (tools: GraphTools) => void;
     getBase?: () => string | void;
@@ -86,7 +88,7 @@ export const GraphBoard: m.ClosureComponent<GraphBoard> = ({ attrs }) => {
             const { width, height } = graph.graph();
             const ratio = width && height ? Math.min(canvas.offsetWidth / width, canvas.offsetHeight / height) * 0.92 : 1;
             // a preview shows the whole graph: zoom out until it fits (never above full size)
-            board.fitScale && width && height && (scale = Math.max(0.2, Math.min(1, ratio)));
+            board.fitScale && width && height && (scale = Math.max(board.fitFloor ?? 0.2, Math.min(1, ratio)));
             // a large graph (e.g. a 51-entity ontology) centred at full size shows the empty middle of the layout:
             // zoom out while it stays readable, otherwise centre on the selected (base) node
             if (!board.fitScale && ratio < 1) {
@@ -97,7 +99,7 @@ export const GraphBoard: m.ClosureComponent<GraphBoard> = ({ attrs }) => {
             translate.y = ((canvas.offsetHeight - (height || 0)) / 2) * scale;
             transform(smooth);
         },
-        move = (nodeID?: string) => {
+        move = (nodeID?: string, inner?: string) => {
             nodeID =
                 nodeID ||
                 attrs.getBase?.() ||
@@ -107,8 +109,14 @@ export const GraphBoard: m.ClosureComponent<GraphBoard> = ({ attrs }) => {
             const nodeElement = elements.nodes.get(nodeID || ":::"),
                 nodePosition = nodePositions.get(nodeID || ":::");
             if (!nodeElement || !nodePosition) return;
-            translate.x = (canvas.offsetWidth - nodeElement.offsetWidth) / 2 - nodePosition.x;
-            translate.y = (canvas.offsetHeight - nodeElement.offsetHeight) / 2 - nodePosition.y;
+            // `inner` (a selector) centres one element inside a tall node instead of the whole node
+            const target = (inner && nodeElement.querySelector<HTMLElement>(inner)) || nodeElement,
+                from = nodeElement.getBoundingClientRect(),
+                to = target.getBoundingClientRect(),
+                dx = (to.left - from.left) / (scale || 1),
+                dy = (to.top - from.top) / (scale || 1);
+            translate.x = (canvas.offsetWidth - target.offsetWidth) / 2 - nodePosition.x - dx;
+            translate.y = (canvas.offsetHeight - target.offsetHeight) / 2 - nodePosition.y - dy;
             scale = 1;
             transform();
             m.redraw();
@@ -299,9 +307,9 @@ export const GraphBoard: m.ClosureComponent<GraphBoard> = ({ attrs }) => {
                     await $U.dom.nextFrame();
                     await reset();
                 },
-                move: async (nodeID?: string) => {
+                move: async (nodeID?: string, inner?: string) => {
                     await $U.dom.nextFrame();
-                    move(nodeID);
+                    move(nodeID, inner);
                 },
                 zoom: async (factor?: number) => {
                     await $U.dom.nextFrame();

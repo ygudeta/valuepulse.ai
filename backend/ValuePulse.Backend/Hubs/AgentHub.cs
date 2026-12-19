@@ -518,6 +518,49 @@ namespace ValuePulse.Backend.API.Hubs
                     });
                 static string Enc(string? t) => System.Net.WebUtility.HtmlEncode(t ?? "");
 
+                // ---- the Pivot tab is open: the answer is a change to the pivot layout, not a query ----
+                if (request.Pivot is { Columns.Count: > 0 })
+                {
+                    await Step("Reading the pivot", $"{request.Pivot.Columns.Count} columns in the result");
+                    var answer = await _sqlAssistantTool.PivotLayoutAsync(request.UserPrompt ?? "", request.Pivot.Columns, request.Pivot.Layout ?? "{}", context);
+                    if (answer.Values == null || answer.Values.Count == 0)
+                    {
+                        await Step("Arranging the pivot", "No layout could be made from that request", "info");
+                        return new Conversation
+                        {
+                            Type = "response",
+                            Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = Enc(string.IsNullOrWhiteSpace(answer.Summary) ? "I could not turn that into a pivot layout. Name the columns for rows, columns and values." : answer.Summary) } }
+                        };
+                    }
+                    await Step("Arranging the pivot", Enc(answer.Summary), "success");
+                    var layoutValue = new
+                    {
+                        v = 1,
+                        rows = answer.Rows ?? new(),
+                        cols = answer.Cols ?? new(),
+                        values = answer.Values,
+                        collapsed = new List<string>(),
+                    };
+                    var layoutJson = System.Text.Json.JsonSerializer.SerializeToElement(layoutValue, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
+                    return new Conversation
+                    {
+                        Type = "response",
+                        Chunks = new List<FormatCompoundBaseDto>
+                        {
+                            new FormatHtmlDto { Data = Enc(string.IsNullOrWhiteSpace(answer.Summary) ? "I changed the pivot layout." : answer.Summary) },
+                            new FormatButtonsDto
+                            {
+                                Justify = "right",
+                                Data = new List<FormatButtonsDto.ButtonItem>
+                                {
+                                    // applied as soon as the answer arrives; the layout history lists it as an agent change with Undo
+                                    new FormatButtonsDto.ButtonItem { Html = "Apply again", Color = "base", Action = new ResponseActionDto { Type = "pivot", Value = layoutJson, Prompt = answer.Summary } },
+                                }
+                            }
+                        }
+                    };
+                }
+
                 var platform = context.Connection?.PlatformName ?? "";
                 var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
                 var platformLabel = platform.ToLowerInvariant() switch
@@ -1479,8 +1522,18 @@ namespace ValuePulse.Backend.API.Hubs
         public string RepoId { get; set; } // e.g., "Table/123"
         public string UserPrompt { get; set; } // e.g., "Change the filter to 2024"
         public string? CurrentSql { get; set; } // The existing code
-        
+
         public SourceRequest Source { get; set; }
+
+        /// <summary>Set while the Pivot tab is open: the result's columns and the layout now shown; the answer is a layout change</summary>
+        public SqlAssistPivot? Pivot { get; set; }
+    }
+
+    public class SqlAssistPivot
+    {
+        public List<SqlAssistantTool.PivotColumnInfo> Columns { get; set; } = new();
+        /// <summary>The current layout as JSON text</summary>
+        public string? Layout { get; set; }
     }
 
    

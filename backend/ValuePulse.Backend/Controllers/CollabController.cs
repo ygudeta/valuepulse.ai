@@ -183,6 +183,10 @@ public class CollabController : ControllerBase
     [HttpGet("chat/people")]
     public Task<ActionResult> People(CancellationToken ct) => Run(() => _chat.PeopleAsync(C, ct));
 
+    /// <summary>Org chart: active people and AI agents of the caller's company (id, name, kind, role, department, picture, reportsTo; agents also a description).</summary>
+    [HttpGet("org")]
+    public Task<ActionResult> Org([FromServices] CollabOrgService org, CancellationToken ct) => Run(() => org.OrgAsync(C, ct));
+
     [HttpGet("chat/agents")]
     public Task<ActionResult> Agents(CancellationToken ct) => Run(() => _chat.AgentsAsync(C, ct));
 

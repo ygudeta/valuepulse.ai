@@ -367,6 +367,11 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
             [JsonPropertyName("trend")]
             public string? Trend { get; set; } // "up" | "down"
 
+            /// <summary>Recent movement, as on the dashboard KPI: { current, previous, days, betterWhen, asOf, format }.</summary>
+            [JsonPropertyName("compare")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public object? Compare { get; set; }
+
             [JsonPropertyName("sign")]
             public string? Sign { get; set; } // "positive" | "negative"
 
@@ -685,6 +690,9 @@ namespace ValuePulse.Backend.API.Hubs.Mapper
         [JsonPropertyName("columns")] public List<string> Columns { get; set; } = new();
         [JsonPropertyName("measures")] public List<string> Measures { get; set; } = new();
         [JsonPropertyName("dimensions")] public List<string> Dimensions { get; set; } = new();
+        /// <summary>A KPI's last-30-days comparison computed with the answer ({ current, previous, days, betterWhen, asOf });
+        /// the pinned widget keeps it, as a dashboard built by the AI keeps the one computed when it was built.</summary>
+        [JsonPropertyName("compare")] public System.Text.Json.JsonElement? Compare { get; set; }
     }
 
 

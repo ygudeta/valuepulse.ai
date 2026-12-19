@@ -86,6 +86,7 @@ public sealed partial class WorkTrackerService
         var related = memberships.SelectMany(m => new[] { m.ItemId, m.EpicId }).Distinct().ToList();
         var others = await _db.WorkItems.AsNoTracking().Where(i => i.CompanyId == company && i.DeletedAt == null && related.Contains(i.Id))
             .Select(i => new { i.Id, i.ProjectId, i.Number, i.Title, i.Status, i.AssigneeId }).ToDictionaryAsync(i => i.Id, ct);
+        var structure = await StructureAsync(company, items, projects, ct);
         var costs = await WorkRecorded.CostsAsync(_db, company, ids, ct);
         var decisions = await DecisionsAsync(company, items.Where(i => i.Type == ApprovalType).Select(i => i.Id).ToList(), ct);
         var people = await PeopleAsync(company, items.SelectMany(i => new[] { i.AssigneeId ?? 0, i.CreatedBy })
@@ -120,6 +121,13 @@ public sealed partial class WorkTrackerService
                 undoBatch,
                 decision = i.Status is "Done" or "InProgress" ? decisions.GetValueOrDefault(i.Id) : null,
                 costUsd = costs.TryGetValue(i.Id, out var cost) ? cost : (decimal?)null,
+                startDate = i.Type == MilestoneType ? null : Day(structure.Schedules.GetValueOrDefault(i.Id)?.StartDate),
+                effortHours = structure.Schedules.GetValueOrDefault(i.Id)?.EffortHours,
+                repeat = structure.Schedules.GetValueOrDefault(i.Id)?.Repeat,
+                parent = structure.Parents.GetValueOrDefault(i.Id),
+                subtasks = structure.Subtasks.GetValueOrDefault(i.Id),
+                waiting = structure.Waiting.GetValueOrDefault(i.Id),
+                otherProjects = structure.Extra[i.Id].Select(p => (object)new { id = p.ToString(), name = projects.GetValueOrDefault(p)?.Name, key = projects.GetValueOrDefault(p)?.Key }).ToList(),
                 createdAt = Utc(i.CreatedAt), updatedAt = Utc(i.UpdatedAt),
             };
         }).ToList();

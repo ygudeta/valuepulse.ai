@@ -119,6 +119,19 @@ export namespace Collab {
         questions?: Array<string>;
         context?: Array<{ kind: string; title: string; detail?: string }>;
     };
+    /** Org chart member (GET /collab/org): description only for AI agents */
+    export type OrgMember = {
+        id: number;
+        name: string;
+        kind: "person" | "agent";
+        roleName?: string | null;
+        department?: string | null;
+        picture?: string | null;
+        reportsTo?: number | null;
+        /** active members reporting to this member (0 when none) */
+        directReports?: number;
+        description?: string;
+    };
     /** An AI agent offered in the meeting guest picker. */
     export type GuestAgent = { id: number; name: string; shortName: string; email: string; agent: true };
     export type Person = { id: number; name: string; email: string; mailbox?: string | null; online?: boolean };
@@ -317,6 +330,7 @@ export const collabApi = {
         `${root()}/collab/mail/attachment?folder=${encodeURIComponent(folder)}&uid=${uid}&index=${index}`,
     // chat
     people: () => bg<Array<Collab.Person>>("/collab/chat/people"),
+    org: () => bg<Array<Collab.OrgMember>>("/collab/org"),
     /** AI agents for the guest picker; empty (canInvite false) when the caller may not invite them */
     guestAgents: (meetingId?: string) =>
         bg<{ canInvite: boolean; agents: Array<Collab.GuestAgent> }>("/collab/agents", meetingId ? { meetingId } : undefined),
@@ -446,7 +460,7 @@ const connect = () => {
         .configureLogging(LogLevel.Warning)
         .withAutomaticReconnect()
         .build();
-    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail"])
+    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail", "collabFollowUp", "notification"])
         hub.on(ev, (e) => {
             handlers[ev]?.forEach((h) => h(e));
             m.redraw();
@@ -457,11 +471,13 @@ const connect = () => {
 export const collabLive = {
     /** new or changed chat messages */
     on: (f: (e: Collab.ChatEvent) => void) => collabLive.listen("collabMessage", f),
-    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail", f: (e: any) => void) => {
+    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail" | "collabFollowUp" | "notification", f: (e: any) => void) => {
         (handlers[event] ??= new Set()).add(f);
         connect();
         return () => handlers[event]!.delete(f);
     },
+    /** is the live connection up right now (the notification centre polls while it is not) */
+    connected: () => hub?.state === "Connected",
     /** tell the conversation "…is typing" */
     typing: (channelId: string, parentId?: number) => {
         if (hub?.state == "Connected") hub.invoke("Typing", channelId, parentId ?? null).catch(() => {});

@@ -19,6 +19,8 @@ public static class WorkMcpTools
         P("labels", "array", "Labels (strings); replaces the item's labels"), P("due_date", "string", "YYYY-MM-DD"),
         P("add_links", "array", "Links to add: {kind: PullRequest|Commit|Evidence (with url, https) or CollabThread|WorkDocument (with targetId), title}"),
         P("cost_usd", "number", "Recorded cost of the item in US dollars, zero or more (\"\" clears it)"),
+        P("start_date", "string", "YYYY-MM-DD, on or before the due date (\"\" clears it)"), P("effort_hours", "number", "Effort in hours, 0 to 1000 (\"\" clears it)"),
+        P("repeat", "string", "None, Daily, Weekly or Monthly (needs a due date)"), P("parent", "string", "Key or id of the parent item, for a subtask (\"0\" makes it a top item)"),
         P("merged", "array", "Merge dates of pull request links already on the item: {url or linkId, date: YYYY-MM-DD, or \"\" to clear it}"),
     };
 
@@ -85,12 +87,17 @@ public static class WorkMcpTools
             catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new WorkTrackerException(400, $"{k} must be an array."); }
         }
         async Task<long?> Epic() => S("epic") is not { Length: > 0 } e ? null : e == "0" ? 0 : await work.ResolveItemAsync(actor, e, ct);
+        async Task<long?> Parent() => S("parent") is not { Length: > 0 } e ? null : e == "0" ? 0 : await work.ResolveItemAsync(actor, e, ct);
+        decimal? Number(string k) => S(k) is not { Length: > 0 } c ? null
+            : decimal.TryParse(c, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n
+            : throw new WorkTrackerException(400, $"{k} is a number.");
         decimal? Cost() => S("cost_usd") is not { Length: > 0 } c ? null
             : decimal.TryParse(c, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var amount) ? amount
             : throw new WorkTrackerException(400, "cost_usd is a number.");
         async Task<ItemInput> Input(long? projectId) => new(projectId, S("title"), S("description"), S("type"), S("status"), S("priority"),
             Assignee(), Many<string>("labels"), S("due_date"), null, Many<LinkInput>("add_links"),
-            Cost(), S("cost_usd") == "", Many<MergeInput>("merged"), await Epic());
+            Cost(), S("cost_usd") == "", Many<MergeInput>("merged"), await Epic(),
+            S("start_date"), Number("effort_hours"), S("effort_hours") == "", S("repeat"), await Parent());
 
         switch (name)
         {

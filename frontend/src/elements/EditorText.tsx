@@ -86,6 +86,10 @@ interface EditorText {
     controls?: (editor: Editor) => void;
     onMount?: (editor: Editor) => void;
     onUnmount?: () => void;
+    /** more TipTap extensions for this editor (a page's own block types) */
+    extensions?: Array<any>;
+    /** an "Insert" menu in the toolbar: each item runs against the editor (for example Data block on a wiki page) */
+    inserts?: Array<{ label: string; icon: string; run: (editor: Editor) => void }>;
     float?: {
         anchor: (dom: Element) => HTMLElement;
         margin?: number;
@@ -94,7 +98,7 @@ interface EditorText {
     className?: string;
 }
 
-export const EditorText: m.ClosureComponent<EditorText> = ({ attrs: { onMount } }) => {
+export const EditorText: m.ClosureComponent<EditorText> = ({ attrs: { onMount, extensions: more } }) => {
     let editor = null as null | Editor,
         link = "",
         cleanFloating = () => {},
@@ -109,7 +113,7 @@ export const EditorText: m.ClosureComponent<EditorText> = ({ attrs: { onMount } 
             editor?.destroy();
             editor = null;
         },
-        view: ({ attrs: { content, disabled, controls, className = "", float } }) => {
+        view: ({ attrs: { content, disabled, controls, inserts, className = "", float } }) => {
             // Toolbar state runs dozens of ProseMirror dry-run commands; cache it per
             // editor state so redraws from unrelated UI don't recompute the whole thing.
             if (editor && toolbar?.state !== editor.state) {
@@ -793,6 +797,35 @@ export const EditorText: m.ClosureComponent<EditorText> = ({ attrs: { onMount } 
                                     </ul>
                                 ),
                             })}
+                            {/* Insert */}
+                            {!!inserts?.length &&
+                                m(FloatingPopper, {
+                                    options: { trigger: "click", placement: "bottom-start" },
+                                    anchor: (
+                                        <button type="button" data-editor-insert disabled={is.code || is.codeBlock}>
+                                            <span class="vp:text-sm">Insert</span>
+                                            <i class={$A.icons.ui.chevronDown} />
+                                        </button>
+                                    ),
+                                    content: (close: () => void) => (
+                                        <ul class="vp:sh-menu vp:text-smx" data-menu-compact>
+                                            {inserts.map((x) => (
+                                                <li>
+                                                    <button
+                                                        type="button"
+                                                        onclick={() => {
+                                                            close();
+                                                            editor && x.run(editor);
+                                                        }}
+                                                    >
+                                                        <i class={x.icon} />
+                                                        {x.label}
+                                                    </button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ),
+                                })}
                             {controls?.(editor)}
                         </fieldset>
                     )}
@@ -840,6 +873,7 @@ export const EditorText: m.ClosureComponent<EditorText> = ({ attrs: { onMount } 
                                         types: ["heading", "paragraph"],
                                     }),
                                     SelectionHighlight,
+                                    ...(more ?? []),
                                 ],
                             });
                             editor.commands.focus();

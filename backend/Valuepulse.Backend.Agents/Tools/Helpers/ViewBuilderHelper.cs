@@ -203,7 +203,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                     { "symbol", ctx.Directive?.Icon },
                     { "color", randomColor },
                     { "format", ValueFormat(selectedCol, rows, idx, displayTitle) },
-                    { "compare", ComparableTo(AlignComparison(ctx.Comparison, val), ValueFormat(selectedCol, rows, idx, displayTitle)) }
+                    { "compare", ComparableTo(AlignComparison(ctx.Comparison, val, ValueFormat(selectedCol, rows, idx, displayTitle)), ValueFormat(selectedCol, rows, idx, displayTitle)) }
                 }
             };
         }
@@ -735,6 +735,13 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             var limit = format == "percent" ? 1.5 : format == "percent100" ? 150 : double.MaxValue;
             return Math.Abs(cmp.Current.Value) > limit || Math.Abs(cmp.Previous.Value) > limit ? null : cmp;
         }
+
+        /// <summary>
+        /// Power-of-ten alignment applies to rates only. A count or sum that happens to be 100x the last-30-days
+        /// window (an all-time total) is normal and must keep its own scale.
+        /// </summary>
+        public static KpiComparison AlignComparison(KpiComparison cmp, double headline, string format) =>
+            format != null && format.StartsWith("percent", StringComparison.Ordinal) ? AlignComparison(cmp, headline) : cmp;
 
         public static KpiComparison AlignComparison(KpiComparison cmp, double headline)
         {

@@ -555,14 +555,6 @@
     &:hover [data-widget-status] {
         @apply vp:text-base-content/82;
     }
-    [data-widget-kpi] {
-        @apply vp:flex vp:h-full vp:flex-col vp:justify-evenly;
-        /* Count */
-        & > div {
-            @apply vp:flex vp:items-center vp:gap-3 vp:font-stretch-ultra-condensed;
-            font-size: 1.75rem;
-        }
-    }
     [data-widget-htmledit] {
         [data-widget-content] {
             @apply vp:flex vp:min-h-0 vp:overflow-auto;
@@ -1029,26 +1021,6 @@
     }
 }
 
-/** KPI: recent movement under the headline value */
-[data-widget-kpi] [data-kpi-compare] {
-    @apply vp:ml-auto vp:flex vp:flex-col vp:items-end vp:gap-0.5 vp:self-end vp:text-right vp:text-xs vp:leading-tight vp:font-normal vp:font-stretch-normal;
-    & > span:first-child {
-        @apply vp:font-medium;
-    }
-    &[data-kpi-compare="good"] > span:first-child {
-        @apply vp:text-success;
-    }
-    &[data-kpi-compare="bad"] > span:first-child {
-        @apply vp:text-error;
-    }
-    &[data-kpi-compare="flat"] > span:first-child {
-        @apply vp:text-base-content/74;
-    }
-    [data-kpi-recent] {
-        @apply vp:text-base-content/70;
-    }
-}
-
 /** Business model in the build trace: the product's own ontology view (same as its Ontology tab) */
 [data-product-ontology] {
     .ProductOntology {
@@ -1189,7 +1161,7 @@
     /* KPI cards */
     /* the old symbol-slot rule ([data-widget-header] > span: squircle mask, fixed size) must not crop the label */
     [data-widget-header] > [data-kpi-label] {
-        @apply vp:block vp:size-auto vp:grow vp:place-items-start vp:pt-1 vp:text-left vp:text-[12px] vp:font-semibold vp:tracking-[0.05em] vp:text-base-content/84 vp:uppercase;
+        @apply vp:block vp:size-auto vp:grow vp:place-items-start vp:text-left;
         /* a long label wraps instead of pushing the symbol out of the card */
         min-width: 0;
         white-space: normal;
@@ -1198,43 +1170,10 @@
         -webkit-mask: none;
     }
     [data-widget-header] > [data-kpi-symbol] {
-        @apply vp:grid vp:size-9 vp:shrink-0 vp:place-items-center vp:rounded-xl vp:text-lg;
+        @apply vp:grid vp:size-8 vp:shrink-0 vp:place-items-center vp:rounded-xl vp:text-lg;
         mask: none;
         background: color-mix(in oklab, var(--kpi) 14%, transparent);
         color: var(--kpi);
-    }
-    [data-widget-kpi] {
-        @apply vp:justify-end vp:gap-1;
-        & > div {
-            @apply vp:flex-wrap vp:items-baseline vp:gap-x-3 vp:gap-y-1;
-            font-stretch: normal;
-            /* a traceable value sits inside its popover wrapper: same headline style, no extra box */
-            & > [data-traceable] {
-                display: contents;
-            }
-            & > b,
-            [data-traceable-number] > b {
-                @apply vp:text-[30px] vp:leading-none vp:font-bold vp:tracking-[-0.02em];
-            }
-        }
-        [data-kpi-compare] {
-            @apply vp:ml-0 vp:w-full vp:flex-row vp:flex-wrap vp:items-center vp:gap-x-2 vp:self-auto vp:text-left;
-            & > span:first-child {
-                @apply vp:rounded-full vp:px-2 vp:py-0.5 vp:text-[12px] vp:font-semibold;
-            }
-            &[data-kpi-compare="good"] > span:first-child {
-                @apply vp:bg-success/12;
-            }
-            &[data-kpi-compare="bad"] > span:first-child {
-                @apply vp:bg-error/10;
-            }
-            &[data-kpi-compare="flat"] > span:first-child {
-                @apply vp:bg-base-content/6;
-            }
-            [data-kpi-recent] {
-                @apply vp:text-[12px] vp:text-base-content/84;
-            }
-        }
     }
 }
 /* the board canvas: soft neutral so white cards stand out */
@@ -1336,6 +1275,64 @@
     &[data-busy="true"] [data-filter-chip] {
         @apply vp:opacity-80;
     }
+}
+
+/* Click-to-filter: tables dim unselected rows, the keyboard strip lists a chart's marks, notes say what is not filtered */
+tr[data-pickable] {
+    @apply vp:cursor-pointer;
+
+    &:focus-visible {
+        @apply vp:outline-2 vp:-outline-offset-2 vp:outline-primary;
+    }
+}
+
+tr[data-mark="dim"] {
+    @apply vp:opacity-45;
+}
+
+tr[data-mark="selected"] > * {
+    @apply vp:bg-primary/10 vp:font-semibold;
+}
+
+tr[data-mark="selected"] > th:first-child {
+    @apply vp:shadow-[inset_3px_0_0_var(--color-primary)];
+}
+
+/* visually hidden until a mark button takes focus; then it floats over the top of the chart (its own surface, no layout
+   shift): inside the chart area, so it never covers the widget title above or the status line (footer) below */
+[data-widget-content]:has(> [data-mark-strip]) {
+    @apply vp:relative;
+}
+
+[data-mark-strip] {
+    @apply vp:absolute vp:size-px vp:overflow-hidden vp:p-0;
+    clip-path: inset(50%);
+
+    &:focus-within {
+        @apply vp:absolute vp:inset-x-0 vp:top-0 vp:z-20 vp:flex vp:size-auto vp:max-h-[45%] vp:flex-wrap vp:gap-1.5 vp:overflow-auto vp:rounded-box vp:border vp:border-primary/40 vp:bg-base-100 vp:p-2 vp:shadow-lg;
+        clip-path: none;
+    }
+
+    & > button {
+        @apply vp:cursor-pointer vp:rounded-full vp:border vp:border-base-content/20 vp:bg-base-100 vp:px-2 vp:py-0.5 vp:text-xs;
+
+        &[aria-pressed="true"] {
+            @apply vp:border-primary vp:bg-primary/12 vp:font-semibold;
+        }
+
+        /* focus ring: a thick primary outline with a light halo, clear on any chart colour (WCAG 2.4.7 / 2.4.11) */
+        &:focus,
+        &:focus-visible {
+            @apply vp:border-primary vp:bg-primary vp:text-primary-content;
+            outline: 3px solid var(--color-primary);
+            outline-offset: 2px;
+            box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-primary) 25%, transparent);
+        }
+    }
+}
+
+[data-widget-note] {
+    @apply vp:mt-1 vp:flex vp:items-center vp:gap-1 vp:text-xs vp:text-base-content/66;
 }
 
 .BIFilterPanel {
@@ -1626,22 +1623,6 @@
     }
 }
 
-/* KPI goal progress */
-[data-widget-kpi] [data-kpi-goal] {
-    @apply vp:mt-1.5 vp:flex vp:items-center vp:gap-2 vp:text-[12px] vp:text-base-content/74;
-
-    & > [data-bar] {
-        @apply vp:relative vp:h-1.5 vp:w-20 vp:overflow-hidden vp:rounded-full vp:bg-base-content/10;
-
-        & > span {
-            @apply vp:absolute vp:inset-y-0 vp:left-0 vp:rounded-full vp:bg-warning;
-        }
-    }
-
-    &[data-kpi-goal="met"] > [data-bar] > span {
-        @apply vp:bg-success;
-    }
-}
 
 /* The SQL behind a widget's number: long queries wrap and scroll inside the dialog, the close button stays in view */
 [data-widget-sql] {

@@ -20,6 +20,16 @@ namespace ValuePulse.Backend.API.Controllers
             if (board.CompanyId != _currentUser.CompanyId || !await _resourceAccess.HasBiBoardPermissionAsync(board.Key ?? id, "biBoardDetailsRead", User))
                 return Forbid();
 
+            var readable = await ReadableTablesAsync(board, guard, ct);
+            var widgets = (board.Widgets ?? new()).Where(w => AnswerProvenanceBuilder.MayShowWidgetQuery(w.Query, w.QueryTemplate, readable))
+                .Select(w => w.Id).Where(k => !string.IsNullOrEmpty(k)).ToList();
+            return Ok(new { widgets });
+        }
+
+        /// <summary>The tables of a board's sources the reader has technical access to, each with the columns that are protected for
+        /// them. The number popover, drill-down and records all judge a widget's query by this one list.</summary>
+        private async Task<Dictionary<string, IReadOnlyCollection<string>>> ReadableTablesAsync(ValuePulse.Backend.Models.Graph.BoardVertex board, ITableAccessGuard guard, CancellationToken ct)
+        {
             var productIds = new List<long>();
             var tableKeys = new List<string>();
             foreach (var source in board.Sources ?? new())
@@ -53,10 +63,7 @@ namespace ValuePulse.Backend.API.Controllers
                     readable[t.Name] = readable.TryGetValue(t.Name, out var seen) ? seen.Concat(hidden).ToList() : hidden.ToList();
                 }
             }
-
-            var widgets = (board.Widgets ?? new()).Where(w => AnswerProvenanceBuilder.MayShowWidgetQuery(w.Query, w.QueryTemplate, readable))
-                .Select(w => w.Id).Where(k => !string.IsNullOrEmpty(k)).ToList();
-            return Ok(new { widgets });
+            return readable;
         }
     }
 }

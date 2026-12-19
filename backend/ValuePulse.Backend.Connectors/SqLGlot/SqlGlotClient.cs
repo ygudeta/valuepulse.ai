@@ -319,9 +319,8 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
             {
                 var parseResponse = await ParseAsync(request);
 
-                if (parseResponse?.Ast is Dictionary<string, object> ast &&
-                    ast.TryGetValue("class", out var classValue) &&
-                    classValue is string className)
+                var className = ReadAstClass(parseResponse?.Ast);
+                if (className != null)
                 {
                     return MapSqlClass(className);
                 }
@@ -332,6 +331,33 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
             }
 
             return DetermineQueryTypeFallback(sql);
+        }
+
+        /// <summary>
+        /// The root node's class name from sqlglot's ast dump, whatever its shape: an object, or a list whose first
+        /// element is the root. The node names its class with "class" or, in the compact dump, "c" (a dotted path such
+        /// as sqlglot.expressions.query.Select: its last segment is the class). Null when there is none.
+        /// </summary>
+        internal static string ReadAstClass(JsonElement? ast)
+        {
+            if (ast is not { } root) return null;
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                if (root.GetArrayLength() == 0) return null;
+                root = root[0];
+            }
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            foreach (var key in new[] { "class", "c" })
+            {
+                if (root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String)
+                {
+                    var name = v.GetString();
+                    if (string.IsNullOrEmpty(name)) continue;
+                    var dot = name.LastIndexOf('.');
+                    return dot >= 0 ? name[(dot + 1)..] : name;
+                }
+            }
+            return null;
         }
 
         private QueryLogType MapSqlClass(string className)
@@ -439,7 +465,8 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
 
     public class ParseResponse
     {
-        [JsonPropertyName("ast")] public Dictionary<string, object> Ast { get; set; }
+        /// <summary>sqlglot's dump: an object or a list, depending on the service's sqlglot version</summary>
+        [JsonPropertyName("ast")] public JsonElement? Ast { get; set; }
         [JsonPropertyName("normalized_sql")] public string NormalizedSql { get; set; }
     }
 
@@ -467,7 +494,7 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
     {
         [JsonPropertyName("valid")] public bool Valid { get; set; }
         [JsonPropertyName("errors")] public List<string> Errors { get; set; }
-        [JsonPropertyName("ast")] public Dictionary<string, object> Ast { get; set; }
+        [JsonPropertyName("ast")] public JsonElement? Ast { get; set; }
         [JsonPropertyName("normalized_sql")] public string NormalizedSql { get; set; }
     }
 
@@ -476,7 +503,7 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         [JsonPropertyName("valid")] public bool Valid { get; set; }
         [JsonPropertyName("score")] public double Score { get; set; }
         [JsonPropertyName("reasons")] public List<string> Reasons { get; set; }
-        [JsonPropertyName("ast")] public Dictionary<string, object> Ast { get; set; }
+        [JsonPropertyName("ast")] public JsonElement? Ast { get; set; }
         [JsonPropertyName("normalized_sql")] public string NormalizedSql { get; set; }
     }
 

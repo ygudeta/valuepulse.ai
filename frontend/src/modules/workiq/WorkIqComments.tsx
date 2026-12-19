@@ -18,7 +18,7 @@ export type CommentAnchor = {
     /** a Word body block (in-file comments) */
     block?: number;
 };
-type Person = { id: number; name: string; email: string };
+export type Person = { id: number; name: string; email: string };
 type Comment = {
     id: string;
     author: Person;
@@ -76,11 +76,13 @@ const ago = (iso: string) => {
 };
 
 /** A text box with @mention suggestions (people in the company); keeps the names it inserted → ids. */
-const Composer: m.ClosureComponent<{
+export const Composer: m.ClosureComponent<{
     placeholder: string;
     ok: string;
     initial?: string;
     canAssign?: boolean;
+    /** who the @ picker offers (default: people in the company); the wiki passes people who can read the space */
+    people?: (q: string) => Promise<Array<Person>>;
     busy?: boolean;
     autofocus?: boolean;
     submit: (text: string, mentions: Array<number>, assignee: number | null) => void;
@@ -97,7 +99,7 @@ const Composer: m.ClosureComponent<{
     };
     let timer = 0;
     const mentioned = () => [...st.picked.values()].filter((p) => st.text.includes(`@${p.name}`));
-    const lookFor = (a: Parameters<typeof Composer>[0]["attrs"]) => {
+    const lookFor = (a: { people?: (q: string) => Promise<Array<Person>> }) => {
         const el = st.el!;
         const upto = el.value.slice(0, el.selectionStart ?? el.value.length);
         const mm = /(^|\s)@([^\s@]{0,30})$/.exec(upto);
@@ -105,11 +107,10 @@ const Composer: m.ClosureComponent<{
         if (!mm) return ((st.suggestions = []), (st.at = -1));
         st.at = upto.length - mm[2]!.length - 1;
         timer = window.setTimeout(async () => {
-            st.suggestions = (await WorkIq.api.people(mm[2]!).catch(() => [])).slice(0, 6) as Array<Person>;
+            st.suggestions = (await (a.people ? a.people(mm[2]!) : WorkIq.api.people(mm[2]!)).catch(() => [])).slice(0, 6) as Array<Person>;
             st.index = 0;
             m.redraw();
         }, 150);
-        void a;
     };
     const pick = (p: Person) => {
         const el = st.el!;
@@ -141,6 +142,10 @@ const Composer: m.ClosureComponent<{
                     <textarea
                         rows={2}
                         placeholder={attrs.placeholder}
+                        aria-label={attrs.placeholder || attrs.ok}
+                        aria-autocomplete="list"
+                        aria-controls={st.suggestions.length ? "cm-mention-list" : undefined}
+                        aria-activedescendant={st.suggestions.length ? `cm-mention-${st.index}` : undefined}
                         value={st.text}
                         oncreate={({ dom }) => {
                             st.el = dom as HTMLTextAreaElement;
@@ -171,9 +176,12 @@ const Composer: m.ClosureComponent<{
                         }}
                     />
                     {st.suggestions.length > 0 && (
-                        <ul data-cm-mentions>
+                        <ul data-cm-mentions id="cm-mention-list" role="listbox" aria-label="People you can mention">
                             {st.suggestions.map((p, i) => (
                                 <li
+                                    id={`cm-mention-${i}`}
+                                    role="option"
+                                    aria-selected={i == st.index}
                                     data-active={i == st.index}
                                     onmousedown={(e: Event) => (e.preventDefault(), pick(p))}
                                 >
@@ -224,7 +232,7 @@ const Composer: m.ClosureComponent<{
 };
 
 /** The comment's text with its @mentions highlighted. */
-const Body = (c: Comment) => {
+export const Body = (c: { text: string; mentions: Array<Person> }) => {
     const names = c.mentions.map((p) => `@${p.name}`).filter((n) => c.text.includes(n));
     if (!names.length) return <p data-cm-text>{c.text}</p>;
     const re = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");

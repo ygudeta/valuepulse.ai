@@ -1,6 +1,8 @@
 import m from "mithril";
 import { api, avatar, blockedNote, cardBody, kindMark, moment, pointsChip, priorityChip, progressBar, shortDay, sprintChip, STATUS_ICON, waitingNote } from "./cards";
 import { BacklogView, SprintBar } from "./Sprints";
+import { ReportView } from "./Reports";
+import { AddToReleaseMenu, ReleaseSelect, ReleasesView } from "./Releases";
 import { WorkAnswer } from "./WorkAnswer";
 import { WorkShell } from "./WorkShell";
 import { MyWork } from "./MyWork";
@@ -24,6 +26,10 @@ const splitLabels = (s: string) => s.split(",").map((x) => x.trim()).filter(Bool
 const PARAMS = ["project", "view", "item", "q", "group", "assignee", "sprint", ...CHIPS.map(([k]) => k)];
 const VIEWS: Array<[string, string]> = [["board", "Board"], ["list", "List"], ["table", "Table"], ["calendar", "Calendar"]];
 const BACKLOG: [string, string] = ["backlog", "Backlog"];
+const REPORT: [string, string] = ["report", "Report"];
+const RELEASES: [string, string] = ["releases", "Releases"];
+// views that are not lists of items: no bulk bar, no item filters
+const PLANNING_VIEWS = ["backlog", "report", "releases"];
 const COLUMNS: Array<[string, string]> = [
     ["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"],
     ["start", "Start"], ["due", "Due"], ["effort", "Effort (h)"], ["updated", "Updated"],
@@ -95,7 +101,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
     const projectId = () => params.project || projects[0]?.id || "all";
     // sprints are opt-in: only a project that chose them shows the Backlog tab and the sprint filter
     const planning = () => projectId() !== "all" && !!projects.find((p) => p.id === projectId())?.sprints;
-    const views = () => (planning() ? [...VIEWS, BACKLOG] : VIEWS);
+    const views = () => (planning() ? [...VIEWS, BACKLOG, REPORT, RELEASES] : VIEWS);
     const view = () => (views().some(([v]) => v === params.view) ? params.view : "board");
     const norm = (p: Record<string, string>) => JSON.stringify(PARAMS.map((k) => p[k] ?? ""));
     let seenRoute = ""; // the address as last read, so a later change to it (a link, Back) is noticed
@@ -481,6 +487,16 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                                     {label(s)}
                                 </button>
                             ))}
+                            {projects.find((p) => p.id === i.projectId)?.sprints &&
+                                m(AddToReleaseMenu, {
+                                    projectId: i.projectId,
+                                    itemId: i.id,
+                                    ondone: (message: string) => {
+                                        menu = "";
+                                        status = message;
+                                        m.redraw();
+                                    },
+                                })}
                         </span>
                     )}
                 </span>
@@ -1367,6 +1383,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                                     ),
                                 )}
                             {i.sprint && <p data-item-sprint>Sprint: {i.sprint.name}</p>}
+                            {projects.find((p) => p.id === i.projectId)?.sprints && field("Release", m(ReleaseSelect, { projectId: i.projectId, itemId: i.id, disabled: off }))}
                             {field(
                                 "Assignee",
                                 m("select.vp:select.vp:select-sm", { ...edit("assignee", i.assignee?.id ?? "0", (v) => patch(i, { assigneeId: Number(v) })), disabled: off }, [
@@ -1596,7 +1613,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                             </p>
                         )}
                         {view() === "board" && planning() && !agentLog && m(SprintBar, { projectId: projectId(), value: params.sprint ?? "", onselect: (v: string) => go({ sprint: v }) })}
-                        {view() !== "backlog" && bulkBar()}
+                        {!PLANNING_VIEWS.includes(view()) && bulkBar()}
                         {!loaded ? (
                             <p class="vp:h-24 vp:skeleton" />
                         ) : agentLog ? (
@@ -1612,6 +1629,10 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                             !error && <p data-muted>{canAdmin ? "No projects yet. Create one to start tracking work." : "No projects yet."}</p>
                         ) : view() === "backlog" ? (
                             m(BacklogView, { projectId: projectId(), onopen: openItem, onstarted: (id: string) => go({ view: "", sprint: id }) })
+                        ) : view() === "report" ? (
+                            m(ReportView, { projectId: projectId(), onopen: openItem })
+                        ) : view() === "releases" ? (
+                            m(ReleasesView, { projectId: projectId(), onopen: openItem })
                         ) : !total && filtered() && !busy ? (
                             <p data-empty>No work items match. Try other words or turn off a filter.</p>
                         ) : view() === "list" ? (

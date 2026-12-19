@@ -15,7 +15,8 @@ import { OntologyAutomationsButton, OntologyAutomationsPanel } from "@modules/pr
 import { AppsButton } from "@modules/products/AppBuilder";
 import { OntologyGraph } from "@modules/products/OntologyGraph";
 import { ProductProfile } from "@modules/products/ProductProfile";
-import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
+import { GraphBoard } from "@elements/lazyViews";
+import type { GraphTools } from "@elements/GraphBoard";
 import {
     OntologyEntityEditor,
     OntologyReviewBar,

@@ -63,6 +63,8 @@
         "dev": "vite",
         "build": "tsc && vite build",
         "preview": "vite preview",
+        "measure:serve": "node scripts/serve-dist.mjs --port 7831 --api http://localhost:5330",
+        "measure:load": "node scripts/measure-load.mjs --web https://localhost:7831",
         "lines": "node src/core/lines.js",
         "test": "vitest run",
         "test:watch": "vitest",

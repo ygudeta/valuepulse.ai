@@ -1,4 +1,5 @@
 import * as monaco from "monaco-editor";
+import "@core/monacoEditor";
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $A } from "@core/associatives";

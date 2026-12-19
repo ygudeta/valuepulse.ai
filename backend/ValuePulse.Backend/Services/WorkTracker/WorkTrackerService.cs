@@ -267,10 +267,13 @@ public sealed partial class WorkTrackerService
         _db.Users.AsNoTracking().Where(u => u.CompanyId == companyId && u.Status == "active" && u.Kind != "support"
                                             && (u.Kind != "service" || u.Name.ToLower().EndsWith("(ai agent)")));
 
-    public async Task<List<object>> AssigneesAsync(WorkActor a, CancellationToken ct = default)
+    /// <summary>The most people one assignee call returns (a missing or huge limit gets this many).</summary>
+    public const int MaxAssignees = 500;
+
+    public async Task<List<object>> AssigneesAsync(WorkActor a, CancellationToken ct = default, int limit = MaxAssignees)
     {
         await NeedReadAsync(a, ct);
-        var users = await Assignable(a.CompanyId).OrderBy(u => u.Name).Select(u => new { u.Id, u.Name, u.Kind }).ToListAsync(ct);
+        var users = await Assignable(a.CompanyId).OrderBy(u => u.Name).Take(Math.Clamp(limit, 1, MaxAssignees)).Select(u => new { u.Id, u.Name, u.Kind }).ToListAsync(ct);
         return users.Select(u => (object)new { id = u.Id.ToString(), name = u.Name, kind = u.Kind == "service" ? "agent" : "person" }).ToList();
     }
 

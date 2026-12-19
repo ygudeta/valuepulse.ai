@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $V } from "@core/values";
-import { GraphBoard, type GraphTools } from "@elements/GraphBoard";
+import { GraphBoard } from "@elements/lazyViews";
+import type { GraphTools } from "@elements/GraphBoard";
 import type { Collab } from "./collab";
 import { collabApi, face, hue } from "./collab";
 import {

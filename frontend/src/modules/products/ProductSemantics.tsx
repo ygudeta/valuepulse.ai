@@ -6,7 +6,7 @@ import { NoData } from "@elements/NoData";
 import { SemanticView } from "@elements/SemanticView";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { OssieSemantics } from "@elements/OssieSemantics";
+import { OssieSemantics } from "@elements/lazyViews";
 
 interface ProductSemantics {
     entity: VPTypeProducts.CompoundLight;

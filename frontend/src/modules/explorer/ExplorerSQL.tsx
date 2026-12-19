@@ -1,5 +1,6 @@
 import m from "mithril";
 import * as monaco from "monaco-editor";
+import "@core/monacoEditor";
 import { splitStatements, statementAt, withoutLeadingComments } from "@core/sqlStatements";
 import { describeSqlError } from "@core/sqlErrors";
 import { $L } from "@core/locales";
@@ -29,7 +30,7 @@ import { AssistantPanel, AssistantToggle } from "@elements/AssistantPanel";
 import { SaveToSource } from "@elements/SaveToSource";
 import { EntityProfile } from "@elements/EntityProfile";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
+import { BIBoardUpsert } from "@elements/lazyViews";
 import { updateSQLModelRepos, createSQLModel, setSQLModelMeasures, type BusinessMeasure } from "@core/sql";
 import { ConversationList } from "@modules/aichats/ConversationList";
 import { RepositoriesTree } from "@modules/repositories/RepositoriesTree";

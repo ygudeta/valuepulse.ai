@@ -3,7 +3,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { DialogControls } from "@elements/DialogControls";
-import { SyntaxHighlighter } from "@elements/SyntaxHighlighter";
+import { SyntaxHighlighter } from "@elements/lazyViews";
 import { TraceableNumber, isTraceable } from "@modules/aichats/TraceableNumber";
 
 /**

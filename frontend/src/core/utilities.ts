@@ -1,12 +1,13 @@
 import { displayAfter, displayBefore } from "@core/chartDisplay";
-import * as monaco from "monaco-editor";
+import type * as monaco from "monaco-editor";
+import { monacoHost } from "@core/monacoHost";
+import "@core/monacoTestLoad";
 import * as htmlToImage from "html-to-image";
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $V } from "@core/values";
 import { $A } from "./associatives";
 import { hubTransport } from "./hubTransport";
-import { LanguageIdEnum, TokenClassConsts, postfixTokenClass } from "monaco-sql-languages";
 import { type HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import {
     computePosition,
@@ -1914,7 +1915,7 @@ export const $U = {
             $U.storage.set("theme_dark", isDark);
 
             /** Update package instances. */
-            monaco.editor.setTheme(isDark ? "vp-dark" : "vp-light");
+            monacoHost.api()?.setTheme(isDark);
             $V.charts.forEach((chart) => chart.setTheme(isDark ? "dark" : "default"));
             $V.maps.instances.forEach(({ dark, light, map }) => {
                 map.removeLayer(isDark ? light : dark);
@@ -1924,68 +1925,8 @@ export const $U = {
             $U.dom.redraw();
         },
         swap: () => $U.theme.set($V.storage.theme_dark ? "light" : "dark"),
-        monaco: () => {
-            /** token colours meet WCAG AA (4.5:1) on the editor background in both themes */
-            const vpMonacoLight = {
-                    base: "vs",
-                    inherit: true,
-                    rules: [
-                        {
-                            token: postfixTokenClass(TokenClassConsts.COMMENT), //                                  Ash Italic
-                            foreground: "6b7280",
-                            fontStyle: "italic",
-                        },
-                        {
-                            token: postfixTokenClass(TokenClassConsts.DELIMITER), //                                Black Bold
-                            foreground: "000000",
-                            fontStyle: "bold",
-                        },
-                        { token: postfixTokenClass(TokenClassConsts.IDENTIFIER), foreground: "093248" }, //         Dark Blue
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "005ce6" }, //            Blue
-                        { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "1f7a50" }, //   Green
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "5a6f00" }, //      Lemon Dark
-                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "9a2fc0" }, //         Purple
-                        { token: "number", foreground: "c81010" }, //                                               Red
-                        { token: "string.sql", foreground: "b45309" }, //                                           Orange
-                    ],
-                    colors: {
-                        "editor.background": "#fbfbfb00", //Transparent(last 00)
-                        "editorLineNumber.foreground": "#7c8699",
-                        "editorLineNumber.activeForeground": "#000000",
-                    },
-                } as monaco.editor.IStandaloneThemeData,
-                vpMonacoDark = {
-                    base: "vs-dark",
-                    inherit: true,
-                    rules: [
-                        {
-                            token: postfixTokenClass(TokenClassConsts.COMMENT), //                                  Ash Italic
-                            foreground: "8b95a8",
-                            fontStyle: "italic",
-                        },
-                        {
-                            token: postfixTokenClass(TokenClassConsts.DELIMITER), //                                White Bold
-                            foreground: "ffffff",
-                            fontStyle: "bold",
-                        },
-                        { token: postfixTokenClass(TokenClassConsts.IDENTIFIER), foreground: "b7e6ff" }, //         Light Blue
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD), foreground: "4aa8f5" }, //            Blue
-                        { token: postfixTokenClass(TokenClassConsts.OPERATOR_KEYWORD), foreground: "2ab589" }, //   Green
-                        { token: postfixTokenClass(TokenClassConsts.KEYWORD_SCOPE), foreground: "aab32d" }, //      Lemon Light
-                        { token: postfixTokenClass(TokenClassConsts.PREDEFINED), foreground: "c77fe0" }, //         Purple
-                        { token: "number", foreground: "ef6b6b" }, //                                               Red
-                        { token: "string.sql", foreground: "ffb637" }, //                                           Orange
-                    ],
-                    colors: {
-                        "editor.background": "#1b202600", //Transparent(last 00)
-                        "editorLineNumber.foreground": "#7a8396",
-                        "editorLineNumber.activeForeground": "#ffffff",
-                    },
-                } as monaco.editor.IStandaloneThemeData;
-
-            monaco.editor.defineTheme("vp-light", vpMonacoLight);
-            monaco.editor.defineTheme("vp-dark", vpMonacoDark);
-        },
+        /** Define the code editor themes (a no-op until the code editor is loaded; it defines them when it loads). */
+        monaco: () => monacoHost.api()?.defineThemes(),
     },
     /** Events tools of delegated actions. */
     events: {
@@ -2834,21 +2775,6 @@ export const $U = {
             pages: Array.from({ length: endPage - startPage + 1 }, (_, i) => startPage + i),
         };
     },
-    /** Register monaco-sql-laguages for colorization */
-    bootstrapSQLColorizer: async () => {
-        const allLanguages = monaco.languages.getLanguages(),
-            sqlIDs = Object.values(LanguageIdEnum) as string[],
-            loadingPromises = allLanguages
-                .filter((lang) => sqlIDs.includes(lang.id))
-                .map(async (lang: any) => {
-                    if (lang.loader) {
-                        const { language, conf } = await lang.loader();
-                        monaco.languages.setMonarchTokensProvider(lang.id, language);
-                        monaco.languages.setLanguageConfiguration(lang.id, conf);
-                    }
-                });
-        await Promise.all(loadingPromises);
-    },
     /** Export to different formats*/
     export: {
         /** Text Content */
@@ -2971,41 +2897,8 @@ export const $U = {
         },
     },
     /** Editors Initializer */
+    /** (The code editor itself is created by createCodeEditor in @core/monacoEditor, loaded with the screens that use it.) */
     editor: {
-        code: () => {
-            const codeEditorContainer = document.createElement("div"),
-                codeEditorInstance = monaco.editor.create(codeEditorContainer as HTMLElement, {
-                    minimap: { maxColumn: 60 },
-                    wordBasedSuggestions: "off",
-                    quickSuggestions: {
-                        other: true, // as user types
-                        comments: true,
-                        strings: true,
-                    },
-                    suggest: {
-                        snippetsPreventQuickSuggestions: false,
-                    },
-                    stickyScroll: {
-                        enabled: false,
-                    },
-                    scrollbar: {
-                        verticalSliderSize: 8,
-                        verticalScrollbarSize: 8,
-                        horizontalSliderSize: 8,
-                        horizontalScrollbarSize: 8,
-                        useShadows: false,
-                        alwaysConsumeMouseWheel: false,
-                    },
-                }),
-                resizeObserver = new ResizeObserver(() => requestAnimationFrame(() => codeEditorInstance.layout()));
-            resizeObserver.observe(codeEditorContainer);
-            Object.assign(codeEditorContainer.style, { "flex-grow": "1" });
-            return {
-                resizeObserver,
-                codeEditorInstance,
-                codeEditorContainer,
-            };
-        },
         pushModelValue: (model: monaco.editor.ITextModel, value = "") => {
             model.pushEditOperations(
                 [],

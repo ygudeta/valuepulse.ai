@@ -6,13 +6,12 @@ import { KpiCompare, KpiEmptyNote, KpiSkeleton, kpiChangeWords, kpiMissing } fro
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
-import { MapBoard } from "@elements/MapBoard";
-import { ChartBoard } from "@elements/ChartBoard";
+import { MapBoard, ChartBoard } from "@elements/lazyViews";
 import { DisksProfile } from "@elements/DiskProfile";
 import { EntityProfile } from "@elements/EntityProfile";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { SyntaxHighlighter } from "@elements/SyntaxHighlighter";
+import { SyntaxHighlighter } from "@elements/lazyViews";
 import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
 import {
     ChunkContext,

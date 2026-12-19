@@ -1,6 +1,7 @@
 import m from "mithril";
 import { AssistantPanel, AssistantToggle, type AssistantEntry } from "@elements/AssistantPanel";
 import * as monaco from "monaco-editor";
+import "@core/monacoEditor";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { utc } from "@modules/jobs/serverTime";

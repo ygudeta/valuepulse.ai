@@ -2,7 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 
 const integrities = {
     freshness: {

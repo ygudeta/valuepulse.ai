@@ -8,7 +8,7 @@ import { ScrollThumb } from "@elements/ScrollThumb";
 import { ChatInput } from "@modules/aichats/ChatInput";
 import { DialogControls } from "@elements/DialogControls";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
-import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
+import { BIBoardUpsert } from "@elements/lazyViews";
 import { ThreadProfile } from "@modules/aichats/ThreadProfile";
 import { ThreadOptions } from "@modules/aichats/ThreadOptions";
 import { ConversationList } from "@modules/aichats/ConversationList";

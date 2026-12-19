@@ -6,7 +6,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { NoData } from "@elements/NoData";
-import { EditorText } from "@elements/EditorText";
+import { EditorText } from "@elements/lazyViews";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { GlossaryCertifyDialog, glossaryState } from "./ProductGlossaryCertify";
 

@@ -81,6 +81,8 @@ export default defineConfig(({ mode }) => {
                         groups: [
                             { name: "charts", test: /node_modules[\\/]echarts/ },
                             { name: "cronstrue", test: /node_modules[\\/]cronstrue/ },
+                            // Vite's dynamic-import helper is used by the first script: keep it out of the code editor's chunk
+                            { name: "preload", test: /vite[\\/]preload-helper/, priority: 20 },
                             {
                                 name: "coder",
                                 test: /node_modules[\\/](monaco-editor|monaco-sql-languages)/,

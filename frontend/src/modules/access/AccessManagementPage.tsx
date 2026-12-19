@@ -14,6 +14,7 @@ import { AgentPage } from "@modules/access/AgentPage";
 import { AgentVoicesSection, VoicePreviewSection } from "@modules/access/VoiceSection";
 import { AgentsSection } from "@modules/access/AgentsSection";
 import { AuditLogSection } from "@modules/access/AuditLogSection";
+import { Modal } from "@elements/Modal";
 import { SupportAccessSection } from "@modules/access/SupportAccessSection";
 import { AccessDefaultSetting } from "@modules/access/AccessDefaultSetting";
 import { CertifiedSourcesSetting } from "@modules/access/CertifiedSourcesSetting";
@@ -175,47 +176,8 @@ const initials = (n: string) =>
         .join("");
 const Avatar: m.Component<{ name: string }> = { view: ({ attrs }) => <span data-avatar>{initials(attrs.name)}</span> };
 
-/** The one modal shell of Access Management: icon tile + title + subtitle, scrolling body, footer (primary action right) */
-export const Modal: m.Component<{
-    title: string;
-    subtitle?: string;
-    icon?: string;
-    tone?: "danger";
-    onclose: () => void;
-    wide?: boolean;
-    footer?: m.Children;
-}> = {
-    oncreate: ({ attrs, dom }) => {
-        const esc = (e: KeyboardEvent) => e.key == "Escape" && attrs.onclose();
-        (dom as any)._esc = esc;
-        document.addEventListener("keydown", esc);
-        (dom.querySelector("input:not([type=checkbox]):not([type=radio]), textarea") as HTMLElement | null)?.focus();
-    },
-    onremove: ({ dom }) => document.removeEventListener("keydown", (dom as any)._esc),
-    // the backdrop handler must not return false: Mithril would preventDefault every click inside (checkboxes never tick)
-    view: ({ attrs, children }) => (
-        <div data-am-modal onclick={(e: Event) => { if (e.target == e.currentTarget) attrs.onclose(); }}>
-            <section data-wide={attrs.wide ? "" : undefined} data-tone={attrs.tone} role="dialog" aria-modal="true">
-                <header>
-                    {attrs.icon && (
-                        <span data-modal-icon>
-                            <i class={attrs.icon} />
-                        </span>
-                    )}
-                    <div>
-                        <h3>{attrs.title}</h3>
-                        {attrs.subtitle && <p>{attrs.subtitle}</p>}
-                    </div>
-                    <button type="button" data-modal-close title={$L.l4312} onclick={attrs.onclose}>
-                        <i class={$A.icons.ui.cancelX} />
-                    </button>
-                </header>
-                <div data-body>{children}</div>
-                {attrs.footer && <footer>{attrs.footer}</footer>}
-            </section>
-        </div>
-    ),
-};
+/** The one modal shell of Access Management (it lives in @elements/Modal so screens that need only it don't load this page) */
+export { Modal };
 
 /** A search field for modal bodies */
 const ModalSearch: m.Component<{ value: string; placeholder: string; oninput: (v: string) => void }> = {

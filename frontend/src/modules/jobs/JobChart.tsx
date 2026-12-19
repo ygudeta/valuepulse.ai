@@ -2,7 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import type { ECharts, EChartsOption } from "echarts";
 import { jobStatusSegments } from "@modules/jobs/TasksProgress";
 

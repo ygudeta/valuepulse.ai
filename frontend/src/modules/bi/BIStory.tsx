@@ -2,7 +2,7 @@ import m from "mithril";
 import { valueColors } from "@modules/bi/BIEditColors";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { widgetsOnPage } from "@modules/bi/BIBoardPages";
 import { MapBoard } from "@elements/MapBoard";
 import { prepareChartView, tableCellText } from "@modules/bi/BIWidgetTools";

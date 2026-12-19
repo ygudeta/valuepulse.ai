@@ -173,28 +173,53 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
         if (filters) for (const k of ["q", "assignee", "sprint", ...CHIPS.map(([c]) => c)]) if (params[k]) q.set(k, k === "q" || k === "assignee" || k === "sprint" ? params[k] : "true");
         return q.toString();
     };
-    const fetchAll = async (filters: boolean) => {
-        const all: Array<Item> = [];
-        let count = 0;
-        for (let page = 1; page <= 5; page++) {
-            const r = await api<{ total: number; items: Array<Item> }>(`/work-tracker/items?${query(filters)}&page=${page}`);
-            all.push(...r.items);
-            count = r.total;
-            if (all.length >= r.total || !r.items.length) break;
-        }
-        return { all, count };
-    };
+    // One page (the server sends at most 100 items a page) is loaded first; the next page arrives when the user asks ("Show more").
+    let nextPage = 2,
+        loadingMore = false;
+    const fetchPage = (filters: boolean, page: number, more = "") =>
+        api<{ total: number; items: Array<Item> }>(`/work-tracker/items?${query(filters)}${more}&page=${page}`);
     const loadItems = async () => {
         if (agentLog) return loadActivity();
         const wanted = query(true),
-            r = await fetchAll(true);
+            r = await fetchPage(true, 1);
         if (wanted !== query(true)) return; // the filters moved on while this was loading
-        items = r.all;
-        total = r.count;
+        items = r.items;
+        total = r.total;
+        nextPage = 2;
         for (const id of [...selected]) if (!items.some((i) => i.id === id)) selected.delete(id);
-        // epics to pick from, whatever the filters hide
-        epics = (await fetchAll(false)).all.filter((i) => i.type === "Epic");
+        // epics to pick from, whatever the filters hide (one page of epics, not every item)
+        epics = (await fetchPage(false, 1, "&type=Epic")).items.filter((i) => i.type === "Epic");
     };
+    const loadMore = () => {
+        if (loadingMore || items.length >= total) return;
+        loadingMore = true;
+        const wanted = query(true);
+        void run(async () => {
+            try {
+                const r = await fetchPage(true, nextPage);
+                if (wanted !== query(true)) return; // the filters moved on while this was loading
+                const known = new Set(items.map((i) => i.id));
+                items = [...items, ...r.items.filter((i) => !known.has(i.id))];
+                total = r.total;
+                nextPage++;
+            } finally {
+                loadingMore = false;
+                m.redraw();
+            }
+        });
+    };
+    /** Under the items: how many are shown, and the button for the next page (the page never draws more than was asked for). */
+    const moreFooter = () =>
+        agentLog || items.length >= total ? null : (
+            <div data-more-items>
+                <p role="status" data-muted>
+                    Showing {items.length} of {total} items
+                </p>
+                <button type="button" class="vp:btn vp:btn-sm" disabled={loadingMore} aria-busy={loadingMore ? "true" : undefined} onclick={loadMore}>
+                    {loadingMore ? "Loading…" : "Show more"}
+                </button>
+            </div>
+        );
     const openDetail = async (id: string) => {
         detail = await api<Detail>(`/work-tracker/items/${encodeURIComponent(id)}`);
         history = await api<Array<Event>>(`/work-tracker/items/${detail.item.id}/history`);
@@ -238,7 +263,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             projects = r.projects;
             canWrite = r.canWrite;
             canAdmin = r.canAdmin;
-            people = await api<Array<Who>>("/work-tracker/assignees");
+            people = await api<Array<Who>>("/work-tracker/assignees?limit=500");
             params = readRoute();
             seenRoute = norm(params);
             // without a project in the address, an item's own project is shown
@@ -607,8 +632,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
 
     const list = () => (
         <ul data-work-list>
-            {items.map((i) => (
-                <li key={i.id} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
+            {items.map((i, n) => (
+                <li key={i.id} aria-setsize={total} aria-posinset={n + 1} data-row={i.key} data-kb-row data-kb-item={i.id} data-kb-key={i.key} data-kb-write={String(canWrite)} tabindex="-1">
                     {check(i)}
                     <span data-key>
                         {kindMark(i)}
@@ -1646,15 +1671,15 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         ) : !total && filtered() && !busy ? (
                             <p data-empty>No work items match. Try other words or turn off a filter.</p>
                         ) : view() === "list" ? (
-                            list()
+                            [list(), moreFooter()]
                         ) : view() === "table" ? (
-                            table()
+                            [table(), moreFooter()]
                         ) : view() === "calendar" ? (
-                            calendar()
+                            [calendar(), moreFooter()]
                         ) : params.group === "assignee" || params.group === "epic" ? (
-                            <div data-lanes>{lanes()}</div>
+                            [<div data-lanes>{lanes()}</div>, moreFooter()]
                         ) : (
-                            columns(items)
+                            [columns(items), moreFooter()]
                         )}
                     </div>
                     )}

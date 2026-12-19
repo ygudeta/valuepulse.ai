@@ -5,7 +5,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { NoData } from "@elements/NoData";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { DialogControls } from "@elements/DialogControls";
 import { FloatingPopper } from "@elements/FloatingPopper";

@@ -150,7 +150,7 @@ public class DataMonitorTests
         var m = await svc.SaveAsync(Table, 7, Fresh(), default);
         await svc.RunAsync(m.Id, default);
         var inc = db.DataMonitorIncidents.Single();
-        await svc.SnoozeAsync(1, inc.Id, 4, default);
+        await svc.SnoozeAsync(1, inc.TableKey, inc.Id, 4, default);
         await svc.RunAsync(m.Id, default);
         note.Sent.Should().HaveCount(1);
         (await svc.StaleAsync(1, new[] { "t1" }, default)).Should().ContainSingle();
@@ -160,8 +160,21 @@ public class DataMonitorTests
         note.Sent[1].Notice.Should().Be(2);
         await svc.RunAsync(m.Id, default);
         note.Sent.Should().HaveCount(2);
-        var bad = () => svc.SnoozeAsync(1, inc.Id, 3, default);
+        var bad = () => svc.SnoozeAsync(1, inc.TableKey, inc.Id, 3, default);
         await bad.Should().ThrowAsync<MonitorException>();
+    }
+
+    [Fact] // A13: rights on one table never snooze another table's incident
+    public async Task Snooze_of_another_tables_incident_is_not_found_and_changes_nothing()
+    {
+        var (svc, db, src, note) = Make();
+        src.Newest = DateTime.UtcNow.AddHours(-5);
+        var m = await svc.SaveAsync(Table, 7, Fresh(), default);
+        await svc.RunAsync(m.Id, default);
+        var inc = db.DataMonitorIncidents.Single();
+        (await svc.SnoozeAsync(1, inc.TableKey + "-other", inc.Id, 4, default)).Should().BeNull();
+        (await svc.SnoozeAsync(2, inc.TableKey, inc.Id, 4, default)).Should().BeNull();
+        db.DataMonitorIncidents.Single().SnoozedUntil.Should().BeNull();
     }
 
     [Fact]

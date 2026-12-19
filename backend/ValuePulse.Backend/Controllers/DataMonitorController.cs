@@ -84,8 +84,9 @@ public class DataMonitorController : ControllerBase
         if (t == null) return NotFound(new { message = "Table not found." });
         try
         {
-            var i = await _svc.SnoozeAsync(t.CompanyId, incidentId, input?.Hours ?? 0, ct);
-            if (i.TableKey != t.Key) return NotFound(new { message = "Incident not found." });
+            // the incident must belong to the table the caller is allowed on, checked before anything is saved
+            var i = await _svc.SnoozeAsync(t.CompanyId, t.Key, incidentId, input?.Hours ?? 0, ct);
+            if (i == null) return NotFound(new { message = "Incident not found." });
             return Ok(new { i.SnoozedUntil });
         }
         catch (MonitorException ex) { return BadRequest(new { message = ex.Message, error = ex.Message }); }

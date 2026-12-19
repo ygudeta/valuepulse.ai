@@ -171,10 +171,12 @@ public sealed class DataMonitorService
         }
     }
 
-    public async Task<DataMonitorIncidentDb> SnoozeAsync(long companyId, long incidentId, int hours, CancellationToken ct)
+    /// <summary>Snoozes an open incident of this table only: an incident of another table is "not found" (null) and nothing changes.</summary>
+    public async Task<DataMonitorIncidentDb?> SnoozeAsync(long companyId, string tableKey, long incidentId, int hours, CancellationToken ct)
     {
         if (!DataMonitorRules.SnoozeHours.Contains(hours)) throw new MonitorException("Choose 1 hour, 4 hours, 24 hours or 1 week.");
-        var i = await _db.DataMonitorIncidents.FirstOrDefaultAsync(x => x.Id == incidentId && x.CompanyId == companyId, ct) ?? throw new MonitorException("Incident not found.");
+        var i = await _db.DataMonitorIncidents.FirstOrDefaultAsync(x => x.Id == incidentId && x.CompanyId == companyId && x.TableKey == tableKey, ct);
+        if (i == null) return null;
         if (i.Status != "Open") throw new MonitorException("This incident is already closed.");
         i.SnoozedUntil = DateTime.UtcNow.AddHours(hours);
         await _db.SaveChangesAsync(ct);

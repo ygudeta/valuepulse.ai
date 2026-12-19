@@ -637,8 +637,20 @@ const reprotect = async (ctx: LinkCtx) => {
     for (const l of state.links) {
         const s = ((doc?.sheets ?? []) as Array<any>).find((x) => x.name == l.sheet);
         if (!s || s.protected !== false || state.busy.has(l.key)) continue;
-        await ed.execute("sheet.activate", { sheet: l.sheet });
-        await protect((c, p) => ed.execute(c, p ?? {}));
+        state.busy.add(l.key);
+        try {
+            await ed.execute("sheet.activate", { sheet: l.sheet });
+            await protect((c, p) => ed.execute(c, p ?? {}));
+            // anything typed while the sheet was open is replaced by the stored values again, and the range is locked afresh
+            const d = await call(ctx.file.id, `/${l.key}/data`);
+            await apply(ed, d.link, d, false);
+            Object.assign(l, d.link);
+            notify($L.linkedRefused.replace("%s%", l.sourceName));
+        } catch {
+            /* the sheet stays protected; the next check tries again */
+        } finally {
+            state.busy.delete(l.key);
+        }
     }
     if (active != null && doc?.sheets?.some((x: any) => x.protected === false && state.links.some((l) => l.sheet == x.name)))
         await ed.execute("sheet.activate", { sheet: active }).catch(() => undefined);
@@ -770,7 +782,8 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
         if (c.rank >= 3)
             for (const l of state.links) if (l.version > l.appliedVersion) await applyPending(c, l);
         // the sheet's own Unprotect has no password: a linked sheet found unprotected is protected again (edit rights only)
-        if (c.rank >= 3 && ticks % POLL_TICKS == 0 && state.busy.size == 0) await reprotect(c).catch(() => undefined);
+        // checked every tick (1.5 s) and straight after any click, so the open window is as short as the engine allows
+        if (c.rank >= 3 && state.links.length && state.busy.size == 0) await reprotect(c).catch(() => undefined);
     };
     ensureFile(attrs.ctx);
     /** an edit attempt while the selection is inside a linked range: tell the person it is refused */
@@ -795,13 +808,25 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
             .finally(() => (watching = false));
     };
     const events = ["keydown", "paste", "cut", "beforeinput"];
+    /** a menu click (like Unprotect) is followed by an immediate check instead of waiting for the next tick */
+    let recheck = 0;
+    const onClick = () => {
+        window.clearTimeout(recheck);
+        recheck = window.setTimeout(() => {
+            const c = ctx();
+            if (c.rank >= 3 && c.ready() && state.links.length && state.busy.size == 0) reprotect(c).catch(() => undefined);
+        }, 150);
+    };
     return {
         oncreate: () => {
+            document.addEventListener("click", onClick, true);
             timer = window.setInterval(() => tick().catch(() => undefined), 1500);
             for (const t of events) document.addEventListener(t, onEdit, true);
         },
         onremove: () => {
             window.clearInterval(timer);
+            window.clearTimeout(recheck);
+            document.removeEventListener("click", onClick, true);
             for (const t of events) document.removeEventListener(t, onEdit, true);
         },
         view: () =>

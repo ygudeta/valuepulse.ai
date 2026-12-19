@@ -14,13 +14,15 @@ public sealed record SourceRow(string? Hash, string? Title, long? ProjectId, lon
 public sealed record RecordingItemsInput(List<SourceRow>? Rows);
 public sealed record MessageItemInput(string? Title, string? Description, long? ProjectId, long? AssigneeId, string? DueDate);
 public sealed record ChatContextInput(List<long>? MessageIds);
+public sealed record AnswerItemInput(string? Kind, string? SourceId, int? Second, string? Text, string? Cite, string? Owner, string? DueText, string? Title, string? Description, long? ProjectId, long? AssigneeId, string? DueDate);
 
 /// <summary>
 /// Turns action items of a recording and chat messages into work items, and shows where an item came from.
 /// Everything is made through <see cref="WorkTrackerService"/> (its validation, permissions, history and audit); this
 /// service adds the source link, the duplicate guard and the source visibility rule.
 /// </summary>
-public sealed class WorkSourceService(AppDbContext db, WorkTrackerService work, CollabRecordingService recordings, CollabChatService chat)
+public sealed class WorkSourceService(AppDbContext db, WorkTrackerService work, CollabRecordingService recordings, CollabChatService chat,
+    ValuePulse.Backend.API.Services.Wiki.WikiService? wiki = null, ValuePulse.Backend.API.Services.WorkIq.WorkIqService? files = null)
 {
     public const string FromRecording = "recording";
     public const string FromMessage = "message";
@@ -174,6 +176,78 @@ public sealed class WorkSourceService(AppDbContext db, WorkTrackerService work, 
         var created = await CreateOneAsync(a, FromMessage, messageId.ToString(), "", null,
             new ItemInput(ProjectId: input.ProjectId, Title: Title(input.Title ?? plain), Description: Cut(input.Description ?? plain, 8000), Type: "Task", Status: "Backlog",
                 AssigneeId: input.AssigneeId is > 0 ? input.AssigneeId : null, DueDate: input.DueDate), "Created from a chat message", ct);
+        if (created.Error != null) throw new WorkTrackerException(created.Existing != null ? 409 : 400, created.Error);
+        return new { created = created.Item };
+    }
+
+    // ------------------------------------------------------------------ an action item of a PulseIQ answer
+
+    public const string FromWiki = "wiki", FromFile = "file", FromMail = "mail";
+
+    /// <summary>The cited source must be one this person may open now; the answer's own claim about it is never trusted.</summary>
+    private async Task RequireAnswerSourceAsync(WorkActor a, string? kind, string? sourceId, CancellationToken ct)
+    {
+        var missing = new WorkTrackerException(404, "That source isn't available to you.");
+        if (string.IsNullOrWhiteSpace(sourceId) || sourceId.Length > 40) throw missing;
+        switch (kind)
+        {
+            case FromRecording when Guid.TryParse(sourceId, out var rid):
+                try { await recordings.VisibleAsync(a.CompanyId, a.UserId, rid, ct); } catch (CollabException) { throw missing; }
+                break;
+            case FromMessage when long.TryParse(sourceId, out var mid):
+                await OpenMessageAsync(a, mid, ct);
+                break;
+            case FromWiki when long.TryParse(sourceId, out var pid) && wiki != null:
+                if (!(await wiki.VisiblePagesAsync(a.CompanyId, a.UserId, new[] { pid }, ct)).Contains(pid)) throw missing;
+                break;
+            case FromFile when Guid.TryParse(sourceId, out var fid) && files != null:
+                if (!(await files.VisibleAsync(a.CompanyId, a.UserId, new[] { fid }, ct)).Contains(fid)) throw missing;
+                break;
+            case FromMail: // the asker's own mail: the id is only a label for the duplicate guard
+                break;
+            default: throw missing;
+        }
+    }
+
+    /// <summary>What the review form is filled with for an action item of an answer, and the item already made from it (if any).</summary>
+    public async Task<object> AnswerFormAsync(WorkActor a, string? kind, string? sourceId, string? text, string? owner, string? dueText, CancellationToken ct)
+    {
+        await work.RequireReadAsync(a, ct);
+        await RequireAnswerSourceAsync(a, kind, sourceId, ct);
+        var task = (text ?? "").Trim();
+        if (Normalise(task).Length == 0) throw new WorkTrackerException(400, "There is no action item to add.");
+        var assignees = await AssigneeChoicesAsync(a, ct);
+        var match = MatchAssignee(owner, assignees);
+        var made = await ExistingAsync(a, kind!, sourceId!, new() { HashOf(task) }, ct);
+        var projects = (await db.WorkProjects.AsNoTracking().Where(p => p.CompanyId == a.CompanyId && !p.Archived).OrderBy(p => p.Name).ToListAsync(ct))
+            .Select(WorkTrackerService.ProjectView).ToList();
+        return new
+        {
+            canCreate = a.CanWrite, title = Title(task), description = AnswerDescription(null, task, owner, dueText), created = made.GetValueOrDefault(HashOf(task)), projects,
+            assigneeId = match.Id?.ToString(), dueDate = ParseDue(dueText, DateTime.UtcNow),
+            assignees = assignees.Select(x => new { id = x.Id.ToString(), name = x.Name, kind = x.Kind }).ToList(),
+        };
+    }
+
+    private static string AnswerDescription(string? cite, string task, string? owner, string? dueText)
+    {
+        var sb = new StringBuilder("From a PulseIQ answer" + (string.IsNullOrWhiteSpace(cite) ? "." : $": {Cut(cite!.Trim(), 300)}."));
+        sb.Append($"\n\nAction item: {Cut(task, 1000)}");
+        if (!string.IsNullOrWhiteSpace(owner)) sb.Append($"\nOwner in the sources: {Cut(owner.Trim(), 100)}");
+        if (!string.IsNullOrWhiteSpace(dueText)) sb.Append($"\nDate in the sources: {Cut(dueText.Trim(), 100)}");
+        return sb.ToString();
+    }
+
+    /// <summary>Created only when this is called (the person pressed Confirm); a second press shows the item that exists.</summary>
+    public async Task<object> CreateFromAnswerAsync(WorkActor a, AnswerItemInput input, CancellationToken ct)
+    {
+        await work.RequireWriteAsync(a, "item.create.source", ct);
+        await RequireAnswerSourceAsync(a, input.Kind, input.SourceId, ct);
+        var task = (input.Text ?? "").Trim();
+        if (Normalise(task).Length == 0) throw new WorkTrackerException(400, "There is no action item to add.");
+        var created = await CreateOneAsync(a, input.Kind!, input.SourceId!, HashOf(task), input.Second,
+            new ItemInput(ProjectId: input.ProjectId, Title: Title(input.Title ?? task), Description: Cut(input.Description ?? AnswerDescription(input.Cite, task, input.Owner, input.DueText), 8000),
+                Type: "Task", Status: "Backlog", AssigneeId: input.AssigneeId is > 0 ? input.AssigneeId : null, DueDate: input.DueDate), "Created from a PulseIQ answer", ct);
         if (created.Error != null) throw new WorkTrackerException(created.Existing != null ? 409 : 400, created.Error);
         return new { created = created.Item };
     }

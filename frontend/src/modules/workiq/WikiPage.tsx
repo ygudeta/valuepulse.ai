@@ -1526,7 +1526,20 @@ export const WikiPage: m.ClosureComponent = () => {
                         <div
                             class="vp:sh-prose"
                             data-wiki-content
-                            oncreate={({ dom }) => (mountDataBlocks(dom as HTMLElement), (state.cm.sig = ""), applyMarks(dom as HTMLElement))}
+                            oncreate={({ dom }) => {
+                                mountDataBlocks(dom as HTMLElement);
+                                state.cm.sig = "";
+                                applyMarks(dom as HTMLElement);
+                                // a citation in a PulseIQ answer opens the page at its heading (?h=<index of the h2/h3>)
+                                const h = new URLSearchParams(location.search).get("h");
+                                if (h != null && /^\d+$/.test(h)) {
+                                    const target = (dom as HTMLElement).querySelector<HTMLElement>(`#wiki-h-${h}`);
+                                    target?.scrollIntoView({ block: "start" });
+                                    target?.setAttribute("data-cited", "");
+                                    target?.setAttribute("tabindex", "-1");
+                                    target?.focus({ preventScroll: true });
+                                }
+                            }}
                             onupdate={({ dom }) => (mountDataBlocks(dom as HTMLElement), applyMarks(dom as HTMLElement))}
                             onclick={(e: MouseEvent) => {
                                 // a highlighted passage opens its thread

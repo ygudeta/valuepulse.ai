@@ -284,14 +284,37 @@ export const CreateItemsButton: m.ClosureComponent = () => {
 // ---------------------------------------------------------------- journey B: a chat message
 
 type FormData = { canCreate: boolean; title: string; description: string; created?: Existing | null; projects: Array<Project>; assignees: Array<Choice> };
-const form = { open: 0, data: null as FormData | null, title: "", description: "", projectId: "", assigneeId: "", due: "", error: "", busy: false, onMade: (() => {}) as () => void };
+/** An action item of a PulseIQ answer: what its "Add as work card" button carries (the server checks the source again). */
+export type AnswerItem = { kind: string; sourceId: string; second?: number | null; text: string; owner?: string; due?: string; cite?: string };
+const form = { open: 0, data: null as FormData | null, answer: null as AnswerItem | null, title: "", description: "", projectId: "", assigneeId: "", due: "", error: "", busy: false, onMade: (() => {}) as () => void };
+
+/** "Add as work card" in an answer: opens the prefilled review form; nothing is created until Confirm. */
+export const openCreateFromAnswer = async (item: AnswerItem) => {
+    // outside the chat page nothing mounts the form, so it gets its own mount point (once)
+    if (!document.getElementById("answer-work-host")) {
+        const host = document.createElement("div");
+        host.id = "answer-work-host";
+        document.body.appendChild(host);
+        m.mount(host, WorkItemHost);
+    }
+    try {
+        const qs = new URLSearchParams({ kind: item.kind, sourceId: item.sourceId, text: item.text, owner: item.owner ?? "", due: item.due ?? "" });
+        const d = await q<FormData & { assigneeId?: string | null; dueDate?: string | null }>("GET", `/work-tracker/sources/answers/form?${qs}`);
+        if (d.created?.key) return void ok(`${tx("Already created as")} ${d.created.key}.`);
+        const last = localStorage.getItem(LAST_PROJECT) ?? "";
+        Object.assign(form, { open: -1, data: d, answer: item, title: d.title, description: `${d.description}${item.cite ? `\n${item.cite}` : ""}`, projectId: d.projects.some((p) => p.id == last) ? last : "", assigneeId: d.assigneeId ?? "", due: d.dueDate ?? "", error: "", busy: false, onMade: () => {} });
+    } catch (e) {
+        fail(e);
+    }
+    m.redraw();
+};
 
 export const openCreateFromMessage = async (messageId: number, onMade: () => void) => {
     try {
         const d = await q<FormData>("GET", `/work-tracker/sources/messages/${messageId}`);
         if (d.created?.key) return void ok(`${tx("Already created as")} ${d.created.key}.`);
         const last = localStorage.getItem(LAST_PROJECT) ?? "";
-        Object.assign(form, { open: messageId, data: d, title: d.title, description: d.description, projectId: d.projects.some((p) => p.id == last) ? last : "", assigneeId: "", due: "", error: "", busy: false, onMade });
+        Object.assign(form, { open: messageId, data: d, answer: null, title: d.title, description: d.description, projectId: d.projects.some((p) => p.id == last) ? last : "", assigneeId: "", due: "", error: "", busy: false, onMade });
     } catch (e) {
         fail(e);
     }
@@ -302,13 +325,17 @@ const submitMessage = async () => {
     form.busy = true;
     form.error = "";
     try {
-        const r = await q<{ created: Card }>("POST", `/work-tracker/sources/messages/${form.open}/item`, {
+        const common = {
             title: form.title.trim(),
             description: form.description,
             projectId: Number(form.projectId),
             assigneeId: form.assigneeId ? Number(form.assigneeId) : null,
             dueDate: form.due || null,
-        });
+        };
+        const a = form.answer;
+        const r = a
+            ? await q<{ created: Card }>("POST", `/work-tracker/sources/answers/item`, { ...common, kind: a.kind, sourceId: a.sourceId, second: a.second ?? null, text: a.text, cite: a.cite, owner: a.owner, dueText: a.due })
+            : await q<{ created: Card }>("POST", `/work-tracker/sources/messages/${form.open}/item`, common);
         localStorage.setItem(LAST_PROJECT, form.projectId);
         ok(`${tx("Created")} ${r.created.key}.`);
         const done = form.onMade;
@@ -325,7 +352,7 @@ const submitMessage = async () => {
 export const WorkItemHost: m.Component = {
     view: () =>
         form.open && form.data ? (
-            m(Dialog, { label: tx("Create work item from message"), onClose: () => ((form.open = 0), m.redraw()) }, <>
+            m(Dialog, { label: form.answer ? tx("Create work item from answer") : tx("Create work item from message"), onClose: () => ((form.open = 0), m.redraw()) }, <>
                 <h3 class="vp:text-lg vp:font-semibold">{tx("Create item")}</h3>
                 <p class="vp:text-sm vp:opacity-80">{tx("Nothing is created until you confirm.")}</p>
                 <div class="vp:grid vp:gap-2 vp:my-2">

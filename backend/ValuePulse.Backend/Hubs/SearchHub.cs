@@ -248,6 +248,9 @@ namespace ValuePulse.Backend.API.Hubs
         private static async Task<SearchBranch> EnterpriseAsync(IServiceProvider sp, AiOrchestratorService router, InternalSearchService search, string query, long companyId, long userId,
             System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct, string? notes = null)
         {
+            // what was decided, who owes what, what was missed: a cited answer from meetings, chat, mail, wiki pages and files
+            var intent = CitedPassages.Detect(query);
+            if (intent != CitedIntent.None && await CitedAsync(sp, router, search, query, intent, companyId, userId, user, ct) is { } cited) return cited;
             var decision = await router.RouteQueryAsync(query);
             // the question's own words are always searched (the router may move one of them into a context field);
             // the router's rewrite only when the question has no searchable words
@@ -312,6 +315,48 @@ namespace ValuePulse.Backend.API.Hubs
             // an answer written from documents shows only the documents it used (compact linked cards), not every match
             chunks.Add(new FormatHtmlDto { Data = read != null ? EverythingRenderer.RenderSources(read, summary) : EverythingRenderer.Render(everything) });
             return new SearchBranch { Summary = summary, Chunks = chunks, FromDocuments = read != null, LockedNote = lockedNote != null };
+        }
+
+        /// <summary>
+        /// The cited answer: passages are read only from sources the asker may open (each by its own page's rule), the
+        /// model sees numbered passages only, and every statement kept carries a citation that opens its source at the
+        /// right place. Null when the model could not write it, so the usual enterprise answer follows.
+        /// </summary>
+        private static async Task<SearchBranch?> CitedAsync(IServiceProvider sp, AiOrchestratorService router, InternalSearchService search, string query, CitedIntent intent,
+            long companyId, long userId, System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct)
+        {
+            try
+            {
+                var db = sp.GetRequiredService<AppDbContext>();
+                var workIq = user == null || ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(user, "workiq", "workiqAccess");
+                var reader = new CitedPassages(db, sp.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>(),
+                    sp.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabChatService>(), sp.GetRequiredService<ValuePulse.Backend.API.Services.Wiki.WikiService>());
+                var set = await reader.ReadAsync(query, intent, companyId, userId, workIq, ct);
+                var terms = CitedPassages.Topic(query);
+                if (terms.Count > 0)
+                {
+                    var everything = await search.SearchEverythingAsync(string.Join(" ", terms), null, companyId, userId, ct);
+                    CitedPassages.Add(set, await CitedPassages.FromSearchAsync(sp, everything, terms, companyId, userId, workIq, ct));
+                }
+                CitedAnswer answer;
+                if (set.Items.Count == 0) answer = new CitedAnswer();
+                else
+                {
+                    var name = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "the asker";
+                    var json = await router.ComposeCitedAsync(CitedComposer.BuildPrompt(query, name, DateTime.UtcNow, set.Items, set.ChatOnly.Values.ToList()), ct);
+                    if (json == null) return null;
+                    answer = CitedComposer.Check(json, set.Items);
+                }
+                // the chat-only note only for a meeting the answer actually cites
+                var chatOnly = set.ChatOnly.Where(kv => answer.Sources.Any(s => s.MeetingKey == kv.Key)).Select(kv => kv.Value).ToList();
+                var html = CitedComposer.Render(answer, set.Dropped, chatOnly);
+                return new SearchBranch { Chunks = new List<FormatCompoundBaseDto> { new FormatHtmlDto { Data = html } }, FromDocuments = true };
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.Error.WriteLine($"PulseIQ: the cited answer failed, using the usual answer: {ex.Message}");
+                return null;
+            }
         }
 
         /// <summary>

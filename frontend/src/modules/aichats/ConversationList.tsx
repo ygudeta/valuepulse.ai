@@ -298,6 +298,15 @@ const openResult = async (event: MouseEvent) => {
         expandedHits.has(key) ? expandedHits.delete(key) : expandedHits.add(key);
         return;
     }
+    // "Add as work card" on an action item of a cited answer: the review form opens; nothing is created until Confirm
+    const card = (event.target as Element)?.closest?.("button[data-add-work-card]") as HTMLElement | null;
+    if (card) {
+        (event as any).redraw = false;
+        const d = card.dataset;
+        const { openCreateFromAnswer } = await import("@modules/collab/CollabWorkItems");
+        await openCreateFromAnswer({ kind: d.cardKind!, sourceId: d.cardSource!, second: d.cardSecond ? Number(d.cardSecond) : null, text: d.cardTitle!, owner: d.cardOwner, due: d.cardDate, cite: d.cardCite });
+        return;
+    }
     // a synthesis source pill: scroll to that source's section of the same answer
     const cite = (event.target as Element)?.closest?.("a[data-source-jump]") as HTMLAnchorElement | null;
     if (cite) {

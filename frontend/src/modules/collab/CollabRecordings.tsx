@@ -734,7 +734,8 @@ interface ViewerAttrs {
 const Viewer: m.ClosureComponent<ViewerAttrs> = ({ attrs }) => {
     const s = {
         d: null as Collab.RecordingDetail | null,
-        tab: "summary" as "summary" | "transcript" | "comments" | "ask",
+        // a citation in a PulseIQ answer (?t=<second>) opens the transcript, where the cited line is
+        tab: (Number(new URLSearchParams(location.search).get("t")) > 0 ? "transcript" : "summary") as "summary" | "transcript" | "comments" | "ask",
         t: 0,
         q: "",
         comment: "",

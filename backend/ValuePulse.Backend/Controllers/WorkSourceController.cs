@@ -36,6 +36,13 @@ public sealed class WorkSourceController(WorkTrackerService work, WorkSourceServ
     [HttpPost("messages/{id:long}/item")]
     public Task<IActionResult> CreateFromMessage(long id, [FromBody] MessageItemInput input, CancellationToken ct) => Run(a => sources.CreateFromMessageAsync(a, id, input, ct), ct);
 
+    [HttpGet("answers/form")]
+    public Task<IActionResult> AnswerForm([FromQuery] string? kind, [FromQuery] string? sourceId, [FromQuery] string? text, [FromQuery] string? owner, [FromQuery] string? due, CancellationToken ct)
+        => Run(a => sources.AnswerFormAsync(a, kind, sourceId, text, owner, due, ct), ct);
+
+    [HttpPost("answers/item")]
+    public Task<IActionResult> CreateFromAnswer([FromBody] AnswerItemInput input, CancellationToken ct) => Run(a => sources.CreateFromAnswerAsync(a, input, ct), ct);
+
     [HttpPost("chat/{channelId:guid}/context")]
     public Task<IActionResult> ChatContext(Guid channelId, [FromBody] ChatContextInput input, CancellationToken ct) => Run(a => sources.ChatContextAsync(a, channelId, input.MessageIds ?? new(), ct), ct);
 }

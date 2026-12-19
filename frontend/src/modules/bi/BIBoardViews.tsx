@@ -265,7 +265,7 @@ export const BIViewsMenu: m.ClosureComponent<{
                             aria-label={$L.l14400}
                             // small screens: the panel spans the viewport under the button instead of hanging off its edge
                             style={
-                                window.innerWidth < 640 && trigger
+                                window.innerWidth < 900 && trigger
                                     ? `position:fixed;left:1rem;right:1rem;top:${trigger.getBoundingClientRect().bottom + 4}px;width:auto;max-width:none`
                                     : undefined
                             }

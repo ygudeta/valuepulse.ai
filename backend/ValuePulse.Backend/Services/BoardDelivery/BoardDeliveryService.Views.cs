@@ -155,7 +155,8 @@ public sealed partial class BoardDeliveryService
     public async Task DeleteViewAsync(string boardId, string key)
     {
         await EnsureAsync();
-        if ((await MyViewsAsync(boardId)).All(v => v.Key != key)) throw new DeliveryException(404, "Not found.");
+        // Already gone (deleted in another tab, or twice): nothing left to do. Only the creator's own views are ever matched.
+        if ((await MyViewsAsync(boardId)).All(v => v.Key != key)) return;
         foreach (var c in new[] { SubscriptionCollection, AlertCollection })
             await _arango.QueryAsync<object>("FOR d IN @@c FILTER d.boardId == @b AND d.viewId == @v UPDATE d WITH { viewId: null } IN @@c OPTIONS { keepNull: true }",
                 new Dictionary<string, object> { { "@c", c }, { "b", Key(boardId) }, { "v", key } });

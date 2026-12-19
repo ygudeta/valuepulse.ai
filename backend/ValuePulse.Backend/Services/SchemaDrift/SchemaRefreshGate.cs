@@ -31,13 +31,17 @@ public static class SchemaRefreshGate
         await gate.WaitAsync(ct);
         try
         {
+            // the app's retrying execution strategy only allows a transaction inside the strategy: a retry starts over
+            return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+            foreach (var e in db.ChangeTracker.Entries<JobExecution>().Where(e => e.State == EntityState.Added).ToList()) e.State = EntityState.Detached;
             var relational = db.Database.IsRelational();
             await using var tx = relational ? await db.Database.BeginTransactionAsync(ct) : null;
             if (relational) await LockAsync(db, connection.Id, ct);
             // only another metadata refresh blocks this one (not the profiling and summary jobs a refresh starts per table)
             var active = await db.JobExecutions.AsNoTracking().AnyAsync(j => j.ConnectionId == connection.Id && j.JobType == JobType.MetadataExtraction
                 && (j.Status == JobStatus.Queued || j.Status == JobStatus.Running), ct);
-            if (active) return null;
+            if (active) return (JobExecution?)null;
             var job = new JobExecution
             {
                 ConnectionId = connection.Id, CompanyId = connection.CompanyId, JobName = $"Metadata Extraction for Connection {connection.Name}",
@@ -47,7 +51,8 @@ public static class SchemaRefreshGate
             db.JobExecutions.Add(job);
             await db.SaveChangesAsync(ct);
             if (tx != null) await tx.CommitAsync(ct);
-            return job;
+            return (JobExecution?)job;
+            });
         }
         finally { gate.Release(); }
     }

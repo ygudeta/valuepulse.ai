@@ -143,6 +143,11 @@ FOR d IN Database
             // the source could not be reached: that is not evidence of a drop, so every table the graph still has counts as present
             presentAtSource = unseen.ToHashSet(); sourceColumns = new(); }
         // snapshots and their changes are stored together or not at all
+        // the app's retrying execution strategy only allows a transaction inside the strategy: a retry starts the write over
+        var attempt = 0;
+        await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+        if (attempt++ > 0) { _db.ChangeTracker.Clear(); made.Clear(); }
         await using var tx = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync(ct) : null;
         foreach (var t in seen)
         {
@@ -178,6 +183,7 @@ FOR d IN Database
         _db.SchemaRefreshes.Add(new SchemaRefreshDb { CompanyId = c.CompanyId, ConnectionId = c.Id, Status = "ok", Tables = seen.Count, Changes = made.Count });
         await _db.SaveChangesAsync(ct);
         if (tx != null) await tx.CommitAsync(ct);
+        });
 
         foreach (var ch in made.Where(m => m.Breaking > 0)) await NotifyAsync(c, ch, ct);
     }

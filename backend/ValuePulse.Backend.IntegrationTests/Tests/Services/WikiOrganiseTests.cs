@@ -305,7 +305,9 @@ public class WikiOrganiseTests
         await rig.Move(Owner, rig.Finance);
         (await Make(Bea).CallAsync("export_wiki_page", args, Scopes(), default)).Code.Should().Be("not_found");
         (await Make(Ana).CallAsync("export_wiki_page", args, Scopes(), default)).Ok.Should().BeTrue();
-        // an agent cannot move or copy wiki pages (see the ruling for A17)
-        (await Make(Owner).CallAsync("move_wiki_page", args, Scopes(), default)).Code.Should().Be("not_found");
+        // move and copy are MCP write tools (OntologyMcpController.WikiOrganise), not AgentToolService tools
+        AgentToolCatalogue.MetaFor("move_wiki_page").Write.Should().BeTrue();
+        AgentToolCatalogue.MetaFor("copy_wiki_page").Write.Should().BeTrue();
+        ValuePulse.Backend.API.Controllers.OntologyMcpController.AllTools.Select(t => t.Name).Should().Contain(new[] { "move_wiki_page", "copy_wiki_page" });
     }
 }

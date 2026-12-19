@@ -130,6 +130,9 @@ public static class AgentToolCatalogue
         ["create_deck"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
         ["create_wiki_page"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
         ["update_document"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
+        // OntologyMcpController.WikiOrganise: edit rights on both spaces are checked by WikiService
+        ["move_wiki_page"] = M("WorkIQ", true, "workiq:workiqAccess"),
+        ["copy_wiki_page"] = M("WorkIQ", true, "workiq:workiqAccess"),
         // OntologyMcpController.Drawings
         ["create_drawing"] = M("WorkIQ", true, "workiq:workiqAccess", "workiq:workiqFileCreate"),
         ["get_drawing"] = M("WorkIQ", false, "workiq:workiqAccess"),

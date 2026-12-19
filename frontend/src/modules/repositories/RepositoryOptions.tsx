@@ -17,7 +17,7 @@ export interface RepositoryOptions {
         update?: () => void;
         delete?: () => void;
     };
-    omit?: Array<"details" | "preview" | "semantics" | "quality" | "permissions" | "audit" | "explorer" | "lineage">;
+    omit?: Array<"details" | "preview" | "semantics" | "quality" | "changes" | "permissions" | "audit" | "explorer" | "lineage">;
 }
 
 export const RepositoryOptions: m.Component<RepositoryOptions> = {
@@ -68,6 +68,19 @@ export const RepositoryOptions: m.Component<RepositoryOptions> = {
                         >
                             <i class={$A.icons.ui.award} />
                             {$L.l307}
+                        </button>
+                    </li>
+                ),
+                /** Changes (schema drift) */
+                omit?.includes("changes") ||
+                !$U.auth.can($A.permissions.repositoryDetailsRead, $A.scopes.repositories, entity) ? undefined : (
+                    <li>
+                        <button
+                            data-open-changes
+                            onclick={() => $U.dialog.open(RepositoryRecords, { entity, tab: "changes", callbacks })}
+                        >
+                            <i class={$A.icons.ui.audit} />
+                            Changes
                         </button>
                     </li>
                 ),

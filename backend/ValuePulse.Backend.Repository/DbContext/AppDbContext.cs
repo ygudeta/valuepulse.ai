@@ -107,6 +107,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<WorkIqDeviceDb> WorkIqDevices { get; set; }
         public DbSet<WorkIqTemplateDb> WorkIqTemplates { get; set; }
         public DbSet<AssetLinkDb> AssetLinks { get; set; }
+        public DbSet<SchemaSnapshotDb> SchemaSnapshots { get; set; }
+        public DbSet<SchemaChangeDb> SchemaChanges { get; set; }
+        public DbSet<SchemaRefreshDb> SchemaRefreshes { get; set; }
         public DbSet<WriteBackDb> WriteBacks { get; set; }
         public DbSet<WikiSpaceDb> WikiSpaces { get; set; }
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
@@ -353,6 +356,18 @@ namespace ValuePulse.Backend.Repository
                 entity.HasKey(e => e.Id);
                 entity.HasIndex(e => new { e.CompanyId, e.OwnerUserId, e.ParentId });
                 entity.HasIndex(e => e.PublicToken).IsUnique();
+            });
+            modelBuilder.Entity<SchemaSnapshotDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.TableKey, e.TakenAt });
+            });
+            modelBuilder.Entity<SchemaChangeDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.TableKey, e.DetectedAt });
+            });
+            modelBuilder.Entity<SchemaRefreshDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.At });
             });
             modelBuilder.Entity<AssetLinkDb>(entity =>
             {

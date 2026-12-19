@@ -23,11 +23,12 @@ namespace ValuePulse.Backend.IntegrationTests.Tests.Services;
 /// </summary>
 public class AppBuilderTests
 {
-    private const long Co = 1, Product = 295, Owner = 10, Ana = 15, Outsider = 99;
-    private sealed class User(long id) : ICurrentUserContext { public long UserId => id; public long CompanyId => Co; public long RoleId => 1; }
+    internal const long Co = 1, Product = 295, Owner = 10, Ana = 15, Outsider = 99;
+    private static readonly AppCaller Editor = new(true, true, true), Reader = new(true, false, false), ReaderWhoRuns = new(true, false, true);
+    internal sealed class User(long id) : ICurrentUserContext { public long UserId => id; public long CompanyId => Co; public long RoleId => 1; }
 
     /// <summary>Everyone can read except the outsider; only the owner can run actions.</summary>
-    private sealed class FakeReadCheck : IExplorerReadCheck
+    internal sealed class FakeReadCheck : IExplorerReadCheck
     {
         public Task<bool> CanReadAsync(long productId, long userId, long roleId, CancellationToken ct) => Task.FromResult(userId != Outsider);
         public Task<bool> CanAsync(long productId, long userId, long roleId, string permission, CancellationToken ct) =>
@@ -35,7 +36,7 @@ public class AppBuilderTests
     }
 
     /// <summary>Customers with "Name", "Status" and a hidden-from-others "Credit score".</summary>
-    private sealed class FakeExplorer : IObjectExplorerQueries
+    internal sealed class FakeExplorer : IObjectExplorerQueries
     {
         public bool ViewerIsOwner = true;
         public long? ViewedAs;
@@ -72,7 +73,7 @@ public class AppBuilderTests
             Task.FromResult(Owner_ || !fieldColumns.Contains("credit_score"));
     }
 
-    private sealed class FakeArango : ArangoGraphService
+    internal class FakeArango : ArangoGraphService
     {
         public OntologyVertex Ontology = new()
         {
@@ -87,6 +88,9 @@ public class AppBuilderTests
         };
         public FakeArango() : base("http://localhost:1", "db", "u", "p", NullLogger<ArangoGraphService>.Instance) { }
         public override Task<OntologyVertex> GetOntologyByProductIdAsync(string productId) => Task.FromResult(Ontology);
+        // no graph store: the run collection "exists" and holds no runs
+        public override Task CreateCollectionAsync(string collectionName) => Task.CompletedTask;
+        public override Task<List<T>> QueryAsync<T>(string aql, Dictionary<string, object> bindVars) => Task.FromResult(new List<T>());
     }
 
     private static (AppBuilderService Svc, AppDbContext Db, FakeExplorer Explorer) Make(long user, AppDbContext? shared = null)
@@ -128,13 +132,13 @@ public class AppBuilderTests
         var (svc, _, _) = Make(Owner);
         var app = await Published(svc, "Queue");
         await svc.UpdateAsync(Product, app.Id, Layout("Queue v2"), default);
-        var published = await svc.OpenAsync(Product, app.Id, false, null, true, true, default);
+        var published = await svc.OpenAsync(Product, app.Id, false, null, Editor, default);
         Assert.Equal("Queue", published.Layout.Blocks[0].Title);
-        var preview = await svc.OpenAsync(Product, app.Id, true, null, true, true, default);
+        var preview = await svc.OpenAsync(Product, app.Id, true, null, Editor, default);
         Assert.Equal("Queue v2", preview.Layout.Blocks[0].Title);
-        Assert.True((await svc.ListAsync(Product, true, default)).Single().Unpublished);
+        Assert.True((await svc.ListAsync(Product, Editor, default)).Single().Unpublished);
         await svc.PublishAsync(Product, app.Id, default);
-        Assert.Equal("Queue v2", (await svc.OpenAsync(Product, app.Id, false, null, true, true, default)).Layout.Blocks[0].Title);
+        Assert.Equal("Queue v2", (await svc.OpenAsync(Product, app.Id, false, null, Editor, default)).Layout.Blocks[0].Title);
     }
 
     [Fact]
@@ -142,11 +146,11 @@ public class AppBuilderTests
     {
         var (svc, _, _) = Make(Owner);
         var app = await svc.CreateAsync(Product, Layout(), default);
-        var ex = await Assert.ThrowsAsync<ExploreException>(() => svc.OpenAsync(Product, app.Id, false, null, true, true, default));
+        var ex = await Assert.ThrowsAsync<ExploreException>(() => svc.OpenAsync(Product, app.Id, false, null, Editor, default));
         Assert.Equal(404, ex.Status);
-        Assert.Equal("Draft", (await svc.OpenAsync(Product, app.Id, true, null, true, true, default)).Status);
+        Assert.Equal("Draft", (await svc.OpenAsync(Product, app.Id, true, null, Editor, default)).Status);
         var (anaSvc, _, _) = Make(Ana, (await Task.FromResult(GetDb(svc))));
-        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => anaSvc.OpenAsync(Product, app.Id, true, null, false, true, default))).Status);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => anaSvc.OpenAsync(Product, app.Id, true, null, ReaderWhoRuns, default))).Status);
     }
 
     private static AppDbContext GetDb(AppBuilderService svc) =>
@@ -159,9 +163,9 @@ public class AppBuilderTests
         var app = await Published(svc, "One");
         await svc.UpdateAsync(Product, app.Id, Layout("Two"), default);
         await svc.PublishAsync(Product, app.Id, default);
-        Assert.Equal("Two", (await svc.OpenAsync(Product, app.Id, false, null, true, true, default)).Layout.Blocks[0].Title);
+        Assert.Equal("Two", (await svc.OpenAsync(Product, app.Id, false, null, Editor, default)).Layout.Blocks[0].Title);
         await svc.RestoreAsync(Product, app.Id, 1, default);
-        Assert.Equal("One", (await svc.OpenAsync(Product, app.Id, false, null, true, true, default)).Layout.Blocks[0].Title);
+        Assert.Equal("One", (await svc.OpenAsync(Product, app.Id, false, null, Editor, default)).Layout.Blocks[0].Title);
         Assert.Equal(3, (await svc.VersionsAsync(Product, app.Id, default)).Count);
         for (var i = 0; i < 12; i++) await svc.PublishAsync(Product, app.Id, default);
         var versions = await svc.VersionsAsync(Product, app.Id, default);
@@ -181,10 +185,10 @@ public class AppBuilderTests
         Assert.DoesNotContain(await svc.CandidatesAsync(Product, app.Id, default), p => p.UserId == Outsider);
         // Ana isn't shared yet: same answer as "no such app"
         var (ana, _, _) = Make(Ana, db);
-        Assert.Equal(404, (await Assert.ThrowsAsync<ExploreException>(() => ana.OpenAsync(Product, app.Id, false, null, false, false, default))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExploreException>(() => ana.OpenAsync(Product, app.Id, false, null, Reader, default))).Status);
         await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
-        Assert.Equal(app.Id, (await ana.OpenAsync(Product, app.Id, false, null, false, false, default)).Id);
-        Assert.Single(await ana.ListAsync(Product, false, default));
+        Assert.Equal(app.Id, (await ana.OpenAsync(Product, app.Id, false, null, Reader, default)).Id);
+        Assert.Single(await ana.ListAsync(Product, Reader, default));
     }
 
     [Fact]
@@ -196,22 +200,22 @@ public class AppBuilderTests
             new AppBlock { Id = "k1", Type = "tiles", Title = "Tiles", Tiles = new() { new AppTile { Label = "High", Filter = new ExploreFilter { Property = "Credit score", Op = "gt", Value = "700" } }, new AppTile { Label = "All" } } });
         await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
         var (ana, _, _) = Make(Ana, db);
-        var view = await ana.OpenAsync(Product, app.Id, false, null, false, false, default);
+        var view = await ana.OpenAsync(Product, app.Id, false, null, Reader, default);
         Assert.DoesNotContain(view.Properties, p => p.Name == "Credit score");
         Assert.DoesNotContain("Credit score", view.Layout.Blocks.SelectMany(b => b.Properties));
         Assert.DoesNotContain(view.Layout.Blocks, b => b.Type == "chart");
         Assert.Single(view.Layout.Blocks.Single(b => b.Type == "tiles").Tiles);
         Assert.All(view.Notices, n => Assert.DoesNotContain("Credit", n));
-        var table = await ana.BlockAsync(Product, app.Id, "t1", new AppBlockRequest(), false, default);
+        var table = await ana.BlockAsync(Product, app.Id, "t1", new AppBlockRequest(), Reader, default);
         Assert.DoesNotContain("Credit score", table.Table!.Columns);
         Assert.All(table.Table.Rows, r => Assert.Equal(table.Table.Columns.Count, r.Values.Count));
-        var detail = await ana.BlockAsync(Product, app.Id, "d1", new AppBlockRequest { Key = "C1" }, false, default);
+        var detail = await ana.BlockAsync(Product, app.Id, "d1", new AppBlockRequest { Key = "C1" }, Reader, default);
         Assert.DoesNotContain(detail.Detail!.Properties, p => p.Name == "Credit score");
         // the owner sees it
-        var owner = await svc.BlockAsync(Product, app.Id, "t1", new AppBlockRequest(), true, default);
+        var owner = await svc.BlockAsync(Product, app.Id, "t1", new AppBlockRequest(), Editor, default);
         Assert.Contains("Credit score", owner.Table!.Columns);
         // a chart on a hidden field is refused for the restricted viewer
-        await Assert.ThrowsAsync<ExploreException>(() => ana.BlockAsync(Product, app.Id, "c1", new AppBlockRequest(), false, default));
+        await Assert.ThrowsAsync<ExploreException>(() => ana.BlockAsync(Product, app.Id, "c1", new AppBlockRequest(), Reader, default));
     }
 
     [Fact]
@@ -238,23 +242,23 @@ public class AppBuilderTests
         var (svc, db, _) = Make(Owner);
         var app = await Published(svc, "Queue", new AppBlock { Id = "a1", Type = "action", Title = "Flag", ActionId = "a1", Label = "Flag" });
         await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
-        var asOwner = await svc.OpenAsync(Product, app.Id, false, null, true, true, default);
+        var asOwner = await svc.OpenAsync(Product, app.Id, false, null, Editor, default);
         Assert.True(asOwner.Actions.Single().Enabled);
         var (ana, _, _) = Make(Ana, db);
-        var asAna = await ana.OpenAsync(Product, app.Id, false, null, false, false, default);
+        var asAna = await ana.OpenAsync(Product, app.Id, false, null, Reader, default);
         Assert.False(asAna.Actions.Single().Enabled);
         Assert.False(string.IsNullOrEmpty(asAna.Actions.Single().Reason));
-        Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest { Preview = true, Keys = { "C1" } }, true, default))).Status);
-        Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest(), true, default))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest { Preview = true, Keys = { "C1" } }, Editor, default))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest(), Editor, default))).Status);
         // an action on a field Ana can't see is refused with 403 (and its button is disabled), however she asks
         var hiddenAction = await Published(svc, "Second", new AppBlock { Id = "a2", Type = "action", Title = "Raise", ActionId = "a2", Label = "Raise" });
         await svc.ShareAsync(Product, hiddenAction.Id, new AppShareRequest { UserIds = { Ana } }, default);
-        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.RunAsync(Product, hiddenAction.Id, "a2", new AppActionRunRequest { Keys = { "C1" } }, false, default))).Status);
-        var anaView = await ana.OpenAsync(Product, hiddenAction.Id, false, null, false, true, default);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.RunAsync(Product, hiddenAction.Id, "a2", new AppActionRunRequest { Keys = { "C1" } }, ReaderWhoRuns, default))).Status);
+        var anaView = await ana.OpenAsync(Product, hiddenAction.Id, false, null, ReaderWhoRuns, default);
         Assert.False(anaView.Actions.Single().Enabled);
         Assert.Equal("Action", anaView.Layout.Blocks.Single(b => b.Type == "action").Title); // the hidden action isn't named to her
         // a button that isn't in the published app is not a way to run something else
-        Assert.Equal(404, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "t1", new AppActionRunRequest { Keys = { "C1" } }, true, default))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "t1", new AppActionRunRequest { Keys = { "C1" } }, Editor, default))).Status);
     }
 
     [Fact]
@@ -262,19 +266,19 @@ public class AppBuilderTests
     {
         var (svc, db, explorer) = Make(Owner);
         var app = await Published(svc, "Queue", new AppBlock { Id = "a1", Type = "action", Title = "Flag", ActionId = "a1", Label = "Flag" });
-        var view = await svc.OpenAsync(Product, app.Id, true, Ana, true, true, default);
+        var view = await svc.OpenAsync(Product, app.Id, true, Ana, Editor, default);
         Assert.Equal(Ana, view.ViewAs!.UserId);
         Assert.Equal(Ana, explorer.ViewedAs);
         Assert.DoesNotContain(view.Properties, p => p.Name == "Credit score");
         Assert.False(view.Actions.Single().Enabled); // Ana can't run actions
-        var table = await svc.BlockAsync(Product, app.Id, "t1", new AppBlockRequest { Preview = true, ViewAs = Ana }, true, default);
+        var table = await svc.BlockAsync(Product, app.Id, "t1", new AppBlockRequest { Preview = true, ViewAs = Ana }, Editor, default);
         Assert.DoesNotContain("Credit score", table.Table!.Columns);
-        Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.OpenAsync(Product, app.Id, true, Outsider, true, true, default))).Status);
+        Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.OpenAsync(Product, app.Id, true, Outsider, Editor, default))).Status);
         await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
         var (ana, _, _) = Make(Ana, db);
-        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.OpenAsync(Product, app.Id, false, Owner, false, false, default))).Status);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.OpenAsync(Product, app.Id, false, Owner, Reader, default))).Status);
         // without View as, the explorer is back to the caller
-        await svc.OpenAsync(Product, app.Id, true, null, true, true, default);
+        await svc.OpenAsync(Product, app.Id, true, null, Editor, default);
         Assert.Null(explorer.ViewedAs);
     }
 

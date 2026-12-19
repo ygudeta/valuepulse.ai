@@ -91,6 +91,17 @@ public sealed record AppView(long Id, string Name, string Status, int? Version, 
 public sealed record AppDraft(AppLayout Layout, string Method, List<string> Notes);
 public sealed record AppTileValue(string Label, long? Value, string? Note);
 public sealed record AppBlockData(string BlockId, string Type, ExploreResult? Table, ExploreObject? Detail, List<AppTileValue>? Tiles, ExploreFacet? Chart, List<string>? Notices);
+/// <summary>
+/// What the caller may do on the app's product, as the access evaluator answered for this request (asked again on every request, so
+/// losing product read ends app access at once). <see cref="CanRead"/> is productOntologyRead, <see cref="CanEdit"/> productUpdate
+/// (builders), <see cref="CanRun"/> productQuery (the permission running an action needs anywhere).
+/// </summary>
+public readonly record struct AppCaller(bool CanRead, bool CanEdit, bool CanRun)
+{
+    /// <summary>Used after a builder's own change (create, edit, publish) to return the app as they now see it.</summary>
+    public static readonly AppCaller Builder = new(true, true, false);
+}
+
 public sealed record AppRunItem(string Id, string Action, string Object, string Status, string? RequestedBy, string ActorKind, DateTime RequestedAt, string? DecidedBy, DateTime? DecidedAt);
 
 /// <summary>
@@ -124,12 +135,12 @@ public sealed class AppBuilderService
 
     // ------------------------------------------------------------------ list and read
 
-    public async Task<List<AppInfo>> ListAsync(long productId, bool canEdit, CancellationToken ct)
+    public async Task<List<AppInfo>> ListAsync(long productId, AppCaller who, CancellationToken ct)
     {
         var me = _user.UserId;
-        var shared = _db.AppShares.AsNoTracking().Where(s => s.UserId == me).Select(s => s.AppId);
-        var apps = await _db.Apps.AsNoTracking().Where(a => a.CompanyId == _user.CompanyId && a.ProductId == productId
-            && (canEdit || (a.PublishedVersionId != null && (a.CreatedById == me || shared.Contains(a.Id))))).OrderByDescending(a => a.UpdatedAt).Take(200).ToListAsync(ct);
+        var canEdit = who.CanEdit;
+        // the same rule as opening one: a person sees only the apps they could open
+        var apps = await VisibleApps(productId, who).OrderByDescending(a => a.UpdatedAt).Take(200).ToListAsync(ct);
         var types = (await _explorer.ExploreTypesAsync(productId.ToString())).ToDictionary(t => t.Id, t => t.Name);
         var versionIds = apps.Where(a => a.PublishedVersionId != null).Select(a => a.PublishedVersionId!.Value).ToList();
         var versions = await _db.AppVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
@@ -149,17 +160,17 @@ public sealed class AppBuilderService
         return result;
     }
 
-    public async Task<AppView> OpenAsync(long productId, long appId, bool preview, long? viewAs, bool canEdit, bool canRun, CancellationToken ct)
+    public async Task<AppView> OpenAsync(long productId, long appId, bool preview, long? viewAs, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
-        var (layout, version) = await LayoutAsync(app, preview, canEdit, ct);
+        var (app, layout, version) = await AccessAsync(productId, appId, who, preview, ct);
+        var canEdit = who.CanEdit;
         var target = await UseViewAsync(productId, viewAs, canEdit, ct);
         var pid = productId.ToString();
         var meta = await _explorer.ExploreMetaAsync(pid, app.EntityId);
         var notices = new List<string>();
         var clean = Clean(layout, meta, notices);
         var states = new List<AppActionState>();
-        var runnable = canRun && (target == null || await CanAsync(productId, target.Value.Id, target.Value.RoleId, "productQuery", ct));
+        var runnable = who.CanRun && (target == null || await CanAsync(productId, target.Value.Id, target.Value.RoleId, "productQuery", ct));
         var available = await ActionsForAsync(productId, app.EntityId, meta, ct);
         foreach (var b in clean.Blocks.Where(b => b.Type == "action"))
         {
@@ -271,7 +282,7 @@ public sealed class AppBuilderService
         _db.Apps.Add(row);
         await _db.SaveChangesAsync(ct);
         await AuditAsync(productId, "app.create", $"app \"{name}\" ({AppKey(row.Id)}) created", ct);
-        return (await ListAsync(productId, true, ct)).First(a => a.Id == row.Id);
+        return (await ListAsync(productId, AppCaller.Builder, ct)).First(a => a.Id == row.Id);
     }
 
     public async Task<AppInfo> UpdateAsync(long productId, long appId, AppSaveRequest req, CancellationToken ct)
@@ -284,7 +295,7 @@ public sealed class AppBuilderService
         await ValidateAsync(productId, layout, ct);
         app.Name = name; app.DraftJson = Write(layout); app.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
-        return (await ListAsync(productId, true, ct)).First(a => a.Id == app.Id);
+        return (await ListAsync(productId, AppCaller.Builder, ct)).First(a => a.Id == app.Id);
     }
 
     public async Task DeleteAsync(long productId, long appId, CancellationToken ct)
@@ -302,7 +313,7 @@ public sealed class AppBuilderService
         if (layout.Blocks.Count == 0) throw new ExploreException(400, "Add at least one block before publishing.");
         var v = await AddVersionAsync(app, app.DraftJson, ct);
         await AuditAsync(productId, "app.publish", $"app \"{app.Name}\" ({AppKey(app.Id)}) published as version {v.Number}", ct);
-        return (await ListAsync(productId, true, ct)).First(a => a.Id == app.Id);
+        return (await ListAsync(productId, AppCaller.Builder, ct)).First(a => a.Id == app.Id);
     }
 
     public async Task<List<AppVersionInfo>> VersionsAsync(long productId, long appId, CancellationToken ct)
@@ -321,11 +332,30 @@ public sealed class AppBuilderService
                   ?? throw new ExploreException(404, "This version wasn't found.");
         var v = await AddVersionAsync(app, old.LayoutJson, ct);
         await AuditAsync(productId, "app.restore", $"app \"{app.Name}\" ({AppKey(app.Id)}): version {number} published again as version {v.Number}", ct);
-        return (await ListAsync(productId, true, ct)).First(a => a.Id == app.Id);
+        return (await ListAsync(productId, AppCaller.Builder, ct)).First(a => a.Id == app.Id);
     }
 
+    /// <summary>
+    /// Adds the next version and makes it the published one, in one transaction. Two publishes at the same moment can pick the same
+    /// number (one row per app and number): the loser tries again with the next number, and after a few tries gets a clean 409.
+    /// </summary>
     private async Task<AppVersionDb> AddVersionAsync(AppDb app, string layoutJson, CancellationToken ct)
     {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return await AtomicAsync(() => AddVersionOnceAsync(app.Id, layoutJson, ct), ct); }
+            catch (DbUpdateException ex) when (IsDuplicate(ex))
+            {
+                _db.ChangeTracker.Clear();
+                if (attempt >= 3) throw new ExploreException(409, "Someone else published this app at the same time. Reload and try again.");
+            }
+        }
+    }
+
+    private async Task<AppVersionDb> AddVersionOnceAsync(long appId, string layoutJson, CancellationToken ct)
+    {
+        // loaded here, not passed in: the execution strategy may run this again after a transient error
+        var app = await _db.Apps.FirstAsync(a => a.Id == appId, ct);
         var last = await _db.AppVersions.Where(v => v.AppId == app.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0;
         var v = new AppVersionDb { AppId = app.Id, Number = last + 1, Name = app.Name, LayoutJson = layoutJson, PublishedById = _user.UserId };
         _db.AppVersions.Add(v);
@@ -336,6 +366,28 @@ public sealed class AppBuilderService
         _db.AppVersions.RemoveRange(old);
         await _db.SaveChangesAsync(ct);
         return v;
+    }
+
+    /// <summary>Writes that need more than one save in one transaction, inside the app's retrying execution strategy.</summary>
+    private async Task<T> AtomicAsync<T>(Func<Task<T>> write, CancellationToken ct)
+    {
+        if (!_db.Database.IsRelational()) return await write(); // the in-memory test database has no transactions
+        return await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _db.ChangeTracker.Clear();
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var result = await write();
+            await tx.CommitAsync(ct);
+            return result;
+        });
+    }
+
+    /// <summary>A unique-index violation (Postgres 23505), such as two publishes taking the same version number.</summary>
+    public static bool IsDuplicate(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is System.Data.Common.DbException db && db.SqlState == "23505") return true;
+        return false;
     }
 
     // ------------------------------------------------------------------ sharing
@@ -387,11 +439,10 @@ public sealed class AppBuilderService
 
     // ------------------------------------------------------------------ block reads (always as the viewer)
 
-    public async Task<AppBlockData> BlockAsync(long productId, long appId, string blockId, AppBlockRequest req, bool canEdit, CancellationToken ct)
+    public async Task<AppBlockData> BlockAsync(long productId, long appId, string blockId, AppBlockRequest req, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
-        var (layout, _) = await LayoutAsync(app, req.Preview, canEdit, ct);
-        await UseViewAsync(productId, req.ViewAs, canEdit, ct);
+        var (app, layout, _) = await AccessAsync(productId, appId, who, req.Preview, ct);
+        await UseViewAsync(productId, req.ViewAs, who.CanEdit, ct);
         var b = layout.Blocks.FirstOrDefault(x => x.Id == blockId) ?? throw new ExploreException(404, "This block wasn't found.");
         var pid = productId.ToString();
         var meta = await _explorer.ExploreMetaAsync(pid, app.EntityId);
@@ -453,12 +504,13 @@ public sealed class AppBuilderService
 
     // ------------------------------------------------------------------ run an action from the app
 
-    public async Task<BulkRunResult> RunAsync(long productId, long appId, string blockId, AppActionRunRequest req, bool canEdit, CancellationToken ct)
+    public async Task<BulkRunResult> RunAsync(long productId, long appId, string blockId, AppActionRunRequest req, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
         // only a published app runs anything: a preview never does
         if (req.Preview) throw new ExploreException(400, "A preview doesn't run actions.");
-        var (layout, _) = await LayoutAsync(app, false, canEdit, ct);
+        // app access first (read + shared, or builder), then the action's own permission: the same as running it anywhere else
+        var (app, layout, _) = await AccessAsync(productId, appId, who, false, ct);
+        if (!who.CanRun) throw new ExploreException(403, "You don't have permission to run actions on this product.");
         var b = layout.Blocks.FirstOrDefault(x => x.Id == blockId && x.Type == "action") ?? throw new ExploreException(404, "This button wasn't found.");
         // an action this viewer may not see (it touches a field they can't see) is refused outright, the same as its button being disabled
         var meta = await _explorer.ExploreMetaAsync(productId.ToString(), app.EntityId);
@@ -470,10 +522,9 @@ public sealed class AppBuilderService
         return await _sets.RunAsync(productId, app.EntityId, new BulkRunRequest { ActionId = b.ActionId ?? "", Keys = keys, Values = req.Values ?? new(), Reason = req.Reason }, ct, AppKey(app.Id), app.Name);
     }
 
-    public async Task<List<AppRunItem>> HistoryAsync(long productId, long appId, bool canEdit, CancellationToken ct)
+    public async Task<List<AppRunItem>> HistoryAsync(long productId, long appId, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
-        await LayoutAsync(app, false, canEdit, ct); // same access as opening it
+        var (app, _, _) = await AccessAsync(productId, appId, who, false, ct); // same access as opening it
         var runs = await _actions.RunsFromAppAsync(productId, AppKey(app.Id), ct);
         // a person sees every run from the app (who, status, approver), never cell values
         return runs.Select(r => new AppRunItem(r.Key, r.ActionName, r.KeyValue, r.Status, r.RequestedBy, r.ActorKind ?? "person", r.RequestedAt, r.DecidedBy, r.DecidedAt)).ToList();
@@ -488,21 +539,35 @@ public sealed class AppBuilderService
         return app;
     }
 
-    /// <summary>The layout this person opens: the draft in a preview (builders only), else the published copy of an app shared with them.</summary>
-    private async Task<(AppLayout Layout, AppVersionDb? Version)> LayoutAsync(AppDb app, bool preview, bool canEdit, CancellationToken ct)
+    /// <summary>
+    /// The one rule for who may see an app (list, open, block data, run, history): it needs read access to the product's ontology, and
+    /// then a builder (product edit) sees every app of the product; anyone else only a published app they made or that was shared with
+    /// them. Fails closed: no read, no apps.
+    /// </summary>
+    private IQueryable<AppDb> VisibleApps(long productId, AppCaller who)
     {
-        if (preview)
-        {
-            if (!canEdit) throw new ExploreException(403, "You don't have permission to preview this app.");
-            var pub = app.PublishedVersionId == null ? null : await _db.AppVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == app.PublishedVersionId, ct);
-            return (Read(app.DraftJson), pub);
-        }
         var me = _user.UserId;
-        var allowed = canEdit || app.CreatedById == me || await _db.AppShares.AnyAsync(s => s.AppId == app.Id && s.UserId == me, ct);
+        var apps = _db.Apps.AsNoTracking().Where(a => a.CompanyId == _user.CompanyId && a.ProductId == productId);
+        if (!who.CanRead) return apps.Where(a => false);
+        if (who.CanEdit) return apps;
+        var shared = _db.AppShares.AsNoTracking().Where(s => s.UserId == me).Select(s => s.AppId);
+        return apps.Where(a => a.PublishedVersionId != null && (a.CreatedById == me || shared.Contains(a.Id)));
+    }
+
+    /// <summary>
+    /// Access to one app and the layout this person opens: the draft in a preview (builders only), else the published copy. No product
+    /// read is 403 (as the controller's own check); an app this person can't see is 404, the same answer as "not published" or "no such
+    /// app", so nothing hints that it exists.
+    /// </summary>
+    public async Task<(AppDb App, AppLayout Layout, AppVersionDb? Version)> AccessAsync(long productId, long appId, AppCaller who, bool preview, CancellationToken ct)
+    {
+        if (!who.CanRead) throw new ExploreException(403, "You don't have permission to do this.");
+        if (preview && !who.CanEdit) throw new ExploreException(403, "You don't have permission to preview this app.");
+        var app = await VisibleApps(productId, who).FirstOrDefaultAsync(a => a.Id == appId, ct) ?? throw new ExploreException(404, "This app wasn't found.");
         var version = app.PublishedVersionId == null ? null : await _db.AppVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == app.PublishedVersionId, ct);
-        // same answer for "not shared with you" and "not published": no hint that it exists
-        if (!allowed || version == null) throw new ExploreException(404, "This app wasn't found.");
-        return (Read(version.LayoutJson), version);
+        if (preview) return (app, Read(app.DraftJson), version);
+        if (version == null) throw new ExploreException(404, "This app wasn't found.");
+        return (app, Read(version.LayoutJson), version);
     }
 
     private async Task<(long Id, long RoleId, string Name)?> UseViewAsync(long productId, long? viewAs, bool canEdit, CancellationToken ct)

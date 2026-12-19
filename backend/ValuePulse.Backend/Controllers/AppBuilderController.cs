@@ -24,8 +24,11 @@ public sealed class AppBuilderController : ControllerBase
     private const string Read = "productOntologyRead", Edit = "productUpdate", Query = "productQuery";
     private Task<bool> Can(long id, string permission) => _access.HasProductPermissionAsync(id, permission, User);
 
+    /// <summary>What the caller may do on the product, asked fresh on every request; the service applies the one app access rule to it.</summary>
+    private async Task<AppCaller> Caller(long id) => new(await Can(id, Read), await Can(id, Edit), await Can(id, Query));
+
     [HttpGet("/products/{id:long}/apps")]
-    public Task<IActionResult> List(long id, CancellationToken ct) => Guard(id, Read, async () => Ok(await _apps.ListAsync(id, await Can(id, Edit), ct)));
+    public Task<IActionResult> List(long id, CancellationToken ct) => Guard(id, Read, async () => Ok(await _apps.ListAsync(id, await Caller(id), ct)));
 
     [HttpGet("/products/{id:long}/apps/options")]
     public Task<IActionResult> Options(long id, [FromQuery] string entity, CancellationToken ct) => Guard(id, Edit, async () => Ok(await _apps.OptionsAsync(id, entity ?? "", ct)));
@@ -79,19 +82,20 @@ public sealed class AppBuilderController : ControllerBase
     /// <summary>Open an app: the published copy (or, for builders, the draft with preview=true, optionally viewAs another person).</summary>
     [HttpGet("/products/{id:long}/apps/{appId:long}")]
     public Task<IActionResult> Open(long id, long appId, [FromQuery] bool preview, [FromQuery] long? viewAs, CancellationToken ct) =>
-        Guard(id, Read, async () => Ok(await _apps.OpenAsync(id, appId, preview, viewAs, await Can(id, Edit), await Can(id, Query), ct)));
+        Guard(id, Read, async () => Ok(await _apps.OpenAsync(id, appId, preview, viewAs, await Caller(id), ct)));
 
     [HttpPost("/products/{id:long}/apps/{appId:long}/blocks/{blockId}/data")]
     public Task<IActionResult> Block(long id, long appId, string blockId, [FromBody] AppBlockRequest request, CancellationToken ct) =>
-        Guard(id, Read, async () => Ok(await _apps.BlockAsync(id, appId, blockId, request ?? new(), await Can(id, Edit), ct)));
+        Guard(id, Read, async () => Ok(await _apps.BlockAsync(id, appId, blockId, request ?? new(), await Caller(id), ct)));
 
+    /// <summary>Runs an app's action button: needs app access (as Open) and the action's own permission (productQuery), both checked by the service.</summary>
     [HttpPost("/products/{id:long}/apps/{appId:long}/blocks/{blockId}/run")]
     public Task<IActionResult> Run(long id, long appId, string blockId, [FromBody] AppActionRunRequest request, CancellationToken ct) =>
-        Guard(id, Query, async () => Ok(await _apps.RunAsync(id, appId, blockId, request ?? new(), await Can(id, Edit), ct)));
+        Guard(id, Read, async () => Ok(await _apps.RunAsync(id, appId, blockId, request ?? new(), await Caller(id), ct)));
 
     [HttpGet("/products/{id:long}/apps/{appId:long}/history")]
     public Task<IActionResult> History(long id, long appId, CancellationToken ct) =>
-        Guard(id, Read, async () => Ok(await _apps.HistoryAsync(id, appId, await Can(id, Edit), ct)));
+        Guard(id, Read, async () => Ok(await _apps.HistoryAsync(id, appId, await Caller(id), ct)));
 
     private async Task<IActionResult> Guard(long productId, string permission, Func<Task<IActionResult>> action)
     {

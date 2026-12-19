@@ -59,6 +59,10 @@ public sealed class SourceCatalogController : ControllerBase
         if (c == null) return NotFound(new { message = "Source not found." });
         var supported = LiveSourceCatalogReaderFactory.Supports(c.PlatformName);
         var canManage = supported && await _access.HasConnectionPermissionAsync(id, "connectionUpdate", User, ct);
+        // schedule, run history and skip reasons (which name source privileges) are for people who may read or manage this source
+        var canRead = canManage || await _access.HasConnectionPermissionAsync(id, "connectionDetailsRead", User, ct);
+        if (!canRead)
+            return Ok(new { supported, canManage = false, platform = c.PlatformName, frequency = "none", lastRunAt = (DateTime?)null, runs = Array.Empty<object>() });
         var setting = await _db.SourceSyncSettings.AsNoTracking().FirstOrDefaultAsync(s => s.ConnectionId == id, ct);
         var runs = await _db.SourceSyncRuns.AsNoTracking().Where(r => r.ConnectionId == id).OrderByDescending(r => r.StartedAt).Take(5).ToListAsync(ct);
         return Ok(new { supported, canManage, platform = c.PlatformName, frequency = setting?.Frequency ?? "none", lastRunAt = setting?.LastRunAt, runs = runs.Select(Run) });

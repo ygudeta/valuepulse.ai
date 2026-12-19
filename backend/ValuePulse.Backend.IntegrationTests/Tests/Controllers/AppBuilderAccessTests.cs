@@ -49,13 +49,16 @@ public class AppBuilderAccessTests
     }
 
     private const long Bea = 16; // a product reader nobody shared the app with
+    private const long Zed = 77, OtherCo = 2; // a person in another company
 
     private static AppDbContext NewDb()
     {
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.Users.AddRange(new UserDB { Id = T.Owner, Name = "Owner", Email = "o@x", CompanyId = T.Co, RoleId = 1, Status = "active" },
             new UserDB { Id = T.Ana, Name = "Ana", Email = "a@x", CompanyId = T.Co, RoleId = 2, Status = "active" },
-            new UserDB { Id = Bea, Name = "Bea", Email = "b@x", CompanyId = T.Co, RoleId = 2, Status = "active" });
+            new UserDB { Id = Bea, Name = "Bea", Email = "b@x", CompanyId = T.Co, RoleId = 2, Status = "active" },
+            new UserDB { Id = T.Outsider, Name = "Otto", Email = "ot@x", CompanyId = T.Co, RoleId = 3, Status = "active" }, // same company, can't read the product
+            new UserDB { Id = Zed, Name = "Zed", Email = "z@x", CompanyId = OtherCo, RoleId = 2, Status = "active" });
         db.SaveChanges();
         return db;
     }
@@ -173,6 +176,103 @@ public class AppBuilderAccessTests
         Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.BlockAsync(T.Product, appId, "t1", new AppBlockRequest(), noRead, default))).Status);
         Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(T.Product, appId, "a1", new AppActionRunRequest { Keys = { "C1" } }, noRead, default))).Status);
         Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.HistoryAsync(T.Product, appId, noRead, default))).Status);
+    }
+
+    // ------------------------------------------------------------------ share management (list shares, share, unshare, candidates)
+
+    [Fact]
+    public async Task Share_endpoints_answer_not_found_for_an_app_of_another_product_or_another_company()
+    {
+        var db = NewDb();
+        await PublishedAppSharedWithAna(db);
+        var otherProduct = new AppDb { CompanyId = T.Co, ProductId = T.Product + 1, EntityId = "customer", Name = "other product", CreatedById = T.Owner };
+        var otherCompany = new AppDb { CompanyId = OtherCo, ProductId = T.Product, EntityId = "customer", Name = "other company", CreatedById = Zed };
+        db.Apps.AddRange(otherProduct, otherCompany);
+        await db.SaveChangesAsync();
+        db.AppShares.Add(new AppShareDb { AppId = otherProduct.Id, UserId = T.Ana, SharedById = T.Owner });
+        db.AppShares.Add(new AppShareDb { AppId = otherCompany.Id, UserId = Zed, SharedById = Zed });
+        await db.SaveChangesAsync();
+        var sharesBefore = await db.AppShares.CountAsync();
+
+        // an editor of this product, asking through this product for an app that isn't on it
+        var (editor, _) = As(T.Owner, db, Read, Edit, Query);
+        foreach (var appId in new[] { otherProduct.Id, otherCompany.Id })
+        {
+            Assert.Equal(404, Status(await editor.Shares(T.Product, appId, default)));
+            Assert.Equal(404, Status(await editor.Candidates(T.Product, appId, default)));
+            Assert.Equal(404, Status(await editor.Share(T.Product, appId, new AppShareRequest { UserIds = { Bea } }, default)));
+            Assert.Equal(404, Status(await editor.Unshare(T.Product, appId, T.Ana, default)));
+            Assert.Equal(404, Status(await editor.Unshare(T.Product, appId, Zed, default)));
+        }
+        Assert.Equal(sharesBefore, await db.AppShares.CountAsync());
+        Assert.False(await db.AppShares.AnyAsync(s => s.UserId == Bea));
+    }
+
+    [Fact]
+    public async Task Someone_without_builder_rights_cannot_see_or_change_who_an_app_is_shared_with()
+    {
+        var db = NewDb();
+        var appId = await PublishedAppSharedWithAna(db);
+        // Ana: the app is shared with her and she can read and run, but she doesn't build on the product
+        var (ana, _) = As(T.Ana, db, Read, Query);
+        Assert.Equal(403, Status(await ana.Shares(T.Product, appId, default)));
+        Assert.Equal(403, Status(await ana.Candidates(T.Product, appId, default)));
+        Assert.Equal(403, Status(await ana.Share(T.Product, appId, new AppShareRequest { UserIds = { Bea } }, default)));
+        Assert.Equal(403, Status(await ana.Unshare(T.Product, appId, T.Ana, default)));
+        // nobody at all on the product
+        var (otto, _) = As(T.Outsider, db);
+        Assert.Equal(403, Status(await otto.Shares(T.Product, appId, default)));
+        Assert.Equal(403, Status(await otto.Share(T.Product, appId, new AppShareRequest { UserIds = { T.Outsider } }, default)));
+        Assert.Equal(new[] { T.Ana }, await db.AppShares.Where(s => s.AppId == appId).Select(s => s.UserId).ToListAsync());
+
+        // the service refuses the same without the controller's check (edit without read, or read without edit)
+        var svc = new AppBuilderService(db, new T.User(T.Owner), new T.FakeExplorer(), null!, null!, new T.FakeArango(), null!);
+        foreach (var who in new[] { new AppCaller(false, true, true), new AppCaller(true, false, true) })
+        {
+            Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.SharesAsync(T.Product, appId, who, default))).Status);
+            Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.CandidatesAsync(T.Product, appId, who, default))).Status);
+            Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.ShareAsync(T.Product, appId, new AppShareRequest { UserIds = { Bea } }, who, default))).Status);
+            Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => svc.UnshareAsync(T.Product, appId, T.Ana, who, default))).Status);
+        }
+    }
+
+    [Fact]
+    public async Task Sharing_is_refused_for_anyone_who_cannot_read_the_product_or_is_in_another_company()
+    {
+        var db = NewDb();
+        var appId = await PublishedAppSharedWithAna(db);
+        var (owner, _) = As(T.Owner, db, Read, Edit, Query);
+        Assert.Equal(400, Status(await owner.Share(T.Product, appId, new AppShareRequest { UserIds = { T.Outsider } }, default)));
+        Assert.Equal(400, Status(await owner.Share(T.Product, appId, new AppShareRequest { UserIds = { Zed } }, default)));
+        // one non-reader in a list shares with nobody
+        Assert.Equal(400, Status(await owner.Share(T.Product, appId, new AppShareRequest { UserIds = { Bea, T.Outsider } }, default)));
+        Assert.Equal(new[] { T.Ana }, await db.AppShares.Where(s => s.AppId == appId).Select(s => s.UserId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Candidates_are_only_product_readers_in_the_same_company_not_yet_on_the_list()
+    {
+        var db = NewDb();
+        var appId = await PublishedAppSharedWithAna(db);
+        var (owner, _) = As(T.Owner, db, Read, Edit, Query);
+        var people = Body<List<AppPerson>>(await owner.Candidates(T.Product, appId, default)).Select(p => p.UserId).ToList();
+        Assert.Equal(new[] { Bea }, people); // not Otto (no product read), Zed (other company), Ana (already shared) or the caller
+    }
+
+    [Fact]
+    public async Task Another_editor_of_the_product_can_manage_who_an_app_is_shared_with()
+    {
+        var db = NewDb();
+        var appId = await PublishedAppSharedWithAna(db);
+        // Bea didn't make the app but can edit the product: every builder of the product manages its apps
+        var (bea, _) = As(Bea, db, Read, Edit);
+        Assert.Equal(new[] { T.Ana }, Body<List<AppPerson>>(await bea.Shares(T.Product, appId, default)).Select(p => p.UserId));
+        Assert.Equal(204, Status(await bea.Unshare(T.Product, appId, T.Ana, default)));
+        Assert.Empty(Body<List<AppPerson>>(await bea.Shares(T.Product, appId, default)));
+        Assert.Contains(Body<List<AppPerson>>(await bea.Candidates(T.Product, appId, default)), p => p.UserId == T.Ana);
+        var after = await bea.Share(T.Product, appId, new AppShareRequest { UserIds = { T.Ana } }, default);
+        Assert.Equal(200, Status(after));
+        Assert.Equal(new[] { T.Ana }, Body<List<AppPerson>>(after).Select(p => p.UserId));
     }
 
     [Fact]

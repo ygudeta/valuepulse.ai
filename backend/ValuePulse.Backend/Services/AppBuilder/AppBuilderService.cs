@@ -392,21 +392,29 @@ public sealed class AppBuilderService
 
     // ------------------------------------------------------------------ sharing
 
-    public async Task<List<AppPerson>> CandidatesAsync(long productId, long appId, CancellationToken ct)
+    /// <summary>
+    /// People this app could be shared with: only people in the caller's company who can read the product's ontology right now (the
+    /// share list is a subset of product readers), not yet on the list. Needs builder rights on this app of this product.
+    /// </summary>
+    public async Task<List<AppPerson>> CandidatesAsync(long productId, long appId, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
+        var app = await ManagedAppAsync(productId, appId, who, ct);
         var have = await _db.AppShares.AsNoTracking().Where(s => s.AppId == app.Id).Select(s => s.UserId).ToListAsync(ct);
-        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == _user.CompanyId && u.Id != _user.UserId && !have.Contains(u.Id)).OrderBy(u => u.Name).Take(100)
+        var people = await _db.Users.AsNoTracking().Where(u => u.CompanyId == _user.CompanyId && u.Id != _user.UserId && !have.Contains(u.Id)).OrderBy(u => u.Name).Take(1000)
             .Select(u => new { u.Id, u.Name, u.RoleId }).ToListAsync(ct);
         var result = new List<AppPerson>();
         foreach (var p in people)
+        {
+            if (result.Count >= 100) break;
             if (await CanAsync(productId, p.Id, p.RoleId, "productOntologyRead", ct)) result.Add(new AppPerson(p.Id, p.Name));
+        }
         return result;
     }
 
-    public async Task<List<AppPerson>> ShareAsync(long productId, long appId, AppShareRequest req, CancellationToken ct)
+    /// <summary>Shares the app; every recipient must be in the caller's company and able to read the product at share time, or nothing is shared.</summary>
+    public async Task<List<AppPerson>> ShareAsync(long productId, long appId, AppShareRequest req, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
+        var app = await ManagedAppAsync(productId, appId, who, ct);
         var ids = (req.UserIds ?? new()).Distinct().Where(i => i != _user.UserId).ToList();
         if (ids.Count == 0) throw new ExploreException(400, "Choose who to share the app with.");
         var people = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id) && u.CompanyId == _user.CompanyId).Select(u => new { u.Id, u.Name, u.RoleId }).ToListAsync(ct);
@@ -419,21 +427,28 @@ public sealed class AppBuilderService
             _db.AppShares.Add(new AppShareDb { AppId = app.Id, UserId = p.Id, SharedById = _user.UserId });
         await _db.SaveChangesAsync(ct);
         await AuditAsync(productId, "app.share", $"app \"{app.Name}\" ({AppKey(app.Id)}) shared with {string.Join(", ", ids)}", ct);
-        return await SharesAsync(app.Id, ct);
+        return await ShareListAsync(app.Id, ct);
     }
 
-    public async Task UnshareAsync(long productId, long appId, long userId, CancellationToken ct)
+    public async Task UnshareAsync(long productId, long appId, long userId, AppCaller who, CancellationToken ct)
     {
-        var app = await FindAsync(productId, appId, ct);
+        var app = await ManagedAppAsync(productId, appId, who, ct);
         _db.AppShares.RemoveRange(await _db.AppShares.Where(x => x.AppId == app.Id && x.UserId == userId).ToListAsync(ct));
         await _db.SaveChangesAsync(ct);
         await AuditAsync(productId, "app.unshare", $"app \"{app.Name}\" ({AppKey(app.Id)}) no longer shared with {userId}", ct);
     }
 
-    public async Task<List<AppPerson>> SharesAsync(long appId, CancellationToken ct)
+    /// <summary>Who this app is shared with; needs builder rights on this app of this product.</summary>
+    public async Task<List<AppPerson>> SharesAsync(long productId, long appId, AppCaller who, CancellationToken ct)
+    {
+        var app = await ManagedAppAsync(productId, appId, who, ct);
+        return await ShareListAsync(app.Id, ct);
+    }
+
+    private async Task<List<AppPerson>> ShareListAsync(long appId, CancellationToken ct)
     {
         var all = await _db.AppShares.AsNoTracking().Where(x => x.AppId == appId).Select(x => x.UserId).ToListAsync(ct);
-        var names = await _db.Users.AsNoTracking().Where(u => all.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
+        var names = await _db.Users.AsNoTracking().Where(u => all.Contains(u.Id) && u.CompanyId == _user.CompanyId).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         return all.Select(i => new AppPerson(i, names.GetValueOrDefault(i) ?? "")).ToList();
     }
 
@@ -537,6 +552,17 @@ public sealed class AppBuilderService
         var app = await _db.Apps.FirstOrDefaultAsync(a => a.Id == appId && a.ProductId == productId && a.CompanyId == _user.CompanyId, ct);
         if (app == null) throw new ExploreException(404, "This app wasn't found.");
         return app;
+    }
+
+    /// <summary>
+    /// An app the caller may manage (sharing): builder rights on the product (product read AND product edit; by the spec every builder of
+    /// the product manages all its apps) and the app scoped to this product and the caller's company. No builder rights is 403; an app
+    /// of another product or company is 404, the same as no such app.
+    /// </summary>
+    private async Task<AppDb> ManagedAppAsync(long productId, long appId, AppCaller who, CancellationToken ct)
+    {
+        if (!who.CanRead || !who.CanEdit) throw new ExploreException(403, "You don't have permission to do this.");
+        return await FindAsync(productId, appId, ct);
     }
 
     /// <summary>

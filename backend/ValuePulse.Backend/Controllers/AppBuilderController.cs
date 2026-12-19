@@ -66,18 +66,18 @@ public sealed class AppBuilderController : ControllerBase
     public Task<IActionResult> Restore(long id, long appId, int number, CancellationToken ct) => Guard(id, Edit, async () => Ok(await _apps.RestoreAsync(id, appId, number, ct)));
 
     [HttpGet("/products/{id:long}/apps/{appId:long}/candidates")]
-    public Task<IActionResult> Candidates(long id, long appId, CancellationToken ct) => Guard(id, Edit, async () => Ok(await _apps.CandidatesAsync(id, appId, ct)));
+    public Task<IActionResult> Candidates(long id, long appId, CancellationToken ct) => Guard(id, Edit, async () => Ok(await _apps.CandidatesAsync(id, appId, await Caller(id), ct)));
 
     [HttpGet("/products/{id:long}/apps/{appId:long}/shares")]
-    public Task<IActionResult> Shares(long id, long appId, CancellationToken ct) => Guard(id, Edit, async () => Ok(await _apps.SharesAsync(appId, ct)));
+    public Task<IActionResult> Shares(long id, long appId, CancellationToken ct) => Guard(id, Edit, async () => Ok(await _apps.SharesAsync(id, appId, await Caller(id), ct)));
 
     [HttpPost("/products/{id:long}/apps/{appId:long}/share")]
     public Task<IActionResult> Share(long id, long appId, [FromBody] AppShareRequest request, CancellationToken ct) =>
-        Guard(id, Edit, async () => Ok(await _apps.ShareAsync(id, appId, request ?? new(), ct)));
+        Guard(id, Edit, async () => Ok(await _apps.ShareAsync(id, appId, request ?? new(), await Caller(id), ct)));
 
     [HttpDelete("/products/{id:long}/apps/{appId:long}/share/{userId:long}")]
     public Task<IActionResult> Unshare(long id, long appId, long userId, CancellationToken ct) =>
-        Guard(id, Edit, async () => { await _apps.UnshareAsync(id, appId, userId, ct); return NoContent(); });
+        Guard(id, Edit, async () => { await _apps.UnshareAsync(id, appId, userId, await Caller(id), ct); return NoContent(); });
 
     /// <summary>Open an app: the published copy (or, for builders, the draft with preview=true, optionally viewAs another person).</summary>
     [HttpGet("/products/{id:long}/apps/{appId:long}")]

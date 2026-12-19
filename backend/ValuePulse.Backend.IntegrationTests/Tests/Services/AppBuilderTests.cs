@@ -179,14 +179,14 @@ public class AppBuilderTests
     {
         var (svc, db, _) = Make(Owner);
         var app = await Published(svc);
-        var refused = await Assert.ThrowsAsync<ExploreException>(() => svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Outsider } }, default));
+        var refused = await Assert.ThrowsAsync<ExploreException>(() => svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Outsider } }, AppCaller.Builder, default));
         Assert.Equal(400, refused.Status);
         Assert.Empty(await db.AppShares.ToListAsync());
-        Assert.DoesNotContain(await svc.CandidatesAsync(Product, app.Id, default), p => p.UserId == Outsider);
+        Assert.DoesNotContain(await svc.CandidatesAsync(Product, app.Id, AppCaller.Builder, default), p => p.UserId == Outsider);
         // Ana isn't shared yet: same answer as "no such app"
         var (ana, _, _) = Make(Ana, db);
         Assert.Equal(404, (await Assert.ThrowsAsync<ExploreException>(() => ana.OpenAsync(Product, app.Id, false, null, Reader, default))).Status);
-        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
+        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, AppCaller.Builder, default);
         Assert.Equal(app.Id, (await ana.OpenAsync(Product, app.Id, false, null, Reader, default)).Id);
         Assert.Single(await ana.ListAsync(Product, Reader, default));
     }
@@ -198,7 +198,7 @@ public class AppBuilderTests
         var app = await Published(svc, "Queue",
             new AppBlock { Id = "c1", Type = "chart", Title = "By score", Property = "Credit score" },
             new AppBlock { Id = "k1", Type = "tiles", Title = "Tiles", Tiles = new() { new AppTile { Label = "High", Filter = new ExploreFilter { Property = "Credit score", Op = "gt", Value = "700" } }, new AppTile { Label = "All" } } });
-        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
+        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, AppCaller.Builder, default);
         var (ana, _, _) = Make(Ana, db);
         var view = await ana.OpenAsync(Product, app.Id, false, null, Reader, default);
         Assert.DoesNotContain(view.Properties, p => p.Name == "Credit score");
@@ -241,7 +241,7 @@ public class AppBuilderTests
     {
         var (svc, db, _) = Make(Owner);
         var app = await Published(svc, "Queue", new AppBlock { Id = "a1", Type = "action", Title = "Flag", ActionId = "a1", Label = "Flag" });
-        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
+        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, AppCaller.Builder, default);
         var asOwner = await svc.OpenAsync(Product, app.Id, false, null, Editor, default);
         Assert.True(asOwner.Actions.Single().Enabled);
         var (ana, _, _) = Make(Ana, db);
@@ -252,7 +252,7 @@ public class AppBuilderTests
         Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.RunAsync(Product, app.Id, "a1", new AppActionRunRequest(), Editor, default))).Status);
         // an action on a field Ana can't see is refused with 403 (and its button is disabled), however she asks
         var hiddenAction = await Published(svc, "Second", new AppBlock { Id = "a2", Type = "action", Title = "Raise", ActionId = "a2", Label = "Raise" });
-        await svc.ShareAsync(Product, hiddenAction.Id, new AppShareRequest { UserIds = { Ana } }, default);
+        await svc.ShareAsync(Product, hiddenAction.Id, new AppShareRequest { UserIds = { Ana } }, AppCaller.Builder, default);
         Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.RunAsync(Product, hiddenAction.Id, "a2", new AppActionRunRequest { Keys = { "C1" } }, ReaderWhoRuns, default))).Status);
         var anaView = await ana.OpenAsync(Product, hiddenAction.Id, false, null, ReaderWhoRuns, default);
         Assert.False(anaView.Actions.Single().Enabled);
@@ -274,7 +274,7 @@ public class AppBuilderTests
         var table = await svc.BlockAsync(Product, app.Id, "t1", new AppBlockRequest { Preview = true, ViewAs = Ana }, Editor, default);
         Assert.DoesNotContain("Credit score", table.Table!.Columns);
         Assert.Equal(400, (await Assert.ThrowsAsync<ExploreException>(() => svc.OpenAsync(Product, app.Id, true, Outsider, Editor, default))).Status);
-        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, default);
+        await svc.ShareAsync(Product, app.Id, new AppShareRequest { UserIds = { Ana } }, AppCaller.Builder, default);
         var (ana, _, _) = Make(Ana, db);
         Assert.Equal(403, (await Assert.ThrowsAsync<ExploreException>(() => ana.OpenAsync(Product, app.Id, false, Owner, Reader, default))).Status);
         // without View as, the explorer is back to the caller

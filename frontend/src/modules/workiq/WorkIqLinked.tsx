@@ -190,6 +190,7 @@ export const apply = async (ed: Ed, link: Link, data: Data, first: boolean, lock
     const S = q(link.sheet),
         nCols = data.columns.length,
         nRows = data.rows.length;
+    if (!nCols) throw new Error("The source returned no columns, so there is nothing to put in the sheet.");
     const before = await ex("document.inspect");
     const sheet = (before.sheets as Array<any>).find((s) => s.name == link.sheet);
     if (first) await ex("home.insertSheet", { name: link.sheet });

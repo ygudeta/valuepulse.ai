@@ -380,6 +380,16 @@ public sealed class SheetLinkService
             }
             if (cols.Count == 0) cols = reader.Schema?.FieldsList.Select(f => f.Name).ToList() ?? new();
         }
+        if (cols.Count == 0)
+        {
+            // a source with no rows streams no batch (and maybe no schema): the header still comes from the statement's own columns
+            try
+            {
+                var z = await repo.ExecuteQueryAsync(tableId, new QueryRequestModel { Input = $"SELECT * FROM ({Plain(sql)}) AS vp_sheet_link WHERE 1 = 0", Limit = 1 });
+                cols = z.Output?.Columns?.Select(c => c.Name).Where(n => !string.IsNullOrEmpty(n)).ToList() ?? new();
+            }
+            catch { /* the sheet then reports the empty result */ }
+        }
         var capped = rows.Count > cap;
         if (capped) rows = rows.Take(cap).ToList();
         long? total = rows.Count;

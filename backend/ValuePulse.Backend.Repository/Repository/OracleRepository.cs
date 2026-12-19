@@ -297,13 +297,19 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "oracle", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.Oracle.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "oracle", cancellationToken);
                 if (!isSafe) throw new InvalidOperationException("Unsafe SQL query detected.");
 
                 await using var connection = new OracleConnection(connectionParameters.BuildConnectionString());
                 await connection.OpenAsync(cancellationToken);
 
-                await using var command = new OracleCommand(finalSql, connection);
+                // verified answers: SET TRANSACTION READ ONLY (Oracle refuses DML), always rolled back
+                await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.Oracle, request.ReadOnlyTransaction, cancellationToken);
+
+                await using var command = readOnlyScope.Enlist(new OracleCommand(finalSql, connection));
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
                 for (int i = 0; i < reader.FieldCount; i++)

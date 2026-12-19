@@ -297,13 +297,19 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "tsql", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.SqlServer.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "tsql", cancellationToken);
                 if (!isSafe) throw new InvalidOperationException("Unsafe SQL query detected.");
 
                 await using var sqlConnection = new SqlConnection(builder.ConnectionString);
                 await sqlConnection.OpenAsync(cancellationToken);
 
-                await using var command = new SqlCommand(finalSql, sqlConnection);
+                // verified answers: no read-only transaction in SQL Server, so the run is in a transaction that is always rolled back
+                await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(sqlConnection, ReadOnlyExecution.SqlServer, request.ReadOnlyTransaction, cancellationToken);
+
+                await using var command = readOnlyScope.Enlist(new SqlCommand(finalSql, sqlConnection));
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
 
                 for (int i = 0; i < reader.FieldCount; i++)

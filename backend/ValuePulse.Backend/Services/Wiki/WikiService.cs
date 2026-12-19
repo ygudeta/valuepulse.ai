@@ -88,6 +88,14 @@ public sealed partial class WikiService
         // live data blocks keep only their source reference and display type (data-live-block, data-table, data-product, data-display, data-title)
         foreach (var a in new[] { "data-live-block", "data-table", "data-product", "data-display", "data-title" }) s.AllowedAttributes.Add(a);
         s.AllowedSchemes.Add("mailto");
+        // imported pages keep the pictures that came in the zip as small inline raster images; no other data: address (svg, html) is ever kept
+        s.AllowedSchemes.Add("data");
+        s.FilterUrl += (_, e) =>
+        {
+            if (!e.OriginalUrl.TrimStart().StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
+            if (e.Tag.LocalName == "img" && System.Text.RegularExpressions.Regex.IsMatch(e.OriginalUrl.Trim(), @"^data:image/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=\s]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return;
+            e.SanitizedUrl = null;
+        };
         return s;
     }
 

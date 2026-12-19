@@ -314,7 +314,7 @@ public class SystemHealthTests
     }
 
     [Fact]
-    public async Task More_than_100_connections_and_engines_are_all_listed_and_only_the_first_100_checked_on_open()
+    public async Task More_than_100_connections_and_engines_are_all_listed_and_all_checked_on_open()
     {
         var ids = new List<long>();
         for (var i = 0; i < 150; i++) ids.Add(await AddConnectionAsync($"factory-test {i:D3}"));
@@ -324,17 +324,19 @@ public class SystemHealthTests
 
         rows.Where(r => r.Key.StartsWith("connection:")).Select(r => r.Key).Should().BeEquivalentTo(ids.Select(id => $"connection:{id}"));
         rows.Count(r => r.Key.StartsWith("engine:")).Should().Be(120);
-        src.Tests.Should().Be(SystemHealthService.AutoChecks);
-        var later = rows.Where(r => r.Key.StartsWith("connection:") && r.State == HealthStates.NotChecked).ToList();
-        later.Should().HaveCount(50);
-        later.Should().OnlyContain(r => r.CheckedAt == null && r.CauseCode == "not_checked" && r.SetUpLink == null);
-        rows.Count(r => r.Key.StartsWith("engine:") && r.State == HealthStates.NotChecked).Should().Be(20);
+        // every row is checked on opening the page and is exactly Healthy, Failing or Not set up
+        src.Tests.Should().Be(150);
+        rows.Should().OnlyContain(r => r.State == HealthStates.Healthy || r.State == HealthStates.Failing || r.State == HealthStates.NotSetUp);
+        rows.Should().OnlyContain(r => r.CheckedAt != null);
+        rows.Where(r => r.Key.StartsWith("connection:")).Should().OnlyContain(r => r.State == HealthStates.Healthy);
+        rows.Where(r => r.Key.StartsWith("engine:")).Should().OnlyContain(r => r.State == HealthStates.NotSetUp);
 
-        // Check now on a row past the first 100 runs it; the next opening shows the cached result
+        // a second opening within the cache time uses the cached results; Check now runs one row again
         var last = $"connection:{ids[^1]}";
-        (await svc.CheckNowAsync(Co, last, default))!.State.Should().Be(HealthStates.Healthy);
         (await svc.ReportAsync(Co, default)).Rows.Single(r => r.Key == last).State.Should().Be(HealthStates.Healthy);
-        src.Tests.Should().Be(SystemHealthService.AutoChecks + 1);
+        src.Tests.Should().Be(150);
+        (await svc.CheckNowAsync(Co, last, default))!.State.Should().Be(HealthStates.Healthy);
+        src.Tests.Should().Be(151);
     }
 
     [Theory]

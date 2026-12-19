@@ -7,9 +7,8 @@ namespace ValuePulse.Backend.API.Services.SystemHealth;
 
 public static class HealthStates
 {
+    /// <summary>Every row is exactly one of these three.</summary>
     public const string Healthy = "healthy", Failing = "failing", NotSetUp = "not_set_up";
-    /// <summary>Listed but not checked yet: only when there are more connections or engines than are checked on opening the page.</summary>
-    public const string NotChecked = "not_checked";
 }
 
 /// <summary>A plain cause and one suggested fix. Every text shown on the System health page comes from here: never from an exception.</summary>
@@ -49,9 +48,6 @@ public static class HealthCauses
         "Press Check now once more; if it keeps failing, see the server log for this time.");
     public static readonly HealthCause TaskFailed = new("task_failed", "The task failed for a reason that is not shown here.",
         "Open the run in its own page for the steps, or run the task again.");
-
-    public static readonly HealthCause NotChecked = new("not_checked", "Not checked yet: only the first 100 are checked when the page opens.",
-        "Press Check now on this row, or Check the rest above the list.");
 
     public static HealthCause NotSetUp(string what, string fix) => new("not_set_up", what, fix);
 
@@ -138,8 +134,6 @@ public sealed class SystemHealthCache
 
     private readonly ConcurrentDictionary<string, HealthEntry> _entries = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _gates = new();
-
-    public HealthEntry? Peek(string key) => _entries.TryGetValue(key, out var e) ? e : null;
 
     public async Task<HealthEntry> RunAsync(string key, bool force, Func<CancellationToken, Task<HealthOutcome>> run, CancellationToken ct)
     {

@@ -10,12 +10,12 @@ describe("System health model", () => {
         expect(stateLabel("healthy")).toBe("Healthy");
         expect(stateLabel("failing")).toBe("Failing");
         expect(stateLabel("not_set_up")).toBe("Not set up");
-        expect(stateLabel("not_checked")).toBe("Not checked yet");
+        expect(stateLabel("not_checked")).toBe("Unknown");
     });
 
     it("never counts Not set up as Failing", () => {
         const s = summarize([row("a", "healthy"), row("b", "failing"), row("c", "not_set_up"), row("d", "not_set_up")]);
-        expect(s).toEqual({ healthy: 1, failing: 1, notSetUp: 2, notChecked: 0 });
+        expect(s).toEqual({ healthy: 1, failing: 1, notSetUp: 2 });
     });
 
     it("groups rows in the order sent", () => {
@@ -25,7 +25,7 @@ describe("System health model", () => {
 
     it("words the last checked time", () => {
         const now = Date.parse("2026-12-19T10:00:00Z");
-        expect(checkedText(null, now)).toBe("Not checked yet");
+        expect(checkedText(null, now)).toBe("Never");
         expect(checkedText("2026-12-19T09:59:58Z", now)).toBe("just now");
         expect(checkedText("2026-12-19T09:57:00", now)).toBe("3 minutes ago");
         expect(checkedText("2026-12-19T07:00:00Z", now)).toBe("3 hours ago");
@@ -46,9 +46,10 @@ describe("System health model", () => {
         expect(relatedLink("database")).toBeNull();
     });
 
-    it("counts rows past the first 100 as not checked yet, not as failing", () => {
-        const rows = Array.from({ length: 150 }, (_, i) => row(`connection:${i}`, i < 100 ? "healthy" : "not_checked", "Data connections"));
-        expect(summarize(rows)).toEqual({ healthy: 100, failing: 0, notSetUp: 0, notChecked: 50 });
+    it("counts every one of 150 rows as Healthy, Failing or Not set up", () => {
+        const states: HealthRow["state"][] = ["healthy", "failing", "not_set_up"];
+        const rows = Array.from({ length: 150 }, (_, i) => row(`connection:${i}`, states[i % 3], "Data connections"));
+        expect(summarize(rows)).toEqual({ healthy: 50, failing: 50, notSetUp: 50 });
         expect(groupRows(rows)[0].rows).toHaveLength(150);
     });
 

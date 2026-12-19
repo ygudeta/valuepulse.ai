@@ -15,7 +15,6 @@ const STATE_CLASS: Record<string, string> = {
     healthy: "vp:badge vp:badge-success vp:badge-outline",
     failing: "vp:badge vp:badge-error",
     not_set_up: "vp:badge vp:badge-ghost vp:border vp:border-base-content/30",
-    not_checked: "vp:badge vp:badge-ghost vp:border vp:border-dashed vp:border-base-content/30",
 };
 
 /** A link inside the app goes through the router; an outside one opens in a new tab. */
@@ -66,37 +65,12 @@ export const SystemHealth: m.ClosureComponent = () => {
         }
     };
 
-    /** Checks the rows not checked yet, a few at a time, only when the admin asks. */
-    let checkingRest = false;
-    const checkRest = async () => {
-        if (!report || checkingRest) return;
-        checkingRest = true;
-        m.redraw();
-        const queue = report.rows.filter((r) => r.state == "not_checked");
-        const worker = async () => {
-            for (let r = queue.shift(); r; r = queue.shift()) await checkNow(r);
-        };
-        try {
-            await Promise.all([worker(), worker(), worker(), worker()]);
-        } finally {
-            checkingRest = false;
-            m.redraw();
-        }
-    };
-
     const summary = () => {
         const s = summarize(report!.rows);
-        return m("div", { class: "vp:flex vp:flex-wrap vp:items-center vp:gap-2" },
-            m("p", { class: "vp:text-sm", "data-health-summary": true, "aria-live": "polite" },
-                m("span", { "data-health-count": "failing" }, `${s.failing} failing`), " · ",
-                m("span", { "data-health-count": "healthy" }, `${s.healthy} healthy`), " · ",
-                m("span", { "data-health-count": "not_set_up" }, `${s.notSetUp} not set up`),
-                s.notChecked > 0 && [" · ", m("span", { "data-health-count": "not_checked" }, `${s.notChecked} not checked yet`)]),
-            s.notChecked > 0 && m("button", {
-                type: "button", class: "vp:btn vp:btn-sm vp:min-h-11", "data-health-check-rest": true,
-                "aria-disabled": checkingRest ? "true" : "false", "aria-busy": checkingRest ? "true" : "false",
-                onclick: () => { if (!checkingRest) void checkRest(); },
-            }, checkingRest ? "Checking the rest…" : `Check the rest (${s.notChecked})`));
+        return m("p", { class: "vp:text-sm", "data-health-summary": true, "aria-live": "polite" },
+            m("span", { "data-health-count": "failing" }, `${s.failing} failing`), " · ",
+            m("span", { "data-health-count": "healthy" }, `${s.healthy} healthy`), " · ",
+            m("span", { "data-health-count": "not_set_up" }, `${s.notSetUp} not set up`));
     };
 
     const rowView = (r: HealthRow) =>

@@ -75,19 +75,17 @@ public sealed class HealthSources : IHealthSources
 /// <summary>
 /// System health: each part of the install, each data connection and engine, and recent failed jobs and agent events.
 /// Checks run only when asked (opening the page for rows that have no fresh result, or Check now), each with a timeout.
-/// Every connection and engine is listed; when there are many, only the first <see cref="AutoChecks"/> of each are checked
-/// on opening the page and the rest show "Not checked yet" until Check now.
+/// Every connection and engine is listed and checked (at most 6 at a time), so every row is Healthy, Failing or Not set up.
 /// Nothing here sends mail, joins a meeting, speaks or spends money: services are checked by opening a connection.
 /// </summary>
 public sealed class SystemHealthService
 {
-    public const int MaxEvents = 20, AutoChecks = 100, EventDays = 7;
+    public const int MaxEvents = 20, EventDays = 7;
     private const string Docs = "https://github.com/ygudeta/valuepulse.ai/tree/main/guide";
 
-    /// <param name="Lazy">Not checked on opening the page unless a result is already cached; Check now runs it.</param>
     /// <param name="Fixed">An outcome already known when the rows were listed (a list that could not be read): never cached.</param>
     private sealed record Target(string Key, string Group, string Name, string? Link, bool Global, Func<CancellationToken, Task<HealthOutcome>> Run,
-        bool Lazy = false, HealthEntry? Fixed = null);
+        HealthEntry? Fixed = null);
 
     private readonly AppDbContext _db;
     private readonly IHealthSources _src;
@@ -108,7 +106,6 @@ public sealed class SystemHealthService
         var rows = await Task.WhenAll(targets.Select(async t =>
         {
             if (t.Fixed != null) return RowOf(t, t.Fixed);
-            if (t.Lazy) return _cache.Peek(CacheKey(companyId, t)) is { } seen ? RowOf(t, seen) : NotChecked(t);
             await limit.WaitAsync(ct);
             try { return RowOf(t, await _cache.RunAsync(CacheKey(companyId, t), false, t.Run, ct)); }
             finally { limit.Release(); }
@@ -132,9 +129,6 @@ public sealed class SystemHealthService
     private static HealthRow RowOf(Target t, HealthEntry e) =>
         new(t.Key, t.Group, t.Name, e.Outcome.State, e.CheckedAt, e.Outcome.Cause.Message, e.Outcome.Cause.Code, e.Outcome.Cause.Fix,
             e.Outcome.State == HealthStates.NotSetUp ? t.Link : null);
-
-    private static HealthRow NotChecked(Target t) =>
-        new(t.Key, t.Group, t.Name, HealthStates.NotChecked, null, HealthCauses.NotChecked.Message, HealthCauses.NotChecked.Code, HealthCauses.NotChecked.Fix, null);
 
     /// <summary>A row for a list that could not be read: Failing with the plain cause, never "not set up".</summary>
     private Target ListFailed(string key, string group, string what, HealthCause cause, string fix) =>
@@ -176,14 +170,14 @@ public sealed class SystemHealthService
         else if (connections!.Count == 0)
             list.Add(new("connections", "Data connections", "Data connections", "/connections", false, _ => Task.FromResult(HealthOutcome.NotSet(
                 HealthCauses.NotSetUp("No data connection has been added yet.", "Add a data connection so that products can read from it.")))));
-        foreach (var (c, i) in (connections ?? new()).Select((c, i) => (c, i)))
+        foreach (var c in connections ?? new())
         {
             var id = c.Id;
             list.Add(new($"connection:{id}", "Data connections", Short(c.Name), null, false, async ct2 =>
             {
                 var error = await _src.TestConnectionAsync(companyId, id, ct2);
                 return error == null ? HealthOutcome.Healthy() : HealthOutcome.Fail(HealthCauses.FromMessage(error));
-            }, Lazy: i >= AutoChecks));
+            }));
         }
 
         var (engines, enginesError) = await ListAsync(_src.ListEnginesAsync, ct);
@@ -192,12 +186,12 @@ public sealed class SystemHealthService
         else if (engines!.Count == 0)
             list.Add(new("engines", "Engines", "Engines", "/connections", false, _ => Task.FromResult(HealthOutcome.NotSet(
                 HealthCauses.NotSetUp("No engine has been added yet.", "Add an engine if you want to query lakehouse catalogs through Trino, Spark or DuckDB.")))));
-        foreach (var (e, i) in (engines ?? new()).Select((e, i) => (e, i)))
+        foreach (var e in engines ?? new())
         {
             var endpoint = FromUrl(e.Endpoint);
             list.Add(new($"engine:{e.Key}", "Engines", Short(e.Name), "/connections", false, endpoint == null
                 ? _ => Task.FromResult(HealthOutcome.NotSet(HealthCauses.NotSetUp("The engine has no address yet.", "Open the engine and enter its address.")))
-                : c => Tcp(endpoint.Value, c), Lazy: i >= AutoChecks));
+                : c => Tcp(endpoint.Value, c)));
         }
         return list;
     }

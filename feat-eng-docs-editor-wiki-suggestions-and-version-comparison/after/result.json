@@ -1,0 +1,49 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq/wiki",
+  "/workiq/wiki/page/168"
+ ],
+ "a11y": [],
+ "seconds": 37.3,
+ "steps": [
+  "Bea, who can only read, opens the page: there is no Edit button, there is Suggest edit",
+  "Choose Suggest edit: the editor opens on a copy of the page",
+  "Change two sentences and add a note for the editors",
+  "Send the suggestion: a confirmation appears and the page text is unchanged",
+  "The owner opens the page: the toolbar shows one open suggestion",
+  "Open the suggestion: additions are green and underlined, removals red and struck through",
+  "Accept the first change and reject the second",
+  "Back on the page: only the accepted change is there",
+  "The history names the suggester and the editor who accepted",
+  "Bea opens her notifications: one for the accepted change and one for the rejected one",
+  "A suggestion made before the page moved on: its text was edited since, so it is flagged and the page is not touched",
+  "On a Verified page, Accept asks whether it stays verified; Cancel changes nothing",
+  "Keep verified: the change is accepted and the Verified badge stays",
+  "In the history pick two versions and choose Compare: the count first, unchanged sections collapsed",
+  "Step through the changes with Next change"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-reader-page.png",
+  "02-suggest-editor.png",
+  "03-suggest-edited.png",
+  "04-suggest-sent.png",
+  "05-owner-count-and-bell.png",
+  "06-review-diff.png",
+  "07-review-decided.png",
+  "08-page-after.png",
+  "09-history-names.png",
+  "10-reader-notifications.png",
+  "11-review-needs-review.png",
+  "12-verify-question.png",
+  "13-kept-verified.png",
+  "14-compare.png",
+  "15-compare-changes.png",
+  "failure.png"
+ ]
+}

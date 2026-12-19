@@ -8,6 +8,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Answers from meetings, mail, chat and documents with exact citations](feat-eng-ai-agents-answers-from-meetings-mail-chat-and-documents-wi/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/88)
 - [Ask PulseIQ about your company's work: tasks, epics, blockers and agents](feat-eng-ai-agents-ask-pulseiq-about-your-company-s-work-tasks-epic/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/76)
 - [Certified-sources-only mode for PulseIQ answers](feat-eng-ai-agents-certified-sources-only/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/59)
+- [Deep research across data, documents, meetings and the web, with an editable plan](feat-eng-ai-agents-deep-research-across-data-documents-meetings-and/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/99)
 - [MCP tools that create dashboards and documents, with approval](feat-eng-ai-agents-mcp-build-tools/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/61)
 - [PulseIQ checks its own numbers and asks when a question is ambiguous](feat-eng-ai-agents-pulseiq-checks-its-own-numbers-and-asks-when-a-q/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/94)
 - [Scheduled questions that send their answer](feat-eng-ai-agents-scheduled-ai-tasks/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/60)

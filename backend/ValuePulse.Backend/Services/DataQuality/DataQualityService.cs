@@ -709,6 +709,22 @@ public class DataQualityService
             var table = string.IsNullOrEmpty(v.TableId) ? null : await _arangoService.GetTableByIdAsync(v.TableId);
             result.Add(new { key = v.Key, title = v.Title, severity = v.Severity, since = v.DetectedAt, lastSeen = v.LastSeenAt, column = v.Column, tableId = v.TableId?.Split('/').Last(), table = table?.Name, tablePath = table?.FullName });
         }
+        // freshness and volume monitor incidents of the tables I watch: the open ones, and those closed in the last 7 days
+        var since7 = DateTime.UtcNow.AddDays(-7);
+        var incidents = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            from i in _context.DataMonitorIncidents join m in _context.DataMonitors on i.MonitorId equals m.Id
+            where m.CompanyId == me.CompanyId && m.OwnerId == me.UserId && (i.Status == "Open" || i.ClosedAt >= since7)
+            orderby i.OpenedAt descending select i);
+        foreach (var i in incidents.Take(30))
+        {
+            var table = await _arangoService.GetTableByIdAsync("Table/" + i.TableKey);
+            result.Add(new
+            {
+                key = "monitor-" + i.Id, title = (i.Kind == "freshness" ? "Data may be out of date" : "Row count out of range") + (string.IsNullOrEmpty(i.Detail) ? "" : ": " + i.Detail),
+                severity = "Warning", since = i.OpenedAt, lastSeen = i.LastSeenAt, column = (string?)null, tableId = i.TableKey, table = table?.Name, tablePath = table?.FullName,
+                kind = "monitor", status = i.Status, closedAt = i.ClosedAt, snoozedUntil = i.SnoozedUntil, breaches = i.Breaches,
+            });
+        }
         return result;
     }
 

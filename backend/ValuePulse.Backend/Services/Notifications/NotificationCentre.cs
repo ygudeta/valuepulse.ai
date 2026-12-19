@@ -30,7 +30,7 @@ public sealed record NotificationPage(List<NotificationView> Items, int Unread, 
 /// </summary>
 public sealed class NotificationCentre
 {
-    public static readonly string[] Types = { "approval", "mention", "assigned", "agent_finished", "agent_failed", "job_failed", "agent_budget" };
+    public static readonly string[] Types = { "approval", "mention", "assigned", "agent_finished", "agent_failed", "job_failed", "agent_budget", "data_monitor" };
     public const int UnreadCap = 200, RetentionDays = 90, PageMax = 50;
 
     private readonly AppDbContext _db;
@@ -170,6 +170,15 @@ public sealed class NotificationCentre
             foreach (var r in rows.Where(r => r.SourceKind == "agent_budget" && found.Contains(r.SourceId))) ok.Add(r.Id);
         }
 
+        // a data monitor's notice goes to the monitor's owner and stays while the monitor is on
+        var monitors = Longs(Ids("data_monitor"));
+        if (monitors.Count > 0)
+        {
+            var found = (await _db.DataMonitors.AsNoTracking().Where(m => m.CompanyId == company && monitors.Contains(m.Id) && m.OwnerId == user).Select(m => m.Id).ToListAsync(ct))
+                .Select(i => i.ToString()).ToHashSet();
+            foreach (var r in rows.Where(r => r.SourceKind == "data_monitor" && found.Contains(r.SourceId))) ok.Add(r.Id);
+        }
+
         var jobs = Longs(Ids("job"));
         if (jobs.Count > 0)
         {
@@ -250,6 +259,7 @@ public sealed class NotificationCentre
         "agent_event" => r.ActorId is long a ? $"/agents/{a}" : "/bi/agent-work",
         "job" => "/jobs",
         "agent_budget" => $"/access/agents?open={r.SourceId}",
+        "data_monitor" => "/notifications",
         _ => "/notifications",
     };
 

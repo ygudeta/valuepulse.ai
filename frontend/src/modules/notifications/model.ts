@@ -1,6 +1,6 @@
 /** Notification centre: the words and small rules, kept apart from the screens so they can be tested. */
 
-export type NotificationType = "approval" | "mention" | "assigned" | "agent_finished" | "agent_failed" | "job_failed" | "agent_budget";
+export type NotificationType = "approval" | "mention" | "assigned" | "agent_finished" | "agent_failed" | "job_failed" | "agent_budget" | "data_monitor";
 
 export type NotificationItem = {
     id: number;
@@ -28,6 +28,7 @@ export const TYPE_LABEL: Record<NotificationType, string> = {
     agent_failed: "Agent failed",
     job_failed: "Failed job or check",
     agent_budget: "Agent budget",
+    data_monitor: "Data monitor",
 };
 
 /** Filter chips: the two agent types are one chip. */

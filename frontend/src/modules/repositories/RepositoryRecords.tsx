@@ -8,6 +8,7 @@ import { EntityAudit } from "@elements/EnitityAudit";
 import { DialogControls } from "@elements/DialogControls";
 import { PermissionsList } from "@elements/PermissionsList";
 import { RepositoryChanges } from "@modules/repositories/RepositoryChanges";
+import { RepositoryMonitor } from "@modules/repositories/RepositoryMonitor";
 import { RepositoryQuality } from "@modules/repositories/RepositoryQuality";
 import { RepositoryPreview } from "@modules/repositories/RepositoryPreview";
 import { RepositoryDetails } from "@modules/repositories/RepositoryDetails";
@@ -17,7 +18,7 @@ import { RepositorySemantics } from "@modules/repositories/RepositorySemantics";
 
 interface RepositoryRecords extends VPTypeApp.DialogAttributes {
     entity: VPTypeRepositories.RepositoryCompound;
-    tab?: "details" | "preview" | "semantics" | "quality" | "changes" | "permissions" | "audit";
+    tab?: "details" | "preview" | "semantics" | "quality" | "changes" | "monitor" | "permissions" | "audit";
     callbacks?: {
         update?: () => void;
         delete?: () => void;
@@ -92,6 +93,18 @@ export const RepositoryRecords: m.ClosureComponent<RepositoryRecords> = ({ attrs
                     params: { id: entity.id },
                 }),
                 allowed: $U.auth.can($A.permissions.repositoryDetailsRead, $A.scopes.repositories, entity),
+                size: "big",
+            },
+            monitor: {
+                label: "Monitor",
+                icon: $A.icons.ui.eye,
+                component: RepositoryMonitor,
+                state: $U.http.document({
+                    status,
+                    path: "/monitors/table/:id",
+                    params: { id: entity.id },
+                }),
+                allowed: $U.auth.can($A.permissions.repositoryQualityRead, $A.scopes.repositories, entity),
                 size: "big",
             },
             permissions: {

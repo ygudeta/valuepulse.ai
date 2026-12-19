@@ -536,7 +536,7 @@ public sealed class AttentionService
         if (dq == null) return new();
         var issues = await dq.MyIssuesAsync();
         var items = new List<AttentionItem>();
-        foreach (var o in issues.Take(10))
+        foreach (var o in issues.Where(o => JsonSerializer.SerializeToNode(o)?["status"]?.ToString() != "Closed").Take(10))
         {
             var j = JsonSerializer.SerializeToNode(o);
             var sev = j?["severity"]?.ToString() ?? "";

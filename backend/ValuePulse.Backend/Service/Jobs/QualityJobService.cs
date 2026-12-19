@@ -472,7 +472,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
             }
         }
 
-        private async Task<QueryModel> ExecutePlatformQueryAsync(ConnectionDB conn, string sql, string tableId, string dialect)
+        public async Task<QueryModel> ExecutePlatformQueryAsync(ConnectionDB conn, string sql, string tableId, string dialect)
         {
             var queryRequest = new QueryRequestModel
             {

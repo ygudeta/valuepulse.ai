@@ -4,7 +4,8 @@ import * as Marked from "marked";
 import DOMPurify from "dompurify";
 import m from "mithril";
 import { valueColors } from "@modules/bi/BIEditColors";
-import { KpiCompare, KpiEmptyNote, KpiError, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
+import { DataStaleBadge, productIdsOf } from "@elements/DataFreshness";
+import { KpiCompare,KpiEmptyNote, KpiError, KpiSkeleton, kpiChangeWords, kpiMissing } from "@elements/KpiStates";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { ruleIcon, ruleText } from "@core/boardRules";
@@ -719,6 +720,7 @@ export const BIWidgetsGrid: m.ClosureComponent<BIWidgetsGrid> = ({
                                                         role="group"
                                                         aria-label={widgetKpiSentence(widget)}
                                                     >
+                                                        {isModeView && m(DataStaleBadge, { products: productIdsOf(board.sources as any), compact: true })}
                                                         <div data-kpi-value>
                                                             {(() => {
                                                                 const shown = $U.number.kpi(

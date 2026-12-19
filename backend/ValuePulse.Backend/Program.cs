@@ -407,6 +407,10 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.AssetLinksService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaDriftService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DataMonitors.IMonitorSource, ValuePulse.Backend.API.Services.DataMonitors.DataMonitorSource>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DataMonitors.IMonitorNotifier, ValuePulse.Backend.API.Services.DataMonitors.DataMonitorNotifier>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.DataMonitors.DataMonitorService>();
+            builder.Services.AddHostedService<ValuePulse.Backend.API.Services.DataMonitors.DataMonitorWorker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.SchemaDrift.SchemaImpactQuestion>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.CatalogTrustService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.ICatalogTargets, ValuePulse.Backend.API.Services.Catalog.ArangoCatalogTargets>();

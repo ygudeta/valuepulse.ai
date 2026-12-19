@@ -1,0 +1,26 @@
+{
+ "ok": false,
+ "failure": "FAILED: no Glossary tab but GET glossary returned 200",
+ "appScreens": [
+  "/products",
+  "/products/495"
+ ],
+ "a11y": [],
+ "seconds": 15.8,
+ "steps": [
+  "Open the products list",
+  "Open product BIRD toxicology 360 (fresh) (id 495)",
+  "Call the glossary endpoint directly",
+  "FAILED: FAILED: no Glossary tab but GET glossary returned 200"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-products.png",
+  "02-product-page.png",
+  "03-after-call.png",
+  "failure.png"
+ ]
+}

@@ -66,28 +66,69 @@ public static class ResearchLimits
 {
     public const int MaxSteps = 8;
     public static readonly TimeSpan StepTimeout = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// Runs one step with a time limit that really stops it: the work gets a token that is cancelled when the limit passes
+    /// (or the run is cancelled), and it is handed down to the SQL and the source searches. Returns at the limit even if
+    /// the work has not noticed yet; a timed-out step's result is never used.
+    /// </summary>
+    public static async Task<(T? Value, bool TimedOut)> RunWithTimeoutAsync<T>(Func<CancellationToken, Task<T>> work, TimeSpan timeout, CancellationToken run = default)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(run);
+        cts.CancelAfter(timeout);
+        Task<T> task;
+        try { task = work(cts.Token); }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested) { return (default, true); }
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (cts.Token.Register(() => stopped.TrySetResult()))
+            await Task.WhenAny(task, stopped.Task);
+        if (task.IsCompletedSuccessfully) return (task.Result, false);
+        if (!cts.IsCancellationRequested) return (await task, false); // a fault of its own: the caller handles it
+        _ = task.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        return (default, true);
+    }
 }
 
-/// <summary>Plans by id, owner only. In memory: a plan only matters for the run the person is about to start.</summary>
+/// <summary>
+/// Plans by id, owner only. In memory: a plan only matters for the run the person is about to start and the report they
+/// may save right after; it is kept for <see cref="Lifetime"/> and lost on a restart (the person is told it expired).
+/// </summary>
 public sealed class DeepResearchStore
 {
+    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(12);
+    public const string ExpiredMessage = "This research plan has expired (plans are kept for 12 hours, and not across a server restart). Ask the question again to start a new plan.";
+
     private readonly ConcurrentDictionary<string, ResearchPlanState> _plans = new();
+
+    /// <summary>How many plans are held (for tests and diagnostics).</summary>
+    public int Count => _plans.Count;
+
+    /// <summary>Drops plans older than <see cref="Lifetime"/>. Runs on every add and every read.</summary>
+    private void Sweep()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var old in _plans.Where(p => now - p.Value.Created > Lifetime).Select(p => p.Key).ToList())
+            _plans.TryRemove(old, out _);
+    }
 
     public ResearchPlanState Add(ResearchPlanState plan)
     {
-        foreach (var old in _plans.Where(p => DateTime.UtcNow - p.Value.Created > TimeSpan.FromHours(12)).Select(p => p.Key).ToList())
-            _plans.TryRemove(old, out _);
+        Sweep();
         _plans[plan.Id] = plan;
         return plan;
     }
 
-    /// <summary>The plan, only for the person it was made for.</summary>
-    public ResearchPlanState? Get(string id, long userId) =>
-        _plans.TryGetValue(id ?? "", out var p) && p.UserId == userId ? p : null;
+    /// <summary>The plan, only for the person it was made for (null when unknown, expired or someone else's).</summary>
+    public ResearchPlanState? Get(string id, long userId)
+    {
+        Sweep();
+        return _plans.TryGetValue(id ?? "", out var p) && p.UserId == userId ? p : null;
+    }
 
     /// <summary>The newest approved plan of this chat session that has not started; marks it running.</summary>
     public ResearchPlanState? TakeApproved(long userId, string sessionId)
     {
+        Sweep();
         var plan = _plans.Values.Where(p => p.UserId == userId && p.SessionId == sessionId && p.Phase == ResearchPlanState.Approved)
             .OrderByDescending(p => p.Created).FirstOrDefault();
         if (plan == null) return null;
@@ -129,7 +170,10 @@ public sealed class DeepResearchAccess
         return list;
     }
 
-    /// <summary>Is this one source usable by the person? Files and the web always are (the files search filters itself).</summary>
+    /// <summary>
+    /// Is this one source usable by the person? Files and the web always are as a source: every document and meeting
+    /// passage a files step finds is checked on its own (DeepResearchPassageAccess) before it can be used.
+    /// </summary>
     public async Task<bool> CanUseAsync(ResearchSource source, long companyId, ClaimsPrincipal? user, CancellationToken ct)
     {
         if (source.Kind is ResearchSource.Files or ResearchSource.Web) return true;
@@ -191,20 +235,69 @@ public static class DeepResearchRules
 
     /// <summary>
     /// Can a key figure ("$99.1M", "19.0%", "18,946") be tied to a step's result: equal, to the precision shown, to a
-    /// cell, or to a total, average, minimum, maximum or row count of a column?
+    /// cell, or to a total, average, minimum, maximum or row count of a column? Warehouse figures count only as the stated
+    /// statistic of a named column (or the row count), never as any number that happens to be in that text; when the
+    /// figure's label names one of those columns, only that column's statistics count.
     /// </summary>
-    public static bool Traceable(string value, IReadOnlyList<IReadOnlyList<object?>> rows, string? warehouseFigures = null)
+    public static bool Traceable(string value, IReadOnlyList<IReadOnlyList<object?>> rows, string? warehouseFigures = null, string? label = null)
     {
         if (!TryParse(value, out var shown, out var tolerance, out var percent)) return false;
-        var extra = System.Text.RegularExpressions.Regex.Matches(warehouseFigures ?? "", @"-?\d[\d,]*(?:\.\d+)?")
-            .Select(m => double.TryParse(m.Value.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN)
-            .Where(d => !double.IsNaN(d));
+        var stats = WarehouseFigures(warehouseFigures);
+        var named = stats.Where(f => f.Column != "" && NamesColumn(label, f.Column)).ToList();
+        var extra = (named.Count > 0 ? named : stats).Select(f => f.Value);
         foreach (var candidate in Candidates(rows).Concat(extra))
         {
             if (Math.Abs(candidate - shown) <= tolerance) return true;
             if (percent && Math.Abs(candidate * 100 - shown) <= tolerance) return true;
         }
         return false;
+    }
+
+    /// <summary>One statistic of the warehouse figures: column ("" for the row count), statistic, value.</summary>
+    public sealed record WarehouseFigure(string Column, string Statistic, double Value);
+
+    /// <summary>
+    /// The labelled statistics in the warehouse figures text ("Computed in the warehouse over the FULL result (750 rows, ...):
+    /// hero_count: total 750, average 250, min 3, max 387, top 5 rows hold 700 (93.3%); ..."). Stray numbers in the
+    /// surrounding words ("top 20", "e.g.") are not statistics.
+    /// </summary>
+    public static List<WarehouseFigure> WarehouseFigures(string? text)
+    {
+        var list = new List<WarehouseFigure>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        const string Num = @"(-?\d[\d,]*(?:\.\d+)?)";
+        static double D(string x) => double.Parse(x.Replace(",", ""), NumberStyles.Float, CultureInfo.InvariantCulture);
+        var rowsCount = System.Text.RegularExpressions.Regex.Match(text, $@"FULL result \({Num} rows");
+        if (rowsCount.Success) list.Add(new("", "rows", D(rowsCount.Groups[1].Value)));
+        // "name: total X, average Y, min Z, max W[, top 5 rows hold T (P%)]" (a composite: "name (a + b per row): total ...")
+        var body = System.Text.RegularExpressions.Regex.Match(text, @"no row limit\):\s*(.*)").Groups[1].Value;
+        if (body == "") body = text;
+        foreach (var part in body.Split(';'))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(part, $@"^\s*([^:]+?)(?:\s*\([^)]*\))?:\s*total {Num}");
+            if (!m.Success) continue;
+            var column = m.Groups[1].Value.Trim();
+            foreach (System.Text.RegularExpressions.Match st in System.Text.RegularExpressions.Regex.Matches(part, $@"\b(total|average|min|max) {Num}"))
+                list.Add(new(column, st.Groups[1].Value, D(st.Groups[2].Value)));
+            var top = System.Text.RegularExpressions.Regex.Match(part, $@"top 5 rows hold {Num} \({Num}%\)");
+            if (top.Success)
+            {
+                list.Add(new(column, "top5", D(top.Groups[1].Value)));
+                list.Add(new(column, "top5share", D(top.Groups[2].Value) / 100));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Does a figure's label name this column ("Total heroes" names hero_count; "Average powers per hero" names avg_powers)?</summary>
+    internal static bool NamesColumn(string? label, string column)
+    {
+        static HashSet<string> Words(string? x) => System.Text.RegularExpressions.Regex.Matches((x ?? "").ToLowerInvariant(), @"[a-z]+")
+            .Select(m => m.Value).Where(w => w.Length > 2 && w is not ("total" or "count" or "number" or "the" or "and" or "per" or "with" or "average" or "avg" or "sum" or "all"))
+            .Select(w => w.EndsWith("ies") ? w[..^3] + "y" : w.EndsWith("es") && w.Length > 4 ? w[..^2] : w.EndsWith('s') ? w[..^1] : w).ToHashSet();
+        var a = Words(label);
+        var b = Words(column);
+        return a.Count > 0 && b.Count > 0 && b.All(w => a.Any(x => x == w || x.EndsWith(w) || w.EndsWith(x)));
     }
 
     private static IEnumerable<double> Candidates(IReadOnlyList<IReadOnlyList<object?>> rows)

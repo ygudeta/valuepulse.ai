@@ -105,7 +105,7 @@ public static class DeepResearchFigures
             var other = used.s;
             if (other != null)
                 pairs.Add((Math.Min(cited.Number, other.Number), Math.Max(cited.Number, other.Number)));
-            if (other != null && Preferred(new[] { cited, other }) == other.Number)
+            if (other != null && SameThing(cited, other) && Preferred(new[] { cited, other }) == other.Number)
             {
                 // the share is of the preferred full count: cite the step whose total it is, and say where the count comes from
                 f.Step = other.Number;
@@ -168,9 +168,41 @@ public static class DeepResearchFigures
         return (verified, changes);
     }
 
-    /// <summary>The deterministic statement of the totals, the preferred step and what the shares are of.</summary>
+    /// <summary>
+    /// What a step counts: the head noun of its main count column ("Total Hero Power Entries" -> entry, "superhero_count" ->
+    /// superhero, "heroes_with_publisher" -> hero, "number_of_orders" -> order). Empty when the name says nothing ("n", "count").
+    /// </summary>
+    public static string Counts(ResearchStepTable t)
+    {
+        if (MainColumn(t) is not { } c) return "";
+        var words = Regex.Matches(Regex.Replace(t.Columns[c] ?? "", "([a-z])([A-Z])", "$1 $2").ToLowerInvariant(), "[a-z]+").Select(m => m.Value).ToList();
+        string[] filler = { "total", "totals", "count", "counts", "cnt", "num", "number", "n", "sum", "of", "distinct", "unique", "the", "amount" };
+        var cut = words.FindIndex(w => w is "with" or "without" or "per" or "by" or "in" or "for" or "having" or "from" or "on" or "that");
+        // "number of orders": the thing counted comes after "of"
+        var lead = words.TakeWhile(w => filler.Contains(w)).Count();
+        var core = words.Skip(lead).Take((cut < 0 ? words.Count : cut) - lead).Where(w => !filler.Contains(w)).ToList();
+        if (core.Count == 0) return "";
+        var w = core[^1];
+        return w.EndsWith("ies") && w.Length > 4 ? w[..^3] + "y" : w.EndsWith("es") && w.Length > 4 && !w.EndsWith("ses") ? w[..^2] : w.EndsWith('s') && !w.EndsWith("ss") ? w[..^1] : w;
+    }
+
+    /// <summary>Do two steps count the same thing? Unknown (a bare "n") counts as the same; "superhero" and "hero" are the same.</summary>
+    public static bool SameThing(ResearchStepTable a, ResearchStepTable b)
+    {
+        var x = Counts(a);
+        var y = Counts(b);
+        return x == "" || y == "" || x == y || x.EndsWith(y) || y.EndsWith(x);
+    }
+
+    /// <summary>
+    /// The deterministic statement of the totals, the preferred step and what the shares are of. A preferred source is only
+    /// named among steps that count the same thing (power entries are never "preferred" over a count of heroes).
+    /// </summary>
     public static string TotalsSentence(IReadOnlyList<ResearchStepTable> data)
     {
+        if (data.Any(a => data.Any(b => !SameThing(a, b))))
+            return $"{Capital(Join(data.OrderBy(d => d.Number).Select(d => $"step {d.Number} totals {Count(Total(d)!.Value)} ({Humanize(d)})")))}. " +
+                   "These count different things, so neither is preferred. Each key-figure share is of the total of the step it cites.";
         var totals = data.Select(d => (d.Number, Total: Total(d)!.Value)).OrderBy(x => x.Number).ToList();
         if (totals.Select(t => t.Total).Distinct().Count() == 1)
             return $"Steps {Join(totals.Select(t => t.Number.ToString(CultureInfo.InvariantCulture)))} {(totals.Count == 2 ? "both" : "all")} total {Count(totals[0].Total)}.";
@@ -297,6 +329,9 @@ public static class DeepResearchFigures
         var l = parts.ToList();
         return l.Count <= 1 ? string.Concat(l) : string.Join(", ", l.Take(l.Count - 1)) + " and " + l[^1];
     }
+
+    private static string Humanize(ResearchStepTable t) =>
+        MainColumn(t) is { } c ? Regex.Replace(t.Columns[c] ?? "", "[_]+", " ").Trim().ToLowerInvariant() : "count";
 
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 }

@@ -67,8 +67,11 @@ export const ChunkResearchPlan: m.ClosureComponent<{
                     if (fresh.phase == "running" || fresh.phase == "approved") timer = window.setTimeout(read, 1500);
                 })
                 .catch((e: any) => {
-                    // the server forgot this plan (restarted, or too old): it can only be read now
-                    if (e?.response?.status == 404 || e?.status == 404) locked = true;
+                    // the server forgot this plan (restarted, or too old): it can only be read now, and the card says so
+                    if (e?.response?.status == 404 || e?.status == 404) {
+                        locked = true;
+                        error = e?.response?.message ?? "This research plan has expired. Ask the question again to start a new plan.";
+                    }
                 })
                 .finally(redraw),
         edit = (i: number, patch: Partial<Step>) => Object.assign(plan.steps[i], patch),

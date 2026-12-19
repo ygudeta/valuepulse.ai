@@ -250,6 +250,13 @@ namespace Valuepulse.Backend.Agents.Pipeline
 
         [JsonIgnore]
         public Func<string, string, object?, Task> ReportProgressAsync { get; set; } = (step, status, data) => Task.CompletedTask;
+
+        /// <summary>
+        /// Stops the SQL this context runs (SqlExecutionTool) when cancelled, e.g. a Deep research step past its time limit.
+        /// Not copied by <see cref="DeepCopy"/>; none by default.
+        /// </summary>
+        [JsonIgnore]
+        public CancellationToken Cancellation { get; set; }
          
 
 

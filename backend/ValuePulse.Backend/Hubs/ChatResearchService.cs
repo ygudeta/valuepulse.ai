@@ -270,15 +270,15 @@ public sealed class ChatResearchService
                 var own = context.DeepCopy();
                 SetStatus(state, i, ResearchStep.Running, null);
                 await context.ReportProgressAsync($"Step {i + 1} of {steps.Count}: {planned.Title}...", "working", null);
-                var work = RunOneAsync(own, state, planned, steps[i], i + 1, question, facts, allowedSteps[i]);
-                StepRun run;
-                // two minutes without an answer: the step is marked failed and the run goes on
-                if (await Task.WhenAny(work, Task.Delay(ResearchLimits.StepTimeout)) == work) run = await work;
-                else
+                // two minutes without an answer: the step's work is cancelled (its SQL and searches stop), it is marked
+                // failed and the run goes on
+                var (done, timedOut) = await ResearchLimits.RunWithTimeoutAsync(ct =>
                 {
-                    _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-                    run = new StepRun { Number = i + 1, Step = steps[i], Source = planned.Source, Error = "timed out", Reason = "It took longer than 2 minutes and was stopped." };
-                }
+                    own.Cancellation = ct;
+                    return RunOneAsync(own, state, planned, steps[i], i + 1, question, facts, allowedSteps[i], ct);
+                }, ResearchLimits.StepTimeout, context.Cancellation);
+                var run = !timedOut && done != null ? done
+                    : new StepRun { Number = i + 1, Step = steps[i], Source = planned.Source, Error = "timed out", Reason = "It took longer than 2 minutes and was stopped." };
                 run.Reason ??= run.Done ? null : run.IsData ? char.ToUpperInvariant(FriendlyError(run.Error)[0]) + FriendlyError(run.Error)[1..] : "This source could not be searched.";
                 SetStatus(state, i, run.Done ? ResearchStep.Done : run.Skipped ? ResearchStep.Skipped : ResearchStep.Failed, run.Done ? null : run.Reason);
                 return run;
@@ -294,13 +294,23 @@ public sealed class ChatResearchService
         {
             number++;
             await context.ReportProgressAsync($"Step {number}: the first approach found no data, answering directly...", "working", null);
-            runs.Add(await RunStepAsync(context, question, new PlanStep
+            var direct = new PlanStep
             {
                 Title = "Direct answer",
                 Purpose = "headline",
                 Question = $"{question}. Use the table of business events (bookings, orders, transactions) and the declared joins; " +
                            $"do not use {string.Join(", ", TablesIn(headline.Sql).Select(t => t.Split('.').Last().Trim('`', '"')).Distinct())} as the source of the measure.",
-            }, number, facts, null, headline.Source));
+            };
+            var retryNumber = number;
+            var runToken = context.Cancellation;
+            var (retry, retryTimedOut) = await ResearchLimits.RunWithTimeoutAsync(ct =>
+            {
+                context.Cancellation = ct;
+                return RunStepAsync(context, question, direct, retryNumber, facts, null, headline.Source, ct);
+            }, ResearchLimits.StepTimeout, runToken);
+            context.Cancellation = runToken;
+            runs.Add(!retryTimedOut && retry != null ? retry
+                : new StepRun { Number = number, Step = direct, Source = headline.Source, Error = "timed out", Reason = "It took longer than 2 minutes and was stopped." });
         }
 
         foreach (var r in runs) await AttachContextAsync(context, r);
@@ -440,7 +450,7 @@ public sealed class ChatResearchService
            || (user == null ? source.ProductId == contextProduct : await _rules.CanUseAsync(source, companyId, user, default));
 
     private async Task<StepRun> RunOneAsync(OrchestrationContext own, ResearchPlanState state, ResearchStep planned, PlanStep step, int number,
-        string question, string? facts, bool allowed)
+        string question, string? facts, bool allowed, CancellationToken ct = default)
     {
         var source = planned.Source;
         var run = new StepRun { Number = number, Step = step, Source = source };
@@ -457,15 +467,18 @@ public sealed class ChatResearchService
             switch (source.Kind)
             {
                 case ResearchSource.Files:
-                    run.Passages = await DeepResearchSources.FilesAsync(planned, number, q => DocumentsAsync(q, state), w => MeetingsAsync(w, state));
+                    // every passage is checked again on its own, with the rule the app uses to open that file or recording
+                    var user = _http.HttpContext?.User;
+                    run.Passages = await DeepResearchSources.FilesAsync(planned, number, q => DocumentsAsync(q, state), w => MeetingsAsync(w, state, ct),
+                        p => CanSeeAsync(p, state, user, ct), ct);
                     if (run.Passages.Count == 0) { run.Skipped = true; run.Reason = "No document or meeting you can open matched this step."; }
                     return run;
                 case ResearchSource.Web:
-                    run.Passages = await DeepResearchSources.WebAsync(state, planned, number, WebAsync);
+                    run.Passages = await DeepResearchSources.WebAsync(state, planned, number, WebAsync, ct);
                     if (run.Passages.Count == 0) { run.Skipped = true; run.Reason = "The web search found nothing for this step."; }
                     return run;
                 default:
-                    var done = await RunStepAsync(own, question, step, number, facts, source.ProductId, source);
+                    var done = await RunStepAsync(own, question, step, number, facts, source.ProductId, source, ct);
                     done.Skipped = false;
                     return done;
             }
@@ -489,15 +502,21 @@ public sealed class ChatResearchService
         };
         // the search filters by what this person can open
         var docs = (await _search.ExecuteInternalSearchAsync(decision, state.CompanyId, state.UserId, passagesPerFile: 3)).Take(5).ToList();
-        return docs.GroupBy(d => d.Name).Select(g =>
+        // one passage per file or wiki page, with where it came from (each is checked again before it is used)
+        static string? Origin(ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument d) =>
+            d.AdditionalPayload == null ? null
+            : d.AdditionalPayload.TryGetValue("workiq_file_id", out var f) && Guid.TryParse(f?.ToString(), out var g) ? $"file:{g}"
+            : d.AdditionalPayload.TryGetValue("wiki_page_id", out var w) && long.TryParse(w?.ToString(), out var id) ? $"wiki:{id}"
+            : null;
+        return docs.GroupBy(d => Origin(d) ?? "name:" + d.Name).Select(g =>
         {
             var text = string.Join(" … ", g.Select(d => d.AdditionalPayload != null && d.AdditionalPayload.TryGetValue("text", out var t) ? t?.ToString() ?? "" : d.Description ?? "")
                 .Where(x => !string.IsNullOrWhiteSpace(x)));
-            return new ResearchPassage { Kind = "document", Name = g.Key, Text = DeepResearchSources.Clip(text), Link = g.First().Route };
+            return new ResearchPassage { Kind = "document", Name = g.First().Name, Text = DeepResearchSources.Clip(text), Link = g.First().Route, SourceId = Origin(g.First()) };
         }).Where(p => p.Text.Length > 0).ToList();
     }
 
-    private async Task<List<ResearchPassage>> MeetingsAsync(IReadOnlyList<string> words, ResearchPlanState state)
+    private async Task<List<ResearchPassage>> MeetingsAsync(IReadOnlyList<string> words, ResearchPlanState state, CancellationToken ct = default)
     {
         using var scope = _scopes.CreateScope();
         var meetings = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
@@ -505,7 +524,7 @@ public sealed class ChatResearchService
         var found = new Dictionary<string, ResearchPassage>();
         foreach (var w in words)
         {
-            var json = JsonSerializer.SerializeToElement(await meetings.SearchAsync(state.CompanyId, state.UserId, w, default));
+            var json = JsonSerializer.SerializeToElement(await meetings.SearchAsync(state.CompanyId, state.UserId, w, ct));
             if (!json.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array) continue;
             foreach (var r in results.EnumerateArray())
             {
@@ -516,6 +535,7 @@ public sealed class ChatResearchService
                 found[id] = new ResearchPassage
                 {
                     Kind = "meeting",
+                    SourceId = $"meeting:{id}",
                     Name = r.TryGetProperty("title", out var title) ? title.GetString() ?? "Meeting" : "Meeting",
                     Text = DeepResearchSources.Clip(string.Join(" … ", hits)),
                 };
@@ -523,6 +543,35 @@ public sealed class ChatResearchService
             if (found.Count >= 3) break;
         }
         return found.Values.Where(p => p.Text.Length > 0).Take(3).ToList();
+    }
+
+    /// <summary>
+    /// The same checks the app makes when this person opens the file, wiki page or recording (WorkIQ sharing, wiki
+    /// visibility, CollabIQ recording access), one passage at a time. Any error counts as "can't see".
+    /// </summary>
+    private async Task<bool> CanSeeAsync(ResearchPassage p, ResearchPlanState state, System.Security.Claims.ClaimsPrincipal? user, CancellationToken ct)
+    {
+        using var scope = _scopes.CreateScope();
+        var sp = scope.ServiceProvider;
+        try
+        {
+            return await DeepResearchPassageAccess.CanSeeAsync(p, user,
+                async f => (await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ValuePulse.Backend.API.Services.WorkIq.WorkIqService>(sp)
+                    .VisibleAsync(state.CompanyId, state.UserId, new[] { f }, ct)).Contains(f),
+                async w => (await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ValuePulse.Backend.API.Services.Wiki.WikiService>(sp)
+                    .VisiblePagesAsync(state.CompanyId, state.UserId, new[] { w }, ct)).Contains(w),
+                async r =>
+                {
+                    await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>(sp)
+                        .VisibleAsync(state.CompanyId, state.UserId, r, ct);
+                    return true; // throws (403 / 404) when they can't open it
+                });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogInformation("Research passage {Source} left out: {Reason}", p.SourceId, ex.Message);
+            return false;
+        }
     }
 
     private async Task<List<ValuePulse.Backend.Models.API.Search.SourceReference>> WebAsync(string query)
@@ -676,7 +725,7 @@ Return JSON only:
     // ---------------------------------------------------------------- steps
 
     private async Task<StepRun> RunStepAsync(OrchestrationContext context, string question, PlanStep step, int number, string? facts = null,
-        long? product = null, ResearchSource? source = null)
+        long? product = null, ResearchSource? source = null, CancellationToken ct = default)
     {
         var ownProduct = AgentOrchestrator.ProductOf(context);
         // a step over another product the person can use: the grounded SQL engine only (this chat's context belongs to its own product)
@@ -701,7 +750,7 @@ Return JSON only:
                     using var scope = _scopes.CreateScope();
                     var engine = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
                         .GetRequiredService<ValuePulse.Backend.API.Service.IOntologyGraphExplorerService>(scope.ServiceProvider);
-                    var a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), request, question, default, summarize: false, showMeasure: true);
+                    var a = await engine.AnswerWithSqlAsync(productId.Value.ToString(), request, question, ct, summarize: false, showMeasure: true);
                     if (a?.Success == true && a.Query != null && !string.IsNullOrWhiteSpace(a.Sql))
                     {
                         run.Sql = a.Sql;
@@ -710,11 +759,12 @@ Return JSON only:
                             number, a.Ran, a.Candidates, a.Agreeing, a.Rows.Count);
                     }
                 }
-                catch (Exception ex) when (!AgentOrchestrator.ProviderUnavailable(ex))
+                catch (Exception ex) when (!AgentOrchestrator.ProviderUnavailable(ex) && !ct.IsCancellationRequested)
                 {
                     _logger.LogInformation(ex, "Research step {Number}: SQL engine skipped, using the classic generator.", number);
                 }
             }
+            ct.ThrowIfCancellationRequested();
             if (foreign)
             {
                 if (run.Result?.Success != true) run.Error = run.Result?.ErrorMessage ?? "No query could be written for this step.";
@@ -726,6 +776,7 @@ Return JSON only:
             run.Basis = context.AnswerBasis;
             for (var attempt = 0; attempt < 2 && !string.IsNullOrWhiteSpace(run.Sql) && run.Result?.Success != true; attempt++)
             {
+                ct.ThrowIfCancellationRequested();
                 var exec = await _sqlExecution.ExecuteAsync(new Dictionary<string, object> { { "sql", run.Sql! } }, context) as RichAgentResult;
                 run.Result = (exec?.MainOutput as SqlGenerationResult)?.QueryResult;
                 if (run.Result?.Success == true) break;
@@ -754,6 +805,7 @@ Return JSON only:
                 run.Basis.Shown = run.Result.Output?.Rows?.Data?.Count;
                 run.Basis.Truncated = run.Basis.Shown >= 1000;
             }
+            ct.ThrowIfCancellationRequested();
             if (run.Result?.Success == true && run.Error == null)
             {
                 var rowCount = run.Result.Output?.Rows?.Data?.Count ?? 0;
@@ -1102,19 +1154,26 @@ Return JSON only:
 
         if (answer != null) chunks.Add(new FormatAnswerContextDto { Data = answer });
 
-        if (report.Next.Count > 0)
-            chunks.Add(new FormatButtonsDto
-            {
-                Title = "Next steps",
-                Justify = "left",
-                Data = report.Next.Take(3).Select(q => new FormatButtonsDto.ButtonItem
-                {
-                    // model-written (it read web pages, documents and meetings): the button renders its html as trusted HTML
-                    Html = Inert(q),
-                    Action = new ResponseActionDto { Type = "followup", Prompt = q, Reference = q },
-                }).ToList(),
-            });
+        chunks.Add(NextStepsChunk(report.Next));
         return chunks;
+    }
+
+    /// <summary>The Next steps section, always there (a fixed section): the writer's suggestions as buttons, or a line saying there are none.</summary>
+    public static FormatCompoundBaseDto NextStepsChunk(List<string>? next)
+    {
+        var items = (next ?? new()).Where(q => !string.IsNullOrWhiteSpace(q)).Take(3).ToList();
+        if (items.Count == 0) return new FormatMarkdownDto { Data = "### Next steps\n\nNo next steps were suggested." };
+        return new FormatButtonsDto
+        {
+            Title = "Next steps",
+            Justify = "left",
+            Data = items.Select(q => new FormatButtonsDto.ButtonItem
+            {
+                // model-written (it read web pages, documents and meetings): the button renders its html as trusted HTML
+                Html = Inert(q),
+                Action = new ResponseActionDto { Type = "followup", Prompt = q, Reference = q },
+            }).ToList(),
+        };
     }
 
     private static readonly System.Text.RegularExpressions.Regex MoneyColumn =
@@ -1168,7 +1227,7 @@ Return JSON only:
         // a share's denominator must be the total of the step it cites, and the preferred source follows a rule (not the writer)
         var (corrected, changes) = DeepResearchFigures.Reconcile(report, Tables(runs));
         report.KeyFigures = report.KeyFigures.Where(f => runs.FirstOrDefault(r => r.Number == f.Step) is { IsData: true, Ok: true } r
-                                                         && (corrected.Contains(f) || DeepResearchRules.Traceable(f.Value, RowsOf(r), r.Stats))).ToList();
+                                                         && (corrected.Contains(f) || DeepResearchRules.Traceable(f.Value, RowsOf(r), r.Stats, f.Label))).ToList();
         void Fix(Finding b)
         {
             b.Steps = b.Steps.Where(numbers.Contains).Distinct().ToList();
@@ -1290,7 +1349,8 @@ Return JSON only:
         if (gaps.Count == 0) sb.AppendLine("Everything planned was checked.");
         foreach (var g in gaps) sb.AppendLine($"- {Plain(g)}");
         sb.AppendLine().AppendLine("## Next steps").AppendLine();
-        foreach (var n in report.Next) sb.AppendLine($"- {Plain(n)}");
+        if (!report.Next.Any(n => !string.IsNullOrWhiteSpace(n))) sb.AppendLine("No next steps were suggested.");
+        foreach (var n in report.Next.Where(n => !string.IsNullOrWhiteSpace(n))) sb.AppendLine($"- {Plain(n)}");
         return sb.ToString();
     }
 

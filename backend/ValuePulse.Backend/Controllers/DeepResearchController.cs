@@ -34,7 +34,7 @@ public sealed class DeepResearchController : ControllerBase
     public ActionResult Plan(string id)
     {
         var plan = _store.Get(id, _me.UserId);
-        if (plan == null) return NotFound(new { message = "This research plan wasn't found." });
+        if (plan == null) return NotFound(new { message = DeepResearchStore.ExpiredMessage, expired = true });
         lock (plan.Gate) return Ok(new { data = plan });
     }
 
@@ -46,7 +46,7 @@ public sealed class DeepResearchController : ControllerBase
     public async Task<ActionResult> Approve(string id, [FromBody] ApproveBody body, CancellationToken ct)
     {
         var plan = _store.Get(id, _me.UserId);
-        if (plan == null) return NotFound(new { message = "This research plan wasn't found." });
+        if (plan == null) return NotFound(new { message = DeepResearchStore.ExpiredMessage, expired = true });
         if (plan.Phase != ResearchPlanState.Planned)
             return Conflict(new { message = "This plan was already approved or has run. Ask the question again for a new plan." });
         var bad = DeepResearchRules.Check(body?.Steps);
@@ -81,7 +81,7 @@ public sealed class DeepResearchController : ControllerBase
     public async Task<ActionResult> Save(string id, CancellationToken ct)
     {
         var plan = _store.Get(id, _me.UserId);
-        if (plan == null) return NotFound(new { message = "This research plan wasn't found." });
+        if (plan == null) return NotFound(new { message = DeepResearchStore.ExpiredMessage, expired = true });
         if (string.IsNullOrWhiteSpace(plan.ReportMarkdown)) return Conflict(new { message = "The report isn't ready yet." });
         if (plan.SavedUrl != null) return Ok(new { data = new { url = plan.SavedUrl } });
         var title = string.IsNullOrWhiteSpace(plan.ReportTitle) ? "Deep research report" : plan.ReportTitle.Trim();

@@ -58,7 +58,7 @@ namespace Valuepulse.Backend.Agents.Tools
 
             // Execute via Repository
             // NOTE: Requires Repositories to capture exceptions and return QueryModel with Success=false
-            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, CancellationToken.None);
+            var queryModel = await ExecuteSqlAsync(context.Connection, sql, dialect, context.Cancellation);
 
             //  Fail Early Logic ---
             if (queryModel.Success == false)

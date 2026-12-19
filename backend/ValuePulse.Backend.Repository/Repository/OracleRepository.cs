@@ -403,12 +403,19 @@ namespace ValuePulse.Backend.Repository.Repository
             request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
             var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
             var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
-            if (!await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "oracle", cancellationToken))
+            // read-only runs (agents' run_query) use the strict check: no "allow when the parser is down" fallback
+            if (!(request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.Oracle.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "oracle", cancellationToken)))
                 throw new InvalidOperationException("Unsafe SQL query detected.");
             var stopwatch = Stopwatch.StartNew();
             var connection = new OracleConnection(parameters.BuildConnectionString());
             await connection.OpenAsync(cancellationToken);
-            var command = connection.CreateCommand();
+            // a read-only run stays in its read-only (or always rolled back) transaction until the stream is completed
+            ReadOnlyScope readOnlyScope;
+            try { readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.Oracle, request.ReadOnlyTransaction, cancellationToken); }
+            catch { await connection.DisposeAsync(); throw; }
+            var command = readOnlyScope.Enlist(connection.CreateCommand());
             command.CommandText = paged.PaginatedSql;
             command.CommandTimeout = 300;
             System.Data.Common.DbDataReader reader;
@@ -420,14 +427,14 @@ namespace ValuePulse.Backend.Repository.Repository
             }
             catch (Exception ex)
             {
-                await command.DisposeAsync(); await connection.DisposeAsync();
+                await command.DisposeAsync(); await readOnlyScope.DisposeAsync(); await connection.DisposeAsync();
                 await LogQueryAsync(request, stopwatch.Elapsed, 0, false, ex.Message, transpiled.TranspiledSql);
                 throw;
             }
             return new StreamingQuery(reader, paged.PaginatedSql, async (rows, ok, error) =>
             {
                 stopwatch.Stop();
-                await reader.DisposeAsync(); await command.DisposeAsync(); await connection.DisposeAsync();
+                await reader.DisposeAsync(); await command.DisposeAsync(); await readOnlyScope.DisposeAsync(); await connection.DisposeAsync();
                 await LogQueryAsync(request, stopwatch.Elapsed, rows, ok, error, transpiled.TranspiledSql);
             });
         }

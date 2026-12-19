@@ -93,6 +93,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<DataProtectionKeyDB> DataProtectionKeys { get; set; }
         public DbSet<AgentProfileDb> AgentProfiles { get; set; }
         public DbSet<AgentEventDb> AgentEvents { get; set; }
+        public DbSet<AgentRunStepDb> AgentRunSteps { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -783,6 +784,13 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.CompanyId, e.RefKind, e.RefId });
                 entity.HasIndex(e => new { e.AgentId, e.Source, e.DeliveryId }).IsUnique();
                 entity.HasIndex(e => new { e.AgentId, e.BodyHash }).IsUnique();
+            });
+
+            modelBuilder.Entity<AgentRunStepDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.EventId, e.Sequence });
+                entity.HasIndex(e => e.CreatedAt);
+                entity.Property(e => e.CostUsd).HasPrecision(18, 6);
             });
 
             modelBuilder.Entity<ApprovalRequestDb>(entity =>

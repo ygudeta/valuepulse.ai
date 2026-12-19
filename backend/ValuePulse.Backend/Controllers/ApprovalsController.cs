@@ -35,7 +35,12 @@ public sealed class ApprovalsController : ControllerBase
     [HttpPost]
     public Task<IActionResult> Create([FromBody] ApprovalInput input, CancellationToken ct) => Run(async () =>
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var (id, created) = await _svc.CreateAsync(Caller, input, ct);
+        // an approval the agent asked for is a step of the event it is working on (who answered is read from the request later)
+        if (created && IsService && HttpContext?.RequestServices.GetService<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>() is { } recorder)
+            await recorder.RecordAsync(_me.CompanyId, _me.UserId, new ValuePulse.Backend.API.Services.Agents.AgentStep("approval",
+                Tool: "request_approval", TargetKind: "approval", TargetId: id.ToString(), DurationMs: (int)clock.ElapsedMilliseconds));
         var view = await _svc.GetAsync(Caller, id, 0, ct);
         return StatusCode(created ? 201 : 200, view);
     });

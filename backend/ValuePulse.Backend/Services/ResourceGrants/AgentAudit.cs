@@ -321,6 +321,7 @@ public static class AgentAudit
         if (scope == null) { await next(ctx); return; }
         AgentActionScope.Begin(scope);
         var threw = true;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await next(ctx);
@@ -328,8 +329,25 @@ public static class AgentAudit
         }
         finally
         {
-            await FinishAsync(scope, threw ? "failed" : AgentActionScope.ResultOf(ctx.Response.StatusCode), ctx.RequestServices);
+            var failure = threw ? "failed" : AgentActionScope.ResultOf(ctx.Response.StatusCode);
+            await FinishAsync(scope, failure, ctx.RequestServices);
+            await StepAsync(scope, failure, (int)clock.ElapsedMilliseconds, ctx.RequestServices);
         }
+    }
+
+    /// <summary>
+    /// The run timeline's step for an agent's write request. The queue (claim, reply), the MCP tools and the approvals the
+    /// agent asks for record their own steps with more to say; the rest of what an agent calls is one step here.
+    /// </summary>
+    private static async Task StepAsync(AgentActionScope scope, string? failure, int ms, IServiceProvider services)
+    {
+        if (scope.Skip || scope.Action.StartsWith("agentevents.", StringComparison.OrdinalIgnoreCase) || scope.Action.StartsWith("ontologymcp.", StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(scope.Action, "approvals.Create", StringComparison.OrdinalIgnoreCase) && failure == null)) return;
+        if (services.GetService<Agents.AgentRunRecorder>() is not { } recorder) return;
+        var named = scope.ResourceId != "-";
+        await recorder.RecordAsync(scope.CompanyId, scope.UserId, new Agents.AgentStep(Agents.AgentStepWords.Call, Agents.AgentStepWords.OutcomeOf(failure),
+            Tool: scope.Action, TargetKind: named ? scope.Kind : null, TargetId: named ? scope.ResourceId : null,
+            ErrorCode: Agents.AgentStepWords.CodeOf(failure), DurationMs: ms));
     }
 
     public static async ValueTask<object?> InvokeHubAsync(ClaimsPrincipal? user, IServiceProvider services, string hub, string method, Func<ValueTask<object?>> next)

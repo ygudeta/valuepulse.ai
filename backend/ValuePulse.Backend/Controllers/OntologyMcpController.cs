@@ -438,7 +438,70 @@ public sealed partial class OntologyMcpController : ControllerBase
         });
     }
 
+    /// <summary>Set when a tool answers with a refusal ("denied") or a failure, so the run timeline can tell them apart.</summary>
+    private string? _refusal;
+
+    /// <summary>
+    /// Every tool call, for the agent run timeline: target, outcome, duration and a row count, written here by the server.
+    /// Never the arguments, the result or an error's text.
+    /// </summary>
     private async Task<JsonObject> CallAsync(JsonElement p, CancellationToken ct)
+    {
+        var recorder = HttpContext.RequestServices.GetService<ValuePulse.Backend.API.Services.Agents.AgentRunRecorder>();
+        if (recorder == null) return await CallCoreAsync(p, ct);
+        _refusal = null;
+        var tool = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+        var args = p.TryGetProperty("arguments", out var a) ? a : default;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        string outcome = "ok", code = null;
+        JsonObject? result = null;
+        try
+        {
+            result = await CallCoreAsync(p, ct);
+            if (result["isError"]?.GetValue<bool>() == true)
+                (outcome, code) = _refusal == "denied" ? ("refused", "not_allowed") : ("failed", "failed");
+            return result;
+        }
+        catch (McpError) { (outcome, code) = ("failed", "invalid_input"); throw; }
+        catch (Exception) { (outcome, code) = ("failed", "failed"); throw; }
+        finally
+        {
+            var (kind, id, rows) = Touched(tool, args, result);
+            await recorder.RecordAsync(_user.CompanyId, _user.UserId, new ValuePulse.Backend.API.Services.Agents.AgentStep("call", outcome, Tool: tool ?? "unknown",
+                TargetKind: kind, TargetId: id, ErrorCode: code, DurationMs: (int)clock.ElapsedMilliseconds, Rows: rows));
+        }
+    }
+
+    /// <summary>What a call touched (a reference) and how many rows came back (a count), read from the arguments and the result.</summary>
+    private static (string? Kind, string? Id, int? Rows) Touched(string? tool, JsonElement args, JsonObject? result)
+    {
+        string? kind = null, id = null;
+        int? rows = null;
+        string? Arg(string k) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(k, out var v)
+            ? (v.ValueKind == JsonValueKind.String ? v.GetString() : v.ValueKind == JsonValueKind.Number ? v.GetRawText() : null) : null;
+        if (Arg("product_id") is { Length: > 0 } product) (kind, id) = ("product", product);
+        try
+        {
+            if (result?["isError"]?.GetValue<bool>() != true && result?["content"]?[0]?["text"]?.GetValue<string>() is { } text)
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Array) rows = root.GetArrayLength();
+                else if (root.ValueKind == JsonValueKind.Object)
+                {
+                    if (root.TryGetProperty("rows", out var r) && r.ValueKind == JsonValueKind.Array) rows = r.GetArrayLength();
+                    var made = root.TryGetProperty("id", out var i) ? (i.ValueKind == JsonValueKind.String ? i.GetString() : i.GetRawText()) : null;
+                    if (made != null && tool == "create_dashboard") (kind, id) = ("bi_board", made);
+                    else if (made != null && tool is "create_document" or "create_deck") (kind, id) = ("document", made);
+                }
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { /* the row count is a convenience */ }
+        if (tool == "update_document" && Arg("kind") is "document" or "deck" && Arg("id") is { Length: > 0 } doc2) (kind, id) = ("document", doc2);
+        return (kind, id, rows);
+    }
+
+    private async Task<JsonObject> CallCoreAsync(JsonElement p, CancellationToken ct)
     {
         var name = p.GetProperty("name").GetString();
         var args = p.TryGetProperty("arguments", out var a) ? a : default;
@@ -608,19 +671,22 @@ public sealed partial class OntologyMcpController : ControllerBase
         catch (DecisionIqException e) { return Refused(e.Message, "failed"); }
         catch (WorkTrackerException e)
         {
+            _refusal = e.Status == 403 ? "denied" : "failed";
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status }, true);
         }
         catch (AgentContentException e)
         {
+            _refusal = e.Status == 403 ? "denied" : "failed";
             ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(e.Status == 403 ? "denied" : "failed");
             return Result(new { error = e.Message, status = e.Status, version = e.Version }, true);
         }
     }
 
     /// <summary>A tool error answers 200, so the audit row is told the outcome here.</summary>
-    private static JsonObject Refused(string message, string result)
+    private JsonObject Refused(string message, string result)
     {
+        _refusal = result;
         ValuePulse.Backend.API.Services.ResourceGrants.AgentActionScope.Current?.MarkLast(result);
         return Result(new { error = message }, true);
     }

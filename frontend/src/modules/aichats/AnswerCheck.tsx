@@ -54,7 +54,9 @@ const choices = new WeakMap<object, Record<string, string>>();
 /** What each thread has edited in an assumption chip: "kind|column" → the condition it replaced and the new comparison and value. A later edit overwrites it. */
 export type ChipEdit = { from: string; operator: string; value: string };
 const chipEdits = new WeakMap<object, Record<string, ChipEdit>>();
-export const editKey = (c: Pick<Chip, "kind" | "column" | "label">) => `${c.kind}|${c.column ?? c.label}`;
+/** SQL text compared as the same condition however its names are quoted or it is spaced (`s`.`height_cm` > 150 = s.height_cm > 150); text values keep their case */
+export const sameSql = (sql?: string) => (sql ?? "").replace(/[`"\[\]]/g, "").replace(/\s+/g, " ").trim();
+export const editKey = (c: Pick<Chip, "kind" | "column" | "label">) => `${c.kind}|${sameSql(c.column ?? c.label)}`;
 /** the condition an edit makes, as the server writes it (only to tell whether an answer already has it) */
 export const editedCondition = (c: Pick<Chip, "column" | "numeric">, e: ChipEdit) =>
     e.value ? `${c.column} ${e.operator} ${c.numeric ? e.value : `'${e.value.replace(/'/g, "''")}'`}` : "";
@@ -62,7 +64,7 @@ export const editedCondition = (c: Pick<Chip, "column" | "numeric">, e: ChipEdit
 export const staleChip = <C extends Pick<Chip, "kind" | "column" | "label" | "value" | "editable" | "numeric">>(chips: Array<C>, edits: Record<string, ChipEdit>) =>
     chips.find((c) => {
         const e = c.editable && c.column ? edits[editKey(c)] : undefined;
-        return !!e && e.from == c.value && editedCondition(c, e) != c.value;
+        return !!e && sameSql(e.from) == sameSql(c.value) && sameSql(editedCondition(c, e)) != sameSql(c.value);
     });
 /** answers already rerun for a remembered choice (never twice) */
 const rerun = new Set<string>();
@@ -105,7 +107,7 @@ export const AnswerCheck: m.ClosureComponent<{
                 // the thread already chose a reading for this ranking, and this answer used another: rerun once with it
                 if (r?.rerunKey && !rerun.has(answerId)) {
                     rerun.add(answerId);
-                    rerunAnswer(answerId, { readingKey: r.rerunKey });
+                    rerunAnswer(answerId, { readingKey: r.rerunKey }).then(showError);
                 } else if (!rerun.has(answerId)) {
                     // the thread already edited an assumption (e.g. the period) and this answer still has the old one: apply the edit once
                     const edits = chipEdits.get(thread) ?? {};
@@ -113,7 +115,7 @@ export const AnswerCheck: m.ClosureComponent<{
                     if (stale) {
                         const e = edits[editKey(stale)];
                         rerun.add(answerId);
-                        rerunAnswer(answerId, { chipId: stale.id, operator: e.operator, value: e.value });
+                        rerunAnswer(answerId, { chipId: stale.id, operator: e.operator, value: e.value }).then(showError);
                     }
                 }
                 m.redraw();
@@ -125,8 +127,20 @@ export const AnswerCheck: m.ClosureComponent<{
 
     let shown: Rerun | null = null;
     let attrsId = "";
+    /** a rerun is on its way (the reader sees that something happens, and can't send the same one twice) */
+    let busy = false;
+    /** a failed rerun is told to the reader (never dropped): the text the server gave, in the alert under the chips */
+    const showError = (failed?: string) => {
+        if (!failed) return;
+        res = { ...(res ?? {}), error: failed };
+        announce = failed;
+        m.redraw();
+    };
     /** the structured rerun: the server builds the SQL from the chip or reading named here, runs it and returns the rows */
     const rerunAnswer = async (answerId: string, what: { chipId?: string; operator?: string; value?: string; readingKey?: string }): Promise<string | undefined> => {
+        busy = true;
+        if (res?.error) res = { ...res, error: undefined };
+        m.redraw();
         try {
             const r: CheckResponse = await answerCheckLink.connection!.invoke("RerunAnswer", { answerId, ...what });
             if (r?.rerun) {
@@ -138,16 +152,25 @@ export const AnswerCheck: m.ClosureComponent<{
         } catch {
             return "That change can't be applied.";
         } finally {
+            busy = false;
             m.redraw();
         }
     };
 
-    const choose = (r: Reading) => {
+    const choose = async (r: Reading) => {
+        if (busy) return;
         const term = res?.ask?.term ?? res?.term;
-        if (term) choices.set(thread, { ...(choices.get(thread) ?? {}), [term]: r.key });
+        const before = choices.get(thread);
+        if (term) choices.set(thread, { ...(before ?? {}), [term]: r.key });
         const was = res?.ask;
         res = { ...res, ask: null };
-        if (!r.current && was && attrsId) rerunAnswer(attrsId, { readingKey: r.key });
+        if (r.current || !was || !attrsId) return;
+        const failed = await rerunAnswer(attrsId, { readingKey: r.key });
+        if (!failed) return;
+        // the rerun did not happen: the thread has not chosen after all, and the card stays so the reader can try again
+        if (term) choices.set(thread, before ?? {});
+        res = { ...res, ask: was };
+        showError(failed);
     };
 
     let draftOp = "";
@@ -195,6 +218,7 @@ export const AnswerCheck: m.ClosureComponent<{
                                 {ask.readings.map((r) => (
                                     <button
                                         type="button"
+                                        disabled={busy}
                                         data-reading={r.current ? "current" : "other"}
                                         aria-label={`${r.label}: ${r.leader?.trim() || "no name"}, ${r.value ?? ""}${r.current ? " (shown above)" : ""}`}
                                         onclick={() => choose(r)}
@@ -240,9 +264,14 @@ export const AnswerCheck: m.ClosureComponent<{
                                                             type="button"
                                                             onclick={() => {
                                                                 open = null;
-                                                                const term = res?.term;
-                                                                if (term) choices.set(thread, { ...(choices.get(thread) ?? {}), [term]: o.key });
-                                                                rerunAnswer(answerId, { readingKey: o.key });
+                                                                const term = res?.term,
+                                                                    before = choices.get(thread);
+                                                                if (term) choices.set(thread, { ...(before ?? {}), [term]: o.key });
+                                                                rerunAnswer(answerId, { readingKey: o.key }).then((failed) => {
+                                                                    // not applied: the thread has not chosen it
+                                                                    if (failed && term) choices.set(thread, before ?? {});
+                                                                    showError(failed);
+                                                                });
                                                             }}
                                                         >
                                                             {o.label}
@@ -293,6 +322,11 @@ export const AnswerCheck: m.ClosureComponent<{
                             })}
                         </ul>
                     )}
+                    {busy && (
+                        <p data-rerunning aria-live="polite">
+                            Rerunning…
+                        </p>
+                    )}
                     {res?.error && (
                         <p data-check-error role="alert">
                             {res.error}
@@ -312,7 +346,10 @@ export const AnswerCheck: m.ClosureComponent<{
                                 </tbody>
                             </table>
                             {shown.truncated && <small>Showing the first rows only.</small>}
-                            {m(AnswerCheck, { key: shown.answerId, context: { checkId: shown.answerId } as VPTypeAIChats.AnswerContext, action: attrs.action })}
+                            {/* the rerun's own checks: a keyed vnode in a wrapper of its own (Mithril refuses keyed and unkeyed siblings in one list) */}
+                            <div data-rerun-check>
+                                {[m(AnswerCheck, { key: shown.answerId, context: { checkId: shown.answerId } as VPTypeAIChats.AnswerContext, action: attrs.action })]}
+                            </div>
                         </div>
                     )}
                     {check && (

@@ -263,6 +263,18 @@ namespace Valuepulse.Backend.Agents.Pipeline
         }
 
         /// <summary>
+        /// The column headings of a reading's rerun: a reading changes what the measure counts but keeps the answer's alias
+        /// ("total_weight_kg" over a row count), so the measure's column is headed by the reading's label instead.
+        /// </summary>
+        public static List<string> ReadingColumns(string? sql, string? label, IReadOnlyList<string> columns)
+        {
+            var list = columns.ToList();
+            if (string.IsNullOrWhiteSpace(label) || SqlShape.Parse(sql) is not { } shape || AnswerCheck.AggregateOf(shape) is not { } measure) return list;
+            if (measure.Index < list.Count) list[measure.Index] = label;
+            return list;
+        }
+
+        /// <summary>
         /// Tries each reading of a ranking question for its leader (a one-row query each) and decides whether to ask.
         /// Only a different leader makes a question ambiguous; the same leader under every reading is not asked.
         /// </summary>

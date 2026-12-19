@@ -654,6 +654,25 @@
     [data-check-error] {
         @apply vp:text-error;
     }
+    [data-rerun] {
+        @apply vp:grid vp:gap-1.5 vp:rounded-md vp:border vp:border-base-content/15 vp:p-2;
+        table {
+            @apply vp:w-fit vp:border-collapse;
+        }
+        th,
+        td {
+            @apply vp:px-2 vp:py-0.5 vp:text-left vp:tabular-nums;
+        }
+        th {
+            @apply vp:border-b vp:border-base-content/20 vp:font-semibold;
+        }
+    }
+    [data-rerunning] {
+        @apply vp:text-base-content/65;
+    }
+    [data-reading]:disabled {
+        @apply vp:cursor-wait vp:opacity-60;
+    }
 }
 
 /** The answer's reasoning (PulseBI-style trace) sits above the answer with room to breathe */

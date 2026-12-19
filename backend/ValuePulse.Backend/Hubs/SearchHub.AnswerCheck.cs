@@ -122,14 +122,16 @@ namespace ValuePulse.Backend.API.Hubs
         {
             var response = new AnswerCheckResponse();
             var services = Context.GetHttpContext()!.RequestServices;
+            var log = services.GetService<ILogger<SearchHub>>();
             var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
             if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
             var (edited, error) = AnswerAssumptions.EditChip(entry.Sql, req!.ChipId, req.Operator, req.Value);
-            if (edited == null) { response.Error = error ?? "That change can't be applied."; return response; }
+            if (edited == null) { log?.LogInformation("Answer chip edit refused: the edit could not be built"); response.Error = error ?? "That change can't be applied."; return response; }
             // the edit keeps the answer's tables and columns; checked again all the same (fail closed)
             if (!AnswerProvenanceBuilder.MayShowQuery(edited, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId)))
-            { response.Error = "That change can't be applied."; return response; }
-            if (await AnswerCheckReadOnlyAsync(edited, connection.PlatformName, services) is { } notReadOnly) { response.Error = notReadOnly; return response; }
+            { log?.LogInformation("Answer chip edit refused: the edited query reads outside the product or a protected column"); response.Error = "That change can't be applied."; return response; }
+            if (await AnswerCheckReadOnlyAsync(edited, connection.PlatformName, services) is { } notReadOnly)
+            { log?.LogInformation("Answer chip edit refused: {Reason}", notReadOnly); response.Error = notReadOnly; return response; }
             response.EditedSql = edited;
             return response;
         }
@@ -153,32 +155,37 @@ namespace ValuePulse.Backend.API.Hubs
                 var (entry, connection, denied) = await AnswerCheckAuthorizeAsync(req?.AnswerId, services);
                 if (entry == null || connection == null) { response.Error = denied ?? "This answer can't be changed here."; return response; }
 
+                var reading = !string.IsNullOrWhiteSpace(req!.ReadingKey);
+                var what = reading ? "reading" : "chip edit";
                 string? sql, label, error = null;
-                if (!string.IsNullOrWhiteSpace(req!.ReadingKey))
+                if (reading)
                     (sql, label) = AnswerAssumptions.SqlForReading(entry.Sql, req.ReadingKey);
                 else
                 {
                     (sql, error) = AnswerAssumptions.EditChip(entry.Sql, req.ChipId, req.Operator, req.Value);
                     label = null;
                 }
-                if (sql == null) { response.Error = error ?? "That change can't be applied."; return response; }
+                if (sql == null) { log?.LogInformation("Answer rerun ({What}) refused: the new query could not be built", what); response.Error = error ?? "That change can't be applied."; return response; }
                 // the new SQL keeps the answer's tables and columns; checked again all the same (fail closed)
                 if (!AnswerProvenanceBuilder.MayShowQuery(sql, await AnswerCheckReadableAsync(entry.ProductId, entry.CompanyId)))
-                { response.Error = "That change can't be applied."; return response; }
-                if (await AnswerCheckReadOnlyAsync(sql, connection.PlatformName, services) is { } notReadOnly) { response.Error = notReadOnly; return response; }
+                { log?.LogInformation("Answer rerun ({What}) refused: the new query reads outside the product or a protected column", what); response.Error = "That change can't be applied."; return response; }
+                if (await AnswerCheckReadOnlyAsync(sql, connection.PlatformName, services) is { } notReadOnly)
+                { log?.LogInformation("Answer rerun ({What}) refused: {Reason}", what, notReadOnly); response.Error = notReadOnly; return response; }
 
                 var exec = services.GetRequiredService<ToolRegistry>().GetAllTools().OfType<SqlExecutionTool>().FirstOrDefault();
-                if (exec == null) { response.Error = "That change can't be applied."; return response; }
+                if (exec == null) { log?.LogWarning("Answer rerun ({What}) refused: no SQL runner is registered", what); response.Error = "That change can't be applied."; return response; }
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(Context.ConnectionAborted);
                 cts.CancelAfter(TimeSpan.FromSeconds(20));
                 var model = await exec.RunQueryAsync(connection, sql, cts.Token);
                 var data = model?.Success == true ? model.Output?.Rows?.Data : null;
-                if (data == null) { log?.LogInformation("Answer rerun returned no result ({Error})", model?.ErrorMessage); response.Error = "The rerun didn't return a result."; return response; }
+                if (data == null) { log?.LogInformation("Answer rerun ({What}) returned no result", what); response.Error = "The rerun didn't return a result."; return response; }
 
+                var columns = (model!.Output?.Columns?.Data ?? new()).Select(c => c.Name ?? "").ToList();
+                if (reading) columns = AnswerAssumptions.ReadingColumns(sql, label, columns);
                 var rerun = new AnswerRerunDto
                 {
                     Label = label ?? "Your change applied",
-                    Columns = (model!.Output?.Columns?.Data ?? new()).Select(c => c.Name ?? "").ToList(),
+                    Columns = columns,
                     Truncated = data.Count > RerunRows,
                     Rows = data.Take(RerunRows).Select(r => r.Select(v => v is IFormattable f ? f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) : v?.ToString()).ToList()).ToList(),
                 };
@@ -192,7 +199,7 @@ namespace ValuePulse.Backend.API.Hubs
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                log?.LogWarning(ex, "Answer rerun failed");
+                log?.LogWarning("Answer rerun failed ({Type})", ex.GetType().Name);
                 response.Rerun = null;
                 response.Error = "The rerun didn't return a result.";
             }
@@ -207,17 +214,25 @@ namespace ValuePulse.Backend.API.Hubs
         /// </summary>
         private async Task<(AnswerCheckEntry? Entry, ConnectionDB? Connection, string? Denied)> AnswerCheckAuthorizeAsync(string? answerId, IServiceProvider services)
         {
-            if (!long.TryParse(Context.User?.FindFirstValue("company_id"), out var companyId) || companyId <= 0) return (null, null, "You don't have access to this data product.");
+            var log = services.GetService<ILogger<SearchHub>>();
+            (AnswerCheckEntry?, ConnectionDB?, string?) Refuse(string why, string? denied)
+            {
+                // the reason only: never the SQL, the answer id or any value
+                log?.LogInformation("Answer check refused: {Why}", why);
+                return (null, null, denied);
+            }
+            if (!long.TryParse(Context.User?.FindFirstValue("company_id"), out var companyId) || companyId <= 0) return Refuse("no company", "You don't have access to this data product.");
             long? userId = long.TryParse(Context.User?.FindFirstValue(ClaimTypes.NameIdentifier), out var u) ? u : null;
             var registry = AnswerCheckRegistry.Shared;
             var entry = registry.Get(answerId, companyId, userId);
-            if (entry == null) return (null, null, null);
-            if (!await _context.Products.AsNoTracking().AnyAsync(p => p.Id == entry.ProductId && p.CompanyId == companyId)) return (null, null, "You don't have access to this data product.");
+            if (entry == null) return Refuse("unknown, expired or someone else's answer id", null);
+            if (!await _context.Products.AsNoTracking().AnyAsync(p => p.Id == entry.ProductId && p.CompanyId == companyId)) return Refuse("product not in the caller's company", "You don't have access to this data product.");
             var access = services.GetRequiredService<ValuePulse.Backend.API.Services.ResourceGrants.IResourceAccessEvaluator>();
-            if (!await access.HasProductPermissionAsync(entry.ProductId, "productAIChat", Context.User!)) return (null, null, "You don't have access to this data product.");
-            if (!AnswerProvenanceBuilder.MayShowQuery(entry.Sql, await AnswerCheckReadableAsync(entry.ProductId, companyId))) return (null, null, null);
-            if (await AnswerCheckReadOnlyAsync(entry.Sql, entry.Platform, services) != null) return (null, null, null);
+            if (!await access.HasProductPermissionAsync(entry.ProductId, "productAIChat", Context.User!)) return Refuse("no PulseIQ permission on the product", "You don't have access to this data product.");
+            if (!AnswerProvenanceBuilder.MayShowQuery(entry.Sql, await AnswerCheckReadableAsync(entry.ProductId, companyId))) return Refuse("the answer's query reads outside the product or a protected column", null);
+            if (await AnswerCheckReadOnlyAsync(entry.Sql, entry.Platform, services) is { } notReadOnly) return Refuse(notReadOnly, null);
             var connection = await _context.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == entry.ConnectionId && c.CompanyId == companyId);
+            if (connection == null) return Refuse("the answer's connection is not the company's", null);
             return (entry, connection, null);
         }
 

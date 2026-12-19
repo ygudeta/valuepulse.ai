@@ -71,11 +71,13 @@ FOR d IN Database
     /// </summary>
     public async Task CaptureAsync(ConnectionDB connection, DateTime runStartedUtc, bool runFailed, string? error, CancellationToken ct = default)
     {
+        // the raw error is logged here; only a plain message is stored and shown
+        if (runFailed && !string.IsNullOrWhiteSpace(error)) _log.LogWarning("Metadata refresh failed for connection {Connection}: {Error}", connection.Id, error);
         try { await CaptureCoreAsync(connection, runStartedUtc, runFailed, error, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogWarning(ex, "Schema drift check failed for connection {Connection}", connection.Id);
-            try { await RecordRefreshAsync(connection, "failed", "The change check could not run: " + ex.Message, 0, 0, ct); } catch { /* nothing more to do */ }
+            try { _db.ChangeTracker.Clear(); await RecordRefreshAsync(connection, "failed", "The change check could not run.", 0, 0, ct); } catch { /* nothing more to do */ }
         }
     }
 
@@ -96,7 +98,11 @@ FOR d IN Database
         if (!runFailed)
         {
             try { tables = await GraphTablesAsync(c.Id, ct); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { runFailed = true; error = "The metadata graph could not be read: " + ex.Message; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogWarning(ex, "Schema drift: the metadata graph could not be read for connection {Connection}", c.Id);
+                runFailed = true; error = null;
+            }
         }
         var since = Ms(runStart);
         var seen = tables.Where(t => !t.Removed && t.Seen >= since).ToList();
@@ -124,6 +130,8 @@ FOR d IN Database
         catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Schema drift: source check failed for connection {Connection}", c.Id); 
             // the source could not be reached: that is not evidence of a drop, so every table the graph still has counts as present
             presentAtSource = unseen.ToHashSet(); sourceColumns = new(); }
+        // snapshots and their changes are stored together or not at all
+        await using var tx = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync(ct) : null;
         foreach (var t in seen)
         {
             sourceColumns.TryGetValue(t.Key, out var stillAtSource);
@@ -141,7 +149,9 @@ FOR d IN Database
             var snap = new SchemaSnapshotDb { CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = t.Key, TableName = t.Name ?? t.Key, TakenAt = now, ColumnsJson = snapshotJson };
             _db.SchemaSnapshots.Add(snap);
             await _db.SaveChangesAsync(ct);
-            made.Add(NewChange(c, t.Key, snap.TableName, prev.Id, snap.Id, changes, now));
+            var change = NewChange(c, t.Key, snap.TableName, prev.Id, snap.Id, changes, now);
+            _db.SchemaChanges.Add(change);
+            made.Add(change);
         }
         var gone = DroppedKeys(unseen, graphByKey, presentAtSource);
         foreach (var (key, prev) in latest.Where(x => gone.Contains(x.Key)))
@@ -149,11 +159,13 @@ FOR d IN Database
             var snap = new SchemaSnapshotDb { CompanyId = c.CompanyId, ConnectionId = c.Id, TableKey = key, TableName = prev.TableName, TakenAt = now, ColumnsJson = "[]", Dropped = true };
             _db.SchemaSnapshots.Add(snap);
             await _db.SaveChangesAsync(ct);
-            made.Add(NewChange(c, key, prev.TableName, prev.Id, snap.Id, new List<SchemaChange> { new("dropped", "", null, null, true) }, now));
+            var change = NewChange(c, key, prev.TableName, prev.Id, snap.Id, new List<SchemaChange> { new("dropped", "", null, null, true) }, now);
+            _db.SchemaChanges.Add(change);
+            made.Add(change);
         }
-        _db.SchemaChanges.AddRange(made);
         _db.SchemaRefreshes.Add(new SchemaRefreshDb { CompanyId = c.CompanyId, ConnectionId = c.Id, Status = "ok", Tables = seen.Count, Changes = made.Count });
         await _db.SaveChangesAsync(ct);
+        if (tx != null) await tx.CommitAsync(ct);
 
         foreach (var ch in made.Where(m => m.Breaking > 0)) await NotifyAsync(c, ch, ct);
     }
@@ -169,7 +181,9 @@ FOR d IN Database
     /// <summary>
     /// Which tables the run did not see are really gone: removed from the graph, or (when the source can be asked,
     /// <paramref name="presentAtSource"/> not null) absent from the source. A table that is still at the source but was not
-    /// refreshed (its extraction failed) is never reported as dropped.
+    /// refreshed (its extraction failed) is never reported as dropped. When the source cannot be asked (sources other than
+    /// Postgres) not being touched by the run is no evidence: only a table the graph itself removed or no longer has counts,
+    /// and the last snapshot of every other table is kept. Only called after a refresh judged ok.
     /// </summary>
     public static HashSet<string> DroppedKeys(IEnumerable<string> unseen, IReadOnlyDictionary<string, GraphTableRow> graph, ISet<string>? presentAtSource)
     {
@@ -177,7 +191,7 @@ FOR d IN Database
         foreach (var key in unseen)
         {
             if (!graph.TryGetValue(key, out var row) || row.Removed) gone.Add(key);
-            else if (presentAtSource == null || !presentAtSource.Contains(key)) gone.Add(key);
+            else if (presentAtSource != null && !presentAtSource.Contains(key)) gone.Add(key);
         }
         return gone;
     }

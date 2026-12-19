@@ -57,9 +57,23 @@ public sealed class SchemaImpactService
         return (shown, hidden);
     }
 
-    /// <summary>Finishes a list for one viewer: one entry per item, and a count (never names) of what they may not open.</summary>
+    /// <summary>Finishes a list for one viewer: one entry per item, and a count (never names) of what they may not open.
+    /// A KPI is listed once by name: the same KPI is often stored more than once (versions, or reached through a view too).</summary>
     public static ImpactResult Finish(IEnumerable<ImpactItem> items, int hidden) =>
-        new(items.GroupBy(i => (i.Type, i.Id)).Select(g => g.First()).OrderBy(i => i.Type).ThenBy(i => i.Name).ToList(), hidden, Basis);
+        new(items.GroupBy(i => (i.Type, i.Id)).Select(g => g.First())
+            .GroupBy(i => i.Type == "KPI" ? "KPI\n" + i.Name.Trim().ToLowerInvariant() : i.Type + "\n#" + i.Id).Select(g => g.First())
+            .OrderBy(i => i.Type).ThenBy(i => i.Name).ToList(), hidden, Basis);
+
+    /// <summary>
+    /// The impact of a set of changes, real or what-if, decided the same way for both: a change where nothing breaks has no
+    /// impact, a dropped table puts the whole table in scope, otherwise the breaking columns.
+    /// </summary>
+    public async Task<ImpactResult> ForChangesAsync(long companyId, long userId, ClaimsPrincipal user, string tableKey, IReadOnlyCollection<SchemaChange> changes, CancellationToken ct)
+    {
+        var cols = SchemaDiff.ImpactColumns(changes);
+        if (cols == null) return Finish(Array.Empty<ImpactItem>(), 0);
+        return await ImpactAsync(companyId, userId, user, tableKey, cols, ct);
+    }
 
     public async Task<ImpactResult> ImpactAsync(long companyId, long userId, ClaimsPrincipal user, string tableKey, IReadOnlyCollection<string> columns, CancellationToken ct)
     {

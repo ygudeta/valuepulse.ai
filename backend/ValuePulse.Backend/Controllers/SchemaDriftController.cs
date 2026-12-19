@@ -16,11 +16,14 @@ public sealed class WhatIfRequest
     public string Column { get; set; } = "";
     /// <summary>For retype: the new type (a widening is safe).</summary>
     public string? NewType { get; set; }
+    /// <summary>For rename: the new name (optional).</summary>
+    public string? NewName { get; set; }
 }
 
 /// <summary>
 /// Schema change alerts: what changed in a table at each metadata refresh (breaking or safe), what rests on it, and the
-/// review. Everything about a table needs the right to read the table's details; every impact item is limited to what the
+/// review. Every endpoint first confirms the table belongs to the caller's company (an unknown table and another company's
+/// table both get 404), then needs the right to read (or edit) the table's details; every impact item is limited to what the
 /// asking person can open.
 /// </summary>
 [Route("schema-drift")]
@@ -40,10 +43,36 @@ public class SchemaDriftController : ControllerBase
 
     private static string Key(string id) => id.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? id[6..] : id;
 
-    private async Task<long> ConnectionOfAsync(string key)
+    public const string TableNotFound = "Table not found.";
+    public const string ChangeNotFound = "Change not found.";
+
+    /// <summary>The connection id the graph gives for the table (0 when the table is unknown).</summary>
+    protected virtual async Task<long> ConnectionOfAsync(string key)
     {
         var d = await _graph.GetDatabaseByTableIdAsync("Table/" + key);
         return long.TryParse(d?.ConnectionId, out var c) ? c : 0;
+    }
+
+    /// <summary>
+    /// The table's connection when it belongs to the caller's company; null for an unknown table or another company's table,
+    /// which are answered the same way (404) so a key from another company tells the caller nothing.
+    /// </summary>
+    private async Task<ValuePulse.Backend.Models.DB.ConnectionDB?> OwnedConnectionAsync(string key, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        var conn = await ConnectionOfAsync(key);
+        if (conn == 0) return null;
+        return await _db.Connections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == conn && c.CompanyId == _user.CompanyId, ct);
+    }
+
+    /// <summary>A change of the caller's company whose table still belongs to the caller's company, through the change's own connection.</summary>
+    private async Task<ValuePulse.Backend.Models.DB.SchemaChangeDb?> OwnedChangeAsync(long changeId, bool track, CancellationToken ct)
+    {
+        var q = track ? _db.SchemaChanges : _db.SchemaChanges.AsNoTracking();
+        var c = await q.FirstOrDefaultAsync(x => x.Id == changeId && x.CompanyId == _user.CompanyId, ct);
+        if (c == null) return null;
+        var connection = await OwnedConnectionAsync(c.TableKey, ct);
+        return connection != null && connection.Id == c.ConnectionId ? c : null;
     }
 
     /// <summary>The Changes tab: last refresh, current columns, history of snapshots and the changes with their review.</summary>
@@ -51,23 +80,38 @@ public class SchemaDriftController : ControllerBase
     public async Task<ActionResult> Table(string id, CancellationToken ct)
     {
         var key = Key(id);
+        var connection = await OwnedConnectionAsync(key, ct);
+        if (connection == null) return NotFound(new { message = TableNotFound });
         var deny = await _tables.DenyReasonAsync(key, "repositoryDetailsRead", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
         var co = _user.CompanyId;
-        var conn = await ConnectionOfAsync(key);
-        var snaps = await _db.SchemaSnapshots.AsNoTracking().Where(s => s.CompanyId == co && s.TableKey == key).OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Id).ToListAsync(ct);
-        var changes = await _db.SchemaChanges.AsNoTracking().Where(s => s.CompanyId == co && s.TableKey == key).OrderByDescending(s => s.DetectedAt).ThenByDescending(s => s.Id).ToListAsync(ct);
-        var refresh = conn == 0 ? null : await _db.SchemaRefreshes.AsNoTracking().Where(r => r.CompanyId == co && r.ConnectionId == conn).OrderByDescending(r => r.At).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct);
-        var lastGood = conn == 0 ? null : await _db.SchemaRefreshes.AsNoTracking().Where(r => r.CompanyId == co && r.ConnectionId == conn && r.Status == "ok").OrderByDescending(r => r.At).FirstOrDefaultAsync(ct);
+        var conn = connection.Id;
+        var snaps = await _db.SchemaSnapshots.AsNoTracking().Where(s => s.CompanyId == co && s.ConnectionId == conn && s.TableKey == key).OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Id).ToListAsync(ct);
+        var changes = await _db.SchemaChanges.AsNoTracking().Where(s => s.CompanyId == co && s.ConnectionId == conn && s.TableKey == key).OrderByDescending(s => s.DetectedAt).ThenByDescending(s => s.Id).ToListAsync(ct);
+        var refresh = await _db.SchemaRefreshes.AsNoTracking().Where(r => r.CompanyId == co && r.ConnectionId == conn).OrderByDescending(r => r.At).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+        var lastGood = await _db.SchemaRefreshes.AsNoTracking().Where(r => r.CompanyId == co && r.ConnectionId == conn && r.Status == "ok").OrderByDescending(r => r.At).FirstOrDefaultAsync(ct);
         var current = snaps.FirstOrDefault();
         return Ok(new
         {
-            lastRefresh = refresh == null ? null : new { at = U(refresh.At), status = refresh.Status, error = refresh.Error, lastGoodAt = lastGood == null ? (DateTime?)null : U(lastGood.At) },
+            lastRefresh = refresh == null ? null : new { at = U(refresh.At), status = refresh.Status, error = PlainError(refresh), lastGoodAt = lastGood == null ? (DateTime?)null : U(lastGood.At) },
             current = current == null ? null : new { id = current.Id, takenAt = U(current.TakenAt), dropped = current.Dropped, columns = SchemaDiff.ReadList<SchemaColumn>(current.ColumnsJson) },
             snapshots = snaps.Select(s => new { id = s.Id, takenAt = U(s.TakenAt), dropped = s.Dropped, columns = SchemaDiff.ReadList<SchemaColumn>(s.ColumnsJson).Count }),
             changes = changes.Select(Shape),
         });
     }
+
+    private static readonly HashSet<string> PlainMessages = new(StringComparer.Ordinal)
+    {
+        SchemaDiff.FailedMessage, "The refresh returned no tables, so nothing was compared.", "The change check could not run.",
+    };
+
+    /// <summary>What a viewer is told about a refresh that did not go well: our own plain words only, never a stored raw error.</summary>
+    public static string? PlainError(ValuePulse.Backend.Models.DB.SchemaRefreshDb r) => r.Status switch
+    {
+        "ok" => null,
+        "suspect" => r.Error != null && r.Error.StartsWith("Only ", StringComparison.Ordinal) && r.Error.EndsWith("removals were not reported.", StringComparison.Ordinal) ? r.Error : "The refresh looked incomplete, so removals were not reported.",
+        _ => r.Error != null && PlainMessages.Contains(r.Error) ? r.Error : SchemaDiff.FailedMessage,
+    };
 
     private static DateTime U(DateTime d) => DateTime.SpecifyKind(d, DateTimeKind.Utc);
     private static object Shape(ValuePulse.Backend.Models.DB.SchemaChangeDb c) => new
@@ -81,57 +125,52 @@ public class SchemaDriftController : ControllerBase
     [HttpGet("change/{changeId:long}/impact")]
     public async Task<ActionResult> ChangeImpact(long changeId, CancellationToken ct)
     {
-        var c = await _db.SchemaChanges.AsNoTracking().FirstOrDefaultAsync(x => x.Id == changeId && x.CompanyId == _user.CompanyId, ct);
-        if (c == null) return NotFound(new { message = "Change not found." });
+        var c = await OwnedChangeAsync(changeId, false, ct);
+        if (c == null) return NotFound(new { message = ChangeNotFound });
         var deny = await _tables.DenyReasonAsync(c.TableKey, "repositoryDetailsRead", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
-        var cols = SchemaDiff.ReadList<SchemaChange>(c.ChangesJson).Where(x => x.Breaking && x.Column != "").Select(x => x.Column).Distinct().ToList();
-        var dropped = SchemaDiff.ReadList<SchemaChange>(c.ChangesJson).Any(x => x.Kind == "dropped");
-        // a safe-only change breaks nothing: an empty column list would mean "every column"
-        if (!dropped && cols.Count == 0) return Ok(SchemaImpactService.Finish(Array.Empty<ImpactItem>(), 0));
-        var r = await _impact.ImpactAsync(_user.CompanyId, _user.UserId, User, c.TableKey, dropped ? Array.Empty<string>() : cols, ct);
-        return Ok(r);
+        return Ok(await _impact.ForChangesAsync(_user.CompanyId, _user.UserId, User, c.TableKey, SchemaDiff.ReadList<SchemaChange>(c.ChangesJson), ct));
     }
 
-    /// <summary>"What if this column changes": the same impact list with nothing changed and nothing stored.</summary>
+    /// <summary>
+    /// "What if this column changes": the change is judged against the latest snapshot with the same rules and the same impact
+    /// decision as a real change (a widening retype breaks nothing, so it has no impact). Nothing is changed or stored.
+    /// </summary>
     [HttpPost("table/{id}/what-if")]
     public async Task<ActionResult> WhatIf(string id, [FromBody] WhatIfRequest body, CancellationToken ct)
     {
         var key = Key(id);
+        var connection = await OwnedConnectionAsync(key, ct);
+        if (connection == null) return NotFound(new { message = TableNotFound });
         var deny = await _tables.DenyReasonAsync(key, "repositoryDetailsRead", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
         var column = (body?.Column ?? "").Trim();
         if (column.Length == 0) return BadRequest(new { message = "Choose a column." });
         var action = (body?.Action ?? "remove").Trim().ToLowerInvariant();
         if (action is not ("remove" or "retype" or "rename")) return BadRequest(new { message = "Action must be remove, retype or rename." });
-        var latest = await _db.SchemaSnapshots.AsNoTracking().Where(s => s.CompanyId == _user.CompanyId && s.TableKey == key).OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Id).FirstOrDefaultAsync(ct);
-        var existing = latest == null ? null : SchemaDiff.ReadList<SchemaColumn>(latest.ColumnsJson).FirstOrDefault(x => string.Equals(x.Name, column, StringComparison.OrdinalIgnoreCase));
-        var breaking = action != "retype" || existing == null || string.IsNullOrWhiteSpace(body!.NewType) || !SchemaDiff.IsWidening(existing.Type, body.NewType);
-        var r = await _impact.ImpactAsync(_user.CompanyId, _user.UserId, User, key, new[] { column }, ct);
-        return Ok(new { action, column = existing?.Name ?? column, breaking, impact = r });
+        var latest = await _db.SchemaSnapshots.AsNoTracking().Where(s => s.CompanyId == _user.CompanyId && s.ConnectionId == connection.Id && s.TableKey == key)
+            .OrderByDescending(s => s.TakenAt).ThenByDescending(s => s.Id).FirstOrDefaultAsync(ct);
+        var columns = latest == null || latest.Dropped ? new List<SchemaColumn>() : SchemaDiff.ReadList<SchemaColumn>(latest.ColumnsJson);
+        var changes = SchemaDiff.Proposed(columns, action, column, body!.NewType, body.NewName);
+        if (changes == null)
+            return BadRequest(new { message = $"The column {column} is not in the latest snapshot of this table. Refresh the table or choose one of its columns." });
+        var existing = columns.First(x => string.Equals(x.Name, column, StringComparison.OrdinalIgnoreCase));
+        var r = await _impact.ForChangesAsync(_user.CompanyId, _user.UserId, User, key, changes, ct);
+        return Ok(new { action, column = existing.Name, breaking = changes.Any(x => x.Breaking), changes, impact = r });
     }
 
-    /// <summary>Refresh metadata now: the same job the schedule runs, for this table's connection (skipped when one is already running).</summary>
+    /// <summary>Refresh metadata now: the same job the schedule runs, for this table's connection (skipped when one is already queued or running).</summary>
     [HttpPost("table/{id}/refresh")]
     public async Task<ActionResult> Refresh(string id, CancellationToken ct)
     {
         var key = Key(id);
+        var connection = await OwnedConnectionAsync(key, ct);
+        if (connection == null) return NotFound(new { message = TableNotFound });
         var deny = await _tables.DenyReasonAsync(key, "repositoryDetailsUpdate", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
-        var conn = await ConnectionOfAsync(key);
-        var connection = conn == 0 ? null : await _db.Connections.FirstOrDefaultAsync(c => c.Id == conn && c.CompanyId == _user.CompanyId, ct);
-        if (connection == null) return NotFound(new { message = "This table's connection was not found." });
-        // only another metadata refresh blocks this one (not the profiling and summary jobs a refresh starts per table)
-        var active = await _db.JobExecutions.AsNoTracking().AnyAsync(j => j.ConnectionId == conn && j.JobType == ValuePulse.Backend.Models.DB.JobType.MetadataExtraction && (j.Status == ValuePulse.Backend.Models.API.Enum.JobStatus.Queued || j.Status == ValuePulse.Backend.Models.API.Enum.JobStatus.Running), ct);
-        if (active) return Ok(new { started = false, message = "A refresh is already running." });
-        var job = new ValuePulse.Backend.Models.DB.JobExecution
-        {
-            ConnectionId = conn, CompanyId = connection.CompanyId, JobName = $"Metadata Extraction for Connection {connection.Name}",
-            Status = ValuePulse.Backend.Models.API.Enum.JobStatus.Queued, HangfireJobId = "pending", JobType = ValuePulse.Backend.Models.DB.JobType.MetadataExtraction,
-            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
-        };
-        _db.JobExecutions.Add(job);
-        await _db.SaveChangesAsync(ct);
+        // the check and the insert are one atomic step per connection, so two requests at once queue one job
+        var job = await SchemaRefreshGate.TryQueueAsync(_db, connection, ct);
+        if (job == null) return Ok(new { started = false, message = "A refresh is already running." });
         var request = new ValuePulse.Backend.API.ControllerModels.MetadataExtractionRequest { ConnectionId = connection.Id, Platform = connection.PlatformName };
         job.HangfireJobId = _jobs.Enqueue<ValuePulse.Backend.API.Service.JobExecutionService>(s => s.RunMetadataExtractionJob(job.Id, request, CancellationToken.None));
         job.UpdatedAt = DateTime.UtcNow;
@@ -143,8 +182,8 @@ public class SchemaDriftController : ControllerBase
     [HttpPost("change/{changeId:long}/review")]
     public async Task<ActionResult> Review(long changeId, CancellationToken ct)
     {
-        var c = await _db.SchemaChanges.FirstOrDefaultAsync(x => x.Id == changeId && x.CompanyId == _user.CompanyId, ct);
-        if (c == null) return NotFound(new { message = "Change not found." });
+        var c = await OwnedChangeAsync(changeId, true, ct);
+        if (c == null) return NotFound(new { message = ChangeNotFound });
         var deny = await _tables.DenyReasonAsync(c.TableKey, "repositoryDetailsUpdate", User, ct);
         if (deny != null) return StatusCode(403, new { message = deny });
         if (c.ReviewedAt == null)

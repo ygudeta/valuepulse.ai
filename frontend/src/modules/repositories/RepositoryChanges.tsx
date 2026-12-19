@@ -144,7 +144,7 @@ export const RepositoryChanges: m.ClosureComponent<{ state: VPTypeApp.ArchetypeS
                 background: true,
             } as any)
             .then((r: any) => (whatIf.result = r?.data ?? r))
-            .catch(() => (message = "The what-if check failed."))
+            .catch((e: any) => (message = e?.response?.message ?? "The what-if check failed."))
             .finally(() => {
                 whatIf.loading = false;
                 m.redraw();

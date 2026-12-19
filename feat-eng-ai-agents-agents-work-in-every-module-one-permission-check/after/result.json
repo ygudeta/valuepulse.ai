@@ -6,7 +6,7 @@
   "/access/agents/116",
   "/access/audit",
   "/developers/agent-tools",
-  "/workiq/file/4ee42e2e-c706-441e-aea9-4fd8237d046d",
+  "/workiq/file/ee608a79-f4b5-451a-95d1-1971061b1723",
   "/collab",
   "/collab/chat"
  ],
@@ -18,7 +18,7 @@
    "passes": 10
   }
  ],
- "seconds": 61.7,
+ "seconds": 63.2,
  "steps": [
   "Developer connects the agent: initialize and list the tools",
   "The agent finds data: glossary, KPIs, lineage and certification",

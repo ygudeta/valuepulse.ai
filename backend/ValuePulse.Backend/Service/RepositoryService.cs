@@ -924,6 +924,24 @@ namespace ValuePulse.Backend.Services
         public async Task<bool> TableExistsAsync(string tableKey) =>
             (await _arangoService.GetTablesWithFullContextByAnyIdAsync("Table/" + tableKey, "Table")).FirstOrDefault()?.TableVertex != null;
 
+        /// <summary>
+        /// The plain statement that reads a whole catalog table (identifiers quoted for its platform), written by the server.
+        /// Null when the table is not in the catalog. Linked spreadsheets run this and never SQL a client wrote.
+        /// </summary>
+        public async Task<(string Sql, string Name)?> BuildSelectAllAsync(string tableKey)
+        {
+            var tableId = "Table/" + tableKey;
+            var context = (await _arangoService.GetTablesWithFullContextByAnyIdAsync(tableId, "Table")).FirstOrDefault();
+            if (context?.TableVertex == null) return null;
+            var table = UnifiedConverter.FromVertices(context.TableVertex, context.ColumnsWithProfiles.Select(c => c.Column).ToList());
+            if (table == null) return null;
+            string? platformName = null;
+            var dataBaseVertex = await _arangoService.GetDatabaseByTableIdAsync(tableId);
+            if (dataBaseVertex?.ConnectionId != null)
+                platformName = (await _context.Connections.FindAsync(long.Parse(dataBaseVertex.ConnectionId)))?.PlatformName;
+            return ($"SELECT * FROM {_dialectFactory.GetProvider(platformName).GetQualifiedTableName(table)}", table.Name);
+        }
+
         public async Task<(string Name, QueryResultTable Result)?> ReadTableRowsAsync(string tableKey, int limit)
         {
             var tableId = "Table/" + tableKey;

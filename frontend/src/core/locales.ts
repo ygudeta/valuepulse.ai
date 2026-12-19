@@ -1888,10 +1888,12 @@ export const $L = {
     linkedOpen: "Open as linked sheet",
     linkedBanner: "Linked data",
     linkedNoticeTitle: "Link live data",
+    linkedNotLocked: "The data was loaded, but the sheet could not be protected, so the linked cells are not locked yet. Refresh again to lock them.",
+    linkedSaveFirst: "Save this query first, then open it as a linked sheet. A linked sheet reads a saved query or a table, not unsaved SQL.",
     linkedNoticeShared:
-        "This file is shared with %n%. They will see the stored values even if they cannot read the source.",
+        "This file is shared with %n%. Everyone who can open it sees the stored values, even if they cannot read the source.",
     linkedNoticeAlone:
-        "This file isn't shared with anyone yet. If you share it later, the people it is shared with will see the stored values even if they cannot read the source.",
+        "This file isn't shared with anyone. Everyone who can open it, now or if you share it later, sees the stored values even if they cannot read the source.",
     linkedShareList: "See who has access",
     linkedReadOnly: "Read-only range",
     linkedReadOnlyHint:

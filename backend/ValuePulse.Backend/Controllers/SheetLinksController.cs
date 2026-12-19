@@ -57,13 +57,7 @@ public class SheetLinksController : ControllerBase
     public Task<ActionResult> Schedule(Guid id, string key, [FromBody] SheetLinkSchedulePayload p, CancellationToken ct) =>
         Run(() => _links.ScheduleAsync(_user.CompanyId, _user.UserId, id, key, p.Kind, ct));
 
-    /// <summary>Runs the schedule's turn now, exactly as the scheduler would: with the owner's access, never the caller's. Owner only.</summary>
-    [HttpPost("{key}/run-scheduled")]
-    public Task<ActionResult> RunScheduled(Guid id, string key, CancellationToken ct) => Run(async () =>
-    {
-        await HttpContext.RequestServices.GetRequiredService<WorkIqService>().GetAsync(_user.CompanyId, _user.UserId, id, ct);
-        return await _links.RunScheduledAsync(key, ct, _user.UserId);
-    });
+    // There is no endpoint that runs a schedule's turn: only SheetLinkWorker does, with the schedule owner's access.
 
     /// <summary>The sheet now shows this version of the stored rows (so a scheduled run's rows are applied once).</summary>
     [HttpPost("{key}/applied")]

@@ -42,7 +42,48 @@ export type Link = {
     stopFix?: string;
 };
 type Data = { columns: Array<string>; rows: Array<Array<unknown>> };
-type Source = { tableId: string; sql: string; name: string; kind: "query" | "table"; rows?: number };
+/** What is linked: a saved query (queryId) or a catalog table (tableId). Never SQL: the server writes the statement itself. */
+type Source = { tableId: string; queryId?: string; name: string; kind: "query" | "table"; rows?: number };
+
+/**
+ * Sheet protection for the linked range: every edit option off, so typing in, inserting into, deleting from, clearing and
+ * formatting the locked range are refused. Only pivots stay on (they are read-only over the range). Cells beside the range are
+ * unlocked, so the analyst's own cells stay editable.
+ */
+export const PROTECT_OPTIONS = {
+    formatCells: false,
+    formatColumns: false,
+    formatRows: false,
+    insertColumns: false,
+    insertRows: false,
+    insertHyperlinks: false,
+    deleteColumns: false,
+    deleteRows: false,
+    sort: false,
+    autoFilter: false,
+    pivotTables: true,
+    selectLockedCells: true,
+    selectUnlockedCells: true,
+};
+
+/** Protects the active sheet; the strict options first, the engine's defaults (also closed to edits) when it does not know them. */
+const protect = async (ex: (c: string, p?: any) => Promise<any>) => {
+    for (const options of [PROTECT_OPTIONS, {}]) {
+        try {
+            await ex("review.protectSheet", options);
+            return true;
+        } catch {
+            /* try the next */
+        }
+    }
+    return false;
+};
+
+/** Where formula columns are filled down from, and whether a fill is needed (zero old rows: the first data row is the template). */
+export const fillPlan = (oldRows: number, nRows: number): { from: number; to: number } | null => {
+    const from = oldRows > 0 ? oldRows + 1 : 2;
+    return nRows + 1 > from ? { from, to: nRows + 1 } : null;
+};
 
 const root = () => $V.api.endpoints.root;
 const call = async (fileId: string, path: string, method = "GET", body?: unknown) => {
@@ -70,6 +111,9 @@ const state = {
     sheetMissing: {} as Record<string, number>,
 };
 
+/** the banner polls the link list every this many 1.5 s ticks */
+export const POLL_TICKS = 4;
+
 const when = (iso?: string) =>
     iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
 const q = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
@@ -88,7 +132,7 @@ const parseRange = (r: string) => {
  * a new sheet. Later: the table's old extent is replaced, formula columns beside it are filled down to the new rows,
  * pivots are refreshed and charts follow. The sheet is protected afterwards with only the linked cells locked.
  */
-const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
+export const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
     const ex = (c: string, p: any = {}) => ed.execute(c, p);
     const S = q(link.sheet),
         nCols = data.columns.length,
@@ -99,11 +143,13 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
     else if (!sheet) throw new Error($L.linkedSheetGone.replace("%s%", link.sheet));
     await ex("sheet.activate", { sheet: link.sheet });
     await ex("review.unprotectSheet").catch(() => undefined);
+    let locked = false;
     try {
         const tname = tableName(link.key);
         const table = sheet?.tables?.find((t: any) => t.name == tname);
         const old = table ? parseRange(table.range) : null;
-        const oldCols = old?.c2 ?? 0,
+        // a range that had no rows has no table yet, only its header: it is as wide as this result
+        const oldCols = old?.c2 ?? (first ? 0 : nCols),
             oldRows = old ? old.r2 - 1 : 0;
         // formula (and other) columns the analyst added beside the range
         const ext: Array<{ c: number; formula: boolean }> = [];
@@ -117,8 +163,17 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
         if (oldCols && ext.length && nCols != oldCols)
             throw new Error($L.linkedColumnsChanged.replace("%a%", String(oldCols)).replace("%b%", String(nCols)));
         const lastCol = ext.length ? ext[ext.length - 1]!.c : Math.max(oldCols, nCols);
-        if (oldRows > nRows)
-            await ex("edit.clearContents", { range: `${S}!A${nRows + 2}:${colName(lastCol)}${oldRows + 1}` });
+        if (oldRows > nRows) {
+            // fewer rows: the tail goes, formula cells beside it too. With no rows left, the first data row's formulas stay as the template.
+            await ex("edit.clearContents", { range: `${S}!A${nRows + 2}:${colName(Math.max(nCols, oldCols))}${oldRows + 1}` });
+            if (ext.length) {
+                const keep = nRows == 0 ? 3 : nRows + 2;
+                if (oldRows + 1 >= keep)
+                    await ex("edit.clearContents", {
+                        range: `${S}!${colName(ext[0]!.c)}${keep}:${colName(lastCol)}${oldRows + 1}`,
+                    });
+            }
+        }
         if (oldCols > nCols)
             await ex("edit.clearContents", {
                 range: `${S}!${colName(nCols + 1)}1:${colName(oldCols)}${Math.max(oldRows, nRows) + 1}`,
@@ -131,14 +186,15 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
             if (table) await ex("table.resize", { table: tname, range: full });
             else await ex("insert.table", { range: full, name: tname, header: true });
         }
-        // formula columns: the formula of the last old row is carried down to the new rows
-        if (nRows > oldRows && oldRows > 0)
+        // formula columns: the formula of the last old row (the first data row when there were none) is carried down to the new rows
+        const fill = fillPlan(oldRows, nRows);
+        if (fill && nRows > oldRows)
             for (const e of ext.filter((x) => x.formula))
-                await ex("edit.fillDown", { range: `${colName(e.c)}${oldRows + 1}:${colName(e.c)}${nRows + 1}` });
+                await ex("edit.fillDown", { range: `${colName(e.c)}${fill.from}:${colName(e.c)}${fill.to}` });
         await ex("data.refreshAll", {}).catch(() => undefined);
         if (!first && nRows != oldRows)
             await extendCharts(ed, link.sheet, oldRows + 1, nRows + 1, before).catch(() => undefined);
-        // read-only: every cell unlocked, the linked ones locked, the sheet protected (no password: a person can unprotect)
+        // read-only: every cell unlocked, the linked ones locked, then the sheet protected with every edit option off
         if (first) {
             // a readable first look: columns fit their values, the header row stays in view
             await ex("home.autofitColumnWidth", { cols: `A:${colName(nCols)}` }).catch(() => undefined);
@@ -147,13 +203,10 @@ const apply = async (ed: Ed, link: Link, data: Data, first: boolean) => {
         await ex("home.lockCell", { range: "A1:XFD1048576", on: false });
         await ex("home.lockCell", { range: full, on: true });
     } finally {
-        await ex("review.protectSheet", {
-            formatCells: true,
-            formatColumns: true,
-            formatRows: true,
-            insertColumns: true,
-        }).catch(() => undefined);
+        locked = await protect(ex);
     }
+    // never leave the range looking locked when it is not: say so
+    if (!locked) throw new Error($L.linkedNotLocked);
     if (!first && before.activeSheet != null)
         await ex("sheet.activate", { sheet: before.activeSheet }).catch(() => undefined);
     else await ex("selection.set", { range: "A1" }).catch(() => undefined);
@@ -284,10 +337,10 @@ export const linkSources = async (ctx: LinkCtx, sources: Array<Source>) => {
             const sheet = await sheetNameFor(ed, s.name);
             const res = await call(ctx.file.id, "", "POST", {
                 sheet,
-                tableId: s.tableId,
                 sourceKind: s.kind,
+                // an id only: the server loads the saved query, or builds the table's SELECT, and checks it as this person
+                ...(s.kind == "query" ? { queryId: s.queryId } : { tableId: s.tableId }),
                 sourceName: s.name,
-                sql: s.sql,
                 rowCap: cap,
             });
             await apply(ed, res.link, res, true);
@@ -310,9 +363,9 @@ export const insertLiveData = async (ctx: LinkCtx) => {
         ctx,
         pick.tables.map((t) => ({
             tableId: String(t.id).replace(/^Table\//, ""),
-            sql: t.sql ?? `select * from ${t.path}`,
+            queryId: t.queryId,
             name: t.friendlyName || t.name || t.path.split(".").at(-1) || "Data",
-            kind: t.sql ? "query" : "table",
+            kind: t.queryId ? "query" : "table",
             rows: pick.rows,
         })),
     );
@@ -670,7 +723,8 @@ export const LinkedBanner: m.ClosureComponent<{ ctx: LinkCtx }> = ({ attrs }) =>
                 } catch {}
             }
         }
-        if (ticks % 8 == 0) await refreshList(c).catch(() => undefined);
+        // one cheap list call every 6 s, for readers as well as editors: a scheduled run that stopped shows in the banner at once
+        if (ticks % POLL_TICKS == 0 && !document.hidden) await refreshList(c).catch(() => undefined);
         if (c.rank >= 3)
             for (const l of state.links) if (l.version > l.appliedVersion) await applyPending(c, l);
     };

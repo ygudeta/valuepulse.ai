@@ -56,6 +56,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [WorkIQ shows and plays images, video, GIFs and audio](feat-eng-docs-editor-workiq-media/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/26)
 - [Brand guide for people and agents building ValuePulse](feat-eng-frontend-brand-guide/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/65)
 - [Notification centre: approvals, mentions, assignments, agent results and failures in one place](feat-eng-frontend-notification-centre-approvals-mentions-assignmen/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/71)
+- [System health page: which connections, engines, jobs and agents are failing and why](feat-eng-frontend-system-health-page-which-connections-engines-job/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/111)
 - [Consistent KPI cards and chart styling in answers and dashboards](feat-eng-frontend-widget-polish/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/70)
 - [DecisionIQ explains the plan: sensitivity, trade-off curve and why no plan exists](feat-eng-ml-ds-decisioniq-explains-the-plan-sensitivity-trade-o/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/109)
 - [Describe a decision in plain words and get a ready-to-run scenario](feat-eng-ml-ds-describe-a-decision-in-plain-words-and-get-a-rea/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/98)

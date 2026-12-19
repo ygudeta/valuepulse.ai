@@ -22,6 +22,8 @@ import { BIBoardSources } from "@modules/bi/BIBoardSources";
 import { BIBoardAnalysis } from "@modules/bi/BIBoardAnalysis";
 import { BIBuildTrace, newBuildTrace, recordTrace, type BuildTrace } from "@modules/bi/BIBuildTrace";
 import { BIWidgetModify } from "@modules/bi/BIWidgetModify";
+import { applySentence } from "@modules/bi/BIRulesPanel";
+import { fillTables as fetchTableRows, storedOption, stripFetchedRows, tablesToFill } from "@modules/bi/biLive";
 import { keepKpiLook, needsQuery, rememberApplied } from "@modules/bi/widgetApply";
 import { restoreCalcFields } from "@modules/bi/BICalcEditor";
 import { flushWidgetHtml } from "@modules/bi/BIWidgetTools";
@@ -66,7 +68,8 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 board.name,
                 (board as any).note,
                 (board.pages ?? []).map((p: any) => [p.id, p.name]),
-                (board.widgets ?? []).map((w: any) => [w.id, w.type, w.name, w.page, w.query, w.option, w.display]),
+                // rows the editor fetched for a table are not a change (they are never saved)
+                (board.widgets ?? []).map((w: any) => [w.id, w.type, w.name, w.page, w.query, storedOption(w), w.display]),
                 (board as any).filters,
                 board.palette,
             ]);
@@ -88,8 +91,22 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
             entity && (await biboardState.get().then(setBoard));
             board.sources?.push(...(attrs.sources || []));
             savedPrint = boardPrint();
+            entity && fillTables();
             getAndSetSemantics();
             attrs.auto && generateBoard();
+        },
+        /**
+         * The saved board keeps a table's query, not its rows (the viewer streams them): the editor fetches the rows of
+         * tables that came without any, so the canvas shows them and the Targets and rules panel sees their columns.
+         * The rows are transient: never saved, sent to the server or counted as an unsaved change (see storedOption).
+         */
+        fillTables = () => {
+            const id = board.id ?? entity?.id,
+                empty = tablesToFill(board.widgets);
+            if (!id || !empty.length) return;
+            fetchTableRows(String(id), empty)
+                .then(() => reloadWidgetsGrid())
+                .catch(() => {});
         },
         status = {
             save: { busy: false },
@@ -220,6 +237,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 .then((response) => {
                     setBoard(response.data || response, false);
                     savedPrint = boardPrint();
+                    fillTables();
                     $U.toast.open({
                         type: "success",
                         message: board.name + " : " + $L.l106,
@@ -280,6 +298,21 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 transient.html?.trim() ||
                 attrs.prompt ||
                 (ready.length ? tx("Rebuild the attached dashboard on this data, page by page.") : undefined);
+            // "mark revenue below plan in red" on the selected widget: a visible rule with its explanation and Undo
+            // in the widget's Targets and rules panel (no model run, nothing hidden)
+            if (
+                message &&
+                current.widget &&
+                applySentence(current.widget, message, (rules) => {
+                    (current.widget!.display ??= {}).rules = rules;
+                    reloadWidgetsGrid();
+                })
+            ) {
+                transient.html = attrs.prompt = undefined;
+                current.tab = "model";
+                m.redraw();
+                return;
+            }
             // no data source: the agent would have nothing to build from; say so before spending a run
             if (message && !board.sources?.length) {
                 $U.toast.open({ type: "warning", message: $L.l1270 });
@@ -317,7 +350,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                     })
                     .then((response) => {
                         // A failed run throws; only a real board may replace the one on screen.
-                        response && Array.isArray(response.widgets) && setBoard(response);
+                        response && Array.isArray(response.widgets) && (setBoard(response), fillTables());
                         // rebuilt: the files are done with
                         if (ready.length) references.splice(0, references.length, ...references.filter((r) => !ready.includes(r)));
                         // a spoken request gets a spoken answer, then listens again (hands-free)
@@ -376,6 +409,8 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
                 if (cloned.type == "html") {
                     cloned.option.value = flushWidgetHtml(widget);
                 }
+                // table rows the editor fetched are never saved or sent: the widget keeps the option it was stored with
+                stripFetchedRows(widget, cloned);
             }),
         savedWidgetPlacements = () =>
             board.widgets

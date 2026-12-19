@@ -446,11 +446,23 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "bigquery", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.BigQuery.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "bigquery", cancellationToken);
                 if (!isSafe)
                 {
                     _logger?.LogWarning("Blocked unsafe SQL query from user {UserId}: {Query}", request.UserId ?? "anonymous", request.Input);
                     throw new InvalidOperationException("Unsafe SQL query detected. Execution has been blocked.");
+                }
+
+                if (request.ReadOnlyTransaction)
+                {
+                    // BigQuery has no read-only transaction: a dry run asks the engine what the statement is, and only a
+                    // plain SELECT runs (scripts, DML, DDL and procedure calls are refused before anything runs)
+                    var statementType = await sqlRunner.DryRunStatementTypeAsync(request.Input, cancellationToken);
+                    if (!ReadOnlyExecution.BigQueryStatementAllowed(statementType))
+                        throw new InvalidOperationException($"Only a read-only SELECT can run here (BigQuery classified it as {statementType ?? "unknown"}).");
                 }
 
                 var result = await sqlRunner.ExecuteQueryAsync(request, cancellationToken);
@@ -517,11 +529,23 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "bigquery", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.BigQuery.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "bigquery", cancellationToken);
                 if (!isSafe)
                 {
                     _logger?.LogWarning("Blocked unsafe SQL query from user {UserId}: {Query}", request.UserId ?? "anonymous", request.Input);
                     throw new InvalidOperationException("Unsafe SQL query detected. Execution has been blocked.");
+                }
+
+                if (request.ReadOnlyTransaction)
+                {
+                    // BigQuery has no read-only transaction: a dry run asks the engine what the statement is, and only a
+                    // plain SELECT runs (scripts, DML, DDL and procedure calls are refused before anything runs)
+                    var statementType = await sqlRunner.DryRunStatementTypeAsync(request.Input, cancellationToken);
+                    if (!ReadOnlyExecution.BigQueryStatementAllowed(statementType))
+                        throw new InvalidOperationException($"Only a read-only SELECT can run here (BigQuery classified it as {statementType ?? "unknown"}).");
                 }
 
                 var result = await sqlRunner.ExecuteQueryAsync(request, cancellationToken);

@@ -640,7 +640,11 @@ namespace ValuePulse.Backend.Repository.Repository
             
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken);
+                // read-only runs (verified answers): Databricks has no read-only transaction or dry run, so it is guard-only
+                // (ReadOnlyExecution.Databricks): the strict parse in the databricks dialect, failing closed when unavailable
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.Databricks.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken);
                 if (!isSafe)
                 {
                     _logger?.LogWarning("Blocked unsafe SQL query from user {UserId}: {Query}", request.UserId ?? "anonymous", request.Input);
@@ -744,7 +748,11 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken);
+                // read-only runs (verified answers): Databricks has no read-only transaction or dry run, so it is guard-only
+                // (ReadOnlyExecution.Databricks): the strict parse in the databricks dialect, failing closed when unavailable
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.Databricks.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "mysql", cancellationToken);
                 if (!isSafe)
                 {
                     _logger?.LogWarning("Blocked unsafe SQL query from user {UserId}: {Query}", request.UserId ?? "anonymous", request.Input);

@@ -545,20 +545,28 @@ namespace ValuePulse.Backend.Repository.Repository
 
             try
             {
-                bool isSafe = await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "snowflake", cancellationToken);
+                // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
+                bool isSafe = request.ReadOnlyTransaction
+                    ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.Snowflake.Dialect, cancellationToken)
+                    : await _sqlGlotClient.QuerySafeWithFallbackAsync(request.Input, request.Dialect ?? "snowflake", cancellationToken);
                 if (!isSafe)
                 {
                     throw new InvalidOperationException("Unsafe SQL query detected. Execution has been blocked.");
                 }
 
                 request.Input = finalQuery.PaginatedSql;
-                if (!string.IsNullOrWhiteSpace(snowflakeParameters.PrivateKey))
+                // read-only runs always go through the driver (never the stateless REST call), so they can sit in a
+                // transaction that is rolled back
+                if (!string.IsNullOrWhiteSpace(snowflakeParameters.PrivateKey) || request.ReadOnlyTransaction)
                 {
                     // key-pair service users: the SQL REST API wants a bearer token; the driver signs its own JWT
                     // (as streaming and write-back do), so dashboards and the JSON query path work too
                     await using var connection = new SnowflakeDbConnection(ConnectionStringOf(authConnection));
                     await OpenResilientAsync(connection, cancellationToken);
-                    await using var command = connection.CreateCommand();
+                    // verified answers: no read-only transaction in Snowflake, so BEGIN … ROLLBACK always (DDL would
+                    // commit implicitly; the guard and the strict parse refuse it before this point)
+                    await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.Snowflake, request.ReadOnlyTransaction, cancellationToken);
+                    await using var command = readOnlyScope.Enlist(connection.CreateCommand());
                     command.CommandText = finalQuery.PaginatedSql;
                     command.CommandTimeout = 600;
                     await using var reader = await command.ExecuteReaderAsync(cancellationToken);

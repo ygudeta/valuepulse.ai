@@ -20,6 +20,10 @@ public static class BoardDeck
     private const int MaxPoints = 36;
     private const int MaxTableRows = 8;
 
+    /// <summary>The median of sorted values: the middle one, or the mean of the middle two for an even count.</summary>
+    public static double Median(IReadOnlyList<double> sorted) =>
+        sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
+
     public static WorkDoc Build(BoardVertex board, string? filterNote = null)
     {
         var widgets = board.Widgets ?? new();
@@ -184,6 +188,7 @@ public static class BoardDeck
         var finding = filtered ? null : Finding(w.Insight);
         var notes = new List<string>();
         if (finding != null && Clip(finding, 150) != Title(w, finding)) notes.Add(finding);
+        AddSignals(w, chart, notes, dims, pairs.Select(p => p.Row).ToList(), together, Name, Format, pct, lead);
         foreach (var i in apart.Take(1))
         {
             var last = pairs.LastOrDefault(p => i < p.Row.Count && Number(p.Row[i]) != null);
@@ -192,6 +197,76 @@ public static class BoardDeck
         }
         notes.Add(BasedOn(together.Select(i => Name(dims[i])), Name(dims[0]), time ? null : $"top {pairs.Count}", period, source));
         return new WorkSlide { Layout = "chart", Kicker = kicker, Title = Title(w, finding), Chart = chart, Bullets = notes };
+    }
+
+    /// <summary>
+    /// The widget's target, reference lines and colour rules on the exported chart: each as a labelled series (a flat line
+    /// on a time chart), each ruled category with its icon in front, and a note per rule with its icon, text and count.
+    /// </summary>
+    private static void AddSignals(WidgetCommon w, WorkChart chart, List<string> notes, List<JsonElement> dims, List<List<JsonElement>> rows,
+        List<int> together, Func<JsonElement, string> name, Func<JsonElement, string?> format, bool pct, int lead)
+    {
+        var d = w.Display;
+        var scale = pct ? 100.0 : 1.0;
+        double? At(List<JsonElement> row, int i) => i >= 0 && i < row.Count ? Number(row[i]) : null;
+        int Col(string? measure) => measure == null ? -1 : dims.FindIndex((x) => Str(x, "name") == measure || name(x) == measure);
+        // a target typed the way it reads ("85" on a percentage) is in the data's own units (0.85)
+        double InUnits(double v) => pct && v > 1.5 ? v / 100 : v;
+        var goalCol = Col(DeckSignals.GoalMeasure(d));
+        double? Goal(List<JsonElement> row) => goalCol > 0 ? At(row, goalCol) : d?.Goal is { } g ? InUnits(g) : null;
+        double? RefOf(DeckRule r, List<JsonElement> row) => r.Of == null ? null : r.Of == "goal" ? Goal(row) : At(row, Col(r.Of));
+
+        var leadValues = rows.Select(r => At(r, lead)).ToList();
+        double? Round(double? v) => v is { } x ? Math.Round(x * scale, 4) : null;
+        void Line(string label, Func<int, double?> value) =>
+            chart.Series.Add(new WorkSeries { Name = label, Values = rows.Select((_, i) => Round(value(i))).ToList(), Reference = true });
+        var fmt = format(dims[lead]);
+
+        // target: a fixed number or another measure of the widget (that measure is then a series already)
+        if (goalCol > 0 && !together.Contains(goalCol)) Line($"Target ({name(dims[goalCol])})", i => Goal(rows[i]));
+        else if (goalCol <= 0 && d?.Goal is { } fixedGoal)
+        {
+            var g = InUnits(fixedGoal);
+            Line($"{(string.IsNullOrWhiteSpace(d.GoalLabel) ? "Target" : d.GoalLabel)} {BoardDeliveryService.Fmt(g, fmt)}", _ => g);
+            notes.Add($"Target: {BoardDeliveryService.Fmt(g, fmt)}.");
+        }
+        var known = leadValues.Where(v => v != null).Select(v => v!.Value).OrderBy(v => v).ToList();
+        if (known.Count > 0)
+        {
+            if (DeckSignals.Analytic(d, "average")) { var a = known.Average(); Line($"Average {BoardDeliveryService.Fmt(a, fmt)}", _ => a); }
+            if (DeckSignals.Analytic(d, "median")) { var m = Median(known); Line($"Median {BoardDeliveryService.Fmt(m, fmt)}", _ => m); }
+        }
+        if (DeckSignals.Constant(d) is { } c)
+        {
+            var k = InUnits(c);
+            Line($"{DeckSignals.ConstantLabel(d) ?? "Reference"} {BoardDeliveryService.Fmt(k, fmt)}", _ => k);
+        }
+
+        // colour rules: the first matching rule of each measure marks the category with its icon, and each rule is counted
+        var rules = DeckSignals.Rules(d).Select(r => r.InDataUnits(InUnits)).ToList();
+        if (rules.Count == 0) return;
+        var counts = rules.Select((_, k) => k).ToDictionary(k => k, _ => new List<string>());
+        var marks = new string[rows.Count];
+        var tones = new string?[rows.Count];
+        foreach (var i in together)
+        {
+            var mine = rules.Select((r, k) => (r, k)).Where(x => x.r.Measure == name(dims[i]) || x.r.Measure == Str(dims[i], "name")).ToList();
+            for (var n = 0; n < rows.Count; n++)
+            {
+                var found = mine.FirstOrDefault(x => x.r.Matches(At(rows[n], i), x.r.Of == null ? null : RefOf(x.r, rows[n])));
+                if (found.r == null) continue;
+                var hit = found.r;
+                counts[found.k].Add(chart.Categories[n]);
+                if (i == lead) { marks[n] = DeckSignals.Glyph(hit.Icon); tones[n] = DeckSignals.ToneColor(hit.Tone); }
+            }
+        }
+        for (var n = 0; n < marks.Length; n++)
+            if (marks[n] != null) chart.Categories[n] = $"{marks[n]} {chart.Categories[n]}";
+        // the rule colour on the ruled points of the lead series (first series; the icon and text stay, colour is never alone)
+        if (tones.Any(t => t != null) && chart.Series.Count > 0) chart.Series[0].PointColors = tones.ToList();
+        foreach (var (ix, hits) in counts)
+            if (hits.Count > 0 && rules[ix] is var rule)
+                notes.Add($"{rule.Signal}: {rule.Measure}, {hits.Count} of {rows.Count} ({string.Join(", ", hits.Take(4))}{(hits.Count > 4 ? "…" : "")}).");
     }
 
     private static WorkSlide? TableSlide(WidgetTable w, string? kicker, string period, string source, bool filtered = false)
@@ -208,6 +283,9 @@ public static class BoardDeck
     {
         var keep = Math.Min(cols.Count, 6);
         var finding = filtered ? null : Finding(w.Insight);
+        var shown = DeckSignals.TableWithColors(w.Display, cols.Take(keep).ToList(),
+            rows.Take(MaxTableRows).Select(r => r.Take(keep).ToList()).ToList(),
+            rows.Take(MaxTableRows).Select(r => r.Take(keep).Select(PrettyValue).ToList()).ToList());
         return new WorkSlide
         {
             Layout = "table",
@@ -217,7 +295,9 @@ public static class BoardDeck
             Table = new WorkTable
             {
                 Columns = cols.Take(keep).Select(Pretty).ToList(),
-                Rows = rows.Take(MaxTableRows).Select(r => r.Take(keep).Select(PrettyValue).ToList()).ToList(),
+                // rule icons and texts, data bars and scales ride along in the cell text: colour is never the only signal
+                Rows = shown.Rows,
+                CellColors = shown.Colors,
             },
         };
     }

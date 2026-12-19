@@ -48,9 +48,17 @@ type WorkSlide = {
     stats?: Array<{ value: string; label: string; note?: string }>;
     columns?: Array<{ heading: string; bullets: Array<string> }>;
     steps?: Array<{ title: string; text?: string }>;
-    table?: { columns: Array<string>; rows: Array<Array<string>> };
+    /** cellColors: a colour rule's tone (hex, no #) per cell, beside the icon and text already in the cell (board decks) */
+    table?: { columns: Array<string>; rows: Array<Array<string>>; cellColors?: Array<Array<string | null>> | null };
     quote?: string;
-    chart?: { type: "column" | "bar" | "line"; unit?: string; title?: string; categories: Array<string>; series: Array<{ name: string; values: Array<number | null> }> };
+    chart?: {
+        type: "column" | "bar" | "line";
+        unit?: string;
+        title?: string;
+        categories: Array<string>;
+        /** pointColors: a colour rule's tone per point; reference: a target or reference line (average, median, constant) */
+        series: Array<{ name: string; values: Array<number | null>; pointColors?: Array<string | null> | null; reference?: boolean }>;
+    };
     notes?: string;
 };
 type Format = "pptx" | "docx" | "pdf" | "xlsx";
@@ -198,7 +206,22 @@ const fmtNum = (v: number, unit?: string) => {
     if (unit?.startsWith("$")) return `${sign}$${n}${unit.slice(1)}`;
     return sign + n;
 };
-const SERIES = ["#3b4cca", "#e07a3f", "#9aa0b5"];
+const SERIES = ["#3b4cca", "#e07a3f", "#9aa0b5"],
+    /** target and reference lines, the same colours as the .pptx (WorkFiles.ChartXml) */
+    REFS = ["#15803d", "#475569", "#0e7490", "#b45309"],
+    HEX = /^[0-9a-f]{6}$/i;
+type Series = NonNullable<WorkSlide["chart"]>["series"][number];
+/** each series' colour: data series take the palette, reference lines their own colours (never past the end of either) */
+export const seriesColours = (series: Array<Series>) => {
+    let data = 0,
+        refs = 0;
+    return series.map((s) => (s.reference ? REFS[refs++ % REFS.length]! : SERIES[data++ % SERIES.length]!));
+};
+/** a colour rule's tone on one point, as a CSS colour (or null) */
+export const pointTone = (s: Series, i: number) => {
+    const t = s.pointColors?.[i];
+    return t && HEX.test(t) ? `#${t}` : null;
+};
 
 /** the chart as it appears in the .pptx: bars on one baseline from zero, values labelled, no gridlines */
 const ChartView: m.Component<{ chart: WorkChart }> = {
@@ -211,12 +234,15 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
             // a value on every point only while they fit (a 24-month line reads from its shape, not 24 numbers)
             label = (c.series.length == 1 && n <= 12) || n <= 5,
             // long series show every k-th category so the labels don't run into each other
-            every = n > 12 ? Math.ceil(n / 12) : 1;
+            every = n > 12 ? Math.ceil(n / 12) : 1,
+            colours = seriesColours(c.series),
+            // target and reference series are dashed lines (across the bars of a horizontal chart), never bars
+            dashed = (s: Series) => !!s.reference;
         const legend = c.series.length > 1 && (
             <div data-chart-legend>
                 {c.series.map((s, k) => (
                     <span>
-                        <i style={{ background: SERIES[k] }} />
+                        <i style={dashed(s) ? { background: "transparent", borderTop: `3px dashed ${colours[k]}`, height: 0 } : { background: colours[k] }} />
                         {s.name}
                     </span>
                 ))}
@@ -229,12 +255,27 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
                     {c.categories.map((cat, i) => (
                         <div data-bar-row>
                             <span data-cat>{cat}</span>
-                            <div data-bar-track>
+                            <div data-bar-track style={{ position: "relative" }}>
                                 {c.series.map((s, k) => {
                                     const v = s.values[i];
+                                    if (dashed(s))
+                                        return typeof v == "number" ? (
+                                            <em
+                                                data-ref-line
+                                                style={{
+                                                    position: "absolute",
+                                                    top: "-4px",
+                                                    bottom: "-4px",
+                                                    // on the bars' own scale (a bar is at most 85% of the track)
+                                                    left: `${Math.min(85, (Math.abs(v) / span) * 100)}%`,
+                                                    borderLeft: `3px dashed ${colours[k]}`,
+                                                    pointerEvents: "none",
+                                                }}
+                                            />
+                                        ) : null;
                                     return typeof v == "number" ? (
                                         <div data-bar-line>
-                                            <i style={{ width: `${(Math.abs(v) / span) * 100}%`, background: v < 0 ? "#9aa0b5" : SERIES[k] }} />
+                                            <i style={{ width: `${(Math.abs(v) / span) * 100}%`, background: pointTone(s, i) ?? (v < 0 ? "#9aa0b5" : colours[k]) }} />
                                             {label && <b>{fmtNum(v, c.unit)}</b>}
                                         </div>
                                     ) : null;
@@ -258,11 +299,21 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
                             const pts = s.values.map((v, i) => (typeof v == "number" ? [x(i), y(v), v] : null)).filter(Boolean) as Array<[number, number, number]>;
                             return (
                                 <g>
-                                    <polyline points={pts.map((p) => `${p[0]},${p[1]}`).join(" ")} fill="none" stroke={SERIES[k]} stroke-width="4" stroke-linejoin="round" stroke-linecap="round" />
-                                    {pts.map((p) => (
-                                        <circle cx={p[0]} cy={p[1]} r="6" fill={SERIES[k]} />
-                                    ))}
+                                    <polyline
+                                        points={pts.map((p) => `${p[0]},${p[1]}`).join(" ")}
+                                        fill="none"
+                                        stroke={colours[k]}
+                                        stroke-width={dashed(s) ? "3" : "4"}
+                                        stroke-dasharray={dashed(s) ? "12 8" : undefined}
+                                        stroke-linejoin="round"
+                                        stroke-linecap="round"
+                                    />
+                                    {!dashed(s) &&
+                                        s.values.map((v, i) =>
+                                            typeof v == "number" ? <circle cx={x(i)} cy={y(v)} r={pointTone(s, i) ? "9" : "6"} fill={pointTone(s, i) ?? colours[k]} /> : null,
+                                        )}
                                     {label &&
+                                        !dashed(s) &&
                                         pts.map((p) => (
                                             <text x={p[0]} y={p[1] - 16} text-anchor="middle">
                                                 {fmtNum(p[2], c.unit)}
@@ -285,17 +336,35 @@ const ChartView: m.Component<{ chart: WorkChart }> = {
                 {legend}
                 <div data-col-track>
                     {c.categories.map((_, i) => (
-                        <div data-col-group>
+                        <div data-col-group style={{ position: "relative" }}>
                             {c.series.map((s, k) => {
                                 const v = s.values[i];
+                                if (dashed(s)) return null;
                                 return typeof v == "number" ? (
                                     <div data-col style={{ height: `${(Math.abs(v) / span) * 100}%` }}>
                                         {label && <b>{fmtNum(v, c.unit)}</b>}
-                                        <i style={{ background: v < 0 ? "#9aa0b5" : SERIES[k] }} />
+                                        <i style={{ background: pointTone(s, i) ?? (v < 0 ? "#9aa0b5" : colours[k]) }} />
                                     </div>
                                 ) : (
                                     <div data-col style={{ height: "0%" }} />
                                 );
+                            })}
+                            {/* target and reference lines across the group, at their value */}
+                            {c.series.map((s, k) => {
+                                const v = s.values[i];
+                                return dashed(s) && typeof v == "number" ? (
+                                    <em
+                                        data-ref-line
+                                        style={{
+                                            position: "absolute",
+                                            left: "-2%",
+                                            right: "-2%",
+                                            bottom: `${(Math.abs(v) / span) * 100}%`,
+                                            borderTop: `3px dashed ${colours[k]}`,
+                                            pointerEvents: "none",
+                                        }}
+                                    />
+                                ) : null;
                             })}
                         </div>
                     ))}
@@ -480,11 +549,21 @@ const SlideView: m.Component<{ slide: WorkSlide; doc: WorkDoc; n: number }> = {
                             </tr>
                         </thead>
                         <tbody>
-                            {(s.table?.rows ?? []).map((r) => (
+                            {(s.table?.rows ?? []).map((r, ri) => (
                                 <tr>
-                                    {(s.table?.columns ?? []).map((_, i) => (
-                                        <td data-num={i > 0 && numeric(i)}>{rich(r[i] ?? "")}</td>
-                                    ))}
+                                    {(s.table?.columns ?? []).map((_, i) => {
+                                        // a colour rule's tone: the text in that colour on a light tint (the icon and text are in the cell)
+                                        const tone = s.table?.cellColors?.[ri]?.[i];
+                                        return (
+                                            <td
+                                                data-num={i > 0 && numeric(i)}
+                                                data-tone={tone && HEX.test(tone) ? tone : undefined}
+                                                style={tone && HEX.test(tone) ? { color: `#${tone}`, background: `#${tone}1f`, fontWeight: 600 } : undefined}
+                                            >
+                                                {rich(r[i] ?? "")}
+                                            </td>
+                                        );
+                                    })}
                                 </tr>
                             ))}
                         </tbody>

@@ -1,0 +1,48 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 81.3,
+ "steps": [
+  "Open PulseIQ",
+  "Pick the superhero data product and turn on Deep research",
+  "Ask why hero appearances fell",
+  "The plan appears first: steps with their sources, nothing has run",
+  "Edit the wording of a step",
+  "Change a step's source from its chip",
+  "Remove a step",
+  "Add a step over a second data product",
+  "At 8 steps 'Add step' is disabled and the limit is shown",
+  "Run the plan: progress per step",
+  "The report: headline, key figures, findings, gaps, next steps",
+  "The plan card shows how every step ended",
+  "A key figure opens its evidence",
+  "Save to WorkIQ",
+  "The existing slides export still works on the report",
+  "The slides view offers the PDF download too"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-pulseiq-home.png",
+  "02-deep-research-on.png",
+  "04-plan-card.png",
+  "06-source-menu.png",
+  "08-edited-plan.png",
+  "09-limit-8.png",
+  "10-progress.png",
+  "11-report-figures.png",
+  "11-report-gaps.png",
+  "12-plan-final.png",
+  "13-figure-evidence.png",
+  "14-saved-link.png",
+  "15-slides.png",
+  "16-slides-pdf.png",
+  "failure.png"
+ ]
+}

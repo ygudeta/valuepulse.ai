@@ -999,7 +999,7 @@ Return JSON only:
     {
         var chunks = new List<FormatCompoundBaseDto>
         {
-            new FormatMarkdownDto { Data = $"## {report.Title}\n\n{KeyFiguresHtml(report.KeyFigures)}{report.Answer}" },
+            new FormatMarkdownDto { Data = $"## {Md(report.Title)}\n\n{KeyFiguresHtml(report.KeyFigures)}{Md(report.Answer)}" },
         };
         var pid = productId?.ToString() ?? "";
         // the whole question as a path with a KPI card per step and its answer graph
@@ -1010,10 +1010,10 @@ Return JSON only:
         foreach (var section in report.Sections)
         {
             var md = new StringBuilder();
-            md.AppendLine($"### {section.Heading}");
-            if (!string.IsNullOrWhiteSpace(section.Text)) md.AppendLine().AppendLine(section.Text);
+            md.AppendLine($"### {Md(section.Heading)}");
+            if (!string.IsNullOrWhiteSpace(section.Text)) md.AppendLine().AppendLine(Md(section.Text));
             if (section.Bullets.Count > 0) md.AppendLine();
-            foreach (var b in section.Bullets) md.AppendLine($"- {System.Net.WebUtility.HtmlEncode(b.Text)}{Cite(b.Steps)}{RefsHtml(b.Refs, runs)}");
+            foreach (var b in section.Bullets) md.AppendLine($"- {Md(b.Text)}{Cite(b.Steps)}{RefsHtml(b.Refs, runs)}");
             chunks.Add(new FormatMarkdownDto { Data = md.ToString() });
 
             var run = runs.FirstOrDefault(r => r.Number == section.VisualStep && r.Ok);
@@ -1034,24 +1034,24 @@ Return JSON only:
         }
         // an older report shape (findings without sections) still reads
         if (report.Sections.Count == 0 && report.Findings.Count > 0)
-            chunks.Add(new FormatMarkdownDto { Data = "### Findings\n\n" + string.Join("\n", report.Findings.Select(f => $"- {System.Net.WebUtility.HtmlEncode(f.Text)}{Cite(f.Steps)}{RefsHtml(f.Refs, runs)}")) });
+            chunks.Add(new FormatMarkdownDto { Data = "### Findings\n\n" + string.Join("\n", report.Findings.Select(f => $"- {Md(f.Text)}{Cite(f.Steps)}{RefsHtml(f.Refs, runs)}")) });
 
         // the two gap sections are always there: what disagrees, and what could not be checked
         var tail = new StringBuilder();
         tail.AppendLine("### Where sources disagree").AppendLine();
         var differ = report.CrossChecks.Where(c => c.Status == "differ").ToList();
         if (differ.Count == 0) tail.AppendLine("None found.");
-        foreach (var c in differ) tail.AppendLine($"- ⚠️ {System.Net.WebUtility.HtmlEncode(c.Text)}{Cite(c.Steps)}{RefsHtml(c.Refs, runs)}");
+        foreach (var c in differ) tail.AppendLine($"- ⚠️ {Md(c.Text)}{Cite(c.Steps)}{RefsHtml(c.Refs, runs)}");
         var agree = report.CrossChecks.Where(c => c.Status != "differ").ToList();
         if (agree.Count > 0)
         {
             tail.AppendLine().AppendLine("Checks that agree:").AppendLine();
-            foreach (var c in agree) tail.AppendLine($"- ✅ {System.Net.WebUtility.HtmlEncode(c.Text)}{Cite(c.Steps)}{RefsHtml(c.Refs, runs)}");
+            foreach (var c in agree) tail.AppendLine($"- ✅ {Md(c.Text)}{Cite(c.Steps)}{RefsHtml(c.Refs, runs)}");
         }
         tail.AppendLine().AppendLine("### What could not be checked").AppendLine();
         var gaps = CouldNotCheck(runs).Concat(report.Caveats).ToList();
         if (gaps.Count == 0) tail.AppendLine("Everything planned was checked.");
-        foreach (var g in gaps) tail.AppendLine($"- {System.Net.WebUtility.HtmlEncode(g)}");
+        foreach (var g in gaps) tail.AppendLine($"- {Md(g)}");
         chunks.Add(new FormatMarkdownDto { Data = tail.ToString() });
 
         // evidence: every step not already shown above, folded
@@ -1063,11 +1063,11 @@ Return JSON only:
                     ? new FormatMarkdownDto
                     {
                         Title = $"[{r.Number}] {r.Step.Title}",
-                        Data = $"**[{r.Number}] {System.Net.WebUtility.HtmlEncode(r.Step.Title)}** · {System.Net.WebUtility.HtmlEncode(SourceLabel(r.Source))}"
-                               + (r.Source.Kind == ResearchSource.Web ? $"\n\nSearch query sent: `{System.Net.WebUtility.HtmlEncode(r.Step.Question)}`" : "") + "\n\n"
-                               + string.Join("\n\n", r.Passages.Select(p => $"> {System.Net.WebUtility.HtmlEncode(p.Name)} — “{Quote(p.Text, 400)}”")),
+                        Data = $"**[{r.Number}] {Md(r.Step.Title)}** · {Md(SourceLabel(r.Source))}"
+                               + (r.Source.Kind == ResearchSource.Web ? $"\n\nSearch query sent: {Md(r.Step.Question)}" : "") + "\n\n"
+                               + string.Join("\n\n", r.Passages.Select(p => $"> {Md(p.Name)} — “{Md(DeepResearchSources.Clip(p.Text, 400))}”")),
                     }
-                    : new FormatMarkdownDto { Title = $"[{r.Number}] {r.Step.Title}", Data = $"_Step {r.Number} could not be checked: {System.Net.WebUtility.HtmlEncode(r.Reason ?? FriendlyError(r.Error))}_" });
+                    : new FormatMarkdownDto { Title = $"[{r.Number}] {r.Step.Title}", Data = $"_Step {r.Number} could not be checked: {Md(r.Reason ?? FriendlyError(r.Error))}_" });
         if (evidence.Count > 0) chunks.Add(new FormatEvidenceDto { Title = $"Evidence: {evidence.Count} more step{(evidence.Count == 1 ? "" : "s")}", Data = evidence });
 
         if (answer != null) chunks.Add(new FormatAnswerContextDto { Data = answer });
@@ -1138,6 +1138,25 @@ Return JSON only:
 
     private static string Quote(string? text, int max = 160) =>
         System.Net.WebUtility.HtmlEncode(DeepResearchSources.Clip(text, max));
+
+    /// <summary>
+    /// Text from the model (which read web pages, documents and meetings) that goes into markdown the client renders as
+    /// trusted HTML: HTML is encoded and markdown link, image, code and emphasis syntax is escaped, so it reads as plain
+    /// text and can never load an image, make a link or add markup.
+    /// </summary>
+    public static string Md(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var sb = new StringBuilder(text.Length + 16);
+        foreach (var ch in System.Net.WebUtility.HtmlEncode(text))
+        {
+            if (ch is '[' or ']' or '(' or ')' or '!' or '`' or '\\' or '*' or '_' or '~' or '|')
+                sb.Append('\\');
+            sb.Append(ch);
+        }
+        // autolinks without brackets (https://… and www.…) would still become links
+        return sb.ToString().Replace("://", ":&#47;&#47;").Replace("www.", "www&#46;");
+    }
 
     /// <summary>Citations of quoted material: the document or meeting and its passage, or the web link. Always encoded.</summary>
     private static string RefsHtml(IEnumerable<string> refs, List<StepRun> runs)

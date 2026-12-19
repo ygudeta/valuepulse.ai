@@ -47,8 +47,8 @@ public sealed class DeepResearchController : ControllerBase
     {
         var plan = _store.Get(id, _me.UserId);
         if (plan == null) return NotFound(new { message = "This research plan wasn't found." });
-        if (plan.Phase != ResearchPlanState.Planned && plan.Phase != ResearchPlanState.Approved)
-            return Conflict(new { message = "This research already ran. Ask the question again for a new plan." });
+        if (plan.Phase != ResearchPlanState.Planned)
+            return Conflict(new { message = "This plan was already approved or has run. Ask the question again for a new plan." });
         var bad = DeepResearchRules.Check(body?.Steps);
         if (bad != null) return BadRequest(new { message = bad });
         var usable = (await _rules.ProductsAsync(_me.CompanyId, User, ct)).ToDictionary(p => p.ProductId ?? 0, p => p.Name);
@@ -65,6 +65,10 @@ public sealed class DeepResearchController : ControllerBase
         }
         lock (plan.Gate)
         {
+            // one atomic Planned -> Approved step: a second approval, or one that arrives once the run has taken the plan,
+            // can never replace the steps that were validated and approved
+            if (plan.Phase != ResearchPlanState.Planned)
+                return Conflict(new { message = "This plan was already approved or has run. Ask the question again for a new plan." });
             plan.Steps = steps;
             plan.Phase = ResearchPlanState.Approved;
             plan.Created = DateTime.UtcNow;

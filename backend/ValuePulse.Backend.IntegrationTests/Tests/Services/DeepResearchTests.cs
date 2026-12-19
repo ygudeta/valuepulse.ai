@@ -118,6 +118,20 @@ public class DeepResearchTests
         DeepResearchRules.Traceable("$1.2M", new List<IReadOnlyList<object?>>(), "Total revenue = 1,200,000 over 40 rows").Should().BeTrue();
 
     [Fact]
+    public void ReportTextCannotMakeAnImageALinkOrMarkup()
+    {
+        var hostile = "![x](https://evil.test/p.png?d=1) [click](https://evil.test) <img src=x onerror=alert(1)> see www.evil.test";
+        var safe = ChatResearchService.Md(hostile);
+        safe.Should().NotContain("<");
+        safe.Should().NotContain("://");
+        safe.Should().Contain("\\!\\[x\\]\\(");
+        safe.Should().Contain("\\[click\\]\\(");
+        safe.Should().NotContain("www.");
+        ChatResearchService.Md("Revenue fell 12% (Q3)").Should().Be("Revenue fell 12% \\(Q3\\)");
+        ChatResearchService.Md(null).Should().BeEmpty();
+    }
+
+    [Fact]
     public void OnlyTheOwnerSeesAPlanAndAnApprovedPlanIsTakenOnce()
     {
         var store = new DeepResearchStore();

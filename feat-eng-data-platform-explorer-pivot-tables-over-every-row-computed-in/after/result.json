@@ -12,7 +12,7 @@
    "passes": 1
   }
  ],
- "seconds": 109.5,
+ "seconds": 130,
  "steps": [
   "Open Explorer on the Snowflake CUSTOMERS table",
   "A small result is pivoted in the browser by DuckDB, with no request to the source",
@@ -60,9 +60,11 @@
   "17-subtotals.png",
   "18-column-cap.png",
   "19-cap-fixed.png",
+  "20-agent-asking.png",
   "20-agent-change-history.png",
   "20-agent-change-undone.png",
   "22-exported.png",
-  "23-layout-restored.png"
+  "23-layout-restored.png",
+  "failure.png"
  ]
 }

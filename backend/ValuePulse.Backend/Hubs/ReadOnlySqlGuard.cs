@@ -186,6 +186,11 @@ public static class ReadOnlySqlGuard
             {
                 // E'...' (Postgres) always takes backslash escapes; other strings only when the rules say so
                 var escapes = rules.Backslash;
+                // Oracle alternative quoting q'[...]' / nq'{...}' has its own delimiters, so the plain quote rules would
+                // read its body as tokens (or end it early). Refuse it under every rule set instead of guessing.
+                if (i > 0 && (s[i - 1] == 'q' || s[i - 1] == 'Q') && tokens.Count > 0
+                    && tokens[^1] is { Kind: Kind.Word, Text: "q" or "nq" })
+                    return (tokens, "Oracle q'...' quoted strings aren't allowed");
                 if (tokens.Count > 0 && tokens[^1] is { Kind: Kind.Word, Text: "e" } && i > 0 && (s[i - 1] == 'e' || s[i - 1] == 'E'))
                 {
                     tokens.RemoveAt(tokens.Count - 1);

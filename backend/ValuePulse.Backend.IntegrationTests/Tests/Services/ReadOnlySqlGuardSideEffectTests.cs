@@ -78,6 +78,11 @@ public class ReadOnlySqlGuardSideEffectTests
     [InlineData("SELECT DBMS_PIPE.RECEIVE_MESSAGE('x', 10) FROM dual")]
     [InlineData("SELECT UTL_HTTP.REQUEST('http://x') FROM dual")]
     [InlineData("SELECT dbms_xmlgen.getxml('delete from t') FROM dual")]
+    // Oracle alternative quoting: its own delimiters, so refused rather than tokenized with the plain quote rules
+    [InlineData("SELECT q'[ x ]' FROM dual")]
+    [InlineData("SELECT Q'{a'b} INTO t' FROM dual")]
+    [InlineData("SELECT nq'<x>' FROM dual")]
+    [InlineData("SELECT q'!x'; DROP TABLE t; --!' FROM dual")]
     public void Non_transactional_side_effects_are_refused(string sql)
     {
         var why = ReadOnlySqlGuard.Check(sql);
@@ -106,6 +111,7 @@ public class ReadOnlySqlGuardSideEffectTests
     [InlineData("SELECT 'OPENQUERY(x, ''y'')', 'EXEC xp_cmdshell' FROM t")]
     [InlineData("SELECT a, b INTO_count FROM t")]
     [InlineData("SELECT sp_name, xp_level FROM t")]
+    [InlineData("SELECT q.a, q 'x' FROM t q WHERE q.b = 'it''s'")]
     public void Look_alikes_are_accepted(string sql)
     {
         ReadOnlySqlGuard.Check(sql).Should().BeNull();

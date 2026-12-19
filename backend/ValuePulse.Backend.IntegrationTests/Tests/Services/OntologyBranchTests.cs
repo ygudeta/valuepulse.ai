@@ -305,6 +305,25 @@ public class OntologyBranchTests
     }
 
     [Fact]
+    public async Task Merge_refuses_an_unreviewed_entity_and_a_main_ontology_that_is_no_longer_certified()
+    {
+        var r = Make();
+        var id = await Proposed(r, o => { Rename(o); o.Entities.First(e => e.Id == "customer").Review = new EntityReview { Reviewed = false }; });
+        await r.As(Tom).ReviewAsync(Product, id, "approve", null, default);
+        var ex = await Assert.ThrowsAsync<OntologyEditException>(() => r.As(Tom).MergeAsync(Product, id, new MergeRequest(), default));
+        Assert.Equal(409, ex.Status);
+        Assert.Equal(5, r.Arango.Live.Version);
+
+        var r2 = Make();
+        var id2 = await Proposed(r2, Rename);
+        await r2.As(Tom).ReviewAsync(Product, id2, "approve", null, default);
+        r2.Arango.Live.Certification!.Status = "draft";
+        var ex2 = await Assert.ThrowsAsync<OntologyEditException>(() => r2.As(Tom).MergeAsync(Product, id2, new MergeRequest(), default));
+        Assert.Equal(409, ex2.Status);
+        Assert.Equal(0, r2.Arango.Writes);
+    }
+
+    [Fact]
     public async Task Restore_makes_a_new_version_with_the_old_content_and_keeps_every_version()
     {
         var r = Make();

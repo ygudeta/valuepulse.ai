@@ -98,8 +98,8 @@ public sealed class OntologyBranchesController : ControllerBase
         Guard(id, "productCertify", async () => Ok(await _branches.ReviewAsync(id, branchId, input?.Action, input?.Text, ct)));
 
     [HttpPost("/products/{id:long}/ontology/branches/{branchId:long}/merge")]
-    public Task<IActionResult> Merge(long id, long branchId, [FromBody] MergeRequest input, CancellationToken ct) =>
-        Guard(id, "productCertify", async () => Ok(await _branches.MergeAsync(id, branchId, input ?? new(), ct)));
+    public Task<IActionResult> Merge(long id, long branchId, [FromBody] MergeRequest input, [FromServices] ValuePulse.Backend.API.Service.OntologyGrounding grounding, CancellationToken ct) =>
+        Guard(id, "productCertify", async () => Ok(await _branches.MergeAsync(id, branchId, input ?? new(), ct, grounding)));
 
     [HttpPost("/products/{id:long}/ontology/branches/{branchId:long}/close")]
     public Task<IActionResult> Close(long id, long branchId, CancellationToken ct) =>

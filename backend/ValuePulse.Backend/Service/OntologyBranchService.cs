@@ -328,7 +328,7 @@ namespace ValuePulse.Backend.API.Service
 
         // ---------------------------------------------------------------- merge
 
-        public async Task<object> MergeAsync(long productId, long branchId, MergeRequest request, CancellationToken ct)
+        public async Task<object> MergeAsync(long productId, long branchId, MergeRequest request, CancellationToken ct, OntologyGrounding? grounding = null)
         {
             var b = await GetAsync(productId, branchId, ct);
             if (b.Status != "in_review") throw new OntologyEditException(409, "Only a proposal in review can be merged.");
@@ -337,6 +337,8 @@ namespace ValuePulse.Backend.API.Service
             if (who.Id == b.ProposedById) throw new OntologyEditException(403, "You proposed this change, so someone else with manage rights must merge it.");
 
             var live = await LiveAsync(productId);
+            if (live.Certification?.Status != "certified")
+                throw new OntologyEditException(409, "The main ontology is not certified right now (it was edited or un-certified after this branch started). Certify it again, then merge.");
             var baseO = Read(b.BaseJson); var branchO = Read(b.ContentJson);
             var conflicts = Math.Max(1, live.Version) == b.BaseVersion ? new() : OntologyBranchCompare.Conflicts(baseO, live.Content, branchO);
             var picks = request.Resolutions ?? new();
@@ -353,6 +355,19 @@ namespace ValuePulse.Backend.API.Service
             var dangling = OntologyBranchCompare.Dangling(merged);
             if (dangling.Count > 0)
                 throw new OntologyEditException(422, $"The merged ontology would leave {string.Join(", ", dangling.Take(3))} pointing at an entity that was removed. Choose per item or fix the branch.", new { dangling });
+
+            // the same certification checks a normal certify makes: nothing reaches the certified version unchecked
+            var pending = merged.Entities.Where(e => e.Review is { Reviewed: false }).Select(e => e.Name).ToList();
+            if (pending.Count > 0)
+                throw new OntologyEditException(409, $"Review every entity before merging. {pending.Count} still need review: {string.Join(", ", pending.Take(5))}.", new { pending });
+            if (grounding != null)
+            {
+                var ungrounded = new List<string>();
+                foreach (var e in merged.Entities)
+                    ungrounded.AddRange(OntologyGrounding.Ungrounded(e, await grounding.ColumnsForAsync(e)).Select(a => $"\"{a}\" on {e.Name}"));
+                if (ungrounded.Count > 0)
+                    throw new OntologyEditException(422, $"{ungrounded.Count} attribute(s) don't match any column of their source table: {string.Join(", ", ungrounded.Take(5))}. Fix them on the branch before merging.", new { ungrounded });
+            }
 
             var now = DateTime.UtcNow;
             var next = Math.Max(1, live.Version) + 1;

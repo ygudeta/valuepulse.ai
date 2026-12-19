@@ -22,6 +22,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Catalog trust signals: popularity and deprecation with a replacement](feat-eng-data-platform-catalog-trust-signals-popularity-and-deprecation/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/81)
 - [Explorer: pivot tables over every row, computed in the source](feat-eng-data-platform-explorer-pivot-tables-over-every-row-computed-in/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/62)
 - [Object explorer: search, filter, save and act on business objects](feat-eng-data-platform-object-explorer-search-filter-save-and-act-on-bu/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/79)
+- [Schema change alerts with a list of everything that will break](feat-eng-data-platform-schema-change-alerts-with-a-list-of-everything-t/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/86)
 - [Spreadsheets linked to live warehouse queries that refresh](feat-eng-data-platform-spreadsheets-linked-to-live-warehouse-queries-th/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/77)
 - [Agent memory and a live code map in WorkIQ](feat-eng-docs-editor-agent-memory-codemap/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/55)
 - [Agents write their documents, decks and wiki pages in WorkIQ](feat-eng-docs-editor-agents-create-documents/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/31)

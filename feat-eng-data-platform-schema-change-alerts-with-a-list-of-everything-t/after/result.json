@@ -6,10 +6,10 @@
   "/collab",
   "/collab/chat",
   "/",
-  "/repository/Szizs6QBm9R-ItQoMiz_3We_suK1RdfRb5TtNBVNjGo"
+  "/repository/lcOfh8t6PaqIoy944kXpdSxxkwLaLVRtCk4AyZNas0w"
  ],
  "a11y": [],
- "seconds": 307.2,
+ "seconds": 323.7,
  "steps": [
   "Open the table's Changes tab before anything changed",
   "Alter the source table: add a column, drop a column, change a type",

@@ -66,6 +66,16 @@ namespace ValuePulse.Backend.API.Service
             return CitedIntent.None;
         }
 
+        /// <summary>
+        /// Whether PulseIQ's plan should be replaced by the cited answer: the question is about decisions, action items or
+        /// missed news, and the supervisor sent it only to connected apps or a general answer (which cannot read this
+        /// company's meetings, chat, mail, wiki or files). The web ("what did the Fed decide") and company search or a
+        /// data product keep their plan.
+        /// </summary>
+        public static bool TakesCitedAnswer(string? question, IReadOnlyCollection<string> targets) =>
+            Detect(question) != CitedIntent.None && targets.Count > 0
+            && targets.All(t => t is ValuePulse.Backend.API.Hubs.PulseSupervisor.Connectors or ValuePulse.Backend.API.Hubs.PulseSupervisor.General);
+
         /// <summary>The topic words of the question, without the words that only say what kind of answer is wanted.</summary>
         public static List<string> Topic(string? question) =>
             InternalSearchService.SearchTerms(IntentWords.Replace(question ?? "", " "));
@@ -89,6 +99,22 @@ namespace ValuePulse.Backend.API.Service
             var found = terms.Count(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
             return found >= Math.Max(1, (int)Math.Ceiling(terms.Count / 2.0));
         }
+
+        /// <summary>How much a text is about the topic: two points per topic word found as a whole word (or its start), one more when the words stand together.</summary>
+        public static int Relevance(string? text, IReadOnlyList<string> terms)
+        {
+            if (string.IsNullOrWhiteSpace(text) || terms.Count == 0) return 0;
+            var score = terms.Count(t => Regex.IsMatch(text, $@"\b{Regex.Escape(t)}", RegexOptions.IgnoreCase)) * 2;
+            if (terms.Count > 1 && Regex.IsMatch(text, string.Join(@"\W+", terms.Select(Regex.Escape)), RegexOptions.IgnoreCase)) score++;
+            return score;
+        }
+
+        /// <summary>
+        /// Wiki pages and WorkIQ files are read only for a caller whose own token carries the WorkIQ scope; a missing
+        /// caller is refused too (fail closed), so no page or file text reaches the model for someone who may not use WorkIQ.
+        /// </summary>
+        public static bool MayReadWorkIq(System.Security.Claims.ClaimsPrincipal? user) =>
+            user != null && ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(user, "workiq", "workiqAccess");
 
         private static string Cut(string s, int max = MaxChars)
         {
@@ -126,7 +152,22 @@ namespace ValuePulse.Backend.API.Service
         {
             set.Items.Clear();
             var n = 0;
-            foreach (var p in found.Take(MaxPassages)) set.Items.Add(p with { N = ++n });
+            foreach (var p in Share(found, MaxPassages)) set.Items.Add(p with { N = ++n });
+        }
+
+        /// <summary>
+        /// At most <paramref name="max"/> passages, shared out between the kinds of source in turn, so one busy kind
+        /// (many chat messages or wiki pages) cannot crowd out a file or a mail read after it. The order stays as found.
+        /// </summary>
+        public static List<Passage> Share(List<Passage> found, int max)
+        {
+            if (found.Count <= max) return found.ToList();
+            var queues = found.Select((p, i) => (p, i)).GroupBy(x => x.p.Kind).Select(g => new Queue<(Passage p, int i)>(g)).ToList();
+            var kept = new List<(Passage p, int i)>();
+            while (kept.Count < max)
+                foreach (var queue in queues.Where(x => x.Count > 0))
+                    if (kept.Count < max) kept.Add(queue.Dequeue());
+            return kept.OrderBy(x => x.i).Select(x => x.p).ToList();
         }
 
         private async Task RecordingsAsync(List<Passage> into, PassageSet set, List<string> terms, DateTime? since, long companyId, long userId, CancellationToken ct)
@@ -224,12 +265,19 @@ namespace ValuePulse.Backend.API.Service
             if (_wiki == null || terms.Count == 0) return;
             var q = _db.WikiPages.AsNoTracking().Where(p => p.TrashedAt == null && p.Space!.CompanyId == companyId);
             if (since != null) q = q.Where(p => p.UpdatedDate >= since);
-            var pages = (await q.OrderByDescending(p => p.UpdatedDate).Take(200).Select(p => new { p.Id, p.Title, p.ContentText }).ToListAsync(ct))
-                .Where(p => Hit(p.ContentText, terms)).Take(8).ToList();
-            if (pages.Count == 0) return;
-            var ok = await _wiki.VisiblePagesAsync(companyId, userId, pages.Select(p => p.Id), ct);
-            if (pages.Any(p => !ok.Contains(p.Id))) set.Dropped = true;
-            foreach (var p in pages.Where(p => ok.Contains(p.Id)))
+            // the pages most about the topic first (all its words, then the words side by side), the newest among equals:
+            // "date" is inside "update", so the newest pages that only mention one word must not push out the page about it
+            var ranked = (await q.OrderByDescending(p => p.UpdatedDate).Take(200).Select(p => new { p.Id, p.Title, p.ContentText, p.UpdatedDate }).ToListAsync(ct))
+                .Where(p => Hit(p.ContentText, terms))
+                .Select(p => new { p.Id, p.Title, p.ContentText, p.UpdatedDate, Score = Relevance(p.Title + "\n" + p.ContentText, terms) })
+                .OrderByDescending(p => p.Score).ThenByDescending(p => p.UpdatedDate).ToList();
+            if (ranked.Count == 0) return;
+            var ok = await _wiki.VisiblePagesAsync(companyId, userId, ranked.Take(40).Select(p => p.Id), ct);
+            // when a page the asker may open has every word of the topic, pages with only some of them are left out
+            var visible = ranked.Take(40).Where(p => ok.Contains(p.Id)).ToList();
+            var floor = visible.Count == 0 ? ranked[0].Score : Math.Min(visible[0].Score, 2 * terms.Count);
+            if (ranked.Take(40).Any(p => !ok.Contains(p.Id) && p.Score >= floor)) set.Dropped = true;
+            foreach (var p in visible.Where(p => p.Score >= floor).Take(8))
                 into.AddRange(WikiSections(p.Id, p.Title, p.ContentText, terms));
         }
 

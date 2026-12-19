@@ -121,6 +121,93 @@ public class CitedAnswerTests
     public void Only_questions_about_decisions_actions_or_missed_news_take_the_cited_path(string q, CitedIntent expected) =>
         Assert.Equal(expected, CitedPassages.Detect(q));
 
+    // ------------------------------------------------------------------ the caller's own WorkIQ scope (A4, A16)
+
+    private static System.Security.Claims.ClaimsPrincipal Caller(params string[] scopes) =>
+        new(new System.Security.Claims.ClaimsIdentity(scopes.Select(v => new System.Security.Claims.Claim("scope", v)).Append(new System.Security.Claims.Claim("user_id", Owner.ToString())), "Bearer"));
+
+    private static EverythingResults FileAndMailHits()
+    {
+        var file = new EverythingHit { Kind = "presentation", Id = "f1", Name = "factory-test zebra deck" };
+        // the hit's search document is internal to the API assembly: set its WorkIQ file id the way the index does
+        typeof(EverythingHit).GetProperty("Doc", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(file, new ValuePulse.Backend.Connectors.VectorDB.UniversalSearchDocument { AdditionalPayload = new() { ["workiq_file_id"] = Guid.NewGuid().ToString() } });
+        var mail = new EverythingHit { Kind = "email", Id = "m1", Name = "factory-test zebra mail", Snippet = "The zebra launch is March 14.", Route = "/collab/mail?m=1" };
+        var r = new EverythingResults();
+        r.Groups.Add(("files", "Files", new List<EverythingHit> { file }));
+        r.Groups.Add(("mail", "Mail", new List<EverythingHit> { mail }));
+        return r;
+    }
+
+    [Fact]
+    public async Task Caller_without_the_workiq_scope_gets_no_wiki_or_file_passages()
+    {
+        var w = new World();
+        foreach (var caller in new[] { Caller("pulseiq:pulseiqAccess", "collabiq:collabiqAccess"), null })
+        {
+            var workIq = CitedPassages.MayReadWorkIq(caller);
+            Assert.False(workIq); // fail closed, also when there is no caller at all
+            var set = await w.Reader().ReadAsync("what did we decide about the zebra launch", CitedIntent.Decision, Company, Owner, workIq, default);
+            Assert.DoesNotContain(set.Items, p => p.Kind == "wiki");
+            Assert.Contains(set.Items, p => p.Kind == "recording"); // the rest of the answer still reads
+            // files are never opened: the empty service provider would throw if WorkIQ were asked for one
+            var more = await CitedPassages.FromSearchAsync(Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(new Microsoft.Extensions.DependencyInjection.ServiceCollection()), FileAndMailHits(), new[] { "zebra" }, Company, Owner, workIq, default);
+            Assert.DoesNotContain(more, p => p.Kind == "file");
+            Assert.Single(more, p => p.Kind == "mail"); // the asker's own mail is not a WorkIQ source
+        }
+    }
+
+    [Fact]
+    public async Task Caller_with_the_workiq_scope_gets_wiki_passages_at_their_heading()
+    {
+        var w = new World();
+        var workIq = CitedPassages.MayReadWorkIq(Caller("workiq:workiqAccess", "workiq:workiqFileCreate"));
+        Assert.True(workIq);
+        var set = await w.Reader().ReadAsync("what did we decide about the zebra launch", CitedIntent.Decision, Company, Owner, workIq, default);
+        Assert.Contains(set.Items, p => p.Kind == "wiki" && p.Href == $"/workiq/wiki/page/{w.SecretPage}?h=0");
+    }
+
+    [Fact]
+    public async Task The_page_about_the_topic_is_read_even_when_newer_pages_only_mention_one_of_its_words()
+    {
+        var w = new World();
+        // ten newer pages that only say "update" (which contains "date") used to fill the eight wiki places first
+        for (var i = 0; i < 10; i++)
+            w.Db.WikiPages.Add(new WikiPageDb { Id = 6400 + i, SpaceId = 2, Title = $"factory-test changelog {i}", ContentText = $"## Notes\nWe shipped update {i} of the importer.", CreatedBy = Owner, OwnerUserId = Owner, UpdatedDate = DateTime.UtcNow.AddMinutes(-i) });
+        w.Db.WikiPages.Add(new WikiPageDb { Id = 6420, SpaceId = 2, Title = "factory-test launch plan", ContentText = "Plan.\n## Overview\nPlan for the Quokka launch.\n## Dates\nThe Quokka launch date is March 14 2027.", CreatedBy = Owner, OwnerUserId = Owner, UpdatedDate = DateTime.UtcNow.AddDays(-3) });
+        await w.Db.SaveChangesAsync();
+        var set = await w.Reader().ReadAsync("what did we decide about the launch date", CitedIntent.Decision, Company, Owner, true, default);
+        Assert.Contains(set.Items, p => p.Kind == "wiki" && p.Href == "/workiq/wiki/page/6420?h=1" && p.Text.Contains("March 14 2027"));
+        Assert.True(CitedPassages.Relevance("The Quokka launch date is March 14", new[] { "launch", "date" }) > CitedPassages.Relevance("We shipped an update", new[] { "launch", "date" }));
+    }
+
+    [Fact]
+    public void Files_and_mail_read_last_keep_their_share_when_chat_and_wiki_fill_the_passages()
+    {
+        Passage P(string kind, int i) => new(0, kind, $"{kind} {i}", "", null, $"text {i}", $"/{kind}/{i}", i.ToString(), null, null, null);
+        var found = Enumerable.Range(0, 20).Select(i => P("message", i)).Concat(Enumerable.Range(0, 15).Select(i => P("wiki", i)))
+            .Concat(Enumerable.Range(0, 2).Select(i => P("file", i))).Append(P("mail", 0)).ToList();
+        var set = new PassageSet();
+        CitedPassages.Add(set, found);
+        Assert.Equal(CitedPassages.MaxPassages, set.Items.Count);
+        Assert.Equal(2, set.Items.Count(p => p.Kind == "file"));
+        Assert.Single(set.Items, p => p.Kind == "mail");
+        Assert.Equal(Enumerable.Range(1, set.Items.Count), set.Items.Select(p => p.N)); // numbered in order, no gaps
+        // fewer than the limit: everything, in the order found
+        var few = CitedPassages.Share(found.Take(5).ToList(), CitedPassages.MaxPassages);
+        Assert.Equal(found.Take(5), few);
+    }
+
+    [Theory]
+    [InlineData("summarise what I missed in the factory-test-launch channel", "connectors", true)]
+    [InlineData("what did the central bank decide about rates", "web", false)]
+    [InlineData("what are my action items from this week", "general", true)]
+    [InlineData("what did we decide about the launch date", "enterprise", false)]
+    [InlineData("what did we decide about the launch date", "product", false)]
+    [InlineData("show my open Jira tickets", "connectors", false)]
+    public void Questions_about_decisions_actions_or_missed_news_take_the_cited_answer_instead_of_another_source(string q, string target, bool expected) =>
+        Assert.Equal(expected, CitedPassages.TakesCitedAnswer(q, new List<string> { target }));
+
     // ------------------------------------------------------------------ the composer (A15)
 
     private static List<Passage> Passages(int n) =>

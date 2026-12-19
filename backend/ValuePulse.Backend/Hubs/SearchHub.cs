@@ -328,7 +328,7 @@ namespace ValuePulse.Backend.API.Hubs
             try
             {
                 var db = sp.GetRequiredService<AppDbContext>();
-                var workIq = user == null || ValuePulse.Backend.API.Services.ResourceGrants.JwtScopeClaims.HasScope(user, "workiq", "workiqAccess");
+                var workIq = CitedPassages.MayReadWorkIq(user);
                 var reader = new CitedPassages(db, sp.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabRecordingService>(),
                     sp.GetRequiredService<ValuePulse.Backend.API.Services.Collab.CollabChatService>(), sp.GetRequiredService<ValuePulse.Backend.API.Services.Wiki.WikiService>());
                 var set = await reader.ReadAsync(query, intent, companyId, userId, workIq, ct);
@@ -711,6 +711,15 @@ namespace ValuePulse.Backend.API.Hubs
             {
                 plan.Targets.Remove(PulseSupervisor.Web);
                 if (plan.Targets.Count == 0 && rerun == null) plan.Targets.Add(PulseSupervisor.Enterprise);
+            }
+
+            // what was decided, owed or missed in this company's meetings, chat, mail, wiki or files: the cited answer
+            // (enterprise search reads those sources), not a connected app's or the web's guess at the same question
+            if (rerun == null && !(request.Connectors?.Count > 0) && CitedPassages.TakesCitedAnswer(request.Query, plan.Targets))
+            {
+                plan.Targets = new() { PulseSupervisor.Enterprise };
+                plan.Reason = "it asks what was decided, owed or missed in your meetings, chat, mail and documents";
+                fan?.Skipped.RemoveAll(sk => sk.Target == PulseSupervisor.Enterprise); // it is searched now, not "not searched"
             }
 
             if (plan.Targets.Count == 0)

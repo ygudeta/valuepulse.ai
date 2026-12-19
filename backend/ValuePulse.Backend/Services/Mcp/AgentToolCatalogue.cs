@@ -36,7 +36,7 @@ public static class AgentToolCatalogue
 
     public static readonly (string Name, string Description, JsonObject Schema)[] New =
     {
-        ("search_glossary", "Glossary terms matching a text in the data products you may see: the matching lines of each product's glossary, whether the glossary is certified, and the product they belong to.",
+        ("search_glossary", "Glossary terms matching a text in the data products whose glossary you may view: the matching lines of each product's glossary, whether the glossary is certified, and the product they belong to.",
             Schema(("query", "string", "Words to look for (at least 2 characters)", true), ("limit", "integer", "At most this many products (1-20, default 10)", false))),
         ("search_kpis", "KPI and metric definitions matching a text, with description, formula and whether the KPI's query was tested, for tables you may see.",
             Schema(("query", "string", "Words to look for (at least 2 characters)", true), ("limit", "integer", "At most this many KPIs (1-20, default 10)", false))),
@@ -72,7 +72,7 @@ public static class AgentToolCatalogue
     private static readonly Dictionary<string, AgentToolMeta> Meta = new()
     {
         // AgentToolService
-        ["search_glossary"] = M("Catalog", false, "products:productsList"),
+        ["search_glossary"] = M("Catalog", false, "products:productGlossaryRead"),
         ["search_kpis"] = M("Catalog", false, "repositories:repositoryDetailsRead"),
         ["get_lineage"] = M("Catalog", false, "products:productLineageRead"),
         ["get_certification"] = M("Catalog", false, "products:productOntologyRead"),

@@ -40,6 +40,8 @@ public class AgentToolAvailabilityTests
         new object[] { "request_action", new[] { "products:productQuery" } },
         new object[] { "create_dashboard", new[] { "products:productQuery", "bi:biBoardCreate" } },
         new object[] { "get_tile_data", new[] { "bi:biBoardDetailsRead", "products:productQuery" } },
+        new object[] { "search_glossary", new[] { "products:productGlossaryRead" } },
+        new object[] { "search_kpis", new[] { "repositories:repositoryDetailsRead" } },
         new object[] { "create_document", new[] { "workiq:workiqAccess", "workiq:workiqFileCreate" } },
         new object[] { "create_deck", new[] { "workiq:workiqAccess", "workiq:workiqFileCreate" } },
         new object[] { "create_wiki_page", new[] { "workiq:workiqAccess", "workiq:workiqFileCreate" } },

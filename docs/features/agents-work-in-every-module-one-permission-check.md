@@ -10,7 +10,7 @@ New tools (existing ones stay unchanged):
 
 | Tool | Module | What it does | Access rule it reuses |
 |---|---|---|---|
-| `search_glossary` | Catalog | Terms matching a text, with definition, owner, linked products | the glossary screen's read check |
+| `search_glossary` | Catalog | Terms matching a text, with definition, owner, linked products | `productGlossaryRead` (the Glossary tab's check), per product; published glossary only, live products of your company |
 | `search_kpis` | Catalog / PulseBI | KPI definitions matching a text, with formula and certified flag | the KPI screen's read check |
 | `get_lineage` | Catalog | Upstream and downstream of a product (depth at most 3, at most 50 nodes) | product read; hidden nodes shown only as "restricted" |
 | `get_certification` | Catalog | Certification state, certifier, date, quality notes of a product | product read |

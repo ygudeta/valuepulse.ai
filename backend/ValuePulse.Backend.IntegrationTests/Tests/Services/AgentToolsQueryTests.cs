@@ -20,7 +20,7 @@ namespace ValuePulse.Backend.IntegrationTests.Tests.Services;
 /// </summary>
 public class AgentToolsQueryTests
 {
-    private const long Company = 10, Tempo = 100;
+    private const long Company = 10, Tempo = 110; // own rate allowance: the limiter is shared across test classes running in parallel
 
     private sealed class Ctx : ICurrentUserContext
     {

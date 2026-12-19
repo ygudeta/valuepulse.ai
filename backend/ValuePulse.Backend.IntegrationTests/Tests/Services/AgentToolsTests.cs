@@ -153,7 +153,7 @@ public class AgentToolsTests
         var scopes = new Dictionary<string, List<string>> { ["products"] = new() { "productQuery" } };
         AgentToolCatalogue.Unavailable("run_query", scopes).Should().BeNull();
         AgentToolCatalogue.Unavailable("post_message", scopes).Should().Contain("collabAccess");
-        AgentToolCatalogue.Unavailable("search_glossary", scopes).Should().Contain("productsList");
+        AgentToolCatalogue.Unavailable("search_glossary", scopes).Should().Contain("productGlossaryRead");
         AgentToolCatalogue.Unavailable("search_glossary", null).Should().NotBeNull();
     }
 

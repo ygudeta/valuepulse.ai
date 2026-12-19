@@ -19,7 +19,7 @@ namespace ValuePulse.Backend.IntegrationTests.Tests.Services;
 /// </summary>
 public class AgentToolsSearchTests
 {
-    private const long Company = 10, Other = 20, Tempo = 101;
+    private const long Company = 10, Other = 20, Tempo = 111; // own rate allowance: the limiter is shared across test classes running in parallel
 
     private sealed class Ctx : ICurrentUserContext
     {
@@ -57,7 +57,7 @@ public class AgentToolsSearchTests
         protected override Task<Models.Graph.BoardVertex?> LoadBoardAsync(string key) => Task.FromResult(Board);
     }
 
-    private static readonly ClaimsPrincipal Agent = new(new ClaimsIdentity(new[] { new Claim("scope", "products:productsList"), new Claim("scope", "repositories:repositoryDetailsRead") }, "test"));
+    private static readonly ClaimsPrincipal Agent = new(new ClaimsIdentity(new[] { new Claim("scope", "products:productGlossaryRead"), new Claim("scope", "repositories:repositoryDetailsRead") }, "test"));
     private static readonly ClaimsPrincipal NoScopes = new(new ClaimsIdentity(new Claim[0], "test"));
 
     private static async Task<(Tools Tools, Gate Gate, long Mine, long Theirs)> MakeAsync()

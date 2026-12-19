@@ -170,23 +170,47 @@ public class AgentToolService
         return await Svc<ITableAccessGuard>().DenyReasonAsync(key, "repositoryDetailsRead", user, ct) == null;
     }
 
+    /// <summary>
+    /// The permission the product page's Glossary tab is gated on (ProductOptions / ProductRecords:
+    /// <c>can(productGlossaryRead, products, entity)</c>) and the one search governance applies to glossary results
+    /// (<see cref="InternalSearchService.GovernedKey"/>): held by the role and opened by the product's own access.
+    /// </summary>
+    public const string GlossaryReadKey = "productGlossaryRead";
+
+    /// <summary>
+    /// The glossary text the Glossary tab shows: the product's published glossary (never the AI suggestion held back
+    /// for review), of a live product in the caller's company, when the caller may read that product's glossary.
+    /// A glossary is one text per product, with no per-term visibility of its own, so the product's check is the term's.
+    /// </summary>
+    private async Task<Dictionary<long, Models.DB.ProductDB>> ReadableGlossariesAsync(IReadOnlyCollection<long> ids, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var products = await _db.Products.AsNoTracking()
+            .Where(p => ids.Contains(p.Id) && p.CompanyId == _me.CompanyId
+                        && (p.Status == null || (p.Status.ToLower() != "archived" && p.Status.ToLower() != "deleted")))
+            .ToListAsync(ct);
+        var readable = new Dictionary<long, Models.DB.ProductDB>();
+        foreach (var p in products)
+        {
+            if (string.IsNullOrWhiteSpace(p.Glossary)) continue;
+            if (await _access.HasProductPermissionAsync(p.Id, GlossaryReadKey, user, ct)) readable[p.Id] = p;
+        }
+        return readable;
+    }
+
     private async Task<object> SearchGlossaryAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {
         var query = Required(a, "query");
         if (query.Trim().Length < 2) throw Invalid("query needs at least 2 characters.");
-        if (!JwtScopeClaims.HasScope(user, "products", "productsList")) throw Denied("This agent's role cannot list data products, so it cannot search glossaries.");
+        if (!JwtScopeClaims.HasScope(user, "products", GlossaryReadKey)) throw Denied("This agent's role cannot view glossaries (productGlossaryRead), so it cannot search them.");
         var found = await SearchAsync(query, ct);
         var ids = found.Groups.Where(g => g.Key == "products").SelectMany(g => g.Hits).Select(h => long.TryParse(h.Id, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
-        var products = await _db.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && p.CompanyId == _me.CompanyId).ToListAsync(ct);
+        var readable = await ReadableGlossariesAsync(ids, user, ct);
         var terms = found.Terms;
         var hits = new List<object>();
         foreach (var id in ids)
         {
-            var p = products.FirstOrDefault(x => x.Id == id);
-            if (p == null || string.IsNullOrWhiteSpace(p.Glossary)) continue;
-            // only products this role can find, as on the screens
-            if (!await _access.HasProductPermissionAsync(id, "productsList", user, ct) && !await _access.HasProductPermissionAsync(id, "productDetailsRead", user, ct)) continue;
-            var lines = p.Glossary.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && terms.Any(t => l.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            if (!readable.TryGetValue(id, out var p)) continue;
+            var lines = p.Glossary!.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && terms.Any(t => l.Contains(t, StringComparison.OrdinalIgnoreCase)))
                 .Take(3).Select(l => l.Length > 300 ? l[..300] + "…" : l).ToList();
             if (lines.Count == 0) continue;
             hits.Add(new { productId = p.Id, product = p.Name, certified = p.GlossaryGovernance?.Certified != null && p.GlossaryGovernance.Certified.Stale != true, matches = lines });
@@ -203,6 +227,14 @@ public class AgentToolService
         public string? Title { get; set; }
         public string? Expression { get; set; }
         public string? Tested { get; set; }
+    }
+
+    /// <summary>The hit's table name only: "(+N more tables)" counts copies on tables the caller was not checked for.</summary>
+    private static string? KpiTable(string? subtitle)
+    {
+        if (subtitle == null) return null;
+        var t = subtitle.StartsWith("KPI · ") ? subtitle[6..] : subtitle;
+        return Regex.Replace(t, @"\s*\(\+\d+ more tables?\)$", "");
     }
 
     private async Task<object> SearchKpisAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
@@ -241,7 +273,7 @@ public class AgentToolService
             query, count = hits.Count,
             kpis = hits.Select(h => new
             {
-                name = h.Name, definition = h.Snippet, table = h.Subtitle,
+                name = h.Name, definition = h.Snippet, table = KpiTable(h.Subtitle),
                 formula = Row(h)?.Expression,
                 tested = string.Equals(Row(h)?.Tested, "true", StringComparison.OrdinalIgnoreCase),
             }),

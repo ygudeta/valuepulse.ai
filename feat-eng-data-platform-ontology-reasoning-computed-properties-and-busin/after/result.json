@@ -1,0 +1,44 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/products/470"
+ ],
+ "a11y": [],
+ "seconds": 68.1,
+ "steps": [
+  "Open the ontology and the Account entity",
+  "Add a computed property and describe it in plain words",
+  "Edit the draft: the loan status, the threshold, and a condition added and removed",
+  "Preview the matches and check them against a direct count",
+  "A count compared with a word is refused, naming the rule, the property and the expected type",
+  "Save the property",
+  "A rule that depends on itself through another is refused, naming both",
+  "The property is a column in the Data tab; its true rows equal the preview count",
+  "Ask why: every condition, the object's own values and the path followed",
+  "Ask PulseIQ how many accounts are at risk",
+  "Ask PulseIQ why one account is at risk",
+  "Use the property as an automation condition and test it",
+  "Restrict the Loan type to owners, for the user-13 check"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-data-tab.png",
+  "02-drafted.png",
+  "03-edited.png",
+  "04-preview-and-check.png",
+  "05-type-error.png",
+  "07-cycle-error.png",
+  "08-data-column.png",
+  "09-why-match.png",
+  "09-why-no-match.png",
+  "10-pulseiq-count.png",
+  "11-pulseiq-why.png",
+  "12-automation-preview.png",
+  "failure.png"
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/agents/117"
+ ],
+ "a11y": [
+  {
+   "name": "practice-tab",
+   "selector": "[data-agent-practice]",
+   "violations": [],
+   "passes": 17
+  }
+ ],
+ "seconds": 15.3,
+ "steps": [
+  "Open the agent page and its Practice tab",
+  "Save sample requests with the checks each answer should meet",
+  "Run practice: each request goes to the agent marked as practice",
+  "Open a case: the reply, each check with its reason, and the run timeline",
+  "Nothing reached anyone: no approval in the inbox",
+  "Change the agent, run again, and see what changed since the last run",
+  "An agent that is paused is Not run, never passed"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-practice-empty.png",
+  "02-case-refused.png",
+  "02-cases-saved.png",
+  "03-first-run.png",
+  "03-running.png",
+  "04-case-passed.png",
+  "04-refused-write.png",
+  "06-second-run.png",
+  "07-not-run-paused.png",
+  "failure.png"
+ ]
+}

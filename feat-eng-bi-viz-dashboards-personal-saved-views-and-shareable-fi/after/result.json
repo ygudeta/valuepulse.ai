@@ -1,0 +1,96 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi/2868822"
+ ],
+ "a11y": [
+  {
+   "name": "views notice",
+   "selector": "[data-views-notice]",
+   "violations": [],
+   "passes": 3
+  },
+  {
+   "name": "views menu",
+   "selector": "[data-views-panel]",
+   "violations": [],
+   "passes": 14
+  },
+  {
+   "name": "save view form",
+   "selector": "[data-views-panel]",
+   "violations": [],
+   "passes": 13
+  },
+  {
+   "name": "delete confirmation",
+   "selector": "[data-views-panel]",
+   "violations": [],
+   "passes": 11
+  }
+ ],
+ "seconds": 73.6,
+ "steps": [
+  "Open the Formula 1 board",
+  "Set a filter, then save it as a view named factory-test rec West (default)",
+  "Change the filter and save a second view, factory-test rec Drill",
+  "Reload: the default view opens and its name is in the header",
+  "Apply the second view from the Views menu; wait for the KPI cards to show their figures",
+  "Reset to board default: nothing applied, both views still there",
+  "Rename a view; a duplicate name shows a clear error",
+  "Copy link: the note says it opens with the recipient's own access",
+  "A link naming a removed chart and a stale filter value: the rest applies, with a notice",
+  "Keyboard only: Tab to Save view, open the form, scan the menu and form with axe",
+  "Keyboard only: make a view the default (Tab, Space)",
+  "Keyboard only: rename a view (Tab, Enter, type, Enter)",
+  "Keyboard only: Copy link (Tab, Space)",
+  "Keyboard only: apply a view, then Reset to board default (Tab, Enter)",
+  "Small screen: the menu and save form fit at 390px",
+  "Create a subscription with a saved view",
+  "Create a KPI alert with the same saved view: the alert editor has a Saved view picker",
+  "Delete the view they use, keyboard only: the confirmation names the subscription and the alert",
+  "After the delete, the subscription and the alert remain and use the board default",
+  "Clean up this journey's deliveries and the extra view; one view is kept for the user-13 recording"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-board.png",
+  "02-save-factory-test rec West.png",
+  "02-saved-west.png",
+  "03-save-factory-test rec Drill.png",
+  "04-default-after-reload.png",
+  "05-second-applied.png",
+  "06-reset.png",
+  "07-duplicate-name.png",
+  "07-empty-name.png",
+  "07-renamed.png",
+  "08-copy-link.png",
+  "09-notice.png",
+  "10-kb-focus-save.png",
+  "10-keyboard.png",
+  "11-kb-focus-make-default.png",
+  "11-kb-made-default.png",
+  "12-kb-focus-rename.png",
+  "12-kb-renamed.png",
+  "13-kb-copied.png",
+  "13-kb-focus-copy.png",
+  "14-kb-focus-reset.png",
+  "14-kb-reset.png",
+  "15-phone.png",
+  "16-subscription-saved.png",
+  "16-subscription-view-picker.png",
+  "17-alert-picker-default.png",
+  "17-alert-picker-view.png",
+  "17-alert-saved.png",
+  "18-delete-in-use.png",
+  "18-kb-focus-delete.png",
+  "19-alert-after-delete.png",
+  "19-subscription-after-delete.png",
+  "20-deliveries-cleaned.png",
+  "20-keep-view.png"
+ ]
+}

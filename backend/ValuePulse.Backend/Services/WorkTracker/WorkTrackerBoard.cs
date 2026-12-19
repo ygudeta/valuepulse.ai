@@ -32,6 +32,7 @@ public sealed partial class WorkTrackerService
             var since = DateTime.UtcNow.AddHours(-24);
             q = q.Where(i => i.UpdatedAt >= since);
         }
+        if (!string.IsNullOrWhiteSpace(f.Sprint)) q = await BySprintAsync(a, q, f.Sprint, ct);
         if (!string.IsNullOrWhiteSpace(f.Q)) q = await MatchingAsync(a, q, f.Q, ct);
         return q;
     }
@@ -39,7 +40,12 @@ public sealed partial class WorkTrackerService
     /// <summary>Every word must be found in the item's key, title, description, labels or comments.</summary>
     private async Task<IQueryable<WorkItemDb>> MatchingAsync(WorkActor a, IQueryable<WorkItemDb> q, string text, CancellationToken ct)
     {
-        var words = Storable(text.Length > 200 ? text[..200] : text).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(8);
+        // sprint:active, sprint:none, sprint:Name or sprint:"Two words" narrow by sprint; the rest are words to find
+        text = Storable(text.Length > 200 ? text[..200] : text);
+        foreach (Match m in Regex.Matches(text, "sprint:(?:\"([^\"]+)\"|(\\S+))", RegexOptions.IgnoreCase))
+            q = await BySprintAsync(a, q, m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, ct);
+        text = Regex.Replace(text, "sprint:(?:\"[^\"]+\"|\\S+)", " ", RegexOptions.IgnoreCase);
+        var words = text.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(8);
         foreach (var word in words)
         {
             long projectId = 0;
@@ -88,6 +94,8 @@ public sealed partial class WorkTrackerService
             .Select(i => new { i.Id, i.ProjectId, i.Number, i.Title, i.Status, i.AssigneeId }).ToDictionaryAsync(i => i.Id, ct);
         var structure = await StructureAsync(company, items, projects, ct);
         var costs = await WorkRecorded.CostsAsync(_db, company, ids, ct);
+        var storyPoints = await PointsAsync(company, ids, ct);
+        var sprintOf = await SprintLabelsAsync(company, ids, ct);
         var decisions = await DecisionsAsync(company, items.Where(i => i.Type == ApprovalType).Select(i => i.Id).ToList(), ct);
         var people = await PeopleAsync(company, items.SelectMany(i => new[] { i.AssigneeId ?? 0, i.CreatedBy })
             .Concat(others.Values.Select(o => o.AssigneeId ?? 0))
@@ -119,6 +127,8 @@ public sealed partial class WorkTrackerService
                 members = children.Count == 0 ? null : children.Select(c => c.AssigneeId).Append(i.AssigneeId).Distinct().Select(x => Who(people, x)).Where(x => x != null).ToList(),
                 coverFileId = covers.GetValueOrDefault(i.Id),
                 undoBatch,
+                points = storyPoints.TryGetValue(i.Id, out var pts) ? pts : (int?)null,
+                sprint = sprintOf.GetValueOrDefault(i.Id),
                 decision = i.Status is "Done" or "InProgress" ? decisions.GetValueOrDefault(i.Id) : null,
                 costUsd = costs.TryGetValue(i.Id, out var cost) ? cost : (decimal?)null,
                 startDate = i.Type == MilestoneType ? null : Day(structure.Schedules.GetValueOrDefault(i.Id)?.StartDate),

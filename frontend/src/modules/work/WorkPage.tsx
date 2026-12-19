@@ -1,5 +1,6 @@
 import m from "mithril";
-import { api, avatar, blockedNote, cardBody, kindMark, moment, priorityChip, progressBar, shortDay, STATUS_ICON, waitingNote } from "./cards";
+import { api, avatar, blockedNote, cardBody, kindMark, moment, pointsChip, priorityChip, progressBar, shortDay, sprintChip, STATUS_ICON, waitingNote } from "./cards";
+import { BacklogView, SprintBar } from "./Sprints";
 import { WorkAnswer } from "./WorkAnswer";
 import { WorkShell } from "./WorkShell";
 import { MyWork } from "./MyWork";
@@ -7,7 +8,7 @@ import { Inbox } from "./Inbox";
 import { changed, openShortcuts, remember } from "./global";
 import {
     canConfirmShift, CHIPS, clashText, describeEvent, effortChange, label, linkHref, LINK_KINDS, mentionAt, monthGrid, overdue, parentChoices, PRIORITIES, rankBetween,
-    REACTIONS, REPEATS, shiftDates, shiftPayload, STATUSES, TYPES,
+    POINTS, REACTIONS, REPEATS, shiftDates, shiftPayload, STATUSES, TYPES,
     type Comment, type Detail, type Event, type Item, type Project, type ShiftLine, type Who,
 } from "./model";
 
@@ -20,8 +21,9 @@ const emptyItem = (status = "Backlog") => ({ title: "", type: "Task", status, pr
 const emptySubtask = () => ({ title: "", assigneeId: "0", dueDate: "" });
 const emptyLink = () => ({ kind: "PullRequest", url: "", title: "", targetId: "" });
 const splitLabels = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
-const PARAMS = ["project", "view", "item", "q", "group", "assignee", ...CHIPS.map(([k]) => k)];
+const PARAMS = ["project", "view", "item", "q", "group", "assignee", "sprint", ...CHIPS.map(([k]) => k)];
 const VIEWS: Array<[string, string]> = [["board", "Board"], ["list", "List"], ["table", "Table"], ["calendar", "Calendar"]];
+const BACKLOG: [string, string] = ["backlog", "Backlog"];
 const COLUMNS: Array<[string, string]> = [
     ["key", "Key"], ["title", "Title"], ["status", "Status"], ["priority", "Priority"], ["assignee", "Assignee"],
     ["start", "Start"], ["due", "Due"], ["effort", "Effort (h)"], ["updated", "Updated"],
@@ -91,7 +93,10 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
     let params: Record<string, string> = {};
     const readRoute = () => Object.fromEntries(PARAMS.map((k) => [k, String(m.route.param(k) ?? "")]).filter(([, v]) => v && v !== "undefined"));
     const projectId = () => params.project || projects[0]?.id || "all";
-    const view = () => (VIEWS.some(([v]) => v === params.view) ? params.view : "board");
+    // sprints are opt-in: only a project that chose them shows the Backlog tab and the sprint filter
+    const planning = () => projectId() !== "all" && !!projects.find((p) => p.id === projectId())?.sprints;
+    const views = () => (planning() ? [...VIEWS, BACKLOG] : VIEWS);
+    const view = () => (views().some(([v]) => v === params.view) ? params.view : "board");
     const norm = (p: Record<string, string>) => JSON.stringify(PARAMS.map((k) => p[k] ?? ""));
     let seenRoute = ""; // the address as last read, so a later change to it (a link, Back) is noticed
     const go = (change: Record<string, string>) => {
@@ -158,7 +163,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
     const query = (filters: boolean) => {
         const q = new URLSearchParams();
         if (projectId() !== "all") q.set("project", projectId());
-        if (filters) for (const k of ["q", "assignee", ...CHIPS.map(([c]) => c)]) if (params[k]) q.set(k, k === "q" || k === "assignee" ? params[k] : "true");
+        if (filters) for (const k of ["q", "assignee", "sprint", ...CHIPS.map(([c]) => c)]) if (params[k]) q.set(k, k === "q" || k === "assignee" || k === "sprint" ? params[k] : "true");
         return q.toString();
     };
     const fetchAll = async (filters: boolean) => {
@@ -603,6 +608,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         {label(i.status)}
                     </span>
                     {priorityChip(i.priority)}
+                    {pointsChip(i)}
+                    {sprintChip(i)}
                     {avatar(i.assignee)}
                     {blockedNote(i)}
                     {waitingNote(i)}
@@ -1350,6 +1357,16 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                             {field("Status", m("select.vp:select.vp:select-sm", { ...edit("status", i.status, (v) => move(i, v)), disabled: off }, options(STATUSES)))}
                             {field("Priority", m("select.vp:select.vp:select-sm", { ...edit("priority", i.priority, (v) => patch(i, { priority: v })), disabled: off }, options(PRIORITIES)))}
                             {field("Type", m("select.vp:select.vp:select-sm", { ...edit("type", i.type, (v) => patch(i, { type: v })), disabled: off }, options(TYPES)))}
+                            {(i.points != null || projects.find((p) => p.id === i.projectId)?.sprints) &&
+                                field(
+                                    "Story points",
+                                    m(
+                                        "select.vp:select.vp:select-sm",
+                                        { ...edit("points", i.points == null ? "" : String(i.points), (v) => patch(i, v === "" ? { clearPoints: true } : { points: Number(v) })), disabled: off },
+                                        [<option value="">Not estimated</option>, ...POINTS.map((p) => <option value={String(p)}>{p}</option>)],
+                                    ),
+                                )}
+                            {i.sprint && <p data-item-sprint>Sprint: {i.sprint.name}</p>}
                             {field(
                                 "Assignee",
                                 m("select.vp:select.vp:select-sm", { ...edit("assignee", i.assignee?.id ?? "0", (v) => patch(i, { assigneeId: Number(v) })), disabled: off }, [
@@ -1457,7 +1474,7 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
             <header data-head>
                 <h1>{projectId() === "all" ? "All projects" : (project?.name ?? "Work")}</h1>
                 <div role="group" aria-label="View" data-views>
-                    {VIEWS.map(([v, name]) => (
+                    {views().map(([v, name]) => (
                         <button type="button" aria-pressed={view() === v ? "true" : "false"} onclick={() => go({ view: v === "board" ? "" : v })}>
                             {name}
                         </button>
@@ -1477,13 +1494,21 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                         searchTimer = setTimeout(() => go({ q: search.trim() }), 200);
                     }}
                 />
+                {canWrite && project && !project.sprints && button("Plan sprints", () => planSprints(project), { "data-plan-sprints": true })}
                 {canAdmin && button("New project", () => ((opener = ""), (error = ""), (projectForm = { name: "", key: "" }), (dialog = "project")))}
                 {canWrite && button("New work item", () => addItem(), { class: "vp:btn-primary", disabled: !projects.length })}
                 {button("Ask PulseIQ", () => (asking = !asking), { "aria-pressed": asking ? "true" : "false", "data-ask-work": true })}
             </header>
         );
     };
-    const filtered = () => !!(params.q || params.assignee || CHIPS.some(([k]) => params[k]));
+    const planSprints = (project: Project) =>
+        run(async () => {
+            await api(`/work-tracker/projects/${project.id}/sprints/enable`, "POST");
+            project.sprints = true;
+            status = `Sprints are on for ${project.name}`;
+            go({ view: "backlog" });
+        });
+    const filtered = () => !!(params.q || params.assignee || params.sprint || CHIPS.some(([k]) => params[k]));
     const filters = () => (
         <div data-filters role="group" aria-label="Quick filters">
             {CHIPS.map(([key, name]) => (
@@ -1570,7 +1595,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                                 {error}
                             </p>
                         )}
-                        {bulkBar()}
+                        {view() === "board" && planning() && !agentLog && m(SprintBar, { projectId: projectId(), value: params.sprint ?? "", onselect: (v: string) => go({ sprint: v }) })}
+                        {view() !== "backlog" && bulkBar()}
                         {!loaded ? (
                             <p class="vp:h-24 vp:skeleton" />
                         ) : agentLog ? (
@@ -1584,6 +1610,8 @@ export const WorkPage: m.ClosureComponent<{ page?: "my" | "inbox" }> = (initial)
                             )
                         ) : !projects.length ? (
                             !error && <p data-muted>{canAdmin ? "No projects yet. Create one to start tracking work." : "No projects yet."}</p>
+                        ) : view() === "backlog" ? (
+                            m(BacklogView, { projectId: projectId(), onopen: openItem, onstarted: (id: string) => go({ view: "", sprint: id }) })
                         ) : !total && filtered() && !busy ? (
                             <p data-empty>No work items match. Try other words or turn off a filter.</p>
                         ) : view() === "list" ? (

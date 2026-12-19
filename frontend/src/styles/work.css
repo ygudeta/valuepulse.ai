@@ -949,6 +949,147 @@
     }
 }
 
+/* sprints and the backlog (A22) */
+[data-work] {
+    [data-backlog-view],
+    [data-sprint-panels] {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+    [data-backlog-head],
+    [data-sprint-panel] > header,
+    [data-backlog] > header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    [data-sprint-panel],
+    [data-backlog],
+    [data-sprint-bar] {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        padding: 0.75rem;
+        background: var(--color-base-100);
+    }
+    [data-sprint-panel][data-state="Active"] {
+        border-color: var(--color-base-content);
+    }
+    [data-sprint-bar] {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+    [data-sprint-summary] {
+        flex: 1;
+        min-width: 16rem;
+    }
+    [data-backlog-list] {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+
+        li[data-backlog-row] {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem;
+            border: 1px solid var(--line);
+            border-radius: 0.5rem;
+            padding: 0.375rem 0.5rem;
+            background: var(--color-base-100);
+        }
+        li[data-picked="true"] {
+            background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+            border-color: var(--color-base-content);
+        }
+        [data-link] {
+            flex: 1;
+            min-width: 8rem;
+            text-align: left;
+            cursor: pointer;
+        }
+    }
+    [data-sprint-totals] {
+        font-size: 0.75rem;
+
+        table {
+            border-collapse: collapse;
+            min-width: 16rem;
+        }
+        th,
+        td {
+            border-bottom: 1px solid var(--line);
+            padding: 0.2rem 0.5rem;
+            text-align: left;
+        }
+        td {
+            text-align: right;
+        }
+    }
+    [data-row-menu] {
+        position: relative;
+
+        > ul {
+            position: absolute;
+            right: 0;
+            z-index: 20;
+            min-width: 10rem;
+            list-style: none;
+            margin: 0.25rem 0 0;
+            padding: 0.25rem;
+            background: var(--color-base-100);
+            border: 1px solid var(--color-base-content);
+            border-radius: 0.5rem;
+        }
+        [role="menuitem"] {
+            width: 100%;
+            padding: 0.3rem 0.5rem;
+            text-align: left;
+            cursor: pointer;
+        }
+    }
+    [data-sprint-dialog] [data-next-sprint] {
+        margin-left: 1.5rem;
+    }
+    @media (max-width: 640px) {
+        [data-backlog-list] li[data-backlog-row] {
+            gap: 0.25rem;
+        }
+        [data-sprint-bar] {
+            flex-direction: column;
+        }
+        /* small screens: the menu is a sheet inside the viewport, never clipped */
+        [data-row-menu] {
+            position: static;
+
+            > ul {
+                position: fixed;
+                left: 0.5rem;
+                right: 0.5rem;
+                bottom: 0.5rem;
+                min-width: 0;
+                max-height: 70vh;
+                overflow-y: auto;
+                margin: 0;
+                z-index: 50;
+            }
+            [role="menuitem"] {
+                padding: 0.6rem 0.75rem;
+                white-space: normal;
+            }
+        }
+    }
+}
+
 /* answer cards on a profile page, outside a .WorkAnswer */
 [data-profile-sections] [data-answer-card] > button {
     display: flex;

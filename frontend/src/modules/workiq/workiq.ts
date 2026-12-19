@@ -76,6 +76,8 @@ export namespace WorkIq {
         publicToken?: string | null;
         publicRole?: Role | null;
         version: number;
+        /** Answer to a restore that moved the file to My files (its folder is still in the trash) */
+        notice?: string | null;
     }
     export interface Label {
         id: number;

@@ -1,0 +1,46 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/repositories",
+  "/pulseiq",
+  "/",
+  "/bi",
+  "/bi/68485455"
+ ],
+ "a11y": [],
+ "seconds": 89.3,
+ "steps": [
+  "Open the table and its Monitor tab",
+  "Set freshness: older than 2 minutes, from the loaded_at column",
+  "Set row volume: between 100 and 200 rows, checked every 5 minutes",
+  "Enable: the first check finds the table stale and too big",
+  "Three more breaching checks fold into the same two incidents",
+  "Ask PulseIQ about the stale table: the answer card shows the badge and a caveat",
+  "Pin the KPI to a new board: the board and its KPI tile show the same badge",
+  "The owner got one notice per incident in the bell",
+  "The incidents are in the quality inbox",
+  "Snooze the freshness incident for 4 hours",
+  "Insert fresh rows and widen the row limit: the next check closes both incidents",
+  "The history chart shows data age and row count against their limits, across the breach and recovery",
+  "The inbox now shows the incidents as closed on recovery"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-monitor-tab.png",
+  "03-settings.png",
+  "04-two-incidents.png",
+  "05-folded.png",
+  "06-answer-card-badge.png",
+  "07-board-and-kpi-badge.png",
+  "08-bell.png",
+  "09-inbox.png",
+  "10-snoozed.png",
+  "11-closed-on-recovery.png",
+  "12-history.png",
+  "13-inbox-closed.png"
+ ]
+}

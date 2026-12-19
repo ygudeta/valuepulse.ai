@@ -31,6 +31,18 @@ import { BoardTrust } from "@modules/bi/BICertify";
 import { isLive, loadBoard } from "@modules/bi/biLive";
 import { BIStory } from "@modules/bi/BIStory";
 import { paramValues, syncBoardParams } from "@core/chartDisplay";
+import { stopDrill } from "@modules/bi/BIDrill";
+import {
+    activeFilters,
+    BIViewsMenu,
+    checkState,
+    dropLinkFilters,
+    readLinkState,
+    viewsApi,
+    ViewsNotice,
+    type BoardState,
+    type SavedView,
+} from "@modules/bi/BIBoardViews";
 
 /**
  * The board while it loads: the shape of a real dashboard (title, tabs, page header, KPI row, charts) in the
@@ -107,7 +119,12 @@ export const BIBoardView: m.ClosureComponent = () => {
         /** PDF / PowerPoint export in progress: the page being captured */
         exporting: "data" | "file" | null = null,
         /** Page (tab) shown; kept in the address (?page=) so a shared link opens the same tab. */
-        activePage = (m.route.param("page") as string | undefined) || undefined;
+        activePage = (m.route.param("page") as string | undefined) || undefined,
+        /** the signed-in person's own saved views of this board, and the one applied now */
+        views: Array<SavedView> = [],
+        applied: SavedView | null = null,
+        /** what a view or link asked for that the board no longer has (shown once, dismissable) */
+        notice: Array<string> = [];
     const filterPayload = {} as Record<string, any>,
         /** filter id -> the widget (and column) a mark was clicked in; that widget is not filtered by it */
         marks = {} as Record<string, MarkSource>,
@@ -118,14 +135,27 @@ export const BIBoardView: m.ClosureComponent = () => {
             path: $V.api.endpoints.bi.document,
             params: { view: true },
         }),
-        getFreshView = () => {
+        getFreshView = (initial = false) => {
             biboardState.params.id = $V.routes.resolved.args.id;
             biboardState.touched = false;
-            biboardState.get({ drop: true }).then(() => {
+            // opening the board: the person's own views are fetched alongside it
+            const viewsReq = initial
+                ? viewsApi.list({ id: biboardState.params.id as string }).catch(() => [] as Array<SavedView>)
+                : null;
+            if (initial) {
+                applied = null;
+                notice = [];
+            }
+            biboardState.get({ drop: true }).then(async () => {
                 bootFilterPayload();
                 viewID = $U.random.id();
+                const opened = viewsReq ? await openWith(await viewsReq) : false;
                 // extract: the board opens with the data saved at its last refresh (no query until the reader asks)
-                const ready = (biboardState.data as any)?.dataMode != "extract" ? loadLive() : Promise.resolve(true);
+                const ready = opened
+                    ? Promise.resolve(true)
+                    : (biboardState.data as any)?.dataMode != "extract"
+                      ? loadLive()
+                      : Promise.resolve(true);
                 // opened by "Update all thumbnails": capture the board once it has drawn
                 if (capturingThumbnail())
                     ready.finally(() => autoCaptureThumbnail(String(biboardState.params.id), () => gridWrapper));
@@ -169,8 +199,8 @@ export const BIBoardView: m.ClosureComponent = () => {
             }
         },
         callbacks = {
-            update: getFreshView,
-            delete: getFreshView,
+            update: () => getFreshView(),
+            delete: () => getFreshView(),
         },
         /** Only the latest run may update the board (filters can change while one is in flight). */
         run = { seq: 0 },
@@ -301,11 +331,103 @@ export const BIBoardView: m.ClosureComponent = () => {
         bootFilterPayload = () =>
             biboardState.data?.filters?.forEach(
                 (filter) => (filterPayload[filter.id] = filterKind(filter) == "list" ? [] : { min: null, max: null }),
-            );
-    getFreshView();
+            ),
+        // ---- saved views and links (A41) ----
+        setDrillParam = (drill?: string) => {
+            try {
+                const url = new URL(location.href);
+                drill ? url.searchParams.set("drill", drill) : url.searchParams.delete("drill");
+                history.replaceState(history.state, "", url);
+            } catch {}
+        },
+        /** the board's state as it is on screen: page, filters with a value, and the drill address */
+        captureState = (): BoardState => {
+            const board = biboardState.data!;
+            let drill: string | undefined;
+            try {
+                drill = new URL(location.href).searchParams.get("drill") || undefined;
+            } catch {}
+            return {
+                page: board?.pages?.length ? resolvePage(board, activePage) : undefined,
+                filters: activeFilters(filterPayload),
+                drill,
+            };
+        },
+        /**
+         * Puts a view's or a link's state on the board under the reader's own access. What the board no longer has is left
+         * out and named in the notice; the rest applies. Resolves to whether a filter is on (the board must run again).
+         */
+        applyState = (state: BoardState, view: SavedView | null = null) => {
+            const board = biboardState.data;
+            if (!board) return false;
+            const { state: clean, ignored } = checkState(board, state);
+            Object.keys(marks).forEach((id) => delete marks[id]);
+            Object.keys(unmapped).forEach((id) => delete unmapped[id]);
+            bootFilterPayload();
+            Object.entries(clean.filters ?? {}).forEach(([id, v]) => (filterPayload[id] = v));
+            (board.widgets ?? []).forEach((w) => stopDrill(w));
+            setDrillParam(clean.drill);
+            if (clean.page) showPage(clean.page);
+            else {
+                activePage = undefined;
+                try {
+                    const url = new URL(location.href);
+                    url.searchParams.delete("page");
+                    history.replaceState(history.state, "", url);
+                } catch {}
+            }
+            applied = view;
+            notice = ignored;
+            viewID = $U.random.id();
+            return Object.keys(clean.filters ?? {}).length > 0;
+        },
+        /** A view picked from the menu: apply it and run the board again with its filters. */
+        useView = (view: SavedView) => {
+            applyState(view.state, view);
+            runFilters();
+            m.redraw();
+        },
+        /** At opening: a link's state wins; otherwise the person's default view. Resolves to whether filters were applied. */
+        openWith = async (list: Array<SavedView>) => {
+            views = list;
+            const link = readLinkState();
+            let filtered = false;
+            if (link.any) {
+                filtered = applyState(link.state);
+                dropLinkFilters();
+            } else {
+                const def = list.find((v) => v.isDefault);
+                if (def) filtered = applyState(def.state, def);
+            }
+            filtered && runFilters();
+            return filtered;
+        },
+        viewsChanged = async (saved?: SavedView) => {
+            views = await viewsApi.list(biboardState.data!).catch(() => views);
+            const id = saved?.id ?? applied?.id;
+            applied = (id && views.find((v) => v.id == id)) || null;
+            m.redraw();
+        },
+        /** Back to the board's own default state: nothing applied, no filters, first page, no drill. */
+        resetToDefault = () => {
+            const board = biboardState.data;
+            if (!board) return;
+            applied = null;
+            notice = [];
+            (board.widgets ?? []).forEach((w) => stopDrill(w));
+            setDrillParam(undefined);
+            activePage = undefined;
+            try {
+                const url = new URL(location.href);
+                ["page", "f"].forEach((k) => url.searchParams.delete(k));
+                history.replaceState(history.state, "", url);
+            } catch {}
+            resetFilters();
+        };
+    getFreshView(true);
     return {
         onbeforeupdate: () => {
-            biboardState.params.id != $V.routes.resolved.args.id && getFreshView();
+            biboardState.params.id != $V.routes.resolved.args.id && getFreshView(true);
         },
         view: () => {
             const board = biboardState.data;
@@ -333,7 +455,17 @@ export const BIBoardView: m.ClosureComponent = () => {
                             {/** Stats & Options */}
                             <fieldset disabled={busy} data-pageheader-tools>
                                 {/** Trust: certified or not, and the checks behind it */}
-                                {m(BoardTrust, { board, onChange: getFreshView })}
+                                {m(BoardTrust, { board, onChange: () => getFreshView() })}
+                                {/** Saved views, Copy link and Reset to board default */}
+                                {m(BIViewsMenu, {
+                                    board,
+                                    views,
+                                    applied,
+                                    getState: captureState,
+                                    onApply: useView,
+                                    onReset: resetToDefault,
+                                    onChanged: viewsChanged,
+                                })}
                                 {/** Present: the board as a story, one chart per slide */}
                                 <button
                                     type="button"
@@ -432,6 +564,8 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     active: activePage,
                                     onSelect: showPage,
                                 }),
+                                /** What a view or link asked for that is gone: the rest applied */
+                                m(ViewsNotice, { key: "views-notice", items: notice, onDismiss: () => (notice = []) }),
                                 /** Filters: kept outside the keyed block so an open filter stays open while it applies */
                                 m(BIFilterBar, {
                                     key: "filters",

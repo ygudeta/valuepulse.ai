@@ -31,7 +31,17 @@ export const lazyPage = (load: () => Promise<m.ComponentTypes<any, any>>, inline
             if (loaded) return m(loaded, vnode.attrs, vnode.children);
             return failed
                 ? m("div", { class: inline ? "vp:p-2 vp:text-xs" : "vp:p-6 vp:text-sm", role: "alert" }, "This part could not be loaded. Check your connection and try again.")
-                : m("div", { class: inline ? "vp:p-2 vp:text-xs vp:opacity-60" : "vp:p-6 vp:text-sm vp:opacity-70", role: "status", "aria-busy": "true" }, $L.l2811);
+                : m(
+                      "div",
+                      {
+                          class: inline ? "vp:p-2 vp:text-xs vp:opacity-60" : "vp:p-6 vp:text-sm vp:opacity-70",
+                          role: "status",
+                          "aria-live": "polite",
+                          "aria-busy": "true",
+                          "data-lazy-loading": true,
+                      },
+                      $L.l2811,
+                  );
         },
     };
 };

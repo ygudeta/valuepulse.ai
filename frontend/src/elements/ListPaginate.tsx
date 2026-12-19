@@ -28,13 +28,27 @@ const navigate = (context: PaginateContext, nextSkip: number) =>
         context.isVirtual
             ? $U.routes.virtual(context.state, { skip: 0, limit: nextLimit })
             : m.route.set($U.routes.patch({ ...context.params, limit: nextLimit, skip: 0 })),
-    pageLink = (context: PaginateContext, page: number, label: m.Children, active?: boolean, name?: string) =>
-        m(
+    pageLink = (context: PaginateContext, page: number, label: m.Children, active?: boolean, name?: string) => {
+        const ariaLabel = name ?? $L.l4543.replace("%n%", String(page));
+        // the current page (and every page while loading) can't be followed: a disabled button, which may carry a name
+        // and aria-current, where a link without an address may not
+        if (context.isLoading || active)
+            return m(
+                "button",
+                {
+                    type: "button",
+                    disabled: true,
+                    "aria-label": ariaLabel,
+                    // only the numbered page is the current one; Start/End on the first/last page are just unavailable
+                    "aria-current": active && name === undefined ? "page" : undefined,
+                    class: "vp:join-item vp:btn",
+                },
+                label,
+            );
+        return m(
             m.route.Link,
             {
-                "aria-label": name ?? $L.l4543.replace("%n%", String(page)),
-                "aria-current": active ? "page" : undefined,
-                disabled: context.isLoading || active,
+                "aria-label": ariaLabel,
                 href: context.isVirtual ? "" : $U.routes.patch({ ...context.params, skip: (page - 1) * context.limit }),
                 class: "vp:join-item vp:btn",
                 onclick:
@@ -45,7 +59,8 @@ const navigate = (context: PaginateContext, nextSkip: number) =>
                     }),
             },
             label,
-        ),
+        );
+    },
     navButton = (context: PaginateContext, page: number, icon: string, tooltip: string, active?: boolean) =>
         m(FloatingPopper, {
             options: { mode: "tooltip" },

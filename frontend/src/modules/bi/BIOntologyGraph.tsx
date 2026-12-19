@@ -5,7 +5,7 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { ChartBoard } from "@elements/lazyViews";
 import { $U } from "@core/utilities";
-import { ProductOntology } from "@modules/products/ProductOntology";
+import { ProductOntology } from "@modules/products/lazyProductOntology";
 
 /**
  * The business model behind a dashboard, as a graph: the ontology entities whose data the dashboard reads

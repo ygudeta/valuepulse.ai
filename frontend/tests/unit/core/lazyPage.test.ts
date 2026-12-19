@@ -15,7 +15,9 @@ describe("lazyPage", () => {
         m.render(root, m(Page as any, { who: "Ada" }));
         const status = root.querySelector("[role=status]")!;
         expect(status.getAttribute("aria-busy")).toBe("true");
-        expect(status.textContent).toBeTruthy();
+        expect(status.textContent).toBe("Loading…");
+        expect(status.getAttribute("aria-live")).toBe("polite");
+        expect(status.hasAttribute("data-lazy-loading")).toBe(true);
         expect(load).toHaveBeenCalledTimes(1);
 
         arrive({ view: (v: any) => m("h1", `Hello ${v.attrs.who}`) });

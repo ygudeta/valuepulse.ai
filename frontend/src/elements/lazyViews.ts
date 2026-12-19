@@ -6,6 +6,7 @@ import type { EditorText as EditorTextView } from "@elements/EditorText";
 import type { GraphBoard as GraphBoardView } from "@elements/GraphBoard";
 import type { OssieSemantics as OssieSemanticsView } from "@elements/OssieSemantics";
 import type { BIBoardUpsert as BIBoardUpsertView } from "@modules/bi/BIBoardUpsert";
+import type { DataGrid as DataGridView } from "@elements/DataGrid/DataGrid";
 
 /**
  * Heavy parts (charts, maps, code highlighting, the rich-text editor, graphs, the dashboard builder with its code
@@ -22,3 +23,6 @@ export type GraphBoard = GraphBoardView;
 export const GraphBoard = lazyView<typeof GraphBoardView>(() => import("@elements/GraphBoard").then((x) => x.GraphBoard));
 export const OssieSemantics = lazyView<typeof OssieSemanticsView>(() => import("@elements/OssieSemantics").then((x) => x.OssieSemantics));
 export const BIBoardUpsert = lazyView<typeof BIBoardUpsertView>(() => import("@modules/bi/BIBoardUpsert").then((x) => x.BIBoardUpsert));
+// the canvas grid runs on DuckDB-WASM: both are downloaded when a grid is first shown
+export type DataGrid = DataGridView;
+export const DataGrid = lazyView<typeof DataGridView>(() => import("@elements/DataGrid/DataGrid").then((x) => x.DataGrid));

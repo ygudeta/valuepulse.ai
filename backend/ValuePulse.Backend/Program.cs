@@ -655,6 +655,7 @@ namespace ValuePulse.Backend
             // the object explorer reads through the same scoped instance (same viewer, same engine)
             builder.Services.AddScoped<ValuePulse.Backend.API.Service.IObjectExplorerQueries>(sp => (OntologyGraphExplorerService)sp.GetRequiredService<IOntologyGraphExplorerService>());
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.ObjectExplorerService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.AppBuilder.AppBuilderService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.ObjectExplorer.IExplorerReadCheck, ValuePulse.Backend.API.Services.ObjectExplorer.ExplorerReadCheck>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.OntologyActions.OntologyActionService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Mcp.McpApprovalService>();

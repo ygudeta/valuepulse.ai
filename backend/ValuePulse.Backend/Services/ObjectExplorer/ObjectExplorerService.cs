@@ -199,7 +199,8 @@ public sealed class ObjectExplorerService
 
     // ------------------------------------------------------------------ run an action on many objects
 
-    public async Task<BulkRunResult> RunAsync(long productId, string entityKey, BulkRunRequest req, CancellationToken ct)
+    /// <param name="appId">Set when the run is made from an app (A32): the runs are marked with it; nothing else changes.</param>
+    public async Task<BulkRunResult> RunAsync(long productId, string entityKey, BulkRunRequest req, CancellationToken ct, string? appId = null, string? appName = null)
     {
         var pid = productId.ToString();
         var entityId = await _explorer.EntityIdAsync(pid, entityKey);
@@ -234,7 +235,7 @@ public sealed class ObjectExplorerService
         {
             try
             {
-                var run = await _actions.RequestAsync(productId, action.Id, new ActionRunRequest { Key = key, Values = new(req.Values ?? new()), Reason = req.Reason }, ct);
+                var run = await _actions.RequestAsync(productId, action.Id, new ActionRunRequest { Key = key, Values = new(req.Values ?? new()), Reason = req.Reason, AppId = appId, AppName = appName }, ct);
                 items.Add(new BulkRunItem(key, run.Key, run.Status, null));
             }
             catch (ActionException ex) { items.Add(new BulkRunItem(key, null, null, ex.Message)); }

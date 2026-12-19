@@ -30,7 +30,7 @@
    "passes": 9
   }
  ],
- "seconds": 328.6,
+ "seconds": 354.6,
  "steps": [
   "Start clean: remove any earlier verified answers on this product",
   "Ask the superhero question in a product chat",

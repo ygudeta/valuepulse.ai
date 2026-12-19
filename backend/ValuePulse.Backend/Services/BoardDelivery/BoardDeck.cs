@@ -239,19 +239,20 @@ public static class BoardDeck
         }
 
         // colour rules: the first matching rule of each measure marks the category with its icon, and each rule is counted
-        var rules = DeckSignals.Rules(d);
+        var rules = DeckSignals.Rules(d).Select(r => r.InDataUnits(InUnits)).ToList();
         if (rules.Count == 0) return;
-        var counts = rules.ToDictionary(r => r, _ => new List<string>());
+        var counts = rules.Select((_, k) => k).ToDictionary(k => k, _ => new List<string>());
         var marks = new string[rows.Count];
         var tones = new string?[rows.Count];
         foreach (var i in together)
         {
-            var mine = rules.Where(r => r.Measure == name(dims[i]) || r.Measure == Str(dims[i], "name")).ToList();
+            var mine = rules.Select((r, k) => (r, k)).Where(x => x.r.Measure == name(dims[i]) || x.r.Measure == Str(dims[i], "name")).ToList();
             for (var n = 0; n < rows.Count; n++)
             {
-                var hit = mine.FirstOrDefault(r => r.Matches(At(rows[n], i), r.Of == null ? null : RefOf(r, rows[n])));
-                if (hit == null) continue;
-                counts[hit].Add(chart.Categories[n]);
+                var found = mine.FirstOrDefault(x => x.r.Matches(At(rows[n], i), x.r.Of == null ? null : RefOf(x.r, rows[n])));
+                if (found.r == null) continue;
+                var hit = found.r;
+                counts[found.k].Add(chart.Categories[n]);
                 if (i == lead) { marks[n] = DeckSignals.Glyph(hit.Icon); tones[n] = DeckSignals.ToneColor(hit.Tone); }
             }
         }
@@ -259,8 +260,8 @@ public static class BoardDeck
             if (marks[n] != null) chart.Categories[n] = $"{marks[n]} {chart.Categories[n]}";
         // the rule colour on the ruled points of the lead series (first series; the icon and text stay, colour is never alone)
         if (tones.Any(t => t != null) && chart.Series.Count > 0) chart.Series[0].PointColors = tones.ToList();
-        foreach (var (rule, hits) in counts)
-            if (hits.Count > 0)
+        foreach (var (ix, hits) in counts)
+            if (hits.Count > 0 && rules[ix] is var rule)
                 notes.Add($"{rule.Signal}: {rule.Measure}, {hits.Count} of {rows.Count} ({string.Join(", ", hits.Take(4))}{(hits.Count > 4 ? "…" : "")}).");
     }
 

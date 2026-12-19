@@ -29,6 +29,10 @@ public sealed record DeckRule(string Measure, string Op, double? Value, double? 
         return Op == "above" ? v > t : Op == "below" && v < t;
     }
 
+    /// <summary>A fixed threshold typed the way it reads ("85" on a percentage) in the data's own units; rules against another measure are unchanged.</summary>
+    public DeckRule InDataUnits(Func<double, double> units) => Of != null ? this
+        : this with { Value = Value is { } v ? units(v) : null, From = From is { } a ? units(a) : null, To = To is { } b ? units(b) : null };
+
     /// <summary>Icon and text, so the signal is never colour alone: "▼ Below target".</summary>
     public string Signal => $"{DeckSignals.Glyph(Icon)} {Label}";
 }
@@ -82,7 +86,7 @@ public static class DeckSignals
             list.Add(new DeckRule(measure!, op!, N("value"), N("from"), N("to"), of, tone, S("icon") ?? DefaultIcon(tone, op!),
                 string.IsNullOrWhiteSpace(S("label")) ? DefaultLabel(op!, of) : S("label")!.Trim()));
         }
-        return list;
+        return list.Distinct().ToList();
     }
 
     /// <summary>Name of the measure used as the target, when the author picked one.</summary>
@@ -117,7 +121,7 @@ public static class DeckSignals
     public static (List<List<string>> Rows, List<List<string?>>? Colors) TableWithColors(WidgetDisplay? d, List<string> columns, List<List<string>> rawRows, List<List<string>> shownRows)
     {
         var rules = Rules(d);
-        var styles = Get(d, "cellStyle") is { ValueKind: JsonValueKind.Object } cs ? cs.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "") : new();
+        var styles = Get(d, "cellStyle") is { ValueKind: JsonValueKind.Object } cs ? cs.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String).GroupBy(p => p.Name).ToDictionary(g => g.Key, g => g.Last().Value.GetString() ?? "") : new();
         if (rules.Count == 0 && styles.Count == 0) return (shownRows, null);
         var goal = d?.Goal;
         var goalCol = GoalMeasure(d) is { } gm ? columns.FindIndex(c => c == gm) : -1;
@@ -131,6 +135,9 @@ public static class DeckSignals
             if (mine.Count == 0 && string.IsNullOrEmpty(style)) continue;
             var values = rawRows.Select(r => j < r.Count ? CellNumber(r[j]) : null).ToList();
             var known = values.Where(v => v != null).Select(v => v!.Value).ToList();
+            // a percentage column holds 0..1 values: a rule typed "85" means 0.85
+            var fraction = known.Count > 0 && known.All(k => k >= -1.5 && k <= 1.5);
+            mine = mine.Select(r => r.InDataUnits(t => fraction && t > 1.5 ? t / 100 : t)).ToList();
             for (var i = 0; i < result.Count && i < rawRows.Count; i++)
             {
                 if (j >= result[i].Count || values[i] is not { } v) continue;

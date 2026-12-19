@@ -31,6 +31,34 @@ namespace ValuePulse.Backend.IntegrationTests
         }
 
         [Fact]
+        public void Duplicate_rules_and_malformed_cell_styles_do_not_break_the_export()
+        {
+            var rule = "{\"id\":\"a\",\"measure\":\"R\",\"op\":\"below\",\"value\":1000,\"tone\":\"bad\"}";
+            var d = Display("{\"cellStyle\":{\"R\":\"bars\",\"X\":5},\"rules\":[" + rule + "," + rule + "]}");
+            DeckSignals.Rules(d).Should().ContainSingle();
+            var rows = new List<List<string>> { new() { "10" } };
+            var result = DeckSignals.Table(d, new List<string> { "R" }, rows, rows);
+            result[0][0].Should().Contain("Below");
+        }
+
+        [Fact]
+        public void A_fixed_rule_on_a_percent_measure_is_read_in_the_data_units()
+        {
+            var below = new DeckRule("Rate", "below", 85, null, null, null, "bad", "cross", "Low");
+            var units = below.InDataUnits(v => v > 1.5 ? v / 100 : v);
+            units.Matches(0.80, null).Should().BeTrue();
+            units.Matches(0.90, null).Should().BeFalse();
+            var vsMeasure = below with { Of = "goal" };
+            vsMeasure.InDataUnits(v => v / 100).Value.Should().Be(85);
+            var d = Display("{\"rules\":[{\"id\":\"a\",\"measure\":\"Rate\",\"op\":\"below\",\"value\":85,\"tone\":\"bad\"}]}");
+            var cols = new List<string> { "Region", "Rate" };
+            var rows = new List<List<string>> { new() { "West", "0.80" }, new() { "East", "0.90" } };
+            var result = DeckSignals.Table(d, cols, rows, rows);
+            result[0][1].Should().Contain("Below");
+            result[1][1].Should().NotContain("Below");
+        }
+
+        [Fact]
         public void Matching_handles_missing_values_between_and_percent_of_a_reference()
         {
             var below = new DeckRule("R", "below", 100, null, null, "goal", "bad", "cross", "Below target");

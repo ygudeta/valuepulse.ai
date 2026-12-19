@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using Valuepulse.Backend.Agents.Agents.Sql;
 using Valuepulse.Backend.Agents.Pipeline;
 using Valuepulse.Backend.Agents.Session;
@@ -20,6 +21,11 @@ public sealed class VerifiedAnswerDoc
     [JsonPropertyName("phrasings")] public List<string> Phrasings { get; set; } = new();
     [JsonPropertyName("sql")] public string Sql { get; set; } = "";
     [JsonPropertyName("fingerprint")] public string? Fingerprint { get; set; }
+    /// <summary>
+    /// The product's structure (repository, connection, assets, live semantics of its tables) when the answer was approved or
+    /// last re-checked. A different value at serve time means the product changed: the entry is not served (Needs review).
+    /// </summary>
+    [JsonPropertyName("structureFingerprint")] public string? StructureFingerprint { get; set; }
     /// <summary>Tables the SQL reads (lower case), used to notice product changes.</summary>
     [JsonPropertyName("tables")] public List<string> Tables { get; set; } = new();
     [JsonPropertyName("approverId")] public long ApproverId { get; set; }
@@ -43,6 +49,14 @@ public sealed class VerifiedRun
     public List<string> Columns { get; set; } = new();
     public List<List<object?>> Rows { get; set; } = new();
     public long RowCount { get; set; }
+    /// <summary>The result hit the run's row cap, so <see cref="RowCount"/> is "at least" this many, not the total.</summary>
+    public bool RowCountCapped { get; set; }
+}
+
+/// <summary>What the chat does with a question: serve this verified entry, offer this one as Did you mean, or neither.</summary>
+public sealed record VerifiedResolution(VerifiedAnswerDoc? Serve, VerifiedAnswerDoc? Near)
+{
+    public static readonly VerifiedResolution Nothing = new(null, null);
 }
 
 /// <summary>Verified answers: storage (document collection, no SQL migration), safe runs and matching.</summary>
@@ -51,16 +65,34 @@ public class VerifiedAnswerService
     public const string Collection = "PulseIqVerified";
     private const int PreviewRows = 20;
 
+    /// <summary>Storage limits. Requests over them are refused (400) before anything runs; approved text is never cut.</summary>
+    public const int MaxQuestion = 1000, MaxPhrasing = 1000, MaxPhrasings = 20, MaxSql = 20000;
+
+    public const string CheckUnavailable = "The query couldn't be checked, so it wasn't run.";
+    public const string ProductChanged = "The product's tables or metrics changed since this answer was verified. Re-check it before it is shown as verified again.";
+
     private readonly ArangoGraphService _graph;
     private readonly SqlExecutionTool _exec;
     private readonly SqlGlotClient _glot;
     private readonly ISessionManager _sessions;
     private readonly ValuePulse.Backend.API.Services.Collab.CollabMailService _mail;
     private readonly ILogger<VerifiedAnswerService> _logger;
+    private readonly IServiceScopeFactory? _scopes;
 
-    public VerifiedAnswerService(ArangoGraphService graph, SqlExecutionTool exec, SqlGlotClient glot, ISessionManager sessions, ValuePulse.Backend.API.Services.Collab.CollabMailService mail, ILogger<VerifiedAnswerService> logger)
+    public VerifiedAnswerService(ArangoGraphService graph, SqlExecutionTool exec, SqlGlotClient glot, ISessionManager sessions, ValuePulse.Backend.API.Services.Collab.CollabMailService mail, ILogger<VerifiedAnswerService> logger, IServiceScopeFactory? scopes = null)
     {
-        _graph = graph; _exec = exec; _glot = glot; _sessions = sessions; _mail = mail; _logger = logger;
+        _graph = graph; _exec = exec; _glot = glot; _sessions = sessions; _mail = mail; _logger = logger; _scopes = scopes;
+    }
+
+    /// <summary>Why a create/update body is over the storage limits (refused, never truncated); null when it fits.</summary>
+    public static string? TooLong(string? question, IReadOnlyCollection<string>? phrasings, string? sql)
+    {
+        if ((question?.Length ?? 0) > MaxQuestion) return $"The question is longer than {MaxQuestion} characters. Shorten it.";
+        if ((sql?.Length ?? 0) > MaxSql) return $"The SQL is longer than {MaxSql} characters. Shorten it.";
+        var listed = phrasings?.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() ?? new();
+        if (listed.Count > MaxPhrasings) return $"Add at most {MaxPhrasings} other phrasings.";
+        if (listed.Any(p => p.Trim().Length > MaxPhrasing)) return $"Each phrasing can be at most {MaxPhrasing} characters.";
+        return null;
     }
 
     public virtual async Task<List<VerifiedAnswerDoc>> ListAsync(long companyId, long productId)
@@ -76,18 +108,30 @@ public class VerifiedAnswerService
 
     public virtual async Task<VerifiedAnswerDoc> SaveAsync(VerifiedAnswerDoc doc, IEnumerable<string>? tables)
     {
+        // what was previewed and approved is stored exactly: over the limits is refused, never cut
+        if (TooLong(doc.Question, doc.Phrasings, doc.Sql) is { } tooLong) throw new ArgumentException(tooLong);
         await _graph.EnsureDocumentCollectionAsync(Collection);
         doc.Key ??= Guid.NewGuid().ToString("N");
-        doc.Question = Trim(doc.Question, 1000);
-        doc.Sql = Trim(doc.Sql, 20000);
-        doc.Phrasings = doc.Phrasings.Select(p => Trim(p.Trim(), 1000)).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
+        doc.Phrasings = doc.Phrasings.Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         doc.Fingerprint = VerifiedAnswerMatcher.Fingerprint(doc.Question);
+        doc.StructureFingerprint = await StructureFingerprintAsync(doc.CompanyId, doc.ProductId);
         if (tables != null) doc.Tables = tables.Select(t => t.ToLowerInvariant()).Distinct().ToList();
         await _graph.UpsertVertexAsync(Collection, doc.Key, doc);
         return doc;
     }
 
-    public virtual Task DeleteAsync(string key) => _graph.DeleteDocumentAsync(Collection, key);
+    /// <summary>Removes the entry only when key, company and product all match, in one query (no lookup-then-delete by key).</summary>
+    public const string DeleteAql =
+        "FOR v IN @@c FILTER v._key == @key AND v.companyId == @company AND v.productId == @product REMOVE v IN @@c RETURN OLD._key";
+
+    /// <summary>Deletes the entry of this company and product; false when there is none (another company's or product's key).</summary>
+    public virtual async Task<bool> DeleteAsync(long companyId, long productId, string key)
+    {
+        await _graph.EnsureDocumentCollectionAsync(Collection);
+        var removed = await _graph.QueryAsync<string>(DeleteAql,
+            new Dictionary<string, object> { { "@c", Collection }, { "key", key }, { "company", companyId }, { "product", productId } });
+        return removed.Count > 0;
+    }
 
     public virtual Task SetStatusAsync(string key, string status, string? note) =>
         _graph.UpsertVertexAsync(Collection, key, new Dictionary<string, object?> { { "status", status }, { "statusNote", note }, { "lastCheckedAt", DateTime.UtcNow } });
@@ -116,6 +160,124 @@ public class VerifiedAnswerService
     }
 
     /// <summary>
+    /// What the chat does with this question. With <paramref name="verifiedId"/> (the person chose a Did-you-mean suggestion)
+    /// that entry is loaded, scoped to the company and product, and served when it is still verified; otherwise the question is
+    /// matched. A matched entry is served only when the company's "Certified sources only" setting allows the product, the
+    /// product's structure is the one the entry was approved on, and its SQL passes every read-only check. An entry that fails
+    /// a check of its own (guard, parse, unsupported platform, changed product) goes to Needs review and is not served again;
+    /// in every case the asker gets the normal answer instead.
+    /// </summary>
+    public virtual async Task<VerifiedResolution> ResolveAsync(long companyId, long productId, string? question, string? verifiedId, bool certifiedOnly, OrchestrationContext context)
+    {
+        VerifiedAnswerDoc? hit, near = null;
+        if (!string.IsNullOrWhiteSpace(verifiedId))
+        {
+            var chosen = await GetAsync(companyId, productId, verifiedId.Trim());
+            hit = chosen?.Status == "verified" ? chosen : null;
+        }
+        else (hit, near) = await FindAsync(companyId, productId, question ?? "");
+        if (hit == null && near == null) return VerifiedResolution.Nothing;
+
+        // "Certified sources only": a verified answer on an uncertified product is not served (nor offered); the normal
+        // path applies the policy and gives its refusal
+        if (certifiedOnly && !await ProductCertifiedAsync(companyId, productId)) return VerifiedResolution.Nothing;
+        if (hit == null) return new VerifiedResolution(null, near);
+        return await ServableAsync(hit, context) ? new VerifiedResolution(hit, null) : VerifiedResolution.Nothing;
+    }
+
+    /// <summary>True when the entry may be served now; a fault of the entry itself sends it to Needs review.</summary>
+    private async Task<bool> ServableAsync(VerifiedAnswerDoc hit, OrchestrationContext context)
+    {
+        var current = await StructureFingerprintAsync(hit.CompanyId, hit.ProductId);
+        if (current == null) return false; // the product could not be read: don't serve, but it's not the entry's fault
+        if (!string.Equals(hit.StructureFingerprint, current, StringComparison.Ordinal))
+        {
+            await NeedsReviewAsync(hit, ProductChanged);
+            return false;
+        }
+        var blocked = await ReadOnlyErrorAsync(hit.Sql, context);
+        if (blocked == null) return true;
+        // any block of the stored SQL (guard, strict parse, unsupported platform) is the entry's; an unavailable checker is not
+        if (blocked != CheckUnavailable) await NeedsReviewAsync(hit, blocked);
+        return false;
+    }
+
+    /// <summary>
+    /// The product's structure now: kit, repository, connection, assets and their repositories, and the live semantics
+    /// (measures, dimensions, relationships) of each of its tables. Null when it can't be read.
+    /// </summary>
+    public virtual async Task<string?> StructureFingerprintAsync(long companyId, long productId)
+    {
+        if (_scopes == null) return null;
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+            var p = await db.Products.AsNoTracking().Where(x => x.Id == productId && x.CompanyId == companyId)
+                .Select(x => new { x.Kit, x.RepositoryId, x.ConnectionId, x.Assets }).FirstOrDefaultAsync();
+            if (p == null) return null;
+            var assetIds = (p.Assets ?? new List<long>()).Where(a => a != productId).Distinct().ToList();
+            var assets = await db.Products.AsNoTracking().Where(x => assetIds.Contains(x.Id) && x.CompanyId == companyId)
+                .Select(x => new { x.Id, x.RepositoryId }).ToListAsync();
+            var keys = new[] { p.RepositoryId }.Concat(assets.Select(a => a.RepositoryId))
+                .Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!.StartsWith("Table/", StringComparison.OrdinalIgnoreCase) ? k[6..] : k!)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(k => k, StringComparer.Ordinal).ToList();
+            var views = scope.ServiceProvider.GetService<ValuePulse.Backend.API.Service.ISemanticViewRepository>();
+            var semantics = new List<string>();
+            foreach (var k in keys)
+            {
+                var v = views == null ? null : await views.GetLatestViewForTableAsync($"Table/{k}");
+                semantics.Add(k + "=" + (v == null ? "-" : ValuePulse.Backend.API.Service.OssieSemanticsService.LiveHash(v)));
+            }
+            return StructureFingerprint(p.Kit, p.RepositoryId, p.ConnectionId, assets.Select(a => (a.Id, a.RepositoryId)), semantics);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "The product's structure could not be read for a verified answer");
+            return null;
+        }
+    }
+
+    /// <summary>A stable hash of a product's structure (order of assets and tables does not matter).</summary>
+    public static string StructureFingerprint(string? kit, string? repositoryId, long? connectionId, IEnumerable<(long Id, string? RepositoryId)> assets, IEnumerable<string> semantics)
+    {
+        var text = string.Join("\n", new[]
+        {
+            "kit=" + (kit ?? "").Trim().ToLowerInvariant(),
+            "repo=" + (repositoryId ?? "").Trim(),
+            "conn=" + (connectionId?.ToString() ?? ""),
+            "assets=" + string.Join(",", assets.OrderBy(a => a.Id).Select(a => a.Id + ":" + (a.RepositoryId ?? "").Trim())),
+            "semantics=" + string.Join(",", semantics.OrderBy(x => x, StringComparer.Ordinal)),
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..24].ToLowerInvariant();
+    }
+
+    /// <summary>The product and every asset behind it are certified (the same rule the certified-sources gate uses); false when unknown.</summary>
+    public virtual async Task<bool> ProductCertifiedAsync(long companyId, long productId)
+    {
+        if (_scopes == null) return false;
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+            var top = await db.Products.AsNoTracking().Where(x => x.Id == productId && x.CompanyId == companyId)
+                .Select(x => new { x.Id, x.Assets, x.Status, x.CertificationJson }).FirstOrDefaultAsync();
+            if (top == null) return false;
+            var assetIds = (top.Assets ?? new List<long>()).Where(a => a != top.Id).Distinct().ToList();
+            var assets = await db.Products.AsNoTracking().Where(x => assetIds.Contains(x.Id))
+                .Select(x => new { x.Status, x.CertificationJson }).ToListAsync();
+            if (assets.Count != assetIds.Count) return false;
+            return new[] { (top.Status, top.CertificationJson) }.Concat(assets.Select(a => (a.Status, a.CertificationJson)))
+                .All(x => CertifiedSourcesPolicy.IsCertifiedProduct(x.Status, CertifiedSourcesPolicy.CertificationStatusOf(x.CertificationJson)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Certification could not be checked for a verified answer; not serving it");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Runs the SQL as the person in <paramref name="context"/> (their own access), only when it is a read-only query, with
     /// no automatic repair: what runs is exactly what was approved.
     /// </summary>
@@ -132,12 +294,16 @@ public class VerifiedAnswerService
                 return new VerifiedRun { Error = err.Length > 400 ? err[..400] : err, AccessDenied = LooksLikeAccess(err) };
             }
             var rows = qm.Output?.Rows?.Data ?? new();
+            var total = long.TryParse(qm.Output?.Rows?.Total, out var t) ? t : 0;
             return new VerifiedRun
             {
                 Ok = true,
                 Columns = qm.Output?.Columns?.Data?.Select(c => c.Name).ToList() ?? new(),
                 Rows = rows.Take(PreviewRows).Select(r => r.Cast<object?>().ToList()).ToList(),
-                RowCount = rows.Count,
+                // the true total when the engine reported one beyond the rows returned; otherwise the rows returned, and at the
+                // run's cap (SqlAgent.PageCap) the total is unknown, so it is labelled "at least N (capped)"
+                RowCount = Math.Max(rows.Count, total),
+                RowCountCapped = total <= rows.Count && rows.Count >= SqlAgent.PageCap,
             };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -148,13 +314,13 @@ public class VerifiedAnswerService
     }
 
     /// <summary>Why this SQL may not be run as a verified answer (empty, not read-only, or unchecked); null when it may.</summary>
-    public async Task<string?> ReadOnlyErrorAsync(string sql, OrchestrationContext context)
+    public virtual async Task<string?> ReadOnlyErrorAsync(string sql, OrchestrationContext context)
     {
         if (string.IsNullOrWhiteSpace(sql)) return "Write the SQL first.";
-        if (ReadOnlySqlGuard.Check(sql) is { } why) return why;
         // fail closed: only platforms whose run is read-only enforced (or explicitly guard-only) take verified SQL, and the
         // strict parse uses that platform's own dialect (never a default one)
         var platform = context.Connection?.PlatformName;
+        if (ReadOnlySqlGuard.Check(sql, platform) is { } why) return why;
         if (ReadOnlyExecution.RefusalFor(platform) is { } unsupported) return unsupported;
         var dialect = ReadOnlyExecution.PlanFor(platform)!.Dialect;
         try
@@ -164,7 +330,7 @@ public class VerifiedAnswerService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Read-only check unavailable for a verified answer");
-            return "The query couldn't be checked, so it wasn't run.";
+            return CheckUnavailable;
         }
         return null;
     }
@@ -234,6 +400,4 @@ public class VerifiedAnswerService
         }
         return flagged;
     }
-
-    private static string Trim(string? s, int max) => string.IsNullOrEmpty(s) ? s ?? "" : s.Length <= max ? s : s[..max];
 }

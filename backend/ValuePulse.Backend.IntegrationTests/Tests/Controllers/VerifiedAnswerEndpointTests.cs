@@ -57,7 +57,11 @@ public class VerifiedAnswerEndpointTests
             Docs.Add(doc);
             return Task.FromResult(doc);
         }
-        public override Task DeleteAsync(string key) { Calls.Add("delete:" + key); Docs.RemoveAll(d => d.Key == key); return Task.CompletedTask; }
+        public override Task<bool> DeleteAsync(long companyId, long productId, string key)
+        {
+            Calls.Add("delete:" + key);
+            return Task.FromResult(Docs.RemoveAll(d => d.Key == key && d.CompanyId == companyId && d.ProductId == productId) > 0);
+        }
         public override Task SetStatusAsync(string key, string status, string? note)
         {
             Statuses.Add((key, status));

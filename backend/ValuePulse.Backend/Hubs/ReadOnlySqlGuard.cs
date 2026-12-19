@@ -75,8 +75,39 @@ public static class ReadOnlySqlGuard
 
     private static readonly string[] SideEffectCallPrefixes = { "lo_", "xp_", "sp_" };
 
+    /// <summary>
+    /// System/admin namespaces: a function called through one of them (system.ai.x(), SNOWFLAKE.CORTEX.COMPLETE(),
+    /// sys.fn_x(), master.dbo.x()) is refused on every platform; those namespaces hold procedures, notifications, model and
+    /// network calls, not plain reads.
+    /// </summary>
+    private static readonly HashSet<string> AdminNamespaces = new(StringComparer.Ordinal)
+    {
+        "system", "snowflake", "sys", "master", "msdb", "mysql",
+    };
+
+    /// <summary>
+    /// Databricks (guard-only, no engine enforcement) refuses these words outright: statements that change tables, caches or
+    /// the session, and functions that call out (HTTP, models, secrets, vector search).
+    /// </summary>
+    private static readonly HashSet<string> DatabricksWords = new(StringComparer.Ordinal)
+    {
+        "msck", "cache", "uncache", "optimize", "zorder", "analyze", "fsck", "clone", "repair", "add", "jar", "overwrite",
+        "http_request", "secret", "try_secret", "vector_search", "ai_query", "remote_query",
+    };
+
+    private static readonly string[] DatabricksPrefixes = { "ai_" };
+
+    private static bool IsDatabricks(string? platform) => string.Equals(platform?.Trim(), "databricks", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Why this SQL may not be stored or served as a verified answer; null when it is a single read-only query.</summary>
-    public static string? Check(string? sql)
+    public static string? Check(string? sql) => Check(sql, null);
+
+    /// <summary>
+    /// The check for one platform. Databricks has no engine-level read-only run, so it is deny-by-default: besides the common
+    /// rules it refuses any qualified (catalog.schema.fn) function call, which can be a user function with side effects, and
+    /// the Databricks statements and functions in <see cref="DatabricksWords"/>.
+    /// </summary>
+    public static string? Check(string? sql, string? platform)
     {
         if (string.IsNullOrWhiteSpace(sql)) return "Write the SQL first.";
         var readable = 0;
@@ -91,12 +122,12 @@ public static class ReadOnlySqlGuard
                 continue;
             }
             readable++;
-            if (Inspect(tokens) is { } why) return why;
+            if (Inspect(tokens, IsDatabricks(platform)) is { } why) return why;
         }
         return readable == 0 ? $"{NotReadOnly} ({lexError})." : null;
     }
 
-    private static string? Inspect(List<Tok> tokens)
+    private static string? Inspect(List<Tok> tokens, bool databricks)
     {
         var end = tokens.Count;
         while (end > 0 && tokens[end - 1] is { Kind: Kind.Punct, Text: ";" }) end--;
@@ -118,6 +149,9 @@ public static class ReadOnlySqlGuard
             if (t.Kind == Kind.Word && WriteKeywords.Contains(name)) return Refused(name);
             if (t.Kind == Kind.Punct && t.Text == "@var") return Refused("@variable");
             if (t.Kind == Kind.Punct && t.Text == ":=") return Refused(":=");
+            // Snowflake client commands (!set, !source, !system ...) and notebook magics (%sh, %python, %run)
+            if (t.Kind == Kind.Punct && t.Text == "!") return Refused("!");
+            if (t.Kind == Kind.Punct && t.Text == "%magic") return Refused("%magic");
             if (t.Kind != Kind.Word && t.Kind != Kind.Quoted) continue;
             // NEXT VALUE FOR seq (SQL Server / ANSI) advances the sequence even when the transaction is rolled back
             if (t.Kind == Kind.Word && name == "next" && i + 2 < end && tokens[i + 1] is { Kind: Kind.Word, Text: "value" }
@@ -139,11 +173,43 @@ public static class ReadOnlySqlGuard
                 return Refused(name);
             if (called && (SideEffectCalls.Contains(name) || SideEffectCallPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))))
                 return Refused(name);
+            if (called && Namespace(tokens, i) is { } ns)
+            {
+                if (AdminNamespaces.Contains(ns)) return Refused(ns + "." + name);
+                if (databricks) return Refused(ns + "." + name + " (qualified functions can't be verified on Databricks)");
+            }
+            // a quoted `cache` column stays readable; the bare word, or any call by that name, is refused
+            if (databricks && ((t.Kind == Kind.Word && DatabricksWords.Contains(name))
+                || (called && (DatabricksWords.Contains(name) || DatabricksPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))))))
+                return Refused(name);
         }
         return null;
     }
 
+    /// <summary>The first part of a qualified name ending at <paramref name="i"/> (a.b.fn: "a"); null when it is not qualified.</summary>
+    private static string? Namespace(List<Tok> tokens, int i)
+    {
+        string? first = null;
+        var j = i;
+        while (j >= 2 && tokens[j - 1] is { Kind: Kind.Punct, Text: "." } && tokens[j - 2].Kind is Kind.Word or Kind.Quoted)
+        {
+            first = tokens[j - 2].Text;
+            j -= 2;
+        }
+        return first;
+    }
+
     private static string Refused(string what) => $"{NotReadOnly} ('{what}' isn't allowed).";
+
+    private static bool AtLineStart(string s, int i)
+    {
+        for (var k = i - 1; k >= 0; k--)
+        {
+            if (s[k] == '\n' || s[k] == '\r') return true;
+            if (!char.IsWhiteSpace(s[k])) return false;
+        }
+        return true;
+    }
 
     private static bool IdentStart(char c) => char.IsLetter(c) || c == '_';
     private static bool IdentPart(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
@@ -264,6 +330,8 @@ public static class ReadOnlySqlGuard
             }
 
             if (c == ':' && next == '=') { tokens.Add(new Tok(Kind.Punct, ":=")); i += 2; continue; }
+            if (c == '!' && next == '=') { tokens.Add(new Tok(Kind.Punct, "!=")); i += 2; continue; }
+            if (c == '%' && IdentStart(next) && AtLineStart(s, i)) { tokens.Add(new Tok(Kind.Punct, "%magic")); i++; continue; }
 
             tokens.Add(new Tok(Kind.Punct, c.ToString()));
             i++;

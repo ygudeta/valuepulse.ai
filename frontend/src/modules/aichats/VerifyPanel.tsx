@@ -17,6 +17,8 @@ export const VT = {
     saved: "Saved as a verified answer.",
     rows: "rows",
     firstRows: "First rows",
+    atLeast: "at least",
+    capped: "(capped)",
     verify: "Verify",
     verifiedTab: "Verified answers",
     listIntro: "Questions approved by the data team. Anyone who asks them gets the approved SQL, run fresh with their own access.",
@@ -42,7 +44,10 @@ interface VerifyPanel extends VPTypeApp.DialogAttributes {
     onsaved?: () => void;
 }
 
-type Run = { ok: boolean; error?: string; columns: Array<string>; rows: Array<Array<any>>; rowCount: number };
+type Run = { ok: boolean; error?: string; columns: Array<string>; rows: Array<Array<any>>; rowCount: number; rowCountCapped?: boolean };
+
+/** Storage limits (the server refuses longer text with 400 and never cuts it). */
+const LIMITS = { question: 1000, sql: 20000 };
 
 /** The Verify answer panel: edit the question, other phrasings and the SQL, preview the result, then save. */
 export const VerifyPanel: m.ClosureComponent<VerifyPanel> = ({ attrs }) => {
@@ -107,7 +112,7 @@ export const VerifyPanel: m.ClosureComponent<VerifyPanel> = ({ attrs }) => {
                     >
                         <label class="vp:block vp:text-sm">
                             {VT.question}
-                            <input class="vp:input vp:w-full" value={question} oninput={(e: any) => ((question = e.target.value), (run = undefined))} />
+                            <input class="vp:input vp:w-full" maxlength={LIMITS.question} value={question} oninput={(e: any) => ((question = e.target.value), (run = undefined))} />
                         </label>
                         <label class="vp:block vp:text-sm vp:mt-2">
                             {VT.phrasings}
@@ -118,6 +123,7 @@ export const VerifyPanel: m.ClosureComponent<VerifyPanel> = ({ attrs }) => {
                             <textarea
                                 class="vp:textarea vp:w-full vp:font-mono"
                                 rows={8}
+                                maxlength={LIMITS.sql}
                                 value={sql}
                                 oninput={(e: any) => ((sql = e.target.value), (run = undefined))}
                             />
@@ -126,7 +132,7 @@ export const VerifyPanel: m.ClosureComponent<VerifyPanel> = ({ attrs }) => {
                             <button type="button" class="vp:btn vp:btn-sm" disabled={busy || !sql.trim()} onclick={preview}>
                                 {busy ? VT.previewing : VT.preview}
                             </button>
-                            <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy || !sql.trim() || !question.trim()}>
+                            <button type="submit" class="vp:btn vp:btn-sm vp:btn-primary" disabled={busy || !sql.trim() || !question.trim() || run?.ok === false}>
                                 {VT.save}
                             </button>
                         </div>
@@ -138,7 +144,7 @@ export const VerifyPanel: m.ClosureComponent<VerifyPanel> = ({ attrs }) => {
                         {run?.ok && (
                             <div data-verify-preview class="vp:mt-3 vp:overflow-auto">
                                 <p class="vp:text-sm">
-                                    {VT.firstRows}: {run.rows.length} / {run.rowCount} {VT.rows}
+                                    {VT.firstRows}: {run.rows.length} / {run.rowCountCapped ? `${VT.atLeast} ${run.rowCount} ${VT.rows} ${VT.capped}` : `${run.rowCount} ${VT.rows}`}
                                 </p>
                                 <table class="vp:table vp:table-xs">
                                     <thead>

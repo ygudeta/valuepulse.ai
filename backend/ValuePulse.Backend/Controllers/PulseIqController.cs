@@ -138,9 +138,11 @@ public class PulseIqController : ControllerBase
     public async Task<ActionResult> VerifiedPreview([FromBody] VerifiedBody body, [FromServices] AppDbContext db, [FromServices] VerifiedAnswerService verified)
     {
         if (!await CanManage(body.ProductId)) return StatusCode(403, new { message = VerifiedDenied });
-        if (!(await OwnProductAsync(db, body.ProductId)).Found) return NotFound(new { message = "This data product wasn't found." });
+        var (previewPlatform, previewFound) = await OwnProductAsync(db, body.ProductId);
+        if (!previewFound) return NotFound(new { message = "This data product wasn't found." });
+        if ((body.Sql?.Length ?? 0) > VerifiedAnswerService.MaxSql) return BadRequest(new { message = VerifiedAnswerService.TooLong(null, null, body.Sql) });
         // refused before anything runs: one read-only SELECT/WITH statement, nothing hidden in comments or quotes
-        if (ReadOnlySqlGuard.Check(body.Sql) is { } notReadOnly) return BadRequest(new { message = notReadOnly });
+        if (ReadOnlySqlGuard.Check(body.Sql, previewPlatform) is { } notReadOnly) return BadRequest(new { message = notReadOnly });
         var ctx = await verified.ContextAsync(_current.CompanyId, body.ProductId, _current.UserId);
         var run = await verified.RunAsync(body.Sql ?? "", ctx);
         return Ok(new { data = run });
@@ -152,8 +154,10 @@ public class PulseIqController : ControllerBase
         var (platform, found) = await OwnProductAsync(db, body.ProductId);
         if (!found) return NotFound(new { message = "This data product wasn't found." });
         if (string.IsNullOrWhiteSpace(body.Question) || string.IsNullOrWhiteSpace(body.Sql)) return BadRequest(new { message = "A verified answer needs a question and its SQL." });
+        // what is previewed and approved is what is stored: over the storage limits is refused, never cut
+        if (VerifiedAnswerService.TooLong(body.Question, body.Phrasings, body.Sql) is { } tooLong) return BadRequest(new { message = tooLong });
         // stored SQL runs for every later asker, so it must be one read-only query before it is run or saved
-        if (ReadOnlySqlGuard.Check(body.Sql) is { } notReadOnly) return BadRequest(new { message = notReadOnly });
+        if (ReadOnlySqlGuard.Check(body.Sql, platform) is { } notReadOnly) return BadRequest(new { message = notReadOnly });
         var ctx = await verified.ContextAsync(_current.CompanyId, body.ProductId, _current.UserId);
         var run = await verified.RunAsync(body.Sql, ctx);
         if (!run.Ok) return BadRequest(new { message = run.Error ?? "The SQL could not be run, so it can't be verified." });
@@ -186,8 +190,8 @@ public class PulseIqController : ControllerBase
     {
         if (!await CanManage(productId)) return StatusCode(403, new { message = VerifiedDenied });
         if (!(await OwnProductAsync(db, productId)).Found) return NotFound(new { message = "This data product wasn't found." });
-        if (await verified.GetAsync(_current.CompanyId, productId, key) == null) return NotFound(new { message = "This verified answer wasn't found." });
-        await verified.DeleteAsync(key);
+        // one query that matches key, company and product together: a key of another company or product deletes nothing
+        if (!await verified.DeleteAsync(_current.CompanyId, productId, key)) return NotFound(new { message = "This verified answer wasn't found." });
         return Ok(new { ok = true });
     }
 
@@ -200,7 +204,7 @@ public class PulseIqController : ControllerBase
         if (!found) return NotFound(new { message = "This data product wasn't found." });
         var doc = await verified.GetAsync(_current.CompanyId, productId, key);
         if (doc == null) return NotFound(new { message = "This verified answer wasn't found." });
-        if (ReadOnlySqlGuard.Check(doc.Sql) is { } notReadOnly)
+        if (ReadOnlySqlGuard.Check(doc.Sql, platform) is { } notReadOnly)
         {
             // stored before this check existed: never run it again, send it back to the owner
             await verified.NeedsReviewAsync(doc, notReadOnly);

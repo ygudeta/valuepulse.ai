@@ -17,6 +17,8 @@ namespace Valuepulse.Backend.Agents.Pipeline
         public string? ParentContextId { get; set; }
         /// <summary>The chat's "Certified sources only" toggle (only honoured when the company lets people choose).</summary>
         public bool? CertifiedOnly { get; set; }
+        /// <summary>A verified answer the person chose from "Did you mean this verified question?": run that entry.</summary>
+        public string? VerifiedId { get; set; }
 
         public List<SourceRequest> Sources { get; set; }
     }

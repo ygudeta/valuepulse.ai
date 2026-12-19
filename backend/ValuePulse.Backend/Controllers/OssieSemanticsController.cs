@@ -67,8 +67,16 @@ namespace ValuePulse.Backend.API.Controllers
             {
                 var result = await _ossie.CertifyProductAsync(id, force, ct);
                 // the product's metrics just changed: verified answers on it must be re-checked
+                // best effort: if this fails, the structure fingerprint check at serve time still keeps them from being served
                 if (long.TryParse(User.FindFirst("company_id")?.Value, out var company) && company > 0)
-                    await verified.FlagProductChangedAsync(company, id, "The product's metrics changed. Re-check this answer before it is shown as verified again.");
+                {
+                    try { await verified.FlagProductChangedAsync(company, id, "The product's metrics changed. Re-check this answer before it is shown as verified again."); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("VerifiedAnswers")
+                            .LogWarning(ex, "Could not mark verified answers for review after certifying product {Product}", id);
+                    }
+                }
                 return Ok(result);
             });
         }

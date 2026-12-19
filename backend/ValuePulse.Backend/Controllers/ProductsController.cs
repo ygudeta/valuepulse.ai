@@ -712,7 +712,7 @@ namespace ValuePulse.Backend.API.Controllers
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("VerifiedAnswers")
-                        .LogWarning(ex, "Could not mark verified answers for review after a product change");
+                        .LogWarning(ex, "Could not mark verified answers for review after a product change; the serve-time structure check still keeps them from being served");
                 }
             }
 

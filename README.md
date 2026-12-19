@@ -56,6 +56,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Brand guide for people and agents building ValuePulse](feat-eng-frontend-brand-guide/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/65)
 - [Notification centre: approvals, mentions, assignments, agent results and failures in one place](feat-eng-frontend-notification-centre-approvals-mentions-assignmen/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/71)
 - [Consistent KPI cards and chart styling in answers and dashboards](feat-eng-frontend-widget-polish/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/70)
+- [DecisionIQ explains the plan: sensitivity, trade-off curve and why no plan exists](feat-eng-ml-ds-decisioniq-explains-the-plan-sensitivity-trade-o/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/109)
 - [Describe a decision in plain words and get a ready-to-run scenario](feat-eng-ml-ds-describe-a-decision-in-plain-words-and-get-a-rea/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/98)
 - [Every action an AI agent takes is audited](feat-eng-platform-security-agent-audit/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/17)
 - [Onboard AI agents with their own identity, team and responsibilities](feat-eng-platform-security-agent-identity-provider/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/21)

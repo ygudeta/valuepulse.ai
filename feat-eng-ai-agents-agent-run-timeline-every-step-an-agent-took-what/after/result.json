@@ -2,7 +2,8 @@
  "ok": true,
  "failure": null,
  "appScreens": [
-  "/access/agents/130"
+  "/access/agents/135",
+  "/mfa"
  ],
  "a11y": [
   {
@@ -12,7 +13,7 @@
    "passes": 15
   }
  ],
- "seconds": 17.1,
+ "seconds": 23.2,
  "steps": [
   "Open the agent's page",
   "Open the finished request from the Queue",

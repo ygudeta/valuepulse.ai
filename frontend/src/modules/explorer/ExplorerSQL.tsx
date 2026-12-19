@@ -853,6 +853,8 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                         databricks: "spark",
                         postgresql: "postgresql",
                         mysql: "mysql",
+                        mariadb: "mariadb",
+                        clickhouse: "clickhouse",
                         mssql: "transactsql",
                         oracledb: "plsql",
                         redshift: "redshift",

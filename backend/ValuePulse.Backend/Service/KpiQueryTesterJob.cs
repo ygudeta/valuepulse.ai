@@ -168,7 +168,7 @@ namespace ValuePulse.Backend.API.Service
                 var result = dialect.ToLowerInvariant() switch
                 {
                     "postgres" or "postgresql" => await postgresRepository.ExecutePostgresQueryAsync(conn, request, ct),
-                    "mysql" => await mysqlRepository.ExecuteMySqlQueryAsync(conn, request, ct),
+                    "mysql" or "mariadb" or "clickhouse" => await mysqlRepository.ExecuteMySqlQueryAsync(conn, request, ct),
                     "oracle" => await oracleRepository.ExecuteOracleQueryAsync(conn, request, ct),
                     "tsql" => await sqlServerRepository.ExecuteSqlServerQueryAsync(conn, request, ct),
                     "databricks" => await databricksRepository.ExecuteQuery(conn, request, ct),

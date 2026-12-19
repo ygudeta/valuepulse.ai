@@ -493,6 +493,7 @@ namespace ValuePulse.Backend.API.Controllers
                     "oracledb" or "oracle" => "oracle",
                     "postgresql" or "postgres" => "postgres",
                     "mysql" or "mariadb" => "mysql",
+                    "clickhouse" => "clickhouse",
                     "bigquery" => "bigquery",
                     "snowflake" => "snowflake",
                     "databricks" => "databricks",

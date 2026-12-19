@@ -476,6 +476,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
         {
             var queryRequest = new QueryRequestModel
             {
+                SystemRun = true, // a platform run (quality checks), not a person's query
                 Input = sql,
                 UserId = "QualityJob Agent",
                 SessionId = $"dq-{Guid.NewGuid()}",
@@ -490,7 +491,8 @@ namespace ValuePulse.Backend.API.Service.Jobs
             return platform switch
             {
                 "postgresql" => await scope.ServiceProvider.GetRequiredService<PostgresRepository>().ExecutePostgresQueryAsync(conn, queryRequest, CancellationToken.None),
-                "mysql" => await scope.ServiceProvider.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, queryRequest, CancellationToken.None),
+                "mysql" or "mariadb" => await scope.ServiceProvider.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, queryRequest, CancellationToken.None),
+                "clickhouse" => await scope.ServiceProvider.GetRequiredService<ClickHouseRepository>().ExecuteClickHouseQueryAsync(conn, queryRequest, CancellationToken.None),
                 "oracledb" => await scope.ServiceProvider.GetRequiredService<OracleRepository>().ExecuteOracleQueryAsync(conn, queryRequest, CancellationToken.None),
                 "mssql" => await scope.ServiceProvider.GetRequiredService<SQLServerRepository>().ExecuteSqlServerQueryAsync(conn, queryRequest, CancellationToken.None),
                 "databricks" => await scope.ServiceProvider.GetRequiredService<DatabricksRepository>().ExecuteProfilingQuery(conn, queryRequest, CancellationToken.None),

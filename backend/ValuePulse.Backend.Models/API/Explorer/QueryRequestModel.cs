@@ -20,6 +20,9 @@ namespace ValuePulse.Backend.Models.API.Explorer
         /// <summary>Run inside a read-only transaction where the engine supports it (set by the server, never from the API).</summary>
         [System.Text.Json.Serialization.JsonIgnore] public bool ReadOnlyTransaction { get; set; }
 
+        /// <summary>A run by the platform itself (profiling and quality jobs), not for a person: the masking check doesn't apply (server-set).</summary>
+        [System.Text.Json.Serialization.JsonIgnore] public bool SystemRun { get; set; }
+
         public string ProductId { get; set; }
         public string DatabaseId { get; set; }
         public string SchemaName { get; set; }

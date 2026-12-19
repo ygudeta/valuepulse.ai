@@ -769,13 +769,13 @@ namespace ValuePulse.Backend.Services
             var platform = connectionDb.PlatformName?.ToLowerInvariant();
             // the client writes SQL over this result (a dashboard widget of the chart): it needs the dialect
             response.Headers["X-VP-Platform"] = platform ?? "";
-            if (platform is "postgresql" or "mysql" or "mssql" or "oracledb" or "snowflake")
+            if (platform is "postgresql" or "mysql" or "mariadb" or "clickhouse" or "mssql" or "oracledb" or "snowflake")
             {
                 // relational sources: rows stream straight from the driver's reader
                 var q = platform switch
                 {
                     "postgresql" => await _postgresRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
-                    "mysql" => await _mysqlRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
+                    "mysql" or "mariadb" or "clickhouse" => await _mysqlRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
                     "mssql" => await _sqlServerRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
                     "snowflake" => await _snowflakeRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
                     _ => await _oracleRepository.OpenStreamAsync(connectionDb, request, maxRows, ct),
@@ -882,6 +882,8 @@ namespace ValuePulse.Backend.Services
                         result = await _postgresRepository.ExecutePostgresQueryAsync(connectionDb, payload, cancellationToken);
                         break;
                     case "mysql":
+                    case "mariadb":
+                    case "clickhouse":
                         result = await _mysqlRepository.ExecuteMySqlQueryAsync(connectionDb, payload, cancellationToken);
                         break;
                     case "oracledb":

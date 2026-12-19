@@ -428,7 +428,7 @@ namespace Valuepulse.Backend.Agents.Tools
             {
                 "databricks" => await _databricksRepository.ExecuteQuery(connection, request, cancellationToken),
                 "postgres" or "postgresql" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
-                "mysql" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
+                "mysql" or "mariadb" or "clickhouse" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
                 "oracle" or "oracledb" => await _oraclRepository.ExecuteOracleQueryAsync(connection, request, cancellationToken),
                 "mssql" or "sqlserver" => await _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),
                 "snowflake" => await _snowflakeRepository.ExecuteQuery(connection, request, cancellationToken),

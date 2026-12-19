@@ -18,6 +18,8 @@ public enum ReadOnlyEnforcement
     /// the platform's own dialect. Listed explicitly; any platform not listed is <see cref="None"/>.
     /// </summary>
     GuardOnly,
+    /// <summary>The engine has no transactions, but refuses writes for a query sent with a read-only setting (ClickHouse readonly=1).</summary>
+    QuerySetting,
 }
 
 /// <summary>
@@ -75,11 +77,27 @@ public static class ReadOnlyExecution
         "The statement execution API has no read-only transaction or dry run: guard-only, i.e. the lexical guard plus a " +
         "strict sqlglot parse in the databricks dialect, with no fallback when the parser is unavailable.");
 
+    /// <summary>MariaDB speaks the MySQL protocol and has START TRANSACTION READ ONLY (10.0+): same plan, own platform name.</summary>
+    public static readonly ReadOnlyPlan MariaDb = new("mariadb", ReadOnlyEnforcement.ReadOnlyTransaction, "mysql", false,
+        new[] { "START TRANSACTION READ ONLY" }, new[] { "ROLLBACK" },
+        "START TRANSACTION READ ONLY; query; ROLLBACK. The server refuses writes to non-temporary tables (1792).");
+
+    /// <summary>
+    /// ClickHouse has no transactions to make read-only, but a query sent with the setting readonly=1 is refused by the server
+    /// if it would write or change a setting. Every ClickHouse run (not only verified answers) sends it.
+    /// </summary>
+    public static readonly ReadOnlyPlan ClickHouse = new("clickhouse", ReadOnlyEnforcement.QuerySetting, "clickhouse", false,
+        NoStatements, NoStatements,
+        "The query is sent with the setting readonly=2: the server refuses INSERT, DDL and any other write (error 164) and the setting can't be lowered. " +
+        "Together with the lexical guard (one statement, SELECT/WITH only, no table functions that reach files, URLs or other servers).");
+
     /// <summary>The plan for a connection platform name, or null when the platform has no read-only run (refuse it).</summary>
     public static ReadOnlyPlan? PlanFor(string? platform) => platform?.Trim().ToLowerInvariant() switch
     {
         "postgres" or "postgresql" => Postgres,
         "mysql" => MySql,
+        "mariadb" => MariaDb,
+        "clickhouse" => ClickHouse,
         "oracledb" or "oracle" => Oracle,
         "mssql" or "sqlserver" => SqlServer,
         "snowflake" => Snowflake,

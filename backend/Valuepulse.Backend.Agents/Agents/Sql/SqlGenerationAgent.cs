@@ -381,7 +381,7 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                      await _databricksRepository.ExecuteQuery(connection, request, new CancellationToken()),
                 "postgres" or "postgresql" =>
                     await _postgresRepository.ExecutePostgresQueryAsync(connection, request, new CancellationToken()),
-                "mysql" =>
+                "mysql" or "mariadb" or "clickhouse" =>
                    await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, new CancellationToken()),
                 "oracle" =>
                     await _oraclRepository.ExecuteOracleQueryAsync(connection, request, new CancellationToken()),

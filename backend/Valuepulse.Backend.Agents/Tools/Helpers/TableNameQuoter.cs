@@ -30,7 +30,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 or "sqlserver" => QuoteTSql(rawName),
                 "oracle" => QuoteOracle(rawName),
                 "postgres" or "postgresql" => QuotePostgres(rawName),
-                "mysql" => QuoteMySql(rawName),
+                "mysql" or "mariadb" or "clickhouse" => QuoteMySql(rawName), // backticks on database.table: valid in all three
                 _ => rawName   // unknown dialect — emit raw, don't guess
             };
         }

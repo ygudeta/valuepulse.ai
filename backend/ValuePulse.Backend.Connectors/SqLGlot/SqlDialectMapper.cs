@@ -58,7 +58,8 @@
             return platform?.ToLowerInvariant() switch
             {
                 "postgresql" => SqlDialect.Postgres,
-                "mysql" => SqlDialect.MySQL,
+                "mysql" or "mariadb" => SqlDialect.MySQL, // sqlglot reads MariaDB as MySQL
+                "clickhouse" => SqlDialect.ClickHouse,
                 "oracledb" => SqlDialect.Oracle,
                 "mssql" => SqlDialect.TSQL,
                 "databricks" => SqlDialect.Databricks,
@@ -73,7 +74,8 @@
             return platform?.ToLowerInvariant() switch
             {
                 "postgresql" => ToSqlGlotString(SqlDialect.Postgres),
-                "mysql" => ToSqlGlotString(SqlDialect.MySQL),
+                "mysql" or "mariadb" => ToSqlGlotString(SqlDialect.MySQL),
+                "clickhouse" => ToSqlGlotString(SqlDialect.ClickHouse),
                 "oracledb" => ToSqlGlotString(SqlDialect.Oracle),
                 "mssql" => ToSqlGlotString(SqlDialect.TSQL),
                 "databricks" => ToSqlGlotString(SqlDialect.Databricks),
@@ -95,6 +97,12 @@
 
                 "mysql" =>
                     "MySQL (ALWAYS use backticks ` for table and column identifiers. NEVER use square brackets).",
+
+                "mariadb" =>
+                    "MariaDB (MySQL-compatible: ALWAYS use backticks ` for table and column identifiers. NEVER use square brackets. Read-only: SELECT only).",
+
+                "clickhouse" =>
+                    "ClickHouse (use backticks ` or double quotes \" for identifiers with spaces or reserved words. Types are case-sensitive: use toString(), toDate(), toFloat64() for casts; count distinct with uniqExact(); arrays with arrayJoin() or has(). Read-only: SELECT only, no semicolons, no SETTINGS clause).",
 
                 "postgresql" or "postgres" =>
                     "PostgreSQL (Use standard SQL. Use double quotes \" for identifiers ONLY if escaping is strictly necessary).",

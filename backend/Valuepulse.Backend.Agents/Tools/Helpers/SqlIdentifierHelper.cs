@@ -35,7 +35,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
                 "databricks" or "bigquery" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
                 "tsql" => $"[{name.Replace("]", "]]", StringComparison.Ordinal)}]",
                 "oracle" or "postgres" or "postgresql" => $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"",
-                "mysql" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
+                "mysql" or "clickhouse" => $"`{name.Replace("`", "``", StringComparison.Ordinal)}`",
                 _ => name
             };
         }
@@ -61,7 +61,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             var d = string.IsNullOrWhiteSpace(dialect) ? null : DialectNormalizer.NormalizeForRules(dialect);
 
             // MySQL has no catalog level: a database IS a schema, so a name is schema.table (database.schema.table is a syntax error)
-            if (d == "mysql")
+            if (d is "mysql" or "clickhouse")
             {
                 var schema = !string.IsNullOrWhiteSpace(schemaName) ? schemaName : databaseName;
                 var parts = new List<string>();

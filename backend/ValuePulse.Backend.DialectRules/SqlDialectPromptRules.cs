@@ -178,6 +178,21 @@ public static class SqlDialectPromptRules
                 timeBoundaries = "RULE: [SHOULD] For 'Today', use `CURRENT_DATE` or `DATE_TRUNC('day', NOW())`.";
                 break;
 
+            case "clickhouse":
+                quoting = "RULE: [MUST] Quote identifiers that have spaces or are reserved words with backticks `` ` `` or double quotes. Table names are `database`.`table`.";
+                paging = "RULE: [MUST] Use `LIMIT n OFFSET m`.";
+                dateFuncs = "RULE: [MUST] Use `now()`, `today()`, `toDate(x)`, `toStartOfMonth(x)`, `dateDiff('day', a, b)`, `subtractDays(x, n)`.";
+                safeDivision = "RULE: [MUST] Use `if(denominator = 0, NULL, numerator / denominator)`; `/` always returns a decimal number.";
+                booleanLogic = "RULE: [MUST] Booleans are `Bool` (true/false) or UInt8 0/1.";
+                aliasRule = "RULE: [SHOULD] Can reuse aliases anywhere in the same query.";
+                concat = "RULE: [MUST] Use `concat(a, b)`.";
+                jsonHandling = "RULE: [MUST] Use `JSONExtractString(col, 'key')` and `JSONExtractFloat`.";
+                stringAgg = "RULE: [MUST] Use `arrayStringConcat(groupArray(col), ', ')`.";
+                matching = "RULE: [MUST] String comparison is case-sensitive: use `ilike` or `lower()` for case-insensitive matching.";
+                forbiddenFuncs = "RULE: [MUST NOT] Use `GETDATE()`, `DATE_TRUNC`, `COUNT(DISTINCT x)` on very large data (use `uniq(x)` only if an estimate is fine, else `uniqExact(x)`), a trailing semicolon, or a `SETTINGS` clause. Only `SELECT` queries run.\n- **RULE**: [SHOULD] For array columns use `arrayJoin(col)` to expand, `has(col, v)` to test, `length(col)` for size.";
+                timeBoundaries = "RULE: [SHOULD] For 'Today', use `today()`; for the last 30 days use `date >= today() - 30`.";
+                break;
+
             case "mysql":
             default:
                 quoting = "RULE: [MUST] Quote identifiers with backticks `` ` ``.";

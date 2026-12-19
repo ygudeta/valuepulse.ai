@@ -718,7 +718,7 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
             measures = AnswerFiguresCheck.OrderMeasures(measures, context.AnswerBasis?.Metric, sql).Take(3).ToList();
 
             var platform = (context.Connection?.PlatformName ?? "").ToLowerInvariant();
-            string Q(string n) => platform.Contains("databricks") || platform.Contains("bigquery") || platform.Contains("mysql") || platform.Contains("spark")
+            string Q(string n) => platform.Contains("databricks") || platform.Contains("bigquery") || platform.Contains("mysql") || platform.Contains("mariadb") || platform.Contains("clickhouse") || platform.Contains("spark")
                 ? $"`{n.Replace("`", "")}`" : $"\"{n.Replace("\"", "")}\"";
             var first = measures.FirstOrDefault();
             var select = new List<string> { "COUNT(*) AS vp_rows" };

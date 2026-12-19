@@ -486,7 +486,7 @@ namespace ValuePulse.Backend.Connectors.AI
 
                 "sqlserver" or "sql server" or "tsql" => string.Join(".", parts.Select(p => $"[{p}]")),
                 "postgresql" or "postgres" => string.Join(".", parts.Select(p => $"\"{p}\"")),
-                "mysql" => string.Join(".", parts.Select(p => $"`{p}`")),
+                "mysql" or "mariadb" or "clickhouse" => string.Join(".", parts.Select(p => $"`{p}`")),
                 "oracle" => string.Join(".", parts.Select(p => $"\"{p}\"")),
                 _ => string.Join(".", parts)
             };

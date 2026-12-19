@@ -18,7 +18,8 @@ public static class DialectNormalizer
             "postgresql" or "postgres" => "postgres",
             "oracledb" or "oracle" => "oracle",
             "sqlserver" or "sql server" or "mssql" or "tsql" => "tsql",
-            "mysql" => "mysql",
+            "mysql" or "mariadb" => "mysql", // MariaDB reads and writes the MySQL dialect
+            "clickhouse" => "clickhouse",
             "snowflake" => "snowflake",
             "databricks" or "spark" => "databricks",
             "bigquery" => "bigquery",

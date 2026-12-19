@@ -637,7 +637,7 @@ namespace ValuePulse.Backend.API.Hubs
                 var dialect = SqlDialectMapper.MapPlatformToSqlDialectString(platform.ToLowerInvariant()) ?? "postgres";
                 var platformLabel = platform.ToLowerInvariant() switch
                 {
-                    "postgresql" => "PostgreSQL", "mysql" => "MySQL", "mssql" => "SQL Server", "oracledb" => "Oracle",
+                    "postgresql" => "PostgreSQL", "mysql" => "MySQL", "mariadb" => "MariaDB", "clickhouse" => "ClickHouse", "mssql" => "SQL Server", "oracledb" => "Oracle",
                     "snowflake" => "Snowflake", "bigquery" => "BigQuery", "databricks" => "Databricks", var x => string.IsNullOrEmpty(x) ? "SQL" : x,
                 };
                 var scoped = context.ScopedMetadata ?? new();

@@ -105,7 +105,8 @@ public sealed class ProductCoverageService
         var result = platform switch
         {
             "postgresql" => await _sp.GetRequiredService<PostgresRepository>().ExecutePostgresQueryAsync(conn, request, ct),
-            "mysql" => await _sp.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, request, ct),
+            "mysql" or "mariadb" => await _sp.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, request, ct),
+            "clickhouse" => await _sp.GetRequiredService<ClickHouseRepository>().ExecuteClickHouseQueryAsync(conn, request, ct),
             "oracledb" => await _sp.GetRequiredService<OracleRepository>().ExecuteOracleQueryAsync(conn, request, ct),
             "mssql" => await _sp.GetRequiredService<SQLServerRepository>().ExecuteSqlServerQueryAsync(conn, request, ct),
             "databricks" => await _sp.GetRequiredService<DatabricksRepository>().ExecuteQuery(conn, request, ct),

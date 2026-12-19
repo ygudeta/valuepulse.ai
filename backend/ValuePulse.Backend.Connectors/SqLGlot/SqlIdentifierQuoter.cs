@@ -23,6 +23,7 @@ namespace ValuePulse.Backend.Connectors.SqLGlot
         {
             ["databricks"] = QuoteStyle.Backtick,
             ["mysql"]      = QuoteStyle.Backtick,
+            ["mariadb"]    = QuoteStyle.Backtick,
             ["bigquery"]   = QuoteStyle.Backtick,
             ["spark"]      = QuoteStyle.Backtick,
             ["hive"]       = QuoteStyle.Backtick,

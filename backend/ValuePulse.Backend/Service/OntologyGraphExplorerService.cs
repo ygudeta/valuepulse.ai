@@ -2253,13 +2253,13 @@ namespace ValuePulse.Backend.API.Service
                 throw new InvalidOperationException("This source has no read-only run, so the query was not run.");
             var fetch = budget.MaxRows + 1;
             var platform = connection.PlatformName?.ToLowerInvariant();
-            if (platform is "postgres" or "postgresql" or "mysql" or "mssql" or "sqlserver" or "oracledb" or "snowflake")
+            if (platform is "postgres" or "postgresql" or "mysql" or "mariadb" or "clickhouse" or "mssql" or "sqlserver" or "oracledb" or "snowflake")
             {
                 var request = ReadOnlyRequest(sql, GetDialect(connection), fetch);
                 var q = platform switch
                 {
                     "postgres" or "postgresql" => await _postgresRepo.OpenStreamAsync(connection, request, fetch, ct),
-                    "mysql" => await _mysqlRepo.OpenStreamAsync(connection, request, fetch, ct),
+                    "mysql" or "mariadb" or "clickhouse" => await _mysqlRepo.OpenStreamAsync(connection, request, fetch, ct),
                     "mssql" or "sqlserver" => await _sqlServerRepo.OpenStreamAsync(connection, request, fetch, ct),
                     "snowflake" => await _snowflakeRepo.OpenStreamAsync(connection, request, fetch, ct),
                     _ => await _oracleRepo.OpenStreamAsync(connection, request, fetch, ct),
@@ -2321,7 +2321,7 @@ namespace ValuePulse.Backend.API.Service
             {
                 "databricks" => await _databricksRepo.ExecuteQuery(connection, request, ct),
                 "postgres" or "postgresql" => await _postgresRepo.ExecutePostgresQueryAsync(connection, request, ct),
-                "mysql" => await _mysqlRepo.ExecuteMySqlQueryAsync(connection, request, ct),
+                "mysql" or "mariadb" or "clickhouse" => await _mysqlRepo.ExecuteMySqlQueryAsync(connection, request, ct),
                 "oracledb" => await _oracleRepo.ExecuteOracleQueryAsync(connection, request, ct),
                 "mssql" or "sqlserver" => await _sqlServerRepo.ExecuteSqlServerQueryAsync(connection, request, ct),
                 "snowflake" => await _snowflakeRepo.ExecuteQuery(connection, request, ct),
@@ -2342,7 +2342,7 @@ namespace ValuePulse.Backend.API.Service
             if (string.IsNullOrEmpty(name) || name == "*") return name;
             return dialect switch
             {
-                "mysql" or "databricks" or "bigquery" => $"`{name}`",
+                "mysql" or "clickhouse" or "databricks" or "bigquery" => $"`{name}`",
                 "sqlserver" => $"[{name}]",
                 _ => $"\"{name}\"",
             };
@@ -2472,7 +2472,8 @@ namespace ValuePulse.Backend.API.Service
         {
             return connection.PlatformName?.ToLowerInvariant() switch
             {
-                "mysql" => "mysql",
+                "mysql" or "mariadb" => "mysql",
+                "clickhouse" => "clickhouse",
                 "oracledb" => "oracle",
                 "mssql" or "sqlserver" => "sqlserver",
                 "snowflake" => "snowflake",

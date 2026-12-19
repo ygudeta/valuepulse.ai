@@ -35,3 +35,9 @@ Write-back; lineage extraction; Databricks-backed products; connecting to produc
 
 ## Risk
 Reuses connection secret storage (access to secrets path): risk.sh may flag it; owner approval if so. New NuGet drivers (MySqlConnector for MariaDB, a ClickHouse client) are a dependency change: use `tools/deps-check.sh`. No migrations expected.
+
+## Build notes (A47)
+- **MariaDB** reuses the MySQL driver already in the product (MySql.Data), so no new package for it; **ClickHouse** adds `ClickHouse.Client` 7.14.0 (its web interface, port 8123). Both run only SELECT: MariaDB inside `START TRANSACTION READ ONLY` (always rolled back), ClickHouse with the server setting `readonly=2`; both behind the lexical guard (one statement, SELECT/WITH only) that answers a refused statement in plain words.
+- **Masking policies per dialect.** A "masking policy" here is a column the catalog classifies as restricted. ValuePulse masks such a column in what it builds itself (ontology rows, drill-downs); it does not rewrite the SQL people or PulseIQ send. Where the database can mask (Snowflake, Databricks, BigQuery, SQL Server, Oracle and Postgres policies) nothing changes. MariaDB and ClickHouse have no column masking (ClickHouse has row policies only), so a query that reads a restricted column of such a source (by name, or with `*`) is refused, naming the policy, the column and the reason. Profiling and quality jobs (platform runs) are not checked.
+- Catalog type notes (nullable, exact decimals, arrays, time zones) are saved in the column's comment; ClickHouse keeps the full type (`Nullable(Decimal(12, 2))`, `Array(String)`) as the data type.
+- Local test sources: `.factory/a47/docker-compose.yml` (MariaDB on 3308, ClickHouse on 8123) and `.factory/a47/seed-*.sql` (small `factory-test` tables with decimals, NULLs, dates, arrays and a restricted column).

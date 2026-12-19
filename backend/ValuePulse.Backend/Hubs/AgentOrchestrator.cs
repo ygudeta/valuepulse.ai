@@ -102,6 +102,7 @@ public class AgentOrchestrator
 
     public async Task<OrchestrationResult> ProcessAsync(OrchestrationContext context)
     {
+        await ApplyCompanyCertifiedModeAsync(context);
         _timing.Value = new Dictionary<string, long>();
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try { return await ProcessTimedAsync(context); }
@@ -114,6 +115,22 @@ public class AgentOrchestrator
                 string.Join(" ", t.Where(kv => !kv.Key.StartsWith("path_")).Select(kv => $"{kv.Key}={kv.Value}")),
                 (context.Message ?? "").Length > 80 ? context.Message[..80] : context.Message);
         }
+    }
+
+    /// <summary>
+    /// Every entry point (chat hub, PulseIQ page, dispatcher) is bound by the company default: On forces the mode,
+    /// Off clears it whatever the client sent, "Let people choose" keeps the chat's toggle for this question.
+    /// </summary>
+    private async Task ApplyCompanyCertifiedModeAsync(OrchestrationContext context)
+    {
+        // the check flag belongs to one question; the session context is reused for the next one
+        context.CertifiedChecked = false;
+        using var scope = _scopes.CreateScope();
+        var mode = await ValuePulse.Backend.API.Controllers.CertifiedSourcesController.CompanyModeAsync(
+            scope.ServiceProvider, context.TenantId > 0 ? context.TenantId.ToString() : null);
+        var effective = CertifiedSourcesPolicy.Effective(mode, context.CertifiedOnly);
+        // with no company on the context its setting is unknown, so a mode already on is never cleared
+        context.CertifiedOnly = context.TenantId > 0 ? effective : effective || context.CertifiedOnly;
     }
 
     private async Task<OrchestrationResult> ProcessTimedAsync(OrchestrationContext context)
@@ -149,6 +166,21 @@ public class AgentOrchestrator
             //        });
             //};
 
+            // "Certified sources only": before anything runs against the data, the chat's product and its assets must all be
+            // certified; otherwise the answer is the plain refusal and no query is made. Deep research composes its own
+            // metrics from many queries, so it is not offered in this mode.
+            if (context.CertifiedOnly)
+            {
+                var declined = context.Mode == "research"
+                    ? CertifiedRefusal(context, "Deep research builds its own metrics, so it isn't available when only certified sources are allowed.", null)
+                    : await CertifiedGateAsync(context);
+                if (declined != null)
+                {
+                    await PersistThreadAsync(context, declined);
+                    return await FinalizeOutput(declined, context);
+                }
+            }
+
             // 0. DEEP RESEARCH: a planned, multi-step analysis with a cited report (chosen by the user)
             if (context.Mode == "research")
             {
@@ -182,6 +214,11 @@ public class AgentOrchestrator
             switch (intentResponse.Intent)
             {
                 // --- SEMANTIC ANALYST PATH (Structured Output with Rich Buttons) ---
+                case Intent.TechnicalQnA when context.CertifiedOnly:
+                    // definitions and generated SQL come from the semantic layer, which isn't certified
+                    result = CertifiedRefusal(context, "Definitions and generated queries come from the semantic layer, which isn't certified.", null);
+                    break;
+
                 case Intent.TechnicalQnA:
                     //await ReportStep(context, "Consulting business definitions...");
                     await context.ReportProgressAsync("Reviewing business definitions...", "working", null);
@@ -360,6 +397,12 @@ public class AgentOrchestrator
                     break;
 
                 // --- CHAT GROUP ---
+                case Intent.GeneralChat when context.CertifiedOnly:
+                case Intent.Unknown when context.CertifiedOnly:
+                    // the model would answer from its own knowledge, with no certified source behind it
+                    result = CertifiedRefusal(context, "This isn't a question about the data in a certified product, and a general answer wouldn't come from certified sources.", null);
+                    break;
+
                 case Intent.GeneralChat:
                 case Intent.Unknown:
                 default:
@@ -402,6 +445,7 @@ public class AgentOrchestrator
         {
             await TryAttachLineageAsync(context, result, explicitTableKey: null);
         }
+        result = CertifiedUnchecked(context, result);
 
         if (result.Success && result.Output != null)
         {
@@ -430,11 +474,93 @@ public class AgentOrchestrator
         return string.Equals(src?.From, "product", StringComparison.OrdinalIgnoreCase) && long.TryParse(src?.Entity?.ToString(), out var pid) ? pid : null;
     }
 
+    // ---- "Certified sources only" ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The plain refusal: "I can't answer this from certified data." plus one line on why. Reasoning shows the mode was
+    /// on and that nothing was used; an uncertified product that may hold the answer is named "not certified, not used".
+    /// </summary>
+    private static OrchestrationResult CertifiedRefusal(OrchestrationContext context, string reason, IEnumerable<string>? uncertifiedProducts)
+    {
+        var notUsed = (uncertifiedProducts ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().Take(3).ToList();
+        var info = new CertifiedSourcesInfo { Refused = true, Reason = reason, NotUsed = notUsed };
+        var chunks = new List<FormatCompoundBaseDto>
+        {
+            new FormatHtmlDto { Data = HtmlText(CertifiedSourcesPolicy.RefusalText(reason, notUsed)) },
+            new FormatAnswerContextDto { Data = new AnswerContext { Question = context.Message, Certified = info } },
+        };
+        return new OrchestrationResult { Success = true, Output = new Conversation { Type = "response", Chunks = chunks } };
+    }
+
+    /// <summary>
+    /// Before any query: the chat's product and every asset of it must be certified and not archived. A product whose
+    /// status can't be read counts as uncertified. Returns the refusal, or null when the chat may go ahead.
+    /// </summary>
+    private async Task<OrchestrationResult?> CertifiedGateAsync(OrchestrationContext context)
+    {
+        try
+        {
+            var productId = ProductOf(context);
+            if (productId == null)
+                return CertifiedRefusal(context, "This chat isn't about a certified data product.", null);
+            using var scope = _scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ValuePulse.Backend.Repository.AppDbContext>();
+            var top = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.Products).Where(p => p.Id == productId.Value).Select(p => new { p.Id, p.Name, p.Assets, p.Status, p.CertificationJson }));
+            if (top == null)
+                return CertifiedRefusal(context, "This chat isn't about a certified data product.", null);
+            var assetIds = (top.Assets ?? new List<long>()).Where(a => a != top.Id).Distinct().ToList();
+            var assets = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AsNoTracking(db.Products).Where(p => assetIds.Contains(p.Id)).Select(p => new { p.Id, p.Name, p.Status, p.CertificationJson }));
+            var all = new[] { (top.Name, top.Status, top.CertificationJson) }.Concat(assets.Select(a => (a.Name, a.Status, a.CertificationJson))).ToList();
+            var uncertified = all.Where(p => !CertifiedSourcesPolicy.IsCertifiedProduct(p.Status, CertifiedSourcesPolicy.CertificationStatusOf(p.CertificationJson)))
+                .Select(p => System.Text.RegularExpressions.Regex.Replace(p.Name ?? "", @"\s+Product$", "")).ToList();
+            if (uncertified.Count == 0) return null;
+            var chatName = System.Text.RegularExpressions.Regex.Replace(top.Name ?? "This product", @"\s+Product$", "");
+            return CertifiedRefusal(context,
+                uncertified.Count == 1 && uncertified[0] == chatName ? $"{chatName} isn't a certified data product." : $"Not every data product behind {chatName} is certified.",
+                uncertified);
+        }
+        catch (Exception ex) when (!ProviderUnavailable(ex))
+        {
+            _logger.LogWarning(ex, "Certification could not be checked; treating the product as uncertified");
+            return CertifiedRefusal(context, "Its certification couldn't be confirmed, so it is treated as not certified.", null);
+        }
+    }
+
+    /// <summary>
+    /// After the SQL ran: the refusal when the answer used something uncertified (a metric from the semantic layer only,
+    /// one composed by AI, an asset that isn't certified) or when its sources couldn't be checked; null when all was certified.
+    /// </summary>
+    private static OrchestrationResult? CertifiedViolation(AnswerContext? answer)
+    {
+        var context = new OrchestrationContext { Message = answer?.Question };
+        if (answer?.Certified == null)
+            return CertifiedRefusal(context, "Its sources couldn't be checked, so it is treated as not certified.", null);
+        if (!answer.Certified.Refused) return null;
+        return CertifiedRefusal(context, answer.Certified.Reason ?? "It would need a metric that isn't certified.", answer.Certified.NotUsed);
+    }
+
+    /// <summary>
+    /// "Certified sources only", whatever path answered a data question: an answer whose SQL, tables and metrics were not
+    /// checked after the query ran (a path that has no check, or one that skipped it) is replaced by the plain refusal.
+    /// The gate before the query only knows the chat's product; this is what holds when the SQL read something else.
+    /// </summary>
+    private static OrchestrationResult CertifiedUnchecked(OrchestrationContext context, OrchestrationResult result)
+    {
+        if (!context.CertifiedOnly || context.CertifiedChecked || !result.Success || result.Output == null) return result;
+        // every intent, not only the data ones: a KPI fast lane or any other path that returns an answer without the check is refused too
+        var refused = result.Output is Conversation c && (c.Chunks ?? new()).OfType<FormatAnswerContextDto>().Any(a => a.Data?.Certified?.Refused == true);
+        return refused ? result : CertifiedRefusal(context, "Its sources couldn't be checked, so it is treated as not certified.", null);
+    }
+
     private sealed record Trace(long ProductId, Task<ValuePulse.Backend.Models.API.Semantic.InvestigationResult?> Task);
 
     /// <summary>Starts the ontology investigation of the question (null when the chat isn't about a product with an ontology).</summary>
     private Trace? TraceAsync(OrchestrationContext context)
     {
+        // the ontology walk composes its own measures along the path, which are not certified metrics
+        if (context.CertifiedOnly) return null;
         var productId = ProductOf(context);
         if (productId == null || string.IsNullOrWhiteSpace(context.Message)) return null;
         var question = context.Message;
@@ -700,7 +826,8 @@ public class AgentOrchestrator
             string Reading() => string.IsNullOrWhiteSpace(a.Reading) ? "" : $"<small>{HtmlText(a.Reading)}</small>";
 
             // the table and the query on screen now; the summary and the chart follow
-            if (!context.IsBranch && !string.IsNullOrEmpty(context.ConnectionId))
+            // (not under "Certified sources only": the figures are shown only once their metrics are checked)
+            if (!context.IsBranch && !context.CertifiedOnly && !string.IsNullOrEmpty(context.ConnectionId))
             {
                 try
                 {
@@ -752,13 +879,26 @@ public class AgentOrchestrator
             {
                 var extrasClock = System.Diagnostics.Stopwatch.StartNew();
                 var (answerContext, repo, quality) = await AnswerExtrasAsync(context, a.Sql);
+                // a metric that isn't certified (semantic-layer only, or composed by AI), or an answer whose sources
+                // couldn't be checked, is not shown: the plain refusal replaces it
+                if (context.CertifiedOnly)
+                {
+                    if (CertifiedViolation(answerContext) is { } violation) return violation;
+                    context.CertifiedChecked = true;
+                }
                 tabs.Names ??= new List<string>();
                 if (answerContext != null) { tabs.Data.Add(new FormatAnswerContextDto { Data = answerContext }); tabs.Names.Add("Ontology"); }
                 if (repo != null) { tabs.Data.Add(new FormatLineageDto { Data = repo }); tabs.Names.Add("Lineage"); }
                 if (quality != null) { tabs.Data.Add(new FormatQualityDto { Data = quality }); tabs.Names.Add("Data Quality"); }
                 Mark("extras", extrasClock.ElapsedMilliseconds);
             }
-            catch (Exception ex) when (!ProviderUnavailable(ex)) { _logger.LogInformation(ex, "SQL engine answer: no ontology/lineage tabs"); }
+            catch (Exception ex) when (!ProviderUnavailable(ex))
+            {
+                _logger.LogInformation(ex, "SQL engine answer: no ontology/lineage tabs");
+                // the tabs are optional, the certified check is not: figures that could not be checked are not shown
+                if (context.CertifiedOnly)
+                    return CertifiedRefusal(context, "Its sources couldn't be checked, so it is treated as not certified.", null);
+            }
             Mark("path_engine", 1);
             var chunks = new List<FormatCompoundBaseDto>
             {
@@ -956,6 +1096,15 @@ public class AgentOrchestrator
     private async Task AttachLineageInfo(OrchestrationContext context, RichAgentResult richResult, OrchestrationResult orchestrationResult, string? explicitTableKey = null)
     {
         var (answer, repo, quality) = await AnswerExtrasAsync(context, context.SqlState?.LastExecutedSql, explicitTableKey);
+        if (context.CertifiedOnly)
+        {
+            if (CertifiedViolation(answer) is { } violation)
+            {
+                orchestrationResult.Output = violation.Output;
+                return;
+            }
+            context.CertifiedChecked = true;
+        }
         if (repo != null || answer != null)
         {
             orchestrationResult.Output = new QueryResultWithLineage

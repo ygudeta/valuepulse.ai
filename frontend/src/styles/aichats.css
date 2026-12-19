@@ -469,6 +469,10 @@
     .ChatInput [data-research-toggle] > span {
         @apply vp:hidden;
     }
+    /* the locked note is in the button's aria-label and title; hide it with the other words */
+    .ChatInput [data-certified-note] {
+        @apply vp:hidden;
+    }
 }
 
 /* a phone: the chat box's buttons keep inside the box (the send button was pushed past its edge) */
@@ -589,6 +593,31 @@
     @apply vp:mb-5;
 }
 
+/** Reasoning: "Certified sources only: on" and the certified items used (or that nothing was) */
+[data-certified-sources] {
+    @apply vp:mb-3 vp:grid vp:gap-1 vp:rounded-box vp:border vp:border-primary/30 vp:bg-primary/5 vp:px-3 vp:py-2 vp:text-sm;
+    h5 {
+        @apply vp:flex vp:items-center vp:gap-1.5 vp:font-semibold vp:text-primary;
+        i {
+            @apply vp:size-4 vp:shrink-0;
+        }
+    }
+    dl {
+        @apply vp:grid vp:gap-x-3 vp:gap-y-0.5;
+        grid-template-columns: max-content minmax(0, 1fr);
+        dt {
+            @apply vp:text-xs vp:font-semibold vp:text-base-content/66;
+        }
+        dd {
+            @apply vp:min-w-0 vp:break-words;
+        }
+    }
+    p,
+    small {
+        @apply vp:break-words vp:text-xs vp:text-base-content/74;
+    }
+}
+
 /** "Reasoning" label in front of an answer's trace summary */
 [data-trace-heading] {
     @apply vp:mr-2 vp:font-semibold;
@@ -602,6 +631,13 @@
     }
     &[aria-pressed="true"] {
         @apply vp:border-primary vp:bg-primary/10 vp:text-primary;
+    }
+    /* locked by the admin: stays focusable, but doesn't look or act clickable */
+    &[aria-disabled="true"] {
+        @apply vp:cursor-default vp:hover:bg-primary/10;
+    }
+    small {
+        @apply vp:text-[11px] vp:font-normal vp:text-base-content/66;
     }
 }
 

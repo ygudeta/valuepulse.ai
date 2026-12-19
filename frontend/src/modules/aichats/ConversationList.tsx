@@ -9,7 +9,7 @@ import { ThoughtBox } from "@modules/aichats/ThoughtBox";
 import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { KpiError, KpiSkeleton } from "@elements/KpiStates";
 import { BIBuildTrace } from "@modules/bi/BIBuildTrace";
-import { answerContextOf, answerTrace, AnswerTitle, KeyFigures } from "@modules/aichats/AnswerContext";
+import { answerContextOf, answerTrace, AnswerTitle, KeyFigures, certifiedSources } from "@modules/aichats/AnswerContext";
 import { AnswerActions } from "@modules/aichats/AnswerActions";
 
 interface ConversationList {
@@ -390,6 +390,12 @@ export const ConversationList: m.ClosureComponent<ConversationList> = () => {
                                                   thought: conversation,
                                                   thinking,
                                               }))
+                                }
+                                {
+                                    /** "Certified sources only": the mode was on, and which certified items were used (or that none could be) */
+                                    !thinking &&
+                                        (type == "thought" || (type == "response" && (list[index - 1] as any)?.type != "thought")) &&
+                                        certifiedSources(context?.certified)
                                 }
                                 {
                                     /** The answer is on its way: the same skeleton the dashboard card loads with */

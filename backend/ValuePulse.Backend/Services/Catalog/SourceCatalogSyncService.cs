@@ -176,7 +176,12 @@ public sealed class SourceCatalogSyncService
             skips.AddRange(read.Skips);
 
             var tables = await _targets.LoadAsync(connectionId, ct);
-            var byTable = tables.ToDictionary(t => (t.Schema.ToLowerInvariant(), t.Name.ToLowerInvariant()), t => t);
+            // the same schema.table can exist in several catalogs/databases, or differ only by case: the first one wins, the rest are reported
+            var byTable = new Dictionary<(string, string), TargetTable>();
+            var ambiguous = 0;
+            foreach (var t in tables)
+                if (!byTable.TryAdd((t.Schema.ToLowerInvariant(), t.Name.ToLowerInvariant()), t)) ambiguous++;
+            if (ambiguous > 0) skips.Add(new SourceSkip("Objects with the same name", $"{ambiguous} table(s) share a schema and name with another table on this connection, so their details were not brought in", "Sync a source that holds one catalog or database per connection, or rename the duplicate."));
             var existing = await _db.SourceDetails.Where(d => d.ConnectionId == connectionId).ToListAsync(ct);
             var now = DateTime.UtcNow;
             var notInCatalog = 0;

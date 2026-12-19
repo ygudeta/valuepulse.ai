@@ -108,6 +108,7 @@ public sealed class BigQueryCatalogApi : IBigQueryCatalogApi
         using var http = new HttpClient();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var first = true;
+        int denied = 0, failed = 0;
         foreach (var t in tables)
         {
             var entry = $"projects/{_project}/locations/{_location}/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/{_project}/datasets/{t.Dataset}/tables/{t.Table}";
@@ -121,7 +122,9 @@ public sealed class BigQueryCatalogApi : IBigQueryCatalogApi
                 if (resp.StatusCode == HttpStatusCode.Forbidden) throw new HttpRequestException("403 permission denied on Dataplex");
             }
             first = false;
-            if (!resp.IsSuccessStatusCode) continue; // an entry Dataplex has not harvested yet: nothing to read for that table
+            if (resp.StatusCode == HttpStatusCode.NotFound) continue; // an entry Dataplex has not harvested yet: nothing to read for that table
+            if (resp.StatusCode == HttpStatusCode.Forbidden) { denied++; continue; }
+            if (!resp.IsSuccessStatusCode) { failed++; continue; }
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
             if (!doc.RootElement.TryGetProperty("aspects", out var aspects) || aspects.ValueKind != JsonValueKind.Object) continue;
             foreach (var a in aspects.EnumerateObject())
@@ -134,6 +137,7 @@ public sealed class BigQueryCatalogApi : IBigQueryCatalogApi
                 result.Add(new BigQueryAspect(t.Dataset, t.Table, column, name, data));
             }
         }
+        if (denied > 0 || failed > 0) throw new DataplexPartialException(result, denied, failed);
         return result;
     }
 }

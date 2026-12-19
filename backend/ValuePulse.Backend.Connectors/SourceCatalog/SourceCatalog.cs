@@ -218,6 +218,16 @@ public sealed class DataplexNotEnabledException : Exception
     public DataplexNotEnabledException(string message) : base(message) { }
 }
 
+/// <summary>Thrown after the Dataplex lookup when it read some tables but others were refused or failed: carries what was read.</summary>
+public sealed class DataplexPartialException : Exception
+{
+    public List<BigQueryAspect> Aspects { get; }
+    public int Denied { get; }
+    public int Failed { get; }
+    public DataplexPartialException(List<BigQueryAspect> aspects, int denied, int failed) : base("Dataplex could not be read for some tables")
+    { Aspects = aspects; Denied = denied; Failed = failed; }
+}
+
 /// <summary>What the BigQuery reader needs from the API (the live one reads; the tests use a fake).</summary>
 public interface IBigQueryCatalogApi
 {
@@ -281,6 +291,12 @@ public sealed class BigQueryCatalogReader : ISourceCatalogReader
         catch (DataplexNotEnabledException)
         {
             res.Skips.Add(new SourceSkip("Dataplex aspects", "Dataplex is not enabled on this project", "Enable the Dataplex API and grant roles/dataplex.catalogViewer to read aspects; labels and descriptions still sync."));
+        }
+        catch (DataplexPartialException p)
+        {
+            foreach (var a in p.Aspects) res.Items.Add(new(a.Dataset, a.Table, a.Column, SourceKind.Tag, "aspect:" + a.Name, a.Value ?? ""));
+            if (p.Denied > 0) res.Skips.Add(new SourceSkip("Dataplex aspects", $"Permission denied on Dataplex for {p.Denied} table(s) (missing dataplex.entries.get)", "Grant roles/dataplex.catalogViewer on those tables' project or entry group."));
+            if (p.Failed > 0) res.Skips.Add(new SourceSkip("Dataplex aspects", $"Dataplex did not answer for {p.Failed} table(s)", "Check that Dataplex is available, then sync again."));
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)

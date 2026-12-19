@@ -171,16 +171,34 @@ public sealed class SourceCatalogController : ControllerBase
     [HttpGet("tags")]
     public async Task<IActionResult> Tags(CancellationToken ct)
     {
-        var rows = await _db.SourceDetails.AsNoTracking().Where(d => d.CompanyId == _me.CompanyId && d.Kind == "tag" && d.RemovedAt == null)
+        var all = await _db.SourceDetails.AsNoTracking().Where(d => d.CompanyId == _me.CompanyId && d.Kind == "tag" && d.RemovedAt == null)
+            .Select(d => new { d.Name, d.Value, d.TableKey }).Distinct().ToListAsync(ct);
+        var readable = await ReadableAsync(all.Select(x => x.TableKey), ct);
+        var rows = all.Where(x => readable.Contains(x.TableKey))
             .GroupBy(d => new { d.Name, d.Value }).Select(g => new { name = g.Key.Name, value = g.Key.Value, tables = g.Select(x => x.TableKey).Distinct().Count() })
-            .OrderBy(x => x.name).ThenBy(x => x.value).Take(500).ToListAsync(ct);
+            .OrderBy(x => x.name).ThenBy(x => x.value).Take(500).ToList();
         return Ok(rows);
+    }
+
+    /// <summary>The table keys among these that the caller may read (same rule as the asset page); nothing else is counted or named.</summary>
+    private async Task<HashSet<string>> ReadableAsync(IEnumerable<string> keys, CancellationToken ct)
+    {
+        var hidden = await _tables.HiddenTableKeysAsync(User, ct);
+        var ok = new HashSet<string>();
+        foreach (var k in keys.Distinct())
+            if (!hidden.Contains(k) && await _tables.DenyReasonAsync(k, "repositoryDetailsRead", User, ct) == null) ok.Add(k);
+        return ok;
     }
 
     /// <summary>Keys of the tables that carry a tag ("name" or "name:value"); the tree keeps only those it already shows the caller.</summary>
     [HttpGet("tags/tables")]
-    public async Task<IActionResult> TagTables([FromQuery] string? tag, CancellationToken ct) =>
-        string.IsNullOrWhiteSpace(tag) ? Ok(Array.Empty<string>()) : Ok(await TableKeysWithTagAsync(_db, _me.CompanyId, tag, ct));
+    public async Task<IActionResult> TagTables([FromQuery] string? tag, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return Ok(Array.Empty<string>());
+        var keys = await TableKeysWithTagAsync(_db, _me.CompanyId, tag, ct);
+        var readable = await ReadableAsync(keys, ct);
+        return Ok(keys.Where(readable.Contains).ToList());
+    }
 
     /// <summary>Table keys that carry a tag "name" or "name:value" (used by the catalog list filter).</summary>
     public static async Task<List<string>> TableKeysWithTagAsync(AppDbContext db, long companyId, string tag, CancellationToken ct)

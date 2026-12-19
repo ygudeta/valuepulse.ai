@@ -21,6 +21,7 @@ import { ProductsList } from "@modules/products/ProductsList";
 import { AppPage } from "@modules/products/AppBuilder";
 import { AIModelsPage } from "@modules/aimodels/AIModelsPage";
 import { AiUsagePage } from "@modules/aimodels/AiUsagePage";
+import { SystemHealthPage } from "@modules/systemhealth/SystemHealthPage";
 import { ExplorerPage } from "@modules/explorer/ExplorerPage";
 import { DecisionIqPage } from "@modules/decisioniq/DecisionIqPage";
 import { AccessManagementPage } from "@modules/access/AccessManagementPage";
@@ -106,6 +107,7 @@ m.route(document.body, routes.home, {
     [routes.productsitem]: resolve(ProductsList, $L.l006),
     [routes.aimodels]: resolve(AIModelsPage, $L.l034),
     [routes.aiusage]: resolve(AiUsagePage, "AI usage"),
+    [routes.systemhealth]: resolve(SystemHealthPage, "System health"),
     [routes.workflows]: resolve(WorkflowsList, $L.l014),
     [routes.efficiency]: resolve(EfficiencyPage, $L.l611),
     [routes.governance]: resolve(GovernancePage, $L.l020),

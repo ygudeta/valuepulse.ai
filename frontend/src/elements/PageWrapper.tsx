@@ -161,6 +161,21 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                 )}
                             </li>
                         ),
+                        /** System health (the same permission as AI Models) */
+                        !$U.auth.can($A.permissions.aimodelsList, $A.scopes.aimodels) ? undefined : (
+                            <li>
+                                {m(
+                                    m.route.Link,
+                                    {
+                                        href: $V.routes.list.systemhealth,
+                                        "data-menu-active": isLinkActive(["systemhealth"]),
+                                        "data-menu-system-health": "",
+                                    },
+                                    <i class={$A.icons.ui.cloudServer} />,
+                                    "System health",
+                                )}
+                            </li>
+                        ),
                     ],
                     [
                         /** Company */
@@ -480,6 +495,7 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                                     "company",
                                                     "aimodels",
                                                     "aiusage",
+                                                    "systemhealth",
                                                     "roles",
                                                     "users",
                                                 ])}

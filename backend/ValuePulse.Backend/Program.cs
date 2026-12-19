@@ -603,6 +603,10 @@ namespace ValuePulse.Backend
             // Composable engines (Trino / Dremio / DuckDB) reading Iceberg REST catalogs with vended credentials
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.Engines.CatalogTokenBroker>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Engines.ComposableEngineService>();
+            // System health: checks run only when asked and are cached in memory; no hosted service
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.SystemHealth.SystemHealthCache>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SystemHealth.IHealthSources, ValuePulse.Backend.API.Services.SystemHealth.HealthSources>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SystemHealth.SystemHealthService>();
 
             builder.Services.AddScoped<KpiGeneratorAgent>();
             builder.Services.AddScoped<ColumnClassifierAgent>();

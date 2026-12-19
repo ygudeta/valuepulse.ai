@@ -32,7 +32,7 @@ public class VerbatimSqlTests
 
     // Every other tool is null: a repair (SQL generation tool) or clarification call would throw and fail the test.
     private static SqlAgent Agent(SqlExecutionTool exec) =>
-        new(null!, exec, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, NullLogger<SqlAgent>.Instance);
+        new(null!, exec, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, NullLogger<SqlAgent>.Instance);
 
     private static OrchestrationContext Context() => new()
     {

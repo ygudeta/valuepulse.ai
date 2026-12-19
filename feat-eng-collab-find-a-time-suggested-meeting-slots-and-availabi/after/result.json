@@ -1,0 +1,49 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab/calendar"
+ ],
+ "a11y": [
+  {
+   "name": "find a time panel",
+   "selector": "[data-find-panel]",
+   "violations": [],
+   "passes": 12
+  },
+  {
+   "name": "empty state",
+   "selector": "[data-find-panel]",
+   "violations": [],
+   "passes": 14
+  }
+ ],
+ "seconds": 17.5,
+ "steps": [
+  "Set up: overlapping factory-test meetings for the owner, Ana and Tom",
+  "Open the calendar and start a meeting",
+  "Add Ana and Tom as guests, 45 minutes long",
+  "Find a time: the best five slots, who is free, each person's local time",
+  "A3/A4/A5: no suggestion overlaps anybody's meeting; the availability API returns no titles",
+  "Keyboard only: arrow keys move between slots, Enter picks one",
+  "Working hours: change to 10:00-14:00 and see the suggestions follow",
+  "No time fits: an 8-hour meeting shows who blocks which hours, and Ask people to vote",
+  "Send a poll to Ana and Tom (company members only)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-calendar.png",
+  "03-form-with-guests.png",
+  "04-find-a-time.png",
+  "06-keyboard-focus.png",
+  "06-slot-picked.png",
+  "07-working-hours-10-14.png",
+  "07-working-hours-persist.png",
+  "08-empty-state.png",
+  "09-poll-form.png",
+  "09-poll-sent-organizer-view.png"
+ ]
+}

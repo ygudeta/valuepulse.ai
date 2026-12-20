@@ -1,0 +1,30 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/agents",
+  "/access/agents/118"
+ ],
+ "a11y": [],
+ "seconds": 76.7,
+ "steps": [
+  "Open Access management, Agents",
+  "Hire a factory-test agent from the catalog",
+  "Open the agent and turn on its schedule, every minute",
+  "Wait for the next minute boundary and watch the timeline for the Scheduled run",
+  "Retire the factory-test agent"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-agents-list.png",
+  "02-hire-review.png",
+  "03-schedule-saved.png",
+  "04-scheduled-run-appeared.png",
+  "04-scheduled-run-detail.png",
+  "05-agent-retired.png",
+  "failure.png"
+ ]
+}

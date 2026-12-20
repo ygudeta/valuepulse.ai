@@ -406,10 +406,11 @@ const plain = (text: string) => text.replace(MENTION, (_, name) => `@${name}`);
 
 // ---- desktop notifications ----
 
-const notify = (title: string, body: string, href: string) => {
+const notify = (title: string, body: string, href: string, onOpen?: () => void) => {
     if (!("Notification" in window) || Notification.permission != "granted") return;
     const n = new Notification(title, { body: body.slice(0, 180), icon: "/favicon.ico", tag: href });
-    n.onclick = () => (window.focus(), m.route.set(href), n.close());
+    // on the chat page already, a route change to the same page would not switch the conversation: open it directly
+    n.onclick = () => (window.focus(), onOpen ? (onOpen(), m.redraw()) : m.route.set(href), n.close());
 };
 
 // ---- composer: text, @mentions, emoji, files ----
@@ -1187,6 +1188,7 @@ export const CollabChat: m.ClosureComponent = () => {
                     c.kind == "dm" ? msg.author : `${msg.author} in #${c.name}`,
                     plain(msg.body) || $L.l3360,
                     `/collab/chat?c=${e.channelId}`,
+                    () => void open(e.channelId),
                 );
         }),
         collabLive.listen(
@@ -1214,6 +1216,7 @@ export const CollabChat: m.ClosureComponent = () => {
                     `${e.huddle.startedByName ?? tx("Someone")} ${tx("started a huddle")}`,
                     tx("Join the huddle from the conversation"),
                     `/collab/chat?c=${e.channelId}`,
+                    () => void open(e.channelId),
                 );
             },
         ),

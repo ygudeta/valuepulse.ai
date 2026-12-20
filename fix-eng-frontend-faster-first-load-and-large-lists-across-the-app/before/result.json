@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/products",
+  "/workiq/work",
+  "/access/audit",
+  "/threads",
+  "/jobs"
+ ],
+ "a11y": [],
+ "seconds": 530.9,
+ "steps": [
+  "Measure the production build on the slow profile: home page cold, then the five list screens",
+  "Open the app on the slot",
+  "Open Products",
+  "Open Work board",
+  "Open Audit log",
+  "Open Chat",
+  "Open Jobs"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-home.png",
+  "03-products.png",
+  "04-work-board.png",
+  "05-audit-log.png",
+  "06-chat.png",
+  "07-jobs.png",
+  "failure.png"
+ ]
+}

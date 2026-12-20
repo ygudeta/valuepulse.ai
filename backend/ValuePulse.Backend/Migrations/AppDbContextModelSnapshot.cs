@@ -2919,6 +2919,173 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("Connections");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.DataMonitorCheckDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<double?>("AgeMinutes")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("CheckedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("FreshnessBreach")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("HighRows")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("LowRows")
+                        .HasColumnType("bigint");
+
+                    b.Property<double?>("MaxAgeMinutes")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("MonitorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RowCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("VolumeBreach")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MonitorId", "CheckedAt");
+
+                    b.ToTable("DataMonitorChecks");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.DataMonitorDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ConnectionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("FreshnessColumn")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("FreshnessOn")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastCheckedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("MaxAgeMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("MaxRows")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("MinRows")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("OwnerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ScheduleMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TableKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VolumeMode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("VolumeOn")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "TableKey")
+                        .IsUnique();
+
+                    b.ToTable("DataMonitors");
+                });
+
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.DataMonitorIncidentDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Breaches")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("MonitorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Notices")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("SnoozedUntil")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TableKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "TableKey", "Status");
+
+                    b.HasIndex("MonitorId", "Kind", "Status");
+
+                    b.ToTable("DataMonitorIncidents");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.DataProtectionKeyDB", b =>
                 {
                     b.Property<int>("Id")

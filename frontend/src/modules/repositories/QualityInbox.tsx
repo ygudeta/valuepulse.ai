@@ -5,7 +5,8 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { DialogControls } from "@elements/DialogControls";
 
-type Issue = { key: string; title: string; severity: string; since: string; lastSeen?: string; column?: string; tableId?: string; table?: string; tablePath?: string };
+type Issue = { key: string; title: string; severity: string; since: string; lastSeen?: string; column?: string; tableId?: string; table?: string; tablePath?: string; kind?: string; status?: string; snoozedUntil?: string | null; breaches?: number };
+const isOpen = (i: Issue) => i.status != "Closed";
 
 let mine: Issue[] | undefined;
 const load = () =>
@@ -19,7 +20,7 @@ const load = () =>
 const openTable = (i: Issue) =>
     i.tableId &&
     import("@modules/repositories/RepositoryRecords").then(({ RepositoryRecords }) =>
-        $U.dialog.open(RepositoryRecords, { entity: { id: i.tableId, name: i.table ?? "", type: "table" } as any, tab: "quality" }),
+        $U.dialog.open(RepositoryRecords, { entity: { id: i.tableId, name: i.table ?? "", type: "table" } as any, tab: i.kind == "monitor" ? "monitor" : "quality" }),
     );
 
 /** The quality issues assigned to me: the notification a check's owner gets. */
@@ -41,12 +42,18 @@ const QualityInboxDialog: m.ClosureComponent<VPTypeApp.DialogAttributes> = ({ at
                     ) : (
                         <ul data-checks-list>
                             {mine.map((i) => (
-                                <li data-check="Failed" data-sev={i.severity == "Critical" ? "blocking" : "warning"}>
-                                    <i class="vp:i-[tabler--x]" />
+                                <li data-check={isOpen(i) ? "Failed" : "Success"} data-sev={i.severity == "Critical" ? "blocking" : "warning"} data-issue={i.kind ?? "check"} data-issue-status={i.status ?? "Open"}>
+                                    <i class={isOpen(i) ? "vp:i-[tabler--x]" : "vp:i-[tabler--check]"} />
                                     <span>
                                         <b>{i.table}</b> <small>{i.tablePath}</small>
                                         {i.severity == "Critical" && <em>{$L.l1528}</em>}
                                         <span>{i.title}</span>
+                                        {i.kind == "monitor" && (
+                                            <small data-issue-state>
+                                                {isOpen(i) ? "Open" : "Closed on recovery"}
+                                                {isOpen(i) && i.snoozedUntil ? ` · snoozed until ${new Date(i.snoozedUntil + "Z").toLocaleString()}` : ""}
+                                            </small>
+                                        )}
                                         <small>{$U.date.humanized(i.lastSeen ?? i.since)}</small>
                                     </span>
                                     <button
@@ -73,7 +80,7 @@ export const QualityInboxItem: m.ClosureComponent = () => ({
         <button onclick={() => $U.dialog.open(QualityInboxDialog, {})}>
             <i class={$A.icons.ui.inbox} />
             {$L.l459}
-            {!!mine?.length && <span class="vp:badge vp:px-1 vp:badge-xs vp:badge-info">{mine.length}</span>}
+            {!!mine?.filter(isOpen).length && <span class="vp:badge vp:px-1 vp:badge-xs vp:badge-info">{mine.filter(isOpen).length}</span>}
         </button>
     ),
 });

@@ -1,5 +1,6 @@
 import m from "mithril";
 import { $L } from "@core/locales";
+import { DataStaleBadge, freshnessOf } from "@elements/DataFreshness";
 import { literalMarkup } from "@core/html";
 import { BIOntologyModel, BIOntologyGraph } from "@modules/bi/BIOntologyGraph";
 import { newBuildTrace, type BuildTrace, type TraceStageName } from "@modules/bi/BIBuildTrace";
@@ -160,7 +161,26 @@ export const answerTitleText = (context?: VPTypeAIChats.AnswerContext) => {
 export const AnswerTitle: m.Component<{ context: VPTypeAIChats.AnswerContext }> = {
     view: ({ attrs: { context } }) => {
         const title = answerTitleText(context);
-        return title ? <h2 data-answer-title>{title}</h2> : null;
+        return [title ? <h2 data-answer-title>{title}</h2> : null, m(AnswerFreshness, { context })];
+    },
+};
+
+/**
+ * When a table the answer was read from has an open freshness incident: the same "Data may be out of date" badge as on
+ * boards, plus a plain sentence in the answer. Neither names a source (a person who may open the table also gets a link).
+ */
+export const AnswerFreshness: m.Component<{ context: VPTypeAIChats.AnswerContext }> = {
+    view: ({ attrs: { context } }) => {
+        const used = (context.assets ?? []).filter((a) => a.used && a.tableKey);
+        const tables = (used.length ? used : (context.assets ?? []).filter((a) => a.tableKey)).map((a) => a.tableKey!);
+        const products = context.productId ? [context.productId] : [];
+        if (!freshnessOf(products, tables)?.stale) return null;
+        return (
+            <div data-answer-freshness>
+                {m(DataStaleBadge, { products, tables })}
+                <p data-answer-caveat>Caveat: the data behind this answer may be out of date, so the numbers may not include the latest changes.</p>
+            </div>
+        );
     },
 };
 

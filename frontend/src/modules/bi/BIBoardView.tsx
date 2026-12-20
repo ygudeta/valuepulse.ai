@@ -28,6 +28,7 @@ import {
     type MarkSource,
 } from "./biSelection";
 import { BoardTrust } from "@modules/bi/BICertify";
+import { DataStaleBadge, productIdsOf } from "@elements/DataFreshness";
 import { isLive, loadBoard } from "@modules/bi/biLive";
 import { BIStory } from "@modules/bi/BIStory";
 import { paramValues, syncBoardParams } from "@core/chartDisplay";
@@ -466,6 +467,8 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     onReset: resetToDefault,
                                     onChanged: viewsChanged,
                                 })}
+                                {/** Data freshness: an open monitor incident on a table behind the board */}
+                                {m(DataStaleBadge, { products: productIdsOf((board as any).sources) })}
                                 {/** Present: the board as a story, one chart per slide */}
                                 <button
                                     type="button"

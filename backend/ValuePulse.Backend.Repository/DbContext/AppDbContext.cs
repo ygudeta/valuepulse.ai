@@ -114,6 +114,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<SchemaSnapshotDb> SchemaSnapshots { get; set; }
         public DbSet<SchemaChangeDb> SchemaChanges { get; set; }
         public DbSet<SchemaRefreshDb> SchemaRefreshes { get; set; }
+        public DbSet<DataMonitorDb> DataMonitors { get; set; }
+        public DbSet<DataMonitorCheckDb> DataMonitorChecks { get; set; }
+        public DbSet<DataMonitorIncidentDb> DataMonitorIncidents { get; set; }
         public DbSet<WriteBackDb> WriteBacks { get; set; }
         public DbSet<WikiSpaceDb> WikiSpaces { get; set; }
         public DbSet<WikiSpaceMemberDb> WikiSpaceMembers { get; set; }
@@ -459,6 +462,19 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<SchemaRefreshDb>(entity =>
             {
                 entity.HasIndex(e => new { e.CompanyId, e.ConnectionId, e.At });
+            });
+            modelBuilder.Entity<DataMonitorDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.TableKey }).IsUnique();
+            });
+            modelBuilder.Entity<DataMonitorCheckDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.MonitorId, e.CheckedAt });
+            });
+            modelBuilder.Entity<DataMonitorIncidentDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.TableKey, e.Status });
+                entity.HasIndex(e => new { e.MonitorId, e.Kind, e.Status });
             });
             modelBuilder.Entity<AssetLinkDb>(entity =>
             {

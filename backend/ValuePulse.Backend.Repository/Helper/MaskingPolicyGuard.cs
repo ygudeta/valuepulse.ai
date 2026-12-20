@@ -326,7 +326,8 @@ public static class MaskingPolicyGuard
     /// restricted column beyond it be read unmasked.</summary>
     public static async Task<List<RestrictedColumn>> RestrictedColumnsAsync(ArangoGraphService graph, long connectionId)
     {
-        return await graph.QueryAsync<RestrictedColumn>(
+        // QueryAllAsync follows the cursor: a plain QueryAsync stops at the first batch (1000 rows) and would fail open
+        return await graph.QueryAllAsync<RestrictedColumn>(
             "FOR d IN Database FILTER TO_STRING(d.connectionId) == @c " +
             "FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable FOR col IN 1..1 OUTBOUND t HasColumn " +
             "FILTER LOWER(col.classification.sensitivity) == 'restricted' OR LOWER(col.sensitivity) == 'restricted' " +

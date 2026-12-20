@@ -2,7 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
-import { Modal } from "@modules/access/AccessManagementPage";
+import { Modal } from "@elements/Modal";
 import { SymbolSelect } from "@elements/SymbolSelect";
 
 /**

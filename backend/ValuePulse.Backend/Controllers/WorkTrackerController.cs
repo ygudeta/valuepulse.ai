@@ -132,7 +132,7 @@ public sealed class WorkTrackerController(WorkTrackerService work, ICurrentUserC
         Run(a => work.DraftReleaseNotesAsync(a, id, wiki, ct), ct);
 
     [HttpGet("assignees")]
-    public Task<IActionResult> Assignees(CancellationToken ct) => Run(async a => await work.AssigneesAsync(a, ct), ct);
+    public Task<IActionResult> Assignees([FromQuery] int limit = WorkTrackerService.MaxAssignees, CancellationToken ct = default) => Run(async a => await work.AssigneesAsync(a, ct, limit), ct);
 
     [HttpGet("items")]
     public Task<IActionResult> Items([FromQuery] ItemFilter filter, CancellationToken ct) => Run(a => work.ListAsync(a, filter, ct), ct);

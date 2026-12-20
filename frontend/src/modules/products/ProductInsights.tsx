@@ -3,7 +3,7 @@ import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
 import { NoData } from "@elements/NoData";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { SkeletonRecord } from "@elements/SkeletonRecord";
 import { FloatingPopper } from "@elements/FloatingPopper";

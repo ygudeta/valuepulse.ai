@@ -128,6 +128,9 @@ namespace ValuePulse.Backend.API.Hubs
                 // "what breaks if I remove <column> from <table>?" is answered from the schema impact list, as this person
                 if (request.Source == null && request.Mode is SearchMode.Auto or SearchMode.Enterprise && await SchemaImpactAnswerAsync(request) is { } impact)
                     return await KeepAsync(request, impact, "schema-impact");
+                // a question that needs two products joined by a shared object is answered across them, as this person
+                if (request.Source == null && request.Mode is SearchMode.Auto or SearchMode.Enterprise && await SharedObjectAnswerAsync(request) is { } shared)
+                    return await KeepAsync(request, shared, "shared-object");
                 switch (request.Mode)
                 {
                     case SearchMode.Auto:
@@ -180,6 +183,16 @@ namespace ValuePulse.Backend.API.Hubs
             var md = await q.AnswerAsync(_currentUser.CompanyId, _currentUser.UserId, Context.User!, request.Query, Context.ConnectionAborted);
             if (md == null) return null;
             await SendReasoningStep("Checking what rests on that column...");
+            return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = md } } };
+        }
+
+        private async Task<Conversation?> SharedObjectAnswerAsync(HubSearchRequest request)
+        {
+            // the request's own scope: the per-product access checks read the signed-in user from it
+            var answer = Context.GetHttpContext()!.RequestServices.GetRequiredService<ValuePulse.Backend.API.Services.SharedObjects.SharedObjectAnswer>();
+            var md = await answer.AnswerAsync(Context.User!, request.Query, Context.ConnectionAborted);
+            if (md == null) return null;
+            await SendReasoningStep("Asking each product as you and joining the results on the shared key...");
             return new Conversation { Type = "response", Chunks = new List<FormatCompoundBaseDto> { new FormatMarkdownDto { Data = md } } };
         }
 

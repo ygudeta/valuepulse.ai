@@ -33,7 +33,7 @@ export const McpApprovalsPage: m.ClosureComponent = () => {
         error = "";
     const load = () =>
         $U.http
-            .query<any>({ url: "/mcp-approvals", background: true } as any)
+            .query<any>({ url: "/mcp-approvals?limit=200", background: true } as any)
             .then((r: any) => ((items = r?.data ?? r ?? []), mcpPending.refresh(true)))
             .catch((e: any) => (error = e?.response?.message || "Could not load the requests."))
             .finally(() => ((loading = false), m.redraw()));

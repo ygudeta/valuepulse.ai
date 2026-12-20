@@ -128,7 +128,7 @@ export const ThreadsList: m.ClosureComponent = () => {
                     ) : (
                         /** Page Items */
                         <ul data-threads-list>
-                            {threadsState.data?.map((thread) => {
+                            {threadsState.data?.map((thread, index) => {
                                 const canDetailsRead = $U.auth.can(
                                     $A.permissions.threadDetailsRead,
                                     $A.scopes.threads,
@@ -136,6 +136,8 @@ export const ThreadsList: m.ClosureComponent = () => {
                                 );
                                 return (
                                     <li
+                                        aria-setsize={Number(threadsState.meta?.total) || threadsState.data?.length}
+                                        aria-posinset={(Number(threadsState.params?.skip) || 0) + index + 1}
                                         data-no-details={!canDetailsRead}
                                         class={
                                             threadsState.selection?.set.has(thread.id)

@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
 import { copy } from "@modules/auth/MfaPage";
+import { AgentPractice } from "./AgentPractice";
 
 /** Access management → Agents → an AI agent: its queue, triggers and keys, pause and resume. */
 
@@ -113,7 +114,7 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
         denied = "",
         error = "",
         busy = false,
-        tab: "queue" | "triggers" | "tools" | "keys" = "queue",
+        tab: "queue" | "triggers" | "tools" | "practice" | "keys" = "queue",
         tools: ToolsPanel | null = null,
         toolsAsked = false,
         toolsError = "",
@@ -667,13 +668,13 @@ export const AgentPage: m.ClosureComponent<{ id: string }> = ({ attrs }) => {
                     ) : (
                         [
                             <nav data-tabs role="tablist">
-                                {(["queue", "triggers", "tools", "keys"] as const).map((k) => (
+                                {(["queue", "triggers", "tools", "practice", "keys"] as const).map((k) => (
                                     <button type="button" role="tab" aria-selected={tab == k ? "true" : "false"} onclick={() => (k == "keys" ? keys() : k == "tools" ? openTools() : (tab = k))}>
-                                        {k == "queue" ? "Queue" : k == "triggers" ? "Triggers" : k == "tools" ? "Tools" : "Keys"}
+                                        {k == "queue" ? "Queue" : k == "triggers" ? "Triggers" : k == "tools" ? "Tools" : k == "practice" ? "Practice" : "Keys"}
                                     </button>
                                 ))}
                             </nav>,
-                            tab == "queue" ? queue() : tab == "triggers" ? triggers() : tab == "tools" ? toolsTab() : (
+                            tab == "queue" ? queue() : tab == "triggers" ? triggers() : tab == "tools" ? toolsTab() : tab == "practice" ? m(AgentPractice, { id: attrs.id, canRun: true }) : (
                                 <div data-tab-body>
                                     <p>
                                         Client id <code>{a.clientId}</code>

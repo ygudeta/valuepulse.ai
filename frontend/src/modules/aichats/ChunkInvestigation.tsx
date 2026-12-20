@@ -1,7 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { InvestigationAnswer } from "@modules/products/OntologyInvestigation";
 import { buildEvidenceGraph, niceLabel } from "@modules/products/OntologyGraph";
 

@@ -5,7 +5,7 @@ import { $A } from "@core/associatives";
 import { $V } from "@core/values";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { ThreadDrawer } from "@modules/aichats/ThreadDrawer";
-import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
+import { RepositoryLineage } from "@modules/repositories/lazyRepositoryLineage";
 import { RepositoryRecords } from "@modules/repositories/RepositoryRecords";
 
 export interface RepositoryOptions {

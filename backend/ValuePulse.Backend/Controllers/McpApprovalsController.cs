@@ -27,7 +27,11 @@ public sealed class McpApprovalsController : ControllerBase
     };
 
     [HttpGet]
-    public async Task<IActionResult> List(CancellationToken ct) => Ok((await _approvals.ListAsync(ct)).Select(Shape));
+    public async Task<IActionResult> List([FromQuery] int limit = MaxList, CancellationToken ct = default) =>
+        Ok((await _approvals.ListAsync(ct)).Take(Math.Clamp(limit, 1, MaxList)).Select(Shape));
+
+    /// <summary>The most requests one call returns (a missing or huge limit gets this many).</summary>
+    public const int MaxList = 200;
 
     // Deciding needs the person's own signed-in app session (the cookie). Bearer tokens (what MCP clients and
     // integrations hold) are never accepted here, so a client can't approve what it asked for.

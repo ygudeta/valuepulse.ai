@@ -8,7 +8,7 @@ import { NoData } from "@elements/NoData";
 import { ListPaginate } from "@elements/ListPaginate";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { MapBoard } from "@elements/MapBoard";
+import { MapBoard } from "@elements/lazyViews";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 
 /**

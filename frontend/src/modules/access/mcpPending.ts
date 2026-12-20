@@ -13,7 +13,7 @@ export const mcpPending = {
         if (mcpPending.loading || (mcpPending.loaded && !force)) return;
         mcpPending.loading = true;
         $U.http
-            .query<any>({ url: "/mcp-approvals", background: true } as any)
+            .query<any>({ url: "/mcp-approvals?limit=200", background: true } as any)
             .then((r: any) => {
                 const items: Array<{ status: string }> = r?.data ?? r ?? [];
                 mcpPending.count = Array.isArray(items) ? items.filter((i) => i.status == "pending").length : 0;

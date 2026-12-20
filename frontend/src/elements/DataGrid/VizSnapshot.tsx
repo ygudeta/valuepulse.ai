@@ -1,7 +1,6 @@
 import m from "mithril";
 import { $U } from "@core/utilities";
-import { ChartBoard } from "@elements/ChartBoard";
-import { MapBoard } from "@elements/MapBoard";
+import { ChartBoard, MapBoard } from "@elements/lazyViews";
 import type { Rendered } from "@elements/DataGrid/AutoChart";
 
 /**

@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { createCodeEditor } from "@core/monacoEditor";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { FormInput } from "@elements/FormInput";
@@ -86,7 +87,7 @@ export const BIBoardUpsert: m.ClosureComponent<BIBoardUpsert> = ({ attrs }) => {
     };
     window.addEventListener("beforeunload", warnUnsaved);
     const { entity, callback } = attrs,
-        { resizeObserver, codeEditorInstance, codeEditorContainer } = $U.editor.code(),
+        { resizeObserver, codeEditorInstance, codeEditorContainer } = createCodeEditor(),
         initializeData = async () => {
             entity && (await biboardState.get().then(setBoard));
             board.sources?.push(...(attrs.sources || []));

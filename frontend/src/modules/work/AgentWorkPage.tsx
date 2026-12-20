@@ -1,5 +1,5 @@
 import m from "mithril";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { PageWrapper } from "@elements/PageWrapper";
 import { completedTable, costNote, day, duration, get, money, passRate, problem, type Metrics, type Row } from "./agentWork";
 

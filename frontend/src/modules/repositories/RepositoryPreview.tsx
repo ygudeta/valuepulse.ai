@@ -4,8 +4,7 @@ import { NoData } from "@elements/NoData";
 import { EntityExport } from "@elements/EntityExport";
 import { SkeletonTable } from "@elements/SkeletonTable";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { DataGrid } from "@elements/DataGrid/DataGrid";
-import { runArrowQuery } from "@elements/DataGrid/arrowQuery";
+import { DataGrid } from "@elements/lazyViews";
 
 /** A preview is a small sample: the full result belongs in Explorer. */
 const PREVIEW_ROWS = 100;
@@ -24,12 +23,16 @@ export const RepositoryPreview: m.ClosureComponent<RepositoryPreview> = ({ attrs
         gridFailed = false;
     const tabular = ["table", "view"].includes(entity.type.toLocaleLowerCase()) && !!entity.path;
     if (tabular)
-        runArrowQuery(
-            String(entity.id),
-            `select * from ${entity.path}`,
-            PREVIEW_ROWS,
-            `preview_${String(entity.id).replace(/\W/g, "_")}`,
-        )
+        // the Arrow reader and DuckDB-WASM are downloaded only when a table preview is opened
+        import("@elements/DataGrid/arrowQuery")
+            .then(({ runArrowQuery }) =>
+                runArrowQuery(
+                    String(entity.id),
+                    `select * from ${entity.path}`,
+                    PREVIEW_ROWS,
+                    `preview_${String(entity.id).replace(/\W/g, "_")}`,
+                ),
+            )
             .then(
                 ({ grid: g, plain }) => (
                     (grid = { ...g, capped: false }),

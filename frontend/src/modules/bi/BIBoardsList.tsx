@@ -13,7 +13,7 @@ import { ListFilter } from "@elements/ListFilter";
 import { PageWrapper } from "@elements/PageWrapper";
 import { ListPaginate } from "@elements/ListPaginate";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
+import { BIBoardUpsert } from "@elements/lazyViews";
 import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
 
 type OutlineItem = { t: string; x: number; y: number; w: number; h: number };

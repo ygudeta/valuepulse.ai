@@ -5,7 +5,7 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { ChatInput } from "@modules/aichats/ChatInput";
-import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
+import { BIBoardUpsert } from "@elements/lazyViews";
 import { ConversationList } from "@modules/aichats/ConversationList";
 import { ScheduledTasks } from "@modules/aichats/ScheduledTasks";
 import { SkeletonIntroduction } from "@elements/SkeletonIntroduction";

@@ -94,6 +94,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AgentProfileDb> AgentProfiles { get; set; }
         public DbSet<AgentEventDb> AgentEvents { get; set; }
         public DbSet<AgentRunStepDb> AgentRunSteps { get; set; }
+        public DbSet<AgentPracticeCaseDb> AgentPracticeCases { get; set; }
+        public DbSet<AgentPracticeRunDb> AgentPracticeRuns { get; set; }
+        public DbSet<AgentPracticeResultDb> AgentPracticeResults { get; set; }
 
         public DbSet<AiProviderConfigurationDb> AiProviderConfigurations { get; set; }
         public DbSet<WorkIqStorageSettingsDb> WorkIqStorageSettings { get; set; }
@@ -160,6 +163,10 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabStarDb> CollabStars { get; set; }
         public DbSet<CollabSectionDb> CollabSections { get; set; }
         public DbSet<CollabSectionItemDb> CollabSectionItems { get; set; }
+        public DbSet<CollabWorkingHoursDb> CollabWorkingHours { get; set; }
+        public DbSet<CollabPollDb> CollabPolls { get; set; }
+        public DbSet<CollabPollSlotDb> CollabPollSlots { get; set; }
+        public DbSet<CollabPollVoteDb> CollabPollVotes { get; set; }
 
         public DbSet<EmailSubmission> EmailSubmissions { get; set; }
 
@@ -204,6 +211,9 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AppDb> Apps { get; set; }
         public DbSet<AppVersionDb> AppVersions { get; set; }
         public DbSet<AppShareDb> AppShares { get; set; }
+        public DbSet<OntologyBranchDb> OntologyBranches { get; set; }
+        public DbSet<OntologyVersionDb> OntologyVersions { get; set; }
+        public DbSet<SharedObjectLinkDb> SharedObjectLinks { get; set; }
 
 
 
@@ -220,6 +230,25 @@ namespace ValuePulse.Backend.Repository
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
                 e.Property(x => x.Mode).IsRequired().HasMaxLength(16);
                 e.HasIndex(x => new { x.CompanyId, x.ProductId, x.CreatedById });
+            });
+            modelBuilder.Entity<OntologyBranchDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Status).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.CompanyId, x.ProductId, x.Status });
+            });
+            modelBuilder.Entity<SharedObjectLinkDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.HasIndex(x => new { x.CompanyId, x.Name });
+            });
+            modelBuilder.Entity<OntologyVersionDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Kind).IsRequired().HasMaxLength(16);
+                e.HasIndex(x => new { x.ProductId, x.Version }).IsUnique();
             });
             modelBuilder.Entity<AppDb>(e =>
             {
@@ -370,6 +399,22 @@ namespace ValuePulse.Backend.Repository
                             v => JsonSerializer.Deserialize<List<CollabAttendee>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
                     .HasColumnType("jsonb");
             });
+            modelBuilder.Entity<CollabWorkingHoursDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique(); });
+            modelBuilder.Entity<CollabPollDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.CompanyId, e.OrganizerUserId, e.Status });
+                entity.Property(e => e.People)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<CollabPollPerson>>(v, jsonOptions) ?? new List<CollabPollPerson>(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CollabPollPerson>>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<List<CollabPollPerson>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
+            modelBuilder.Entity<CollabPollSlotDb>(e => { e.HasIndex(x => x.PollId); });
+            modelBuilder.Entity<CollabPollVoteDb>(e => { e.HasIndex(x => new { x.SlotId, x.UserId }).IsUnique(); e.HasIndex(x => x.PollId); });
             modelBuilder.Entity<CeremonyDb>(entity =>
             {
                 entity.Property(e => e.State)
@@ -918,6 +963,15 @@ namespace ValuePulse.Backend.Repository
                 entity.HasIndex(e => new { e.CompanyId, e.EventId, e.Sequence });
                 entity.HasIndex(e => e.CreatedAt);
                 entity.Property(e => e.CostUsd).HasPrecision(18, 6);
+            });
+
+            modelBuilder.Entity<AgentPracticeCaseDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentId }));
+            modelBuilder.Entity<AgentPracticeRunDb>(entity => entity.HasIndex(e => new { e.CompanyId, e.AgentId, e.Id }));
+            modelBuilder.Entity<AgentPracticeResultDb>(entity =>
+            {
+                entity.HasIndex(e => new { e.RunId, e.CaseId });
+                entity.HasIndex(e => new { e.AgentId, e.CaseId });
+                entity.HasIndex(e => e.EventId);
             });
 
             modelBuilder.Entity<ApprovalRequestDb>(entity =>

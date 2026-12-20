@@ -3,8 +3,7 @@ import { KpiEmptyNote, KpiError, KpiSkeleton, kpiMissing } from "@elements/KpiSt
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
-import { ChartBoard } from "@elements/ChartBoard";
-import { MapBoard } from "@elements/MapBoard";
+import { ChartBoard, MapBoard } from "@elements/lazyViews";
 import { ident, rows as sqlRows } from "@elements/DataGrid/duck";
 
 /**

@@ -6,7 +6,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { NoData } from "@elements/NoData";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { FormRadios } from "@elements/FormRadios";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { SkeletonOntology } from "@modules/products/ProductOntology";

@@ -7,7 +7,7 @@ import { FloatingPopper } from "@elements/FloatingPopper";
 import { ListDelete } from "@elements/ListDelete";
 import { ConnectionUpsert } from "@modules/connections/ConnectionUpsert";
 import { ConnectionRecords } from "@modules/connections/ConnectionRecords";
-import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
+import { RepositoryLineage } from "@modules/repositories/lazyRepositoryLineage";
 
 export interface ConnectionOptions {
     entity: VPTypeConnections.ConnectionLight;

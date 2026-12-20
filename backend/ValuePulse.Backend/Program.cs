@@ -415,6 +415,7 @@ namespace ValuePulse.Backend
                     new ValuePulse.Backend.API.Services.Catalog.LiveSourceCatalogReaderFactory(),
                     sp.GetRequiredService<IHostEnvironment>().IsDevelopment() ? Environment.GetEnvironmentVariable("VP_SOURCE_CATALOG_FIXTURE") : null));
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.SourceCatalogSyncService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.Catalog.ProjectImportService>();
             builder.Services.AddScoped<ValuePulse.Backend.API.Services.WorkIq.SheetLinkService>();
             builder.Services.AddHostedService<ValuePulse.Backend.API.Services.WorkIq.SheetLinkWorker>();
             builder.Services.AddSingleton<ValuePulse.Backend.API.Services.WorkIq.WorkIqIndexer>();

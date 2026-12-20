@@ -1,0 +1,9 @@
+{
+  "metadata": { "generated_at": "2026-12-19T10:00:00Z" },
+  "results": [
+    { "unique_id": "test.tox.not_null_MOLECULE_molecule_id", "status": "pass" },
+    { "unique_id": "test.tox.unique_MOLECULE_molecule_id", "status": "pass" },
+    { "unique_id": "test.tox.accepted_values_atom_element", "status": "warn" },
+    { "unique_id": "test.tox.relationships_bond_molecule_id", "status": "fail" }
+  ]
+}

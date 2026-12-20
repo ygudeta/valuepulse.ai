@@ -205,6 +205,8 @@ namespace ValuePulse.Backend.Repository
         public DbSet<SourceSyncRunDb> SourceSyncRuns { get; set; }
         public DbSet<SourceSyncSettingDb> SourceSyncSettings { get; set; }
         public DbSet<SourceDetailAcceptDb> SourceDetailAccepts { get; set; }
+        public DbSet<ProjectImportDb> ProjectImports { get; set; }
+        public DbSet<ProjectImportItemDb> ProjectImportItems { get; set; }
         public DbSet<AppDb> Apps { get; set; }
         public DbSet<AppVersionDb> AppVersions { get; set; }
         public DbSet<AppShareDb> AppShares { get; set; }
@@ -267,6 +269,19 @@ namespace ValuePulse.Backend.Repository
                 e.HasOne<ExplorerSavedSetDb>().WithMany().HasForeignKey(x => x.SavedSetId).OnDelete(DeleteBehavior.Cascade);
                 e.HasIndex(x => new { x.SavedSetId, x.UserId }).IsUnique();
                 e.HasIndex(x => x.UserId);
+            });
+
+            modelBuilder.Entity<ProjectImportDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasIndex(x => new { x.ConnectionId, x.Name }).IsUnique();
+            });
+            modelBuilder.Entity<ProjectImportItemDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne<ProjectImportDb>().WithMany().HasForeignKey(x => x.ImportId).OnDelete(DeleteBehavior.Cascade);
+                e.HasIndex(x => new { x.ImportId, x.TableKey, x.ColumnKey, x.Kind, x.Name }).IsUnique();
+                e.HasIndex(x => x.TableKey);
             });
 
             modelBuilder.Entity<SourceDetailDb>(e =>

@@ -14,7 +14,7 @@ using ValuePulse.Backend.Repository.Repository;
 namespace ValuePulse.Backend.API.Services.Catalog;
 
 public sealed record TargetColumn(string Key, string Name, string? Description);
-public sealed record TargetTable(string Key, string Schema, string Name, string? Description, List<TargetColumn> Columns, string? SourceNote = null);
+public sealed record TargetTable(string Key, string Schema, string Name, string? Description, List<TargetColumn> Columns, string? SourceNote = null, string? Database = null);
 
 /// <summary>The catalog pages the sync fills in: reads what is there and writes a description only when it is empty or the sync's own.</summary>
 public interface ICatalogTargets
@@ -114,7 +114,7 @@ public sealed class ArangoCatalogTargets : ICatalogTargets
             foreach (var s in db.Schemas ?? new())
                 foreach (var t in s.TableDTOs ?? new())
                     result.Add(new TargetTable(t.Table.Key, s.Schema?.Name ?? t.Table.SchemaName ?? "", t.Table.Name, t.Table.Summary,
-                        (t.Columns ?? new()).Select(c => new TargetColumn(c.Key, c.Name, c.Description)).ToList(), t.Table.SourceNote));
+                        (t.Columns ?? new()).Select(c => new TargetColumn(c.Key, c.Name, c.Description)).ToList(), t.Table.SourceNote, db.Database?.Name));
         return result;
     }
 

@@ -1,0 +1,37 @@
+{
+  "metadata": { "project_name": "factory-test-toxicology", "adapter_type": "postgres" },
+  "nodes": {
+    "model.tox.MOLECULE": {
+      "resource_type": "model", "name": "MOLECULE", "database": "toxicology", "schema": "public",
+      "description": "One row per molecule studied in the toxicology programme.",
+      "tags": ["factory-test", "reviewed"],
+      "columns": {
+        "molecule_id": { "name": "molecule_id", "description": "Primary key of the molecule (changed in the second upload)." },
+        "label": { "name": "label", "description": "Toxicity label assigned in the study (+ or -)." }
+      },
+      "depends_on": { "nodes": ["source.tox.raw.molecules"] }
+    },
+    "model.tox.atom": {
+      "resource_type": "model", "name": "atom", "database": "toxicology", "schema": "public",
+      "description": "One row per atom in a molecule.",
+      "tags": ["factory-test"],
+      "columns": {
+        "atom_id": { "name": "atom_id", "description": "Primary key of the atom." },
+        "element": { "name": "element", "description": "Chemical element symbol, for example C or O." }
+      },
+      "depends_on": { "nodes": ["model.tox.MOLECULE"] }
+    },
+    "model.tox.bond": {
+      "resource_type": "model", "name": "bond", "database": "toxicology", "schema": "public",
+      "description": "One row per bond.",
+      "tags": ["factory-test"],
+      "columns": { "bond_type": { "name": "bond_type", "description": "Single, double or triple bond." } },
+      "depends_on": { "nodes": ["model.tox.MOLECULE"] }
+    },
+    "test.tox.not_null_MOLECULE_molecule_id": { "resource_type": "test", "name": "not_null_MOLECULE_molecule_id", "attached_node": "model.tox.MOLECULE", "column_name": "molecule_id" },
+    "test.tox.unique_MOLECULE_molecule_id": { "resource_type": "test", "name": "unique_MOLECULE_molecule_id", "attached_node": "model.tox.MOLECULE", "column_name": "molecule_id" }
+  },
+  "sources": {
+    "source.tox.raw.molecules": { "database": "toxicology", "schema": "raw", "name": "molecules", "identifier": "molecules" }
+  }
+}

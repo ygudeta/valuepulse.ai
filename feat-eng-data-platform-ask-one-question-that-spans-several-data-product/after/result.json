@@ -1,0 +1,49 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products/498",
+  "/products/499",
+  "/"
+ ],
+ "a11y": [
+  {
+   "name": "step3",
+   "selector": "[data-link-dialog]",
+   "violations": [],
+   "passes": 15
+  },
+  {
+   "name": "step7",
+   "selector": "table",
+   "violations": [],
+   "passes": 2
+  }
+ ],
+ "seconds": 31,
+ "steps": [
+  "Open the Sales product's Ontology and its Shared objects",
+  "Link the Orders entity to the Care product's Complaints entity",
+  "Preview the match: rows, keys, match rate and unmatched examples",
+  "Name it and save",
+  "The saved link also shows on the Care product's Ontology tab",
+  "Ask PulseIQ one question that needs both products",
+  "One answer: every column says which product supplied it, with unmatched counts"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-ontology-expanded.png",
+  "01-shared-objects-empty.png",
+  "02-link-picked-save-disabled.png",
+  "03-preview.png",
+  "04-saved-link-sales.png",
+  "04-saved-link.png",
+  "05-saved-link-care.png",
+  "06-combined-answer.png",
+  "07-combined-answer.png",
+  "failure.png"
+ ]
+}

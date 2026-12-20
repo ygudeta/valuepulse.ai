@@ -1,0 +1,38 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/connections"
+ ],
+ "a11y": [],
+ "seconds": 24.4,
+ "steps": [
+  "Open the toxicology connection: Import project manifest",
+  "Choose the manifest and run results, then Preview",
+  "Apply the import",
+  "Molecule table page: columns, tags, lineage and test badges, each with its origin",
+  "Bond table page: script and instruction text shown as plain text",
+  "Upload the same files again: update in place, no duplicates",
+  "Upload a changed project with one model removed: it is listed as no longer in the project",
+  "Refused files: too large, not JSON, wrong shape; nothing is stored",
+  "Remove the import: its badges are gone from the table pages"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-connection-import.png",
+  "02-preview.png",
+  "03-applied.png",
+  "04-table-molecule.png",
+  "05-table-bond.png",
+  "06-reimport.png",
+  "07-stale.png",
+  "08-refused-broken.png",
+  "08-refused-huge.png",
+  "08-refused-other.png",
+  "09-removed.png",
+  "09-table-after-removal.png"
+ ]
+}

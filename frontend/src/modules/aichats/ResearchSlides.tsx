@@ -5,7 +5,6 @@ import { $U } from "@core/utilities";
 import { DialogControls } from "@elements/DialogControls";
 import { ResponseChunks } from "@modules/aichats/ResponseChunks";
 import { emphasize } from "@modules/aichats/AnswerContext";
-import PptxGenJS from "pptxgenjs";
 import { WorkIq } from "@modules/workiq/workiq";
 import { stripTags, safeHtml, literalMarkup, modelMarkdown } from "@core/html";
 
@@ -260,6 +259,8 @@ const hexOf = (css: string, fallback = "#111827") => {
  * which is exactly the 13.33×7.5 in widescreen page at 96 px per inch.
  */
 const pptxOf = async (nodes: Array<HTMLElement>, scale: number, title: string, capture: (el: HTMLElement, w: number, h: number) => Promise<string>) => {
+    // the PowerPoint writer (and its zip library) is downloaded only when a deck is exported
+    const { default: PptxGenJS } = await import("pptxgenjs");
     const pres = new PptxGenJS();
     pres.layout = "LAYOUT_WIDE";
     pres.title = title;

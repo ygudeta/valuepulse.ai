@@ -236,9 +236,9 @@ export const AuditLogSection: m.ClosureComponent = () => {
                     />
                 </div>
                 {error && <p data-error>{error}</p>}
-                <table data-am-table>
+                <table data-am-table aria-rowcount={Math.max(total, events.length) + 1}>
                     <thead>
-                        <tr>
+                        <tr aria-rowindex={1}>
                             <th>{$L.l5557}</th>
                             <th>{$L.l5558}</th>
                             <th>{$L.l5559}</th>
@@ -256,8 +256,8 @@ export const AuditLogSection: m.ClosureComponent = () => {
                                 </td>
                             </tr>
                         ) : (
-                            events.map((e) => [
-                                <tr data-audit-row data-denied={e.allowed ? undefined : "true"} data-actor-type={e.actorType} onclick={() => (open = open == e.id ? null : e.id)}>
+                            events.map((e, index) => [
+                                <tr data-audit-row aria-rowindex={index + 2}data-denied={e.allowed ? undefined : "true"} data-actor-type={e.actorType} onclick={() => (open = open == e.id ? null : e.id)}>
                                     <td data-nowrap>{when(e.at)}</td>
                                     <td>
                                         {e.user?.name ?? (e.actorType == "system" ? $L.l5568 : "—")}

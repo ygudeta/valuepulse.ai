@@ -104,7 +104,7 @@ const open = async (next: Dialog) => {
             if (!projects.some((p) => p.id === form.projectId)) form.projectId = projects.find((p) => p.id === last)?.id ?? projects[0]?.id ?? "";
             form.assigneeId = me;
         }
-        people = await api<Array<Who>>("/work-tracker/assignees");
+        people = await api<Array<Who>>("/work-tracker/assignees?limit=500");
     } catch (e: any) {
         error = e?.response?.message || "Something went wrong. Try again.";
     }

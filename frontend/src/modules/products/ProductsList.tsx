@@ -18,7 +18,7 @@ import { ProductCounts } from "@modules/products/ProductCounts";
 import { ProductProfile } from "@modules/products/ProductProfile";
 import { ProductOptions } from "@modules/products/ProductOptions";
 import { ProductRecords } from "@modules/products/ProductRecords";
-import { ProductOntology } from "@modules/products/ProductOntology";
+import { ProductOntology } from "@modules/products/lazyProductOntology";
 import { ProductCondition } from "@modules/products/ProductCondition";
 
 const SkeletonProducts: m.Component<{ repeat?: number }> = {
@@ -229,7 +229,7 @@ export const ProductsList: m.ClosureComponent = () => {
                     ) : (
                         /** Page Items */
                         <ul data-products-cards>
-                            {productsState.data.map((product) => {
+                            {productsState.data.map((product, index) => {
                                 const canDetailsRead = $U.auth.can(
                                         $A.permissions.productDetailsRead,
                                         $A.scopes.products,
@@ -243,6 +243,8 @@ export const ProductsList: m.ClosureComponent = () => {
                                     });
                                 return (
                                     <li
+                                        aria-setsize={Number(productsState.meta?.total) || productsState.data?.length}
+                                        aria-posinset={(Number(productsState.params?.skip) || 0) + index + 1}
                                         data-no-details={!canDetailsRead}
                                         class={
                                             productsState.selection?.set.has(product.id)

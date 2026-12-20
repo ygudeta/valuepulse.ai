@@ -1,5 +1,4 @@
 import m from "mithril";
-import QRCode from "qrcode";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
@@ -157,6 +156,8 @@ export const MfaPage: m.ClosureComponent = () => {
         error = "";
         try {
             setup = await mfaApi.setup();
+            // the QR code library is downloaded only when someone sets up two-step verification
+            const QRCode = (await import("qrcode")).default;
             qr = await QRCode.toDataURL(setup.uri, { margin: 1, width: 200, errorCorrectionLevel: "M" });
         } catch (e) {
             error = reason(e);

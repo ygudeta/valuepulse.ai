@@ -6,7 +6,7 @@ import { $A } from "@core/associatives";
 import { $V } from "@core/values";
 import { ListDelete } from "@elements/ListDelete";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { BIBoardUpsert } from "@modules/bi/BIBoardUpsert";
+import { BIBoardUpsert } from "@elements/lazyViews";
 import { BIBoardRecords } from "@modules/bi/BIBoardRecords";
 import { certState, openCertify } from "@modules/bi/BICertify";
 import { WorkIq } from "@modules/workiq/workiq";

@@ -1,7 +1,7 @@
 import m from "mithril";
 import type { Editor } from "@tiptap/core";
 import { $U } from "@core/utilities";
-import { EditorText } from "@elements/EditorText";
+import { EditorText } from "@elements/lazyViews";
 import { DataBlockNode } from "@modules/workiq/WikiDataBlock";
 
 /** One stretch of a change: unchanged (eq), inserted (ins) or deleted (del). */

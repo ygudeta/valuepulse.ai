@@ -6,14 +6,13 @@ import { KpiCompare, KpiEmptyNote, KpiSkeleton, kpiChangeWords, kpiMissing } fro
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $A } from "@core/associatives";
-import { MapBoard } from "@elements/MapBoard";
-import { ChartBoard } from "@elements/ChartBoard";
+import { MapBoard, ChartBoard } from "@elements/lazyViews";
 import { DisksProfile } from "@elements/DiskProfile";
 import { EntityProfile } from "@elements/EntityProfile";
 import { ExpanderPanel } from "@elements/ExpanderPanel";
 import { FloatingPopper } from "@elements/FloatingPopper";
-import { SyntaxHighlighter } from "@elements/SyntaxHighlighter";
-import { RepositoryLineage } from "@modules/repositories/RepositoryLineage";
+import { SyntaxHighlighter } from "@elements/lazyViews";
+import { RepositoryLineage } from "@modules/repositories/lazyRepositoryLineage";
 import {
     ChunkContext,
     AnswerBasis,
@@ -23,7 +22,7 @@ import {
 } from "@modules/aichats/AnswerContext";
 import { TraceableNumber, TRACE_SHOW_EVENT, isTraceable, traceTextFigures, isMeasureColumn } from "@modules/aichats/TraceableNumber";
 import { EntityAvatar } from "@elements/EntityAvatar";
-import { ChunkInvestigation } from "@modules/aichats/ChunkInvestigation";
+import { ChunkInvestigation } from "@modules/aichats/lazyChunkInvestigation";
 import { ChunkResearchPlan, wireFigureEvidence } from "@modules/aichats/ResearchPlan";
 import { WorkAnswer } from "@modules/work/WorkAnswer";
 import { QualityInsights } from "@modules/repositories/QualityInsights";

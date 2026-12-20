@@ -394,11 +394,14 @@ export const PageWrapper: m.ClosureComponent<PageWrapper> = () => {
                                         href: $V.routes.list.approvals,
                                         class: "vp:btn vp:btn-ghost vp:btn-sm",
                                         "data-approvals-link": true,
-                                        "aria-label": `Approvals, ${approvalsWaiting()} waiting`,
                                     },
+                                    // the name is the visible text ("Approvals 3") plus a hidden "waiting", so it starts with what is shown
                                     "Approvals",
-                                    approvalsWaiting() > 0 &&
+                                    approvalsWaiting() > 0 && [
+                                        " ",
                                         m("span", { class: "vp:badge vp:badge-sm vp:badge-primary", "data-approvals-count": true }, approvalsWaiting()),
+                                        m("span", { class: "vp:sr-only" }, " waiting"),
+                                    ],
                                 )}
                                 {/** Notifications: what needs this person, in one place */}
                                 {m(NotificationBell)}

@@ -13,7 +13,7 @@ import { deckExport } from "@modules/workiq/workiqExport";
 import { DocTabs, jumpToHeading, type DocTab } from "@modules/workiq/WorkIqDocTabs";
 import { Toolbar, PALETTE, FONTS, ZOOMS, type TbItem } from "@modules/workiq/WorkIqToolbar";
 import { WorkIqShare } from "@modules/workiq/WorkIqShare";
-import { Modal } from "@modules/access/AccessManagementPage";
+import { Modal } from "@elements/Modal";
 import { WorkIqMove } from "@modules/workiq/WorkIqMove";
 import { WorkIqTemplatePicker } from "@modules/workiq/WorkIqTemplatePicker";
 import { AssistantToggle } from "@elements/AssistantPanel";

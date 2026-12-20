@@ -1,5 +1,6 @@
 import m from "mithril";
 import * as monaco from "monaco-editor";
+import "@core/monacoEditor";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";

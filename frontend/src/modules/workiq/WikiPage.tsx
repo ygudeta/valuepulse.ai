@@ -5,7 +5,7 @@ import { $U } from "@core/utilities";
 import { $V } from "@core/values";
 import { PageWrapper } from "@elements/PageWrapper";
 import { AssistantPanel, AssistantToggle, type AssistantEntry } from "@elements/AssistantPanel";
-import { EditorText } from "@elements/EditorText";
+import { EditorText } from "@elements/lazyViews";
 import { marked } from "marked";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { WorkIq } from "@modules/workiq/workiq";

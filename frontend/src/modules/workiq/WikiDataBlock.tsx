@@ -3,7 +3,7 @@ import { Node } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { $U } from "@core/utilities";
 import { $V } from "@core/values";
-import { ChartBoard } from "@elements/ChartBoard";
+import { ChartBoard } from "@elements/lazyViews";
 import { KpiError, KpiSkeleton } from "@elements/KpiStates";
 
 /*

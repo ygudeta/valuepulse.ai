@@ -1,6 +1,7 @@
 import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
+import { createCodeEditor } from "@core/monacoEditor";
 import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { EntityPick } from "@elements/EntityPick";
@@ -42,7 +43,7 @@ export const ExplorerPage: m.ClosureComponent = ({}) => {
         queriesVersion = 0,
         /** the tab being dragged (reorder) */
         dragging = "";
-    const { resizeObserver, codeEditorInstance, codeEditorContainer } = $U.editor.code(),
+    const { resizeObserver, codeEditorInstance, codeEditorContainer } = createCodeEditor(),
         hub = { url: $V.api.hub.endpoints.chat },
         current = {
             tab: "", //Active query ID

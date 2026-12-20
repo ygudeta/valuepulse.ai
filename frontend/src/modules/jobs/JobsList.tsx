@@ -166,9 +166,12 @@ export const JobsList: m.ClosureComponent = () => {
                     ) : (
                         /** Page Items */
                         <div class="vp:sh-list-table">
-                            <table class="vp:table">
+                            <table
+                                class="vp:table"
+                                aria-rowcount={(Number(jobsState.meta?.total) || jobsState.data?.length || 0) + 1}
+                            >
                                 <thead>
-                                    <tr>
+                                    <tr aria-rowindex={1}>
                                         {canBulkDelete && <td>{m(ListSelect, { state: jobsState })}</td>}
                                         <td>
                                             {$L.l268} & {$L.l088}
@@ -181,7 +184,7 @@ export const JobsList: m.ClosureComponent = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {jobsState.data?.map((job) => {
+                                    {jobsState.data?.map((job, index) => {
                                         const { source, owner } = job,
                                             isSelected = jobsState.selection?.set.has(job.id),
                                             canDetailsRead = $U.auth.can(
@@ -191,6 +194,7 @@ export const JobsList: m.ClosureComponent = () => {
                                             );
                                         return (
                                             <tr
+                                                aria-rowindex={(Number(jobsState.params?.skip) || 0) + index + 2}
                                                 data-no-details={!canDetailsRead}
                                                 class={isSelected ? "vp:sh-selected-item" : undefined}
                                                 onclick={() =>

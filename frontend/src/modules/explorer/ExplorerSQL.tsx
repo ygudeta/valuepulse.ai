@@ -731,6 +731,7 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
         executeAll = async () => {
             if (status.query.busy) return;
             const list = allStatements();
+            if (list.length > 1 && refuseMultiStatement(list.map((s) => s.sql).join(";\n"))) return;
             if (list.length <= 1) return void executeQuery();
             result.runs = list.map((s) => ({ sql: s.sql, state: "waiting" }) as RunEntry);
             result.active = -1;
@@ -774,7 +775,28 @@ export const ExplorerSQL: m.ClosureComponent<ExplorerSQL> = ({
                 ?.map((selection) => editor.model.getValueInRange(selection))?.[0]
                 ?.trim();
             if (selected && splitStatements(selected).length > 1) return void executeAll();
+            if (!selected && refuseMultiStatement(editor.model.getValue())) return;
             void executeQuery();
+        },
+        /**
+         * MariaDB and ClickHouse accept one read-only statement per run: a text holding several is refused with the
+         * reason on screen, instead of quietly running only the statement at the cursor.
+         */
+        refuseMultiStatement = (text: string): boolean => {
+            const key = String(
+                (query.repository as any)?.platform?.key || (query.source?.entity as any)?.platform?.key || "",
+            ).toLowerCase();
+            if ((key != "mariadb" && key != "clickhouse") || splitStatements(text).length < 2) return false;
+            const message =
+                "Refused: this connection accepts one read-only statement at a time. Several statements in one query are not run; keep one statement and run again.";
+            result.runs = [];
+            result.active = -1;
+            result.grid = undefined;
+            status.query.error = new Error(message);
+            result.failure = { ...failureFor(text, message), message } as RunFailure;
+            markFailure(result.failure);
+            m.redraw();
+            return true;
         },
         /**
          * Cost before you run: what the statement at the cursor (or the selection) would read — tables and rows from the

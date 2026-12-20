@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/119", "title": "Agent schedule worker runs its retention purge queries every 10 seconds instead of once an hour"}

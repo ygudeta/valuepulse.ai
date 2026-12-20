@@ -322,14 +322,15 @@ public static class MaskingPolicyGuard
         return null;
     }
 
-    /// <summary>The restricted columns of one connection, read from the catalog.</summary>
+    /// <summary>The restricted columns of one connection, read from the catalog. Deliberately unbounded: a cap would let a
+    /// restricted column beyond it be read unmasked.</summary>
     public static async Task<List<RestrictedColumn>> RestrictedColumnsAsync(ArangoGraphService graph, long connectionId)
     {
         return await graph.QueryAsync<RestrictedColumn>(
             "FOR d IN Database FILTER TO_STRING(d.connectionId) == @c " +
             "FOR s IN 1..1 OUTBOUND d HasSchema FOR t IN 1..1 OUTBOUND s HasTable FOR col IN 1..1 OUTBOUND t HasColumn " +
             "FILTER LOWER(col.classification.sensitivity) == 'restricted' OR LOWER(col.sensitivity) == 'restricted' " +
-            "LIMIT 2000 RETURN { table: t.name, schema: s.name, column: col.name, label: col.classification.attributeLabel }",
+            "RETURN { table: t.name, schema: s.name, column: col.name, label: col.classification.attributeLabel }",
             new Dictionary<string, object> { { "c", connectionId.ToString() } });
     }
 

@@ -16,10 +16,11 @@ public class CollabController : ControllerBase
     private readonly CollabRecordingService _rec;
     private readonly ICurrentUserContext _user;
     private readonly CollabAgentService _agents;
+    private readonly CollabHuddleService _huddles;
     private readonly ILogger<CollabController>? _log;
 
-    public CollabController(CollabService svc, CollabMailService mail, CollabChatService chat, CollabRecordingService rec, ICurrentUserContext user, CollabAgentService agents, ILogger<CollabController>? log = null)
-    { _svc = svc; _mail = mail; _chat = chat; _rec = rec; _user = user; _agents = agents; _log = log; }
+    public CollabController(CollabService svc, CollabMailService mail, CollabChatService chat, CollabRecordingService rec, ICurrentUserContext user, CollabAgentService agents, ILogger<CollabController>? log = null, CollabHuddleService? huddles = null)
+    { _svc = svc; _mail = mail; _chat = chat; _rec = rec; _user = user; _agents = agents; _huddles = huddles!; _log = log; }
 
     private long C => _user.CompanyId;
     private long U => _user.UserId;
@@ -211,6 +212,30 @@ public class CollabController : ControllerBase
 
     [HttpPost("chat/channels/{id:guid}/messages")]
     public Task<ActionResult> Post(Guid id, [FromBody] CollabPostInput p, CancellationToken ct) => Run(() => _chat.PostAsync(C, U, id, p, ct));
+
+    // ---- huddles: a one-click call in a channel or direct message ----
+
+    [HttpGet("chat/channels/{id:guid}/huddle")]
+    public Task<ActionResult> HuddleOf(Guid id, CancellationToken ct) => Run(() => _huddles.ForChannelAsync(C, U, id, ct));
+
+    /// <summary>Starts the conversation's huddle, or joins the one already running. 403 for people who can't open the conversation.</summary>
+    [HttpPost("chat/channels/{id:guid}/huddle")]
+    public Task<ActionResult> HuddleStart(Guid id, CancellationToken ct) => Run(() => _huddles.StartAsync(C, U, id, ct));
+
+    [HttpGet("chat/huddles/{id:guid}")]
+    public Task<ActionResult> HuddleGet(Guid id, CancellationToken ct) => Run(() => _huddles.GetAsync(C, U, id, ct));
+
+    [HttpPost("chat/huddles/{id:guid}/join")]
+    public Task<ActionResult> HuddleJoin(Guid id, CancellationToken ct) => Run(() => _huddles.JoinAsync(C, U, id, ct));
+
+    [HttpPost("chat/huddles/{id:guid}/presence")]
+    public Task<ActionResult> HuddlePresence(Guid id, CancellationToken ct) => Run(() => _huddles.PresenceAsync(C, U, id, ct));
+
+    [HttpPost("chat/huddles/{id:guid}/leave")]
+    public Task<ActionResult> HuddleLeave(Guid id, CancellationToken ct) => Run(() => _huddles.LeaveAsync(C, U, id, ct));
+
+    [HttpPost("chat/huddles/{id:guid}/notes")]
+    public Task<ActionResult> HuddleNotes(Guid id, [FromBody] CollabHuddleNotesInput p, CancellationToken ct) => Run(() => _huddles.NotesAsync(C, U, id, p.On, ct));
 
     [HttpPost("chat/channels/{id:guid}/read")]
     public Task<ActionResult> Read(Guid id, CancellationToken ct) => Run(() => _chat.ReadAsync(C, U, id, ct));

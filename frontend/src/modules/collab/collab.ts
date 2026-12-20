@@ -202,6 +202,23 @@ export namespace Collab {
         contentType?: string | null;
         size?: number | null;
     };
+    export type Huddle = {
+        id: string;
+        channelId: string;
+        active: boolean;
+        startedBy: number;
+        startedByName?: string | null;
+        startedAt: string;
+        endedAt?: string | null;
+        endedReason?: string | null;
+        durationSeconds: number;
+        people: Array<{ id: number; name: string }>;
+        count: number;
+        notesOn: boolean;
+        notesBy?: number | null;
+        notesByName?: string | null;
+    };
+    export type HuddleJoin = { huddle: Huddle; room: string; joinUrl?: string | null; created: boolean };
     export type Reaction = { emoji: string; count: number; mine: boolean; names: Array<string> };
     export type ChatMessage = {
         id: number;
@@ -498,6 +515,17 @@ export const collabApi = {
                 .catch(() => ((cache = null), [] as Array<Collab.Product>)));
     })(),
     read: (id: string) => q<{ ok: boolean }>("POST", `/collab/chat/channels/${id}/read`, { background: true }),
+    // huddles
+    huddleOf: (channelId: string) =>
+        q<{ huddle: Collab.Huddle | null }>("GET", `/collab/chat/channels/${channelId}/huddle`, { background: true }),
+    huddleStart: (channelId: string) => q<Collab.HuddleJoin>("POST", `/collab/chat/channels/${channelId}/huddle`),
+    huddleGet: (id: string) => q<{ huddle: Collab.Huddle }>("GET", `/collab/chat/huddles/${id}`, { background: true }),
+    huddleJoin: (id: string) => q<Collab.HuddleJoin>("POST", `/collab/chat/huddles/${id}/join`),
+    huddlePresence: (id: string) =>
+        q<{ ended: boolean; inCall?: boolean; huddle: Collab.Huddle }>("POST", `/collab/chat/huddles/${id}/presence`, { background: true }),
+    huddleLeave: (id: string) => q<{ huddle: Collab.Huddle }>("POST", `/collab/chat/huddles/${id}/leave`, { background: true }),
+    huddleNotes: (id: string, on: boolean) =>
+        q<{ huddle: Collab.Huddle }>("POST", `/collab/chat/huddles/${id}/notes`, { body: { on } }),
     editMessage: (id: number, body: string) =>
         q<Collab.ChatMessage>("PUT", `/collab/chat/messages/${id}`, { body: { body } }),
     deleteMessage: (id: number) => q<Collab.ChatMessage>("DELETE", `/collab/chat/messages/${id}`),
@@ -556,7 +584,7 @@ const connect = () => {
         .configureLogging(LogLevel.Warning)
         .withAutomaticReconnect()
         .build();
-    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail", "collabFollowUp", "collabStatus", "notification"])
+    for (const ev of ["collabMessage", "collabTyping", "collabPresence", "collabMail", "collabFollowUp", "collabStatus", "collabHuddle", "notification"])
         hub.on(ev, (e) => {
             handlers[ev]?.forEach((h) => h(e));
             m.redraw();
@@ -567,7 +595,7 @@ const connect = () => {
 export const collabLive = {
     /** new or changed chat messages */
     on: (f: (e: Collab.ChatEvent) => void) => collabLive.listen("collabMessage", f),
-    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail" | "collabFollowUp" | "collabStatus" | "notification", f: (e: any) => void) => {
+    listen: (event: "collabMessage" | "collabTyping" | "collabPresence" | "collabMail" | "collabFollowUp" | "collabStatus" | "collabHuddle" | "notification", f: (e: any) => void) => {
         (handlers[event] ??= new Set()).add(f);
         connect();
         return () => handlers[event]!.delete(f);

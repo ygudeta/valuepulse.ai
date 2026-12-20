@@ -9,6 +9,7 @@ import type { Collab } from "./collab";
 import { collabApi, collabLive, clock, dayKey, duration, face, hue, initials, shortDate } from "./collab";
 import { newRecording } from "./CollabRecordings";
 import { ClipCard } from "./CollabClip";
+import { HuddleButton, HuddleCard, HuddleHost } from "./CollabHuddle";
 import { LaterPanel, MoreActions, ScheduledPanel, SendLater, follow } from "./CollabFollowUps";
 import {
     ChannelMenu,
@@ -405,10 +406,11 @@ const plain = (text: string) => text.replace(MENTION, (_, name) => `@${name}`);
 
 // ---- desktop notifications ----
 
-const notify = (title: string, body: string, href: string) => {
+const notify = (title: string, body: string, href: string, onOpen?: () => void) => {
     if (!("Notification" in window) || Notification.permission != "granted") return;
     const n = new Notification(title, { body: body.slice(0, 180), icon: "/favicon.ico", tag: href });
-    n.onclick = () => (window.focus(), m.route.set(href), n.close());
+    // on the chat page already, a route change to the same page would not switch the conversation: open it directly
+    n.onclick = () => (window.focus(), onOpen ? (onOpen(), m.redraw()) : m.route.set(href), n.close());
 };
 
 // ---- composer: text, @mentions, emoji, files ----
@@ -1175,6 +1177,7 @@ export const CollabChat: m.ClosureComponent = () => {
             // Do not disturb, Muted and Mentions only decide here (one rule, the server's too); a mention stays marked above either way
             if (
                 (mentionsMe(msg) || c.kind == "dm") &&
+                !msg.links?.some((l) => l.kind == "huddle") && // a huddle has its own notification below
                 (document.hidden || !here) &&
                 !focus.silent(
                     e.channelId,
@@ -1185,6 +1188,7 @@ export const CollabChat: m.ClosureComponent = () => {
                     c.kind == "dm" ? msg.author : `${msg.author} in #${c.name}`,
                     plain(msg.body) || $L.l3360,
                     `/collab/chat?c=${e.channelId}`,
+                    () => void open(e.channelId),
                 );
         }),
         collabLive.listen(
@@ -1201,6 +1205,21 @@ export const CollabChat: m.ClosureComponent = () => {
             $U.toast.open({ type: "info", message: tx("A reminder is due. Open Later to see it.") } as any);
             follow.refresh();
         }),
+        // a huddle started in a direct message: the browser notification follows the conversation's mute and Do not disturb
+        collabLive.listen(
+            "collabHuddle",
+            (e: { channelId: string; notify: boolean; huddle: { startedBy: number; startedByName?: string | null } }) => {
+                if (!e.notify || e.huddle.startedBy == myId()) return;
+                const c = s.channels?.find((x) => x.id == e.channelId);
+                if (!c || c.kind != "dm" || focus.silent(e.channelId, false)) return;
+                notify(
+                    `${e.huddle.startedByName ?? tx("Someone")} ${tx("started a huddle")}`,
+                    tx("Join the huddle from the conversation"),
+                    `/collab/chat?c=${e.channelId}`,
+                    () => void open(e.channelId),
+                );
+            },
+        ),
         // someone's status or Do not disturb changed (maybe this person's own, in another browser)
         collabLive.listen("collabStatus", () => void focus.refresh()),
         collabLive.listen("collabPresence", (e: { userId: number; online: boolean }) => {
@@ -1233,6 +1252,15 @@ export const CollabChat: m.ClosureComponent = () => {
 
     const linkChip = (msg: Collab.ChatMessage, l: Collab.Link) => {
         if (l.kind == "clip") return m(ClipCard, { key: `clip${l.id}`, id: l.id });
+        if (l.kind == "huddle") {
+            const ch = s.channels?.find((x) => x.id == s.current);
+            return m(HuddleCard, {
+                key: `huddle${l.id}`,
+                id: l.id,
+                channelId: s.current,
+                title: ch ? (ch.kind == "channel" ? `#${ch.name}` : ch.name) : "",
+            });
+        }
         if (l.kind == "upload")
             return isImage(l) ? (
                 <a
@@ -2065,6 +2093,8 @@ export const CollabChat: m.ClosureComponent = () => {
                         )}
                     </div>
                     <div data-head-tools>
+                        {(c.channel.kind == "channel" || c.channel.kind == "dm") &&
+                            m(HuddleButton, { channelId: c.channel.id, title: title ?? "" })}
                         {m(ChannelMenu, { channelId: c.channel.id })}
                         <button
                             type="button"
@@ -2396,6 +2426,7 @@ export const CollabChat: m.ClosureComponent = () => {
                 {main()}
                 {s.threadId > 0 && !s.results && threadPanel()}
                 {m(WorkItemHost)}
+                {m(HuddleHost)}
             </div>
         ),
     };

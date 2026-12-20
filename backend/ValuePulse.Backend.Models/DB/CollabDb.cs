@@ -265,3 +265,32 @@ public class CollabSnoozeDb
     public DateTime? DoneAt { get; set; }
     public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>A person's time in a huddle. Present = not left and seen recently.</summary>
+public class CollabHuddlePerson
+{
+    public long UserId { get; set; }
+    public DateTime JoinedAt { get; set; }
+    public DateTime LastSeenAt { get; set; }
+    public DateTime? LeftAt { get; set; }
+}
+
+/// <summary>A huddle: a quick call in one conversation (channel or direct message). Only one row per conversation
+/// has no EndedAt (a unique filtered index). The room name is random and handed only to members, by the join call.</summary>
+public class CollabHuddleDb
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public long CompanyId { get; set; }
+    public Guid ChannelId { get; set; }
+    [Required, MaxLength(64)] public string Room { get; set; } = "";
+    public long StartedBy { get; set; }
+    public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? EndedAt { get; set; }
+    /// <summary>left, stale, too-long</summary>
+    [MaxLength(16)] public string? EndedReason { get; set; }
+    public DateTime LastPresenceAt { get; set; } = DateTime.UtcNow;
+    public bool NotesOn { get; set; }
+    public long? NotesBy { get; set; }
+    public long? MessageId { get; set; }
+    [Column(TypeName = "jsonb")] public List<CollabHuddlePerson> People { get; set; } = new();
+}

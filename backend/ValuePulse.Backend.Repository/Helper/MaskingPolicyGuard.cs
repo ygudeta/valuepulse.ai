@@ -276,17 +276,29 @@ public static class MaskingPolicyGuard
         return false;
     }
 
+    /// <summary>How every refusal of this guard starts (the column one, the unchecked one and the catalog-unreadable one).</summary>
+    public const string RefusalPrefix = "Refused: ";
+
+    /// <summary>
+    /// True when a query's error text is this guard's refusal. Callers that would otherwise rewrite and retry a failed query
+    /// (PulseIQ's repair loop) stop and show this text as it is, so the person reads the same policy, column and reason as in
+    /// Explorer, and no rewritten query is tried around the policy.
+    /// </summary>
+    public static bool IsRefusal(string? error) =>
+        error != null && error.StartsWith(RefusalPrefix, StringComparison.Ordinal) &&
+        error.Contains("masking polic", StringComparison.OrdinalIgnoreCase);
+
     private static string Policy(RestrictedColumn c) =>
         string.IsNullOrWhiteSpace(c.Label) ? "Restricted data" : $"Restricted data ({c.Label})";
 
     private static string Refusal(RestrictedColumn c, string why) =>
-        $"Refused: {c.Table}.{c.Column} is covered by the masking policy \"{Policy(c)}\", and {why}. " +
+        $"{RefusalPrefix}{c.Table}.{c.Column} is covered by the masking policy \"{Policy(c)}\", and {why}. " +
         "The query wasn't run, so no unmasked value was returned. Leave that column out (list the other columns instead of *), " +
         "or ask the data owner to move the data to a source that can mask it.";
 
     /// <summary>The refusal when the SQL can't be shown to stay clear of the restricted columns.</summary>
     private static string Unchecked(RestrictedColumn c, string why, string what, string fix) =>
-        $"Refused: this source has columns covered by a masking policy (such as {c.Table}.{c.Column}, \"{Policy(c)}\"), and {why}. " +
+        $"{RefusalPrefix}this source has columns covered by a masking policy (such as {c.Table}.{c.Column}, \"{Policy(c)}\"), and {why}. " +
         $"{what}, so it can't be shown that the query leaves them out. The query wasn't run, so no unmasked value was returned. {fix}";
 
     /// <summary>
@@ -342,15 +354,16 @@ public static class MaskingPolicyGuard
     public static async Task<string?> CheckAsync(ArangoGraphService? graph, ConnectionDB connection, string? sql, bool systemRun)
     {
         if (systemRun || CannotEnforceBecause(connection.PlatformName) == null) return null;
-        if (graph == null) return null;
+        var unreadable = RefusalPrefix + "the masking policies for this source couldn't be read just now, and " +
+                         $"{CannotEnforceBecause(connection.PlatformName)}, so the query wasn't run. Try again shortly.";
+        if (graph == null) return unreadable; // no catalog to read the policies from: fail closed
         try
         {
             return Check(connection.PlatformName, sql, await RestrictedColumnsAsync(graph, connection.Id));
         }
         catch (Exception)
         {
-            return "Refused: the masking policies for this source couldn't be read just now, and " +
-                   $"{CannotEnforceBecause(connection.PlatformName)}, so the query wasn't run. Try again shortly.";
+            return unreadable;
         }
     }
 }

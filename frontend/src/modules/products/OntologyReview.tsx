@@ -5,6 +5,7 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { RepositoryPick } from "@modules/repositories/RepositoryPick";
+import { OntologySharedObjectButtons } from "@modules/products/OntologySharedObjects";
 import { OntologyBranchBanner, OntologyBranchButtons, type BranchInfo } from "@modules/products/OntologyBranch";
 
 /**
@@ -198,6 +199,7 @@ export const OntologyReviewBar: m.ClosureComponent<{ ctx: OntologyReviewContext 
                             content: <div class="vp:max-w-64">{$L.l831}</div>,
                         })}
                     {m(OntologyBranchButtons, { ctx })}
+                    {m(OntologySharedObjectButtons, { ctx })}
                     {ctx.canEdit() && !ctx.editing && (!ctx.branch || ctx.branch.status == "open") && (
                         <button type="button" class="vp:btn vp:btn-xs" onclick={() => (ctx.editing = {})}>
                             <i class={$A.icons.ui.plus} />

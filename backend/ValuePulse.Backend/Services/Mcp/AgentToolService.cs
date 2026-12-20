@@ -407,7 +407,7 @@ public class AgentToolService
     }
 
     /// <summary>Checks the statement is one read-only SELECT on tables the caller may see, runs it, and applies the caps.</summary>
-    private async Task<object> QueryCoreAsync(long productId, string sql, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
+    private async Task<object> QueryCoreAsync(long productId, string sql, ClaimsPrincipal user, List<string> detail, CancellationToken ct, AgentQueryBudget? supplied = null)
     {
         var text = sql.Trim().TrimEnd(';').Trim();
         if (text.Length == 0) throw Invalid("sql is required.");
@@ -432,7 +432,7 @@ public class AgentToolService
 
         // the caps are applied while the rows are read (the source stops being read once they are spent), and a
         // query that runs too long is cancelled at the source
-        var budget = new AgentQueryBudget();
+        var budget = supplied ?? new AgentQueryBudget();
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
             limit.CancelAfter(QueryTimeout);
@@ -490,6 +490,19 @@ public class AgentToolService
 
     private Task RunAsync(long productId, string sql, AgentQueryBudget budget, CancellationToken ct) =>
         Svc<IOntologyGraphExplorerService>().RunReadOnlyAsync(productId.ToString(), sql, budget, ct);
+
+    /// <summary>
+    /// One read-only SELECT on a product as <paramref name="user"/>, with every check run_query makes (the product in the
+    /// caller's company, PulseIQ use of it, only the tables and columns the caller may see, read-only at the source) and
+    /// the caller's own row cap. Used by cross-product answers; throws <see cref="AgentToolException"/> when refused.
+    /// </summary>
+    public async Task<AgentQueryBudget> QueryForPulseIqAsync(long productId, string sql, AgentQueryBudget budget, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var detail = new List<string>();
+        await ProductAsync(productId, "productAIChat", "query", user, detail, ct);
+        await QueryCoreAsync(productId, sql, user, detail, ct, budget);
+        return budget;
+    }
 
     private async Task<object> RunQueryAsync(JsonElement a, ClaimsPrincipal user, List<string> detail, CancellationToken ct)
     {

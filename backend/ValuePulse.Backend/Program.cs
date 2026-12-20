@@ -657,6 +657,11 @@ namespace ValuePulse.Backend
             builder.Services.AddScoped<OntologyGrounding>();
             builder.Services.AddScoped<OntologyEditService>();
             builder.Services.AddScoped<OntologyBranchService>();
+            builder.Services.AddSingleton<ValuePulse.Backend.API.Services.SharedObjects.SharedObjectLimits>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SharedObjects.ISharedObjectCatalog, ValuePulse.Backend.API.Services.SharedObjects.ArangoSharedObjectCatalog>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SharedObjects.ISharedObjectRunner, ValuePulse.Backend.API.Services.SharedObjects.PulseIqSharedObjectRunner>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SharedObjects.SharedObjectService>();
+            builder.Services.AddScoped<ValuePulse.Backend.API.Services.SharedObjects.SharedObjectAnswer>();
             builder.Services.AddScoped<PolicyRuleExtractor>();
             builder.Services.AddScoped<IOntologyIriService, OntologyIriService>();
             builder.Services.AddScoped<IOntologySerializationService, OntologySerializationService>();

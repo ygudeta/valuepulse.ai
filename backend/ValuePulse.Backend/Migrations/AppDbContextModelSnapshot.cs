@@ -4055,6 +4055,53 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("ServicePrincipalSecrets");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.SharedObjectLinkDb", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<double?>("LastMatchRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("LastPreviewAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("OwnerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OwnerName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PreviewJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SidesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Name");
+
+                    b.ToTable("SharedObjectLinks");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.SourceDetailAcceptDb", b =>
                 {
                     b.Property<long>("Id")

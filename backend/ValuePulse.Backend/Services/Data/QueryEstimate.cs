@@ -45,6 +45,7 @@ public sealed class QueryEstimateService
         "mssql" => "tsql",
         "oracledb" => "oracle",
         "postgresql" => "postgres",
+        "mariadb" => "mysql", // sqlglot has no MariaDB dialect (it answered 400 to "mariadb")
         _ => platform ?? "postgres",
     };
 

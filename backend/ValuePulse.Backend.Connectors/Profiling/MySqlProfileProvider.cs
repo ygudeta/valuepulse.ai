@@ -105,10 +105,9 @@ public class MySqlProfileProvider : ISqlDialectProfileProvider
     public string GetRegexFailureCountExpression(string columnName, string regexPattern)
     {
         var quotedCol = QuoteIdentifier(columnName);
-        // MySQL often requires backslash escaping for quotes
-        var safeRegex = regexPattern.Replace("'", "\\'");
-        // Note: You might also need to escape backslashes in the regex itself for MySQL (e.g. \\d becomes \\\\d)
-        // but typically standard regex works if the string literal is handled.
+        // MySQL and MariaDB read backslash escapes in '...' (default sql_mode): a pattern's own backslashes are doubled, or
+        // \s would reach the regex engine as a plain "s" (and "alonso@example.test" would fail a format check)
+        var safeRegex = regexPattern.Replace("\\", "\\\\").Replace("'", "\\'");
 
         return $"SUM(CASE WHEN {quotedCol} IS NOT NULL AND NOT ({quotedCol} REGEXP '{safeRegex}') THEN 1 ELSE 0 END)";
     }

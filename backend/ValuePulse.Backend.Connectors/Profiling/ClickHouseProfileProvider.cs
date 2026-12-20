@@ -58,11 +58,13 @@ public class ClickHouseProfileProvider : ISqlDialectProfileProvider
     public string GetCastedPercentileExpression(string safeCastExpr, double percentile) =>
         safeCastExpr == "NULL" ? NullText : $"toString(quantileExact({percentile.ToString("0.####", CultureInfo.InvariantCulture)})({safeCastExpr}))";
 
+    // lengthUTF8 is UInt64: cast to Int64, or the UNION ALL with other columns' NULL (Nullable(Int64)) has no common type
+    // (ClickHouse error 386 NO_COMMON_TYPE) and the whole profile fails
     public string GetCastedMinLengthExpression(string columnName, string dataType) =>
-        IsString(Base(dataType)) ? $"min(lengthUTF8({QuoteIdentifier(columnName)}))" : NullInt;
+        IsString(Base(dataType)) ? $"toInt64(min(lengthUTF8({QuoteIdentifier(columnName)})))" : NullInt;
 
     public string GetCastedMaxLengthExpression(string columnName, string dataType) =>
-        IsString(Base(dataType)) ? $"max(lengthUTF8({QuoteIdentifier(columnName)}))" : NullInt;
+        IsString(Base(dataType)) ? $"toInt64(max(lengthUTF8({QuoteIdentifier(columnName)})))" : NullInt;
 
     public string GetCastedAvgLengthExpression(string columnName, string dataType) =>
         IsString(Base(dataType)) ? $"avg(lengthUTF8({QuoteIdentifier(columnName)}))" : NullFloat;

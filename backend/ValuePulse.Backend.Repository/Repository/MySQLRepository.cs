@@ -324,6 +324,8 @@ namespace ValuePulse.Backend.Repository.Repository
 
             // MariaDB connections are read-only in ValuePulse: every run is a read-only transaction, after the plain-words refusal below
             var mariaDb = ReadOnlyQueryCheck.AppliesTo(authConnection.PlatformName);
+            // sqlglot's MySQL dialect writes REGEXP as REGEXP_LIKE(), which MariaDB doesn't have
+            if (mariaDb) finalQuery.PaginatedSql = MariaDbSql.FromSqlGlot(finalQuery.PaginatedSql);
             var readOnlyRun = request.ReadOnlyTransaction || mariaDb;
             try
             {
@@ -492,6 +494,7 @@ namespace ValuePulse.Backend.Repository.Repository
             request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
             var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
             var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (mariaDb) paged.PaginatedSql = MariaDbSql.FromSqlGlot(paged.PaginatedSql); // REGEXP, not MySQL 8's REGEXP_LIKE()
             // read-only runs (agents' run_query) use the strict check: no "allow when the parser is down" fallback
             if (!(request.ReadOnlyTransaction
                     ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.MySql.Dialect, cancellationToken)

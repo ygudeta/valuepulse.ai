@@ -110,7 +110,7 @@ public class MariaDbClickHouseTests
         p.GetCastedAverageExpression("toFloat64(`time`)").Should().Be("toString(avg(toFloat64(`time`)))");
         p.GetCastedStandardDeviationExpression("toFloat64(`time`)").Should().Be("toString(stddevPop(toFloat64(`time`)))");
         p.GetCastedPercentileExpression("toFloat64(`time`)", 0.5).Should().Be("toString(quantileExact(0.5)(toFloat64(`time`)))");
-        p.GetCastedMaxLengthExpression("name", "Nullable(String)").Should().Be("max(lengthUTF8(`name`))");
+        p.GetCastedMaxLengthExpression("name", "Nullable(String)").Should().Be("toInt64(max(lengthUTF8(`name`)))");
         p.GetCastedMaxLengthExpression("n", "UInt32").Should().Contain("NULL");
     }
 

@@ -147,6 +147,7 @@ export const $V = {
             threads: "/threads",
             aimodels: "/aimodels",
             aiusage: "/ai-usage",
+            systemhealth: "/system-health",
             auth: "/auth",
             mfa: "/mfa",
             bi: "/bi",

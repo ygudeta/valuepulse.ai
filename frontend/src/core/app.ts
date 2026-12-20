@@ -28,6 +28,7 @@ const ProductsList = lazyPage(() => import("@modules/products/ProductsList").the
 const AppPage = lazyPage(() => import("@modules/products/AppBuilder").then((x) => x.AppPage));
 const AIModelsPage = lazyPage(() => import("@modules/aimodels/AIModelsPage").then((x) => x.AIModelsPage));
 const AiUsagePage = lazyPage(() => import("@modules/aimodels/AiUsagePage").then((x) => x.AiUsagePage));
+const SystemHealthPage = lazyPage(() => import("@modules/systemhealth/SystemHealthPage").then((x) => x.SystemHealthPage));
 const ExplorerPage = lazyPage(() => import("@modules/explorer/ExplorerPage").then((x) => x.ExplorerPage));
 const DecisionIqPage = lazyPage(() => import("@modules/decisioniq/DecisionIqPage").then((x) => x.DecisionIqPage));
 const AccessManagementPage = lazyPage(() => import("@modules/access/AccessManagementPage").then((x) => x.AccessManagementPage));
@@ -112,6 +113,7 @@ m.route(document.body, routes.home, {
     [routes.productsitem]: resolve(ProductsList, $L.l006),
     [routes.aimodels]: resolve(AIModelsPage, $L.l034),
     [routes.aiusage]: resolve(AiUsagePage, "AI usage"),
+    [routes.systemhealth]: resolve(SystemHealthPage, "System health"),
     [routes.workflows]: resolve(WorkflowsList, $L.l014),
     [routes.efficiency]: resolve(EfficiencyPage, $L.l611),
     [routes.governance]: resolve(GovernancePage, $L.l020),

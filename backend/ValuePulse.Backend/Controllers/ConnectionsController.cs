@@ -396,7 +396,7 @@ namespace ValuePulse.Backend.API.Controllers
             };
         }
 
-        private static ConnectionPost ConnectionPostFromDb(ConnectionDB db)
+        public static ConnectionPost ConnectionPostFromDb(ConnectionDB db)
         {
             return new ConnectionPost
             {

@@ -314,13 +314,21 @@ public class SystemHealthTests
         var row = (await new SystemHealthService(_db, src, Config(), _cache).ReportAsync(Co, default)).Rows.Single(r => r.Key == "engines");
         row.State.Should().Be(HealthStates.Failing);
         row.CauseCode.Should().Be("timed_out");
+        // the listing itself is told to stop, so it does not keep running after the page has answered
+        (await Task.WhenAny(src.Stopped.Task, Task.Delay(2000))).Should().Be(src.Stopped.Task);
     }
 
     private sealed class HangingEngines : IHealthSources
     {
+        public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task PingDatabaseAsync(CancellationToken ct) => Task.CompletedTask;
         public Task PingGraphAsync(CancellationToken ct) => Task.CompletedTask;
-        public Task<List<EngineRef>> ListEnginesAsync(CancellationToken ct) => new TaskCompletionSource<List<EngineRef>>().Task;
+        public Task<List<EngineRef>> ListEnginesAsync(CancellationToken ct)
+        {
+            var hang = new TaskCompletionSource<List<EngineRef>>();
+            ct.Register(() => { Stopped.TrySetResult(); hang.TrySetCanceled(ct); });
+            return hang.Task;
+        }
         public Task<string?> TestConnectionAsync(long companyId, long connectionId, CancellationToken ct) => Task.FromResult<string?>(null);
     }
 

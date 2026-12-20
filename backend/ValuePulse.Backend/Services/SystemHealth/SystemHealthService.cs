@@ -138,7 +138,10 @@ public sealed class SystemHealthService
     /// <summary>Reads a list with the check timeout. Null with a plain cause when it cannot be read; a cancelled request still cancels.</summary>
     private async Task<(T? Value, HealthCause? Error)> ListAsync<T>(Func<CancellationToken, Task<T>> read, CancellationToken ct) where T : class
     {
-        try { return (await read(ct).WaitAsync(_cache.Timeout, ct), null); }
+        // the read itself is cancelled when the time is up, so a stalled listing never keeps running after the page has answered
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(_cache.Timeout);
+        try { return (await read(limit.Token).WaitAsync(_cache.Timeout, ct), null); }
         catch (Exception ex) when (!ct.IsCancellationRequested) { return (null, HealthCauses.FromException(ex)); }
     }
 

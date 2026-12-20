@@ -110,7 +110,7 @@ namespace Valuepulse.Backend.Agents.Tools
             {
                 "databricks" => _databricksRepository.ExecuteQuery(connection, request, cancellationToken),
                 "postgres" or "postgresql" => _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
-                "mysql" => _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
+                "mysql" or "mariadb" or "clickhouse" => _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
                 "oracledb" => _oraclRepository.ExecuteOracleQueryAsync(connection, request, cancellationToken),
                 "mssql" => _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),
                 "sqlserver" => _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),

@@ -84,7 +84,7 @@ public static class QuotedColumnFixer
     public static string QuoteIdentifier(string name, string? dialect) => (string.IsNullOrWhiteSpace(dialect) ? "" : DialectNormalizer.NormalizeForRules(dialect)) switch
     {
         "tsql" => $"[{name.Replace("]", "]]")}]",
-        "mysql" or "databricks" or "bigquery" => $"`{name.Replace("`", "``")}`",
+        "mysql" or "clickhouse" or "databricks" or "bigquery" => $"`{name.Replace("`", "``")}`",
         _ => $"\"{name.Replace("\"", "\"\"")}\""
     };
 }

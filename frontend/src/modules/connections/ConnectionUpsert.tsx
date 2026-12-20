@@ -104,9 +104,12 @@ export const ConnectionUpsert: m.ClosureComponent<ConnectionUpsert> = ({ attrs }
                         return detail ? $L.l6051.replace("%detail%", detail) : message || $L.l168;
                     },
                 })
-                .then(() => {
+                .then((r: any) => {
                     test = "pass";
-                    $U.toast.open({ message: $L.l167, type: "success" });
+                    // the server version when the source reports it (MariaDB, ClickHouse): "Testing succeeded … (MariaDB 11.4.2)"
+                    const raw = r?.data?.version ?? r?.version,
+                        version = typeof raw == "string" ? raw.trim() : "";
+                    $U.toast.open({ message: version ? `${$L.l167} (${version})` : $L.l167, type: "success" });
                 })
                 .catch(() => (test = "fail"));
         };

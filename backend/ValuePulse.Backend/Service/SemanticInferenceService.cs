@@ -101,6 +101,8 @@ namespace ValuePulse.Backend.API.Service
                         queryResult = await _postgresRepository.ExecutePostgresQueryAsync(connection, queryRequest, CancellationToken.None);
                         break;
                     case "mysql":
+                    case "mariadb":
+                    case "clickhouse":
                         queryResult = await _mysqlRepository.ExecuteMySqlQueryAsync(connection, queryRequest, CancellationToken.None);
                         break;
                     case "oracle":
@@ -273,6 +275,8 @@ namespace ValuePulse.Backend.API.Service
 
                     case "postgresql":
                     case "mysql":
+                    case "mariadb":
+                    case "clickhouse":
                     case "databricks":
                     case "snowflake":
                     default:

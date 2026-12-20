@@ -103,6 +103,7 @@ namespace ValuePulse.Backend.API.Service
         {
             var queryRequest = new QueryRequestModel
             {
+                SystemRun = true, // a platform run (profiling statistics), not a person's query: the masking check for people doesn't apply
                 Input = task.ProfilingSql,
                 UserId = "ProfilingJob Agent",
                 SessionId = $"agent-run-{Guid.NewGuid()}",
@@ -115,7 +116,8 @@ namespace ValuePulse.Backend.API.Service
             var result = platform switch
             {
                 "postgresql" => await scope.ServiceProvider.GetRequiredService<PostgresRepository>().ExecutePostgresQueryAsync(conn, queryRequest, ct),
-                "mysql" => await scope.ServiceProvider.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, queryRequest, ct),
+                "mysql" or "mariadb" => await scope.ServiceProvider.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, queryRequest, ct),
+                "clickhouse" => await scope.ServiceProvider.GetRequiredService<ClickHouseRepository>().ExecuteClickHouseQueryAsync(conn, queryRequest, ct),
                 "oracledb" => await scope.ServiceProvider.GetRequiredService<OracleRepository>().ExecuteOracleQueryAsync(conn, queryRequest, ct),
                 "mssql" => await scope.ServiceProvider.GetRequiredService<SQLServerRepository>().ExecuteSqlServerQueryAsync(conn, queryRequest, ct),
                 "databricks" => await scope.ServiceProvider.GetRequiredService<DatabricksRepository>().ExecuteQuery(conn, queryRequest, ct),

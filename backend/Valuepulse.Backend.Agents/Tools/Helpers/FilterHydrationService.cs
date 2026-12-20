@@ -319,7 +319,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             return platform switch
             {
                 "mssql" or "sqlserver" or "tsql" => $"[{rawColumn}]",
-                "mysql" or "mariadb" or "databricks" or "spark" => $"`{rawColumn}`",
+                "mysql" or "mariadb" or "clickhouse" or "databricks" or "spark" => $"`{rawColumn}`",
                 _ => $"\"{rawColumn}\""
             };
         }
@@ -360,7 +360,7 @@ namespace Valuepulse.Backend.Agents.Tools.Helpers
             {
                 "databricks" => await _databricksRepository.ExecuteQuery(connection, request, cancellationToken),
                 "postgres" or "postgresql" => await _postgresRepository.ExecutePostgresQueryAsync(connection, request, cancellationToken),
-                "mysql" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
+                "mysql" or "mariadb" or "clickhouse" => await _mysqlRepository.ExecuteMySqlQueryAsync(connection, request, cancellationToken),
                 "oracledb" => await _oraclRepository.ExecuteOracleQueryAsync(connection, request, cancellationToken),
                 "mssql" => await _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),
                 "sqlserver" => await _sqlServerRepository.ExecuteSqlServerQueryAsync(connection, request, cancellationToken),

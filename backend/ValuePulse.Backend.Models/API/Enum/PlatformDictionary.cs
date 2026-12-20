@@ -54,6 +54,34 @@ namespace ValuePulse.Backend.Models.API.Enum
                 },
                 new Platform
                 {
+                    Key = "mariadb",
+                    Label = "MariaDB",
+                    Type = "database",
+                    Image = "/proto/images/platforms/mariadb_db.svg",
+                    Auth = new List<string> { "userpass" },
+                    Resource = new List<ResourceParameter>
+                    {
+                        new ResourceParameter { Key = "host", Label = "Host", Required = true },
+                        new ResourceParameter { Key = "port", Label = "Port", Required = true, Fallback = 3306 },
+                        new ResourceParameter { Key = "database", Label = "Database", Required = true },
+                    }
+                },
+                new Platform
+                {
+                    Key = "clickhouse",
+                    Label = "ClickHouse",
+                    Type = "database",
+                    Image = "/proto/images/platforms/clickhouse_db.svg",
+                    Auth = new List<string> { "userpass" },
+                    Resource = new List<ResourceParameter>
+                    {
+                        new ResourceParameter { Key = "host", Label = "Host", Required = true },
+                        new ResourceParameter { Key = "port", Label = "Port (HTTP)", Required = true, Fallback = 8123 },
+                        new ResourceParameter { Key = "database", Label = "Database", Required = true, Fallback = "default" },
+                    }
+                },
+                new Platform
+                {
                     Key = "postgresql",
                     Label = "PostgreSQL",
                     Type = "database",

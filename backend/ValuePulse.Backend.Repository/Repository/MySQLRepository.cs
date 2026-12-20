@@ -152,6 +152,8 @@ namespace ValuePulse.Backend.Repository.Repository
                             Name = col.ColumnName,
                             DataType = col.DataType,
                             IsNullable = col.IsNullable,
+                            // MariaDB: a short plain-words note where the type behaves unusually (decimal scale, zero dates, unsigned, NULL)
+                            Comment = ReadOnlyQueryCheck.AppliesTo(authConnection.PlatformName) ? ColumnTypeNotes.MySqlNote(col.ColumnType, col.IsNullable) : null,
                             IsPrimaryKey = false,
                             IsForeignKey = false,
                             LastSeenAt = DateTime.UtcNow,
@@ -235,8 +237,43 @@ namespace ValuePulse.Backend.Repository.Repository
             return true;
         }
 
+        /// <summary>
+        /// MariaDB test: opens a connection and returns the server version ("MariaDB 11.4.2"); a failure is one plain sentence
+        /// (unreachable host, refused credentials, unknown database) with no stack trace.
+        /// </summary>
+        public async Task<string> ProbeMariaDbAsync(ConnectionPost authConnection, CancellationToken cancellationToken)
+        {
+            var p = new MySqlConnectionParameters
+            {
+                Host = authConnection.Resource.Host,
+                Port = authConnection.Resource.Port > 0 ? (int)authConnection.Resource.Port : 3306,
+                Database = authConnection.Resource.Database,
+                Username = authConnection.Auth?.Credentials?.Username,
+                Password = authConnection.Auth?.Credentials?.Password
+            };
+            try
+            {
+                // a short connect timeout: an unreachable host is reported within seconds
+                var cs = p.BuildConnectionString() + ";Connection Timeout=15";
+                await using var conn = new MySqlConnection(cs);
+                await conn.OpenAsync(cancellationToken);
+                var version = conn.ServerVersion ?? "";
+                await conn.CloseAsync();
+                return version.Contains("MariaDB", StringComparison.OrdinalIgnoreCase) ? version : $"MariaDB {version}";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException(ConnectionErrorExplainer.Explain("MariaDB", p.Host, p.Port, p.Database, ex));
+            }
+        }
+
+        /// <summary>ClickHouse connections reach the same call sites as MySQL-family ones (one dispatch key); they are run by their own repository.</summary>
+        private static bool IsClickHouse(ConnectionDB c) => string.Equals(c?.PlatformName, "clickhouse", StringComparison.OrdinalIgnoreCase);
+
         public async Task<QueryModel> ExecuteMySqlQueryAsync(ConnectionDB authConnection, QueryRequestModel request, CancellationToken cancellationToken = default)
         {
+            if (IsClickHouse(authConnection))
+                return await _serviceProvider.GetRequiredService<ClickHouseRepository>().ExecuteClickHouseQueryAsync(authConnection, request, cancellationToken);
             QueryAudit.Bind(request, authConnection);
             var connectionParameters = new MySqlConnectionParameters
             {
@@ -285,8 +322,19 @@ namespace ValuePulse.Backend.Repository.Repository
             bool success = false;
             string errorMessage = null;
 
+            // MariaDB connections are read-only in ValuePulse: every run is a read-only transaction, after the plain-words refusal below
+            var mariaDb = ReadOnlyQueryCheck.AppliesTo(authConnection.PlatformName);
+            // sqlglot's MySQL dialect writes REGEXP as REGEXP_LIKE(), which MariaDB doesn't have
+            if (mariaDb) finalQuery.PaginatedSql = MariaDbSql.FromSqlGlot(finalQuery.PaginatedSql);
+            var readOnlyRun = request.ReadOnlyTransaction || mariaDb;
             try
             {
+                if (mariaDb)
+                {
+                    var refusal = ReadOnlyQueryCheck.Refusal(authConnection.PlatformName, request.Input)
+                        ?? await MaskingPolicyGuard.CheckAsync(_graphService, authConnection, request.Input, request.SystemRun);
+                    if (refusal != null) throw new InvalidOperationException(refusal);
+                }
                 // read-only runs (verified answers) use the strict check: no "allow when the parser is down" fallback
                 bool isSafe = request.ReadOnlyTransaction
                     ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.MySql.Dialect, cancellationToken)
@@ -301,7 +349,7 @@ namespace ValuePulse.Backend.Repository.Repository
                 await connection.OpenAsync(cancellationToken);
 
                 // verified answers: START TRANSACTION READ ONLY (MySQL refuses writes), always rolled back
-                await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.MySql, request.ReadOnlyTransaction, cancellationToken);
+                await using var readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, mariaDb ? ReadOnlyExecution.MariaDb : ReadOnlyExecution.MySql, readOnlyRun, cancellationToken);
 
                 await using var command = readOnlyScope.Enlist(new MySqlCommand(finalQuery.PaginatedSql, connection));
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -424,6 +472,8 @@ namespace ValuePulse.Backend.Repository.Repository
 
         public async Task<StreamingQuery> OpenStreamAsync(ConnectionDB authConnection, QueryRequestModel request, int maxRows, CancellationToken cancellationToken)
         {
+            if (IsClickHouse(authConnection))
+                return await _serviceProvider.GetRequiredService<ClickHouseRepository>().OpenStreamAsync(authConnection, request, maxRows, cancellationToken);
             QueryAudit.Bind(request, authConnection);
             var parameters = new MySqlConnectionParameters
             {
@@ -434,9 +484,17 @@ namespace ValuePulse.Backend.Repository.Repository
                 Password = authConnection.Auth.Credentials.Password
             };
             var dialect = SqlDialectMapper.ToSqlGlotString(SqlDialect.MySQL);
+            var mariaDb = ReadOnlyQueryCheck.AppliesTo(authConnection.PlatformName);
+            if (mariaDb)
+            {
+                var refusal = ReadOnlyQueryCheck.Refusal(authConnection.PlatformName, request.Input)
+                    ?? await MaskingPolicyGuard.CheckAsync(_graphService, authConnection, request.Input, request.SystemRun);
+                if (refusal != null) throw new InvalidOperationException(refusal);
+            }
             request.Input = SqlIdentifierQuoter.QuoteIdentifiers(request.Input, dialect);
             var transpiled = await _sqlGlotClient.TranspileSafeAsync(new TranspileRequest { Sql = request.Input, SourceDialect = dialect, TargetDialect = dialect });
             var paged = await _sqlGlotClient.AddPaginationSafeAsync(new PaginationRequest { Sql = transpiled.TranspiledSql, Dialect = dialect, Limit = Math.Max(1, maxRows), Offset = Math.Max(request.Skip, 0) }, cancellationToken);
+            if (mariaDb) paged.PaginatedSql = MariaDbSql.FromSqlGlot(paged.PaginatedSql); // REGEXP, not MySQL 8's REGEXP_LIKE()
             // read-only runs (agents' run_query) use the strict check: no "allow when the parser is down" fallback
             if (!(request.ReadOnlyTransaction
                     ? await _sqlGlotClient.QuerySafeAsync(request.Input, ReadOnlyExecution.MySql.Dialect, cancellationToken)
@@ -447,7 +505,7 @@ namespace ValuePulse.Backend.Repository.Repository
             await connection.OpenAsync(cancellationToken);
             // a read-only run stays in its read-only (or always rolled back) transaction until the stream is completed
             ReadOnlyScope readOnlyScope;
-            try { readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, ReadOnlyExecution.MySql, request.ReadOnlyTransaction, cancellationToken); }
+            try { readOnlyScope = await ReadOnlyExecution.BeginAsync(connection, mariaDb ? ReadOnlyExecution.MariaDb : ReadOnlyExecution.MySql, request.ReadOnlyTransaction || mariaDb, cancellationToken); }
             catch { await connection.DisposeAsync(); throw; }
             var command = readOnlyScope.Enlist(connection.CreateCommand());
             command.CommandText = paged.PaginatedSql;

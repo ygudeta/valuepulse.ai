@@ -15,12 +15,15 @@ namespace ValuePulse.Backend.API.Utility
         private SQLServerRepository _sqlServerRepository;
         private SnowflakeRepository _snowflakeRepository;
         private BigQueryRepository _bigQueryRepository;
+        private ClickHouseRepository? _clickHouseRepository;
 
         public MetadataJobRunnerService(ILogger<MetadataJobRunnerService> logger, MySQLRepository mysqlRepository,
                                         PostgresRepository postgresRepository, OracleRepository oraclRepository,
                                         DatabricksRepository databricksRepository, SQLServerRepository sqlServerRepository,
-                                        SnowflakeRepository snowflakeRepository, BigQueryRepository bigQueryRepository)
+                                        SnowflakeRepository snowflakeRepository, BigQueryRepository bigQueryRepository,
+                                        ClickHouseRepository? clickHouseRepository = null)
         {
+            _clickHouseRepository = clickHouseRepository;
             _logger = logger;
             _mysqlRepository = mysqlRepository;
             _postgresRepository = postgresRepository;
@@ -51,7 +54,13 @@ namespace ValuePulse.Backend.API.Utility
                         break;
 
                     case "mysql":
+                    case "mariadb":
                         await _mysqlRepository.SaveMetadataAsync(connection.Id, connection, cancellationToken);
+                        break;
+
+                    case "clickhouse":
+                        if (_clickHouseRepository == null) { _logger.LogWarning("ClickHouse repository isn't available."); return; }
+                        await _clickHouseRepository.SaveMetadataAsync(connection.Id, connection, cancellationToken);
                         break;
 
                     case "oracledb":

@@ -137,7 +137,8 @@ namespace ValuePulse.Backend.Connectors.AI
                 "databricks" or "spark" => BuildDatabricksJson(parts),
                 "postgres" or "postgresql" => BuildPostgresJson(parts),
                 "snowflake" => BuildSnowflakeJson(parts),
-                "mysql" => BuildMySqlJson(parts),
+                "mysql" or "mariadb" => BuildMySqlJson(parts),
+                "clickhouse" => BuildConcatJson(parts, "String", null),
                 "oracle" or "oracledb" => BuildOracleJson(parts),
                 // no JSON builder there (or keys that aren't identifiers): concatenate the object as text
                 "tsql" or "mssql" or "sqlserver" => BuildConcatJson(parts, "VARCHAR(30)", "+"),
@@ -173,7 +174,8 @@ namespace ValuePulse.Backend.Connectors.AI
             "databricks" or "spark" or "bigquery" => $"CAST({expr} AS STRING)",
             "postgres" or "postgresql" => $"CAST({expr} AS TEXT)",
             "snowflake" => $"CAST({expr} AS VARCHAR)",
-            "mysql" => $"CAST({expr} AS CHAR)",
+            "mysql" or "mariadb" => $"CAST({expr} AS CHAR)",
+            "clickhouse" => $"toString({expr})",
             "oracle" or "oracledb" => $"TO_CHAR({expr})",
             "tsql" or "mssql" or "sqlserver" => $"CAST({expr} AS NVARCHAR(4000))",
             _ => expr

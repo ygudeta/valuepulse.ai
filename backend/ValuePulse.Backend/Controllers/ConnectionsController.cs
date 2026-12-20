@@ -365,7 +365,7 @@ namespace ValuePulse.Backend.API.Controllers
             var result = await _connectionTester.TestConnection(post, new CancellationToken());
             if (result.Success)
             {
-                return Ok(new { message = "Connection successful.", status = "connected" });
+                return Ok(new { message = string.IsNullOrWhiteSpace(result.Detail) ? "Connection successful." : $"Connection successful ({result.Detail}).", status = "connected", version = result.Detail });
             }
             return BadRequest(new { message = "Connection failed.", status = "disconnected", detail = result.Error });
         }

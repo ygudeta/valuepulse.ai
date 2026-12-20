@@ -319,6 +319,14 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
             return await ExecuteBlueprintCoreAsync(sql, context, title, "Standard", verbatim: true);
         }
 
+        /// <summary>The answer when a masking policy refused the query: the guard's own message, and nothing run in its place.</summary>
+        internal static OrchestrationResult PolicyRefusal(string refusal) => new()
+        {
+            Success = false,
+            Output = new RichAgentResult { Summary = refusal },
+            ShouldTerminate = true,
+        };
+
         private async Task<OrchestrationResult> ExecuteBlueprintCoreAsync(string sqlToExecute, OrchestrationContext context, string title, string visualHint = "Standard", bool verbatim = false)
         {
             int maxRetries = verbatim ? 0 : 3;
@@ -350,6 +358,12 @@ namespace Valuepulse.Backend.Agents.Agents.Sql
                 // --- UPGRADED Repair Logic ---
                 string errorMsg = queryModel?.ErrorMessage ?? "An unknown database error occurred.";
                 errorHistory.Add((sqlToExecute, errorMsg));
+
+                // a masking policy the source can't enforce refused the query (MariaDB, ClickHouse): that is the answer, in
+                // the same words Explorer shows (policy, column, reason). No repair or rephrasing is tried around the policy.
+                if (ValuePulse.Backend.Repository.Helper.MaskingPolicyGuard.IsRefusal(errorMsg))
+                    return PolicyRefusal(errorMsg);
+
                 if (verbatim) break;
 
                 // deterministic first: a column written as 'Some Column' is text, not a column; quote it and retry
@@ -718,7 +732,7 @@ A cut-off made the answer empty. Rewrite it to answer the same question as a ran
             measures = AnswerFiguresCheck.OrderMeasures(measures, context.AnswerBasis?.Metric, sql).Take(3).ToList();
 
             var platform = (context.Connection?.PlatformName ?? "").ToLowerInvariant();
-            string Q(string n) => platform.Contains("databricks") || platform.Contains("bigquery") || platform.Contains("mysql") || platform.Contains("spark")
+            string Q(string n) => platform.Contains("databricks") || platform.Contains("bigquery") || platform.Contains("mysql") || platform.Contains("mariadb") || platform.Contains("clickhouse") || platform.Contains("spark")
                 ? $"`{n.Replace("`", "")}`" : $"\"{n.Replace("\"", "")}\"";
             var first = measures.FirstOrDefault();
             var select = new List<string> { "COUNT(*) AS vp_rows" };

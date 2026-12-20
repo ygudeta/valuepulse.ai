@@ -16,13 +16,16 @@ namespace ValuePulse.Backend.API.Utility
         private SQLServerRepository _sqlServerRepository;
         private SnowflakeRepository _snowflakeRepository;
         private BigQueryRepository _bigQueryRepository;
+        private ClickHouseRepository? _clickHouseRepository;
         private AppDbContext _context;
 
         public ConnectionTester(AppDbContext context, MySQLRepository mysqlRepository,
                                         PostgresRepository postgresRepository, OracleRepository oraclRepository,
                                         DatabricksRepository databricksRepository, SQLServerRepository sqlServerRepository,
-                                        SnowflakeRepository snowflakeRepository, BigQueryRepository bigQueryRepository)
+                                        SnowflakeRepository snowflakeRepository, BigQueryRepository bigQueryRepository,
+                                        ClickHouseRepository? clickHouseRepository = null)
         {
+            _clickHouseRepository = clickHouseRepository;
             _context = context;
             _mysqlRepository = mysqlRepository;
             _postgresRepository = postgresRepository;
@@ -38,7 +41,19 @@ namespace ValuePulse.Backend.API.Utility
             try
             {
                 bool ok;
-                if (request.Platform == "postgresql")
+                if (request.Platform == "mariadb")
+                {
+                    // the server version is shown on success; a failure is one plain sentence with a fix
+                    var version = await _mysqlRepository.ProbeMariaDbAsync(request, cancellationToken);
+                    return ConnectionTestResult.Ok(version);
+                }
+                else if (request.Platform == "clickhouse")
+                {
+                    if (_clickHouseRepository == null) return ConnectionTestResult.Fail("ClickHouse isn't available on this server.");
+                    var version = await _clickHouseRepository.ProbeAsync(request, cancellationToken);
+                    return ConnectionTestResult.Ok(version);
+                }
+                else if (request.Platform == "postgresql")
                 {
                     ok = await _postgresRepository.TestConnection(request, cancellationToken);
                 }
@@ -94,7 +109,15 @@ namespace ValuePulse.Backend.API.Utility
 
             try
             {
-                if (request.Platform == "postgresql")
+                if (request.Platform == "mariadb")
+                {
+                    status = await _mysqlRepository.ProbeMariaDbAsync(request, cancellationToken) != null;
+                }
+                else if (request.Platform == "clickhouse")
+                {
+                    status = _clickHouseRepository != null && await _clickHouseRepository.TestConnection(request, cancellationToken);
+                }
+                else if (request.Platform == "postgresql")
                 {
                     status = await _postgresRepository.TestConnection(request, cancellationToken);
                 }
@@ -144,7 +167,10 @@ namespace ValuePulse.Backend.API.Utility
         public bool Success { get; init; }
         public string? Error { get; init; }
 
-        public static ConnectionTestResult Ok() => new() { Success = true };
+        /// <summary>What the test learned on success (the server version), shown next to "Connection successful".</summary>
+        public string? Detail { get; init; }
+
+        public static ConnectionTestResult Ok(string? detail = null) => new() { Success = true, Detail = detail };
         public static ConnectionTestResult Fail(string? error = null) => new() { Success = false, Error = error };
     }
 }

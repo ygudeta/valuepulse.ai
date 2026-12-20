@@ -155,7 +155,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
             var dialect = SqlDialectMapper.ToSqlGlotString(dialectEnum);
             var unified = new UnifiedTable { Database = table.DataBaseName, Schema = table.SchemaName, Name = table.Name, Columns = columns.Select(c => new UnifiedColumn { Name = c.Name, DataType = c.DataType }).ToList() };
             var result = await ExecutePlatformQueryAsync(connection, _queryGenerator.GenerateProfilingQuery(unified, dialect, rules.Where(r => r.IsEnabled).ToList()), tableId, dialect);
-            if (result?.Output?.Rows?.Data?.Any() != true) throw new Exception("The data could not be read.");
+            if (result?.Output?.Rows?.Data?.Any() != true) throw new Exception(NoDataMessage("The data could not be read.", result));
             var snaps = ParseSnapshots(result);
             await AddLookupCountsAsync(connection, table, unified, dialect, tableId, rules, snaps);
             return rules.Select(r =>
@@ -407,7 +407,7 @@ namespace ValuePulse.Backend.API.Service.Jobs
                     var result = await ExecutePlatformQueryAsync(connection, profilingSql, tableId, dialectString);
 
                     if (result?.Output?.Rows?.Data?.Any() != true)
-                        throw new Exception("Profiling query returned no data.");
+                        throw new Exception(NoDataMessage("Profiling query returned no data.", result));
 
                     // 4. Parse Results into Snapshots
                     var snapshots = ParseSnapshots(result);
@@ -472,10 +472,18 @@ namespace ValuePulse.Backend.API.Service.Jobs
             }
         }
 
+        /// <summary>
+        /// The message for a profiling run that came back empty: the source's own error when there was one (the repositories
+        /// return failures as an empty result with an error message), so the report says why instead of only "no data".
+        /// </summary>
+        public static string NoDataMessage(string fallback, QueryModel? result) =>
+            string.IsNullOrWhiteSpace(result?.ErrorMessage) ? fallback : $"{fallback.TrimEnd('.')}: {result!.ErrorMessage!.Trim()}";
+
         public async Task<QueryModel> ExecutePlatformQueryAsync(ConnectionDB conn, string sql, string tableId, string dialect)
         {
             var queryRequest = new QueryRequestModel
             {
+                SystemRun = true, // a platform run (quality checks), not a person's query
                 Input = sql,
                 UserId = "QualityJob Agent",
                 SessionId = $"dq-{Guid.NewGuid()}",
@@ -490,7 +498,8 @@ namespace ValuePulse.Backend.API.Service.Jobs
             return platform switch
             {
                 "postgresql" => await scope.ServiceProvider.GetRequiredService<PostgresRepository>().ExecutePostgresQueryAsync(conn, queryRequest, CancellationToken.None),
-                "mysql" => await scope.ServiceProvider.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, queryRequest, CancellationToken.None),
+                "mysql" or "mariadb" => await scope.ServiceProvider.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, queryRequest, CancellationToken.None),
+                "clickhouse" => await scope.ServiceProvider.GetRequiredService<ClickHouseRepository>().ExecuteClickHouseQueryAsync(conn, queryRequest, CancellationToken.None),
                 "oracledb" => await scope.ServiceProvider.GetRequiredService<OracleRepository>().ExecuteOracleQueryAsync(conn, queryRequest, CancellationToken.None),
                 "mssql" => await scope.ServiceProvider.GetRequiredService<SQLServerRepository>().ExecuteSqlServerQueryAsync(conn, queryRequest, CancellationToken.None),
                 "databricks" => await scope.ServiceProvider.GetRequiredService<DatabricksRepository>().ExecuteProfilingQuery(conn, queryRequest, CancellationToken.None),

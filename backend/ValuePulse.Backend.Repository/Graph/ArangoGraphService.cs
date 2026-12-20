@@ -2417,6 +2417,22 @@ FOR db IN Database
             return response.Result.ToList();
         }
 
+        /// <summary>Every row of the query, following the cursor past the first batch (QueryAsync returns the first batch only).</summary>
+        public virtual async Task<List<T>> QueryAllAsync<T>(string aql, Dictionary<string, object> bindVars)
+        {
+            var response = await _client.Cursor.PostCursorAsync<T>(new PostCursorBody { Query = aql, BindVars = bindVars });
+            var rows = response.Result.ToList();
+            var more = response.HasMore;
+            var id = response.Id;
+            while (more && !string.IsNullOrEmpty(id))
+            {
+                var next = await _client.Cursor.PutCursorAsync<T>(id);
+                rows.AddRange(next.Result);
+                more = next.HasMore;
+            }
+            return rows;
+        }
+
         /// <summary>Deletes one document by key (no error when it is gone).</summary>
         public async Task DeleteDocumentAsync(string collectionName, string key)
         {

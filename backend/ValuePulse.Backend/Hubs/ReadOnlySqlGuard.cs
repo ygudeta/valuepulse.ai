@@ -97,7 +97,31 @@ public static class ReadOnlySqlGuard
 
     private static readonly string[] DatabricksPrefixes = { "ai_" };
 
+    /// <summary>
+    /// ClickHouse statements and table functions that act outside the query: other statements that can follow a SELECT
+    /// (attach/detach/rename/exchange/optimize/system/watch/kill), per-query SETTINGS, and table functions that read or write
+    /// files, URLs, object stores and other servers, or reach local tables the SQL doesn't name (merge('db', '^re$'), loop,
+    /// dictionary, mergeTreeIndex), which table-level access checks can't see. Refused on ClickHouse connections (the server also runs the query with
+    /// readonly=1, so this is the second layer, and it names the cause in plain words).
+    /// </summary>
+    private static readonly HashSet<string> ClickHouseWords = new(StringComparer.Ordinal)
+    {
+        "attach", "detach", "rename", "exchange", "optimize", "system", "watch", "settings", "outfile", "format",
+    };
+
+    private static readonly HashSet<string> ClickHouseCalls = new(StringComparer.Ordinal)
+    {
+        "url", "urlcluster", "file", "filecluster", "s3", "s3cluster", "hdfs", "hdfscluster", "remote", "remotesecure",
+        "cluster", "clusterallreplicas", "mysql", "postgresql", "mongodb", "redis", "jdbc", "odbc", "executable", "input",
+        "azureblobstorage", "gcs", "deltalake", "iceberg", "hudi", "sqlite",
+        "azureblobstoragecluster", "deltalakecluster", "icebergs3", "icebergazure", "iceberghdfs", "iceberglocal",
+        "icebergcluster", "hudicluster", "arrowflight", "paimon", "ytsaurus",
+        "merge", "loop", "dictionary", "mergetreeindex", "mergetreeprojection",
+    };
+
     private static bool IsDatabricks(string? platform) => string.Equals(platform?.Trim(), "databricks", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsClickHouse(string? platform) => string.Equals(platform?.Trim(), "clickhouse", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Why this SQL may not be stored or served as a verified answer; null when it is a single read-only query.</summary>
     public static string? Check(string? sql) => Check(sql, null);
@@ -122,12 +146,12 @@ public static class ReadOnlySqlGuard
                 continue;
             }
             readable++;
-            if (Inspect(tokens, IsDatabricks(platform)) is { } why) return why;
+            if (Inspect(tokens, IsDatabricks(platform), IsClickHouse(platform)) is { } why) return why;
         }
         return readable == 0 ? $"{NotReadOnly} ({lexError})." : null;
     }
 
-    private static string? Inspect(List<Tok> tokens, bool databricks)
+    private static string? Inspect(List<Tok> tokens, bool databricks, bool clickhouse = false)
     {
         var end = tokens.Count;
         while (end > 0 && tokens[end - 1] is { Kind: Kind.Punct, Text: ";" }) end--;
@@ -178,7 +202,9 @@ public static class ReadOnlySqlGuard
                 if (AdminNamespaces.Contains(ns)) return Refused(ns + "." + name);
                 if (databricks) return Refused(ns + "." + name + " (qualified functions can't be verified on Databricks)");
             }
-            // a quoted `cache` column stays readable; the bare word, or any call by that name, is refused
+            // a quoted column that shares a name stays readable; the bare word, or any call by that name, is refused
+            if (clickhouse && ((t.Kind == Kind.Word && ClickHouseWords.Contains(name)) || (called && ClickHouseCalls.Contains(name))))
+                return Refused(name);
             if (databricks && ((t.Kind == Kind.Word && DatabricksWords.Contains(name))
                 || (called && (DatabricksWords.Contains(name) || DatabricksPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal))))))
                 return Refused(name);

@@ -623,6 +623,9 @@ namespace ValuePulse.Backend
 
             builder.Services.AddScoped<PostgresRepository>();
             builder.Services.AddScoped<MySQLRepository>();
+            builder.Services.AddScoped<ClickHouseRepository>();
+            // MariaDB and ClickHouse repositories refuse writes, DDL and multi-statement SQL in plain words before the engine sees them
+            ValuePulse.Backend.Repository.Helper.ReadOnlyQueryCheck.Guard = (sql, platform) => ValuePulse.Backend.API.Hubs.ReadOnlySqlGuard.Check(sql, platform);
             builder.Services.AddScoped<OracleRepository>();
             builder.Services.AddScoped<SQLServerRepository>();
             builder.Services.AddScoped<DatabricksRepository>();

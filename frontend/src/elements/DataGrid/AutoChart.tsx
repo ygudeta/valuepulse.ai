@@ -114,7 +114,7 @@ export const chartSql = (sql: string, s: ChartSpec, platform?: string) => {
     const q = (n: string) =>
         plain(n)
             ? n
-            : /mysql|bigquery|databricks|spark|hive/i.test(platform ?? "")
+            : /mysql|mariadb|clickhouse|bigquery|databricks|spark|hive/i.test(platform ?? "")
               ? `\`${n.replace(/`/g, "``")}\``
               : /mssql|sqlserver/i.test(platform ?? "")
                 ? `[${n.replace(/]/g, "]]")}]`

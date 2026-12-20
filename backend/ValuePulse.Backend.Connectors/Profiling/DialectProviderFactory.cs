@@ -12,7 +12,8 @@ namespace ValuePulse.Backend.Connectors.Profiling
                 "snowflake" => new SnowflakeProfileProvider(),
                 "bigquery" => new BigQueryProfileProvider(),
                 "oracle" or "oracledb" => new OracleProfileProvider(),
-                "mysql" => new MySqlProfileProvider(),
+                "mysql" or "mariadb" => new MySqlProfileProvider(),
+                "clickhouse" => new ClickHouseProfileProvider(),
                 _ => throw new NotSupportedException($"The SQL dialect '{dialect}' is not supported for profiling.")
             };
         }

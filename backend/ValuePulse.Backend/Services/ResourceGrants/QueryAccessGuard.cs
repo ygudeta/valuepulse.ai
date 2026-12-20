@@ -75,7 +75,7 @@ public sealed class QueryAccessGuard : IQueryAccessGuard
         }
         return (platform ?? "").ToLowerInvariant() switch
         {
-            "databricks" => "databricks", "postgresql" => "postgres", "mysql" => "mysql", "oracledb" => "oracle",
+            "databricks" => "databricks", "postgresql" => "postgres", "mysql" or "mariadb" => "mysql", "clickhouse" => "clickhouse", "oracledb" => "oracle",
             "mssql" => "tsql", "snowflake" => "snowflake", "bigquery" or "google bigquery" => "bigquery", _ => "",
         };
     }

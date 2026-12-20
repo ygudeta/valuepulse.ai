@@ -355,7 +355,7 @@ namespace ValuePulse.Backend.API.Service
         {
             var q = new QueryRequestModel
             {
-                Input = sql, Limit = limit, UserId = "ValueDictionary", SessionId = "values-" + Guid.NewGuid().ToString("N")[..8],
+                SystemRun = true, Input = sql, Limit = limit, UserId = "ValueDictionary", SessionId = "values-" + Guid.NewGuid().ToString("N")[..8],
                 DatabaseId = conn.Id.ToString(), TableId = tableKey, Dialect = dialect,
             };
             using var scope = _sp.CreateScope();
@@ -363,7 +363,8 @@ namespace ValuePulse.Backend.API.Service
             var result = conn.PlatformName?.ToLowerInvariant() switch
             {
                 "postgresql" or "postgres" => await sp.GetRequiredService<PostgresRepository>().ExecutePostgresQueryAsync(conn, q, ct),
-                "mysql" => await sp.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, q, ct),
+                "mysql" or "mariadb" => await sp.GetRequiredService<MySQLRepository>().ExecuteMySqlQueryAsync(conn, q, ct),
+                "clickhouse" => await sp.GetRequiredService<ClickHouseRepository>().ExecuteClickHouseQueryAsync(conn, q, ct),
                 "oracledb" => await sp.GetRequiredService<OracleRepository>().ExecuteOracleQueryAsync(conn, q, ct),
                 "mssql" => await sp.GetRequiredService<SQLServerRepository>().ExecuteSqlServerQueryAsync(conn, q, ct),
                 "databricks" => await sp.GetRequiredService<DatabricksRepository>().ExecuteQuery(conn, q, ct),

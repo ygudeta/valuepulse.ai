@@ -585,6 +585,15 @@ public sealed class AgentEventService
             await _db.SaveChangesAsync(ct);
             await RunScheduleAsync(p, null, ct);
         }
+        // retention is counted in days: the scans run once an hour, not on every 10-second tick (no throttle registered = every call)
+        var throttle = _services.GetService<AgentPurgeThrottle>();
+        if (throttle != null && !throttle.Due()) return;
+        await PurgeOldAsync(now, ct);
+        throttle?.Done();
+    }
+
+    private async Task PurgeOldAsync(DateTime now, CancellationToken ct)
+    {
         var old = now.AddDays(-30);
         // every copy of what was written goes, not only the payload. A row already redacted is never picked again, so
         // the oldest text still there is always reached.

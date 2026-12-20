@@ -5,7 +5,7 @@
   "/system-health"
  ],
  "a11y": [],
- "seconds": 10.2,
+ "seconds": 11.2,
  "steps": [
   "Add a factory-test connection to a closed local port",
   "Open Admin, System health",

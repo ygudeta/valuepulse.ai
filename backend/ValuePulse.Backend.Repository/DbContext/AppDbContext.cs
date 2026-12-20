@@ -147,6 +147,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<CollabChannelDb> CollabChannels { get; set; }
         public DbSet<CollabChannelMemberDb> CollabChannelMembers { get; set; }
         public DbSet<CollabMessageDb> CollabMessages { get; set; }
+        public DbSet<CollabHuddleDb> CollabHuddles { get; set; }
         public DbSet<CollabReactionDb> CollabReactions { get; set; }
         public DbSet<CollabRecordingDb> CollabRecordings { get; set; }
         public DbSet<CollabRecordingCommentDb> CollabRecordingComments { get; set; }
@@ -360,6 +361,20 @@ namespace ValuePulse.Backend.Repository
             modelBuilder.Entity<CollabMailboxDb>(e => { e.HasIndex(x => x.Address).IsUnique(); e.HasIndex(x => new { x.CompanyId, x.UserId }).IsUnique(); });
             modelBuilder.Entity<CollabChannelDb>(e => { e.HasIndex(x => new { x.CompanyId, x.Kind }); e.HasIndex(x => x.MeetingId); });
             modelBuilder.Entity<CollabChannelMemberDb>(e => { e.HasIndex(x => new { x.ChannelId, x.UserId }).IsUnique(); e.HasIndex(x => x.UserId); });
+            modelBuilder.Entity<CollabHuddleDb>(e =>
+            {
+                e.HasIndex(x => x.ChannelId).IsUnique().HasFilter("\"EndedAt\" IS NULL"); // one active huddle per conversation
+                e.HasIndex(x => x.Room).IsUnique();
+                e.Property(x => x.People)
+                    .HasConversion(
+                        v => JsonSerializer.Serialize(v, jsonOptions),
+                        v => JsonSerializer.Deserialize<List<CollabHuddlePerson>>(v, jsonOptions) ?? new List<CollabHuddlePerson>(),
+                        new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CollabHuddlePerson>>(
+                            (a, b) => JsonSerializer.Serialize(a, jsonOptions) == JsonSerializer.Serialize(b, jsonOptions),
+                            v => JsonSerializer.Serialize(v, jsonOptions).GetHashCode(),
+                            v => JsonSerializer.Deserialize<List<CollabHuddlePerson>>(JsonSerializer.Serialize(v, jsonOptions), jsonOptions)!))
+                    .HasColumnType("jsonb");
+            });
             modelBuilder.Entity<CollabMessageDb>(e => { e.HasIndex(x => new { x.ChannelId, x.Id }); e.HasIndex(x => x.ParentId); });
             modelBuilder.Entity<CollabReactionDb>(e => { e.HasIndex(x => new { x.MessageId, x.UserId, x.Emoji }).IsUnique(); });
             modelBuilder.Entity<CollabRecordingDb>(e => { e.HasIndex(x => new { x.CompanyId, x.UserId, x.StartedAt }); });

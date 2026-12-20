@@ -424,6 +424,13 @@ public class CollabChatService
         await AddAsync(c, 0, body, null, links, ct);
     }
 
+    /// <summary>Like <see cref="PostSystemAsync"/>, and returns the new message's id.</summary>
+    public async Task<long> PostSystemWithIdAsync(long companyId, Guid channelId, string body, List<CollabLink> links, CancellationToken ct)
+    {
+        await PostSystemAsync(companyId, channelId, body, links, ct);
+        return await _db.CollabMessages.Where(m => m.ChannelId == channelId && m.UserId == 0).OrderByDescending(m => m.Id).Select(m => m.Id).FirstAsync(ct);
+    }
+
     /// <summary>A message posted by an AI agent (its own account) into a conversation it was invited to (a meeting's chat).</summary>
     /// <param name="saved">runs once the message is saved (with anything else pending on the context), before the live update</param>
     public async Task<object> PostAsAgentAsync(long companyId, Guid channelId, long agentUserId, string body, CancellationToken ct, Func<Task>? saved = null)

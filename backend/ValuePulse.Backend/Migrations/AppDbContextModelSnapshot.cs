@@ -2001,6 +2001,64 @@ namespace ValuePulse.Backend.API.Migrations
                     b.ToTable("CollabFollowUps");
                 });
 
+            modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabHuddleDb", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("EndedReason")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("LastPresenceAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long?>("MessageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("NotesBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("NotesOn")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("People")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Room")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<long>("StartedBy")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId")
+                        .IsUnique()
+                        .HasFilter("\"EndedAt\" IS NULL");
+
+                    b.HasIndex("Room")
+                        .IsUnique();
+
+                    b.ToTable("CollabHuddles");
+                });
+
             modelBuilder.Entity("ValuePulse.Backend.Models.DB.CollabMailboxDb", b =>
                 {
                     b.Property<long>("Id")

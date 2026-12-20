@@ -190,7 +190,9 @@ public sealed class SystemHealthService
         {
             var endpoint = FromUrl(e.Endpoint);
             list.Add(new($"engine:{e.Key}", "Engines", Short(e.Name), "/connections", false, endpoint == null
-                ? _ => Task.FromResult(HealthOutcome.NotSet(HealthCauses.NotSetUp("The engine has no address yet.", "Open the engine and enter its address.")))
+                ? (string.IsNullOrWhiteSpace(e.Endpoint)
+                    ? _ => Task.FromResult(HealthOutcome.NotSet(HealthCauses.NotSetUp("The engine has no address yet.", "Open the engine and enter its address.")))
+                    : _ => Task.FromResult(HealthOutcome.Fail(HealthCauses.BadAddress)))
                 : c => Tcp(endpoint.Value, c)));
         }
         return list;
@@ -222,7 +224,10 @@ public sealed class SystemHealthService
     private static (string Host, int Port)? FromUrl(string? url)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
-        return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u) && !string.IsNullOrEmpty(u.Host) ? (u.Host, u.Port) : null;
+        var t = url.Trim();
+        if (Uri.TryCreate(t, UriKind.Absolute, out var u) && !string.IsNullOrEmpty(u.Host)) return (u.Host, u.Port);
+        // "host:port" has no scheme; read it as an address too.
+        return Uri.TryCreate("tcp://" + t, UriKind.Absolute, out var v) && !string.IsNullOrEmpty(v.Host) && v.Port > 0 ? (v.Host, v.Port) : null;
     }
 
     private static (string Host, int Port)? HostPort(string? host, string? port, int fallback) =>

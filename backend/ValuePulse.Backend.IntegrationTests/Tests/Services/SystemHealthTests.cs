@@ -296,6 +296,17 @@ public class SystemHealthTests
     }
 
     [Fact]
+    public async Task An_engine_with_an_address_that_cannot_be_read_is_failing_and_only_an_empty_one_is_not_set_up()
+    {
+        var src = new Sources { Engines = new() { new("e1", "Odd", "not a valid address ::"), new("e2", "Blank", " ") } };
+        var rows = (await Service(src).ReportAsync(Co, default)).Rows;
+        var odd = rows.Single(r => r.Key == "engine:e1");
+        odd.State.Should().Be(HealthStates.Failing);
+        odd.CauseCode.Should().Be("bad_address");
+        rows.Single(r => r.Key == "engine:e2").State.Should().Be(HealthStates.NotSetUp);
+    }
+
+    [Fact]
     public async Task Engines_listing_that_hangs_ends_at_the_timeout_as_failing()
     {
         _cache.Timeout = TimeSpan.FromMilliseconds(200);

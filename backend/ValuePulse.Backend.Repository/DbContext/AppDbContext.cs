@@ -206,6 +206,7 @@ namespace ValuePulse.Backend.Repository
         public DbSet<AppShareDb> AppShares { get; set; }
         public DbSet<OntologyBranchDb> OntologyBranches { get; set; }
         public DbSet<OntologyVersionDb> OntologyVersions { get; set; }
+        public DbSet<SharedObjectLinkDb> SharedObjectLinks { get; set; }
 
 
 
@@ -229,6 +230,12 @@ namespace ValuePulse.Backend.Repository
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
                 e.Property(x => x.Status).IsRequired().HasMaxLength(16);
                 e.HasIndex(x => new { x.CompanyId, x.ProductId, x.Status });
+            });
+            modelBuilder.Entity<SharedObjectLinkDb>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.HasIndex(x => new { x.CompanyId, x.Name });
             });
             modelBuilder.Entity<OntologyVersionDb>(e =>
             {

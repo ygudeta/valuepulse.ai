@@ -1,0 +1,22 @@
+{
+ "ok": false,
+ "failure": "Bug shown: the negative currency headline reads \"$-1.2M\" instead of \"-$1.2M\"",
+ "appScreens": [
+  "/bi"
+ ],
+ "a11y": [],
+ "seconds": 6.5,
+ "steps": [
+  "Set up a test dashboard with a loss (factory-test)",
+  "Open the Dashboards list: the loss headline reads $-1.2M (sign after the symbol)",
+  "FAILED: Bug shown: the negative currency headline reads \"$-1.2M\" instead of \"-$1.2M\""
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-loss-headline-wrong-sign.png",
+  "failure.png"
+ ]
+}

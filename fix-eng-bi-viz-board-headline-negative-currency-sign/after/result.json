@@ -1,0 +1,28 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi"
+ ],
+ "a11y": [],
+ "seconds": 7,
+ "steps": [
+  "Set up test dashboards (factory-test)",
+  "Open the Dashboards list and find the test boards",
+  "A6: negative currency headline reads -$1.2M on the Loss board",
+  "A7: positive currency headline still reads $1.2M, with no sign",
+  "A7: percent and plain-number headlines are unchanged",
+  "A8: hover the Loss board card: the extra numbers show -$340 and -$82K"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "03-loss-headline.png",
+  "04-profit-headline.png",
+  "05-percent-headline.png",
+  "06-loss-extra-numbers.png",
+  "failure.png"
+ ]
+}

@@ -15,6 +15,7 @@ import { ListPaginate } from "@elements/ListPaginate";
 import { FloatingPopper } from "@elements/FloatingPopper";
 import { BIBoardUpsert } from "@elements/lazyViews";
 import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
+import { headlineValue } from "@modules/bi/headlineValue";
 
 type OutlineItem = { t: string; x: number; y: number; w: number; h: number };
 
@@ -282,20 +283,6 @@ const remember = {
             localStorage.setItem("vp.biboards." + k, v);
         } catch {}
     },
-};
-
-/** "$260.9M", "77.9%", "50.7M": a headline number the way a card should show it. */
-const headlineValue = (v?: number | null, format?: string) => {
-    if (v == null || Number.isNaN(v)) return "–";
-    const compact = (n: number) =>
-        new Intl.NumberFormat("en-US", {
-            notation: Math.abs(n) >= 10000 ? "compact" : "standard",
-            maximumFractionDigits: 1,
-        }).format(n);
-    if (format == "percent") return `${(v * 100).toFixed(1)}%`;
-    if (format == "percent100") return `${v.toFixed(1)}%`;
-    if (format == "currency") return `$${compact(v)}`;
-    return compact(v);
 };
 
 /** The board's top number with its change, coloured by whether the change is good. */

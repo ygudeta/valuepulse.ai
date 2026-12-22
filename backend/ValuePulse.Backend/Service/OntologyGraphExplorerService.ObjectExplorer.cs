@@ -445,16 +445,7 @@ namespace ValuePulse.Backend.API.Service
             {
                 if (!TryDay(Cell(mr[0])!.ToString(), out var lo) || !TryDay(Cell(mr[1])!.ToString(), out var hi))
                     return new ExploreFacet(p.Name, "histogram", total, blank, 0, buckets);
-                var days = Math.Max(1, (hi.Date - lo.Date).TotalDays);
-                var n = (int)Math.Min(ExploreHistogramBuckets, days + 1);
-                var step = (days + 1) / n;
-                for (var i = 0; i < n; i++)
-                {
-                    var a = lo.Date.AddDays(Math.Floor(step * i));
-                    var b = i == n - 1 ? hi.Date : lo.Date.AddDays(Math.Floor(step * (i + 1)) - 1);
-                    var al = a.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); var bl = b.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    edges.Add(($"{al} to {bl}", al, bl, TemporalLiteral(al, p.Temporal == "" ? "date" : p.Temporal, d), TemporalLiteral(b.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), p.Temporal == "" ? "date" : p.Temporal, d)));
-                }
+                edges.AddRange(DateFacetEdges(lo, hi, p.Temporal == "" ? "date" : p.Temporal, d));
             }
             // upper bound is inclusive for numbers (last bucket) and the next day (exclusive) for dates
             string Case(int i, (string Label, string From, string To, string FromLit, string ToLit) e) =>
@@ -469,6 +460,26 @@ namespace ValuePulse.Backend.API.Service
                 buckets.Add(new ExploreBucket(edges[i].Label, n, null, edges[i].From, edges[i].To));
             }
             return new ExploreFacet(p.Name, "histogram", total, blank, Math.Max(0, filled - buckets.Sum(b => b.Count)), buckets);
+        }
+
+        /// <summary>
+        /// Equal-width day ranges between the smallest and largest date of a date facet (at most <see cref="ExploreHistogramBuckets"/>).
+        /// The upper literal is the day after the range's last day (exclusive). One day (lo == hi) gives exactly one range.
+        /// </summary>
+        internal static List<(string Label, string From, string To, string FromLit, string ToLit)> DateFacetEdges(DateTime lo, DateTime hi, string temporal, string dialect)
+        {
+            var edges = new List<(string Label, string From, string To, string FromLit, string ToLit)>();
+            var days = Math.Max(0, (hi.Date - lo.Date).TotalDays); // lo == hi: one range "D to D" (days 0), never a second backwards one
+            var n = (int)Math.Min(ExploreHistogramBuckets, days + 1);
+            var step = (days + 1) / n;
+            for (var i = 0; i < n; i++)
+            {
+                var a = lo.Date.AddDays(Math.Floor(step * i));
+                var b = i == n - 1 ? hi.Date : lo.Date.AddDays(Math.Floor(step * (i + 1)) - 1);
+                var al = a.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); var bl = b.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                edges.Add(($"{al} to {bl}", al, bl, TemporalLiteral(al, temporal, dialect), TemporalLiteral(b.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), temporal, dialect)));
+            }
+            return edges;
         }
 
         /// <summary>

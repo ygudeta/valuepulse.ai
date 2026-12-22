@@ -111,5 +111,26 @@ namespace ValuePulse.Backend.IntegrationTests
 
             SnowflakeRepository.LineageForStorage(null, false, false).Should().BeNull();
         }
+
+        [Fact]
+        public void LineageStoredEarlierIsKeptWhenSourceIsUnavailable()
+        {
+            var stored = new TableLineageResponse
+            {
+                Upstreams = new List<LineageTableReference> { new LineageTableReference() },
+                Downstreams = new List<LineageTableReference>(),
+                ColumnLineage = new List<ColumnLineageEntry>()
+            };
+            var kept = SnowflakeRepository.LineageForStorage(null, true, false, stored);
+            kept.Should().BeSameAs(stored);
+            kept.Upstreams.Should().HaveCount(1);
+            kept.LineageUnavailable.Should().BeTrue();
+
+            var emptyStored = new TableLineageResponse { Upstreams = new List<LineageTableReference>() };
+            var flagged = SnowflakeRepository.LineageForStorage(null, true, false, emptyStored);
+            flagged.Should().NotBeSameAs(emptyStored);
+            flagged.LineageUnavailable.Should().BeTrue();
+            flagged.Upstreams.Should().BeEmpty();
+        }
     }
 }

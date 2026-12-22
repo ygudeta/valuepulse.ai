@@ -221,11 +221,11 @@ namespace ValuePulse.Backend.Repository.Repository
                             {
                                 var lineageResult = await lineageClient.GetFullLineageWithStatus(tableFullName);
                                 var snowFlakeLineage = lineageResult.Relationships;
-                                var previouslyFlagged = !lineageResult.Unavailable && !snowFlakeLineage.Any()
-                                    && (await _graphService.GetTableLineagesByTableIdAsync(tableId))?.TableLineageResponse?.LineageUnavailable == true;
+                                var stored = snowFlakeLineage.Any() ? null : (await _graphService.GetTableLineagesByTableIdAsync(tableId))?.TableLineageResponse;
+                                var previouslyFlagged = !lineageResult.Unavailable && !snowFlakeLineage.Any() && stored?.LineageUnavailable == true;
                                 var tableLineage = LineageForStorage(
                                     snowFlakeLineage.Any() ? MapSnowflakeLineageToResponse(snowFlakeLineage, tableFullName) : null,
-                                    lineageResult.Unavailable, previouslyFlagged);
+                                    lineageResult.Unavailable, previouslyFlagged, stored);
                                 if (tableLineage != null)
                                 {
                                     if (snowFlakeLineage.Any())
@@ -347,11 +347,18 @@ namespace ValuePulse.Backend.Repository.Repository
         /// <summary>
         /// Decides what lineage to store. Nothing is stored for a healthy empty result (as before),
         /// unless a "lineage unavailable" flag is stored from an earlier scan and must be cleared.
+        /// When lineage cannot be read, lineage stored by an earlier scan is kept (only the flag is set),
+        /// so a short outage does not wipe it.
         /// </summary>
-        public static TableLineageResponse LineageForStorage(TableLineageResponse mapped, bool unavailable, bool previouslyFlagged)
+        public static TableLineageResponse LineageForStorage(TableLineageResponse mapped, bool unavailable, bool previouslyFlagged, TableLineageResponse stored = null)
         {
             if (unavailable)
             {
+                if (stored != null && ((stored.Upstreams?.Any() ?? false) || (stored.Downstreams?.Any() ?? false) || (stored.ColumnLineage?.Any() ?? false)))
+                {
+                    stored.LineageUnavailable = true;
+                    return stored;
+                }
                 return new TableLineageResponse
                 {
                     Upstreams = new List<LineageTableReference>(),

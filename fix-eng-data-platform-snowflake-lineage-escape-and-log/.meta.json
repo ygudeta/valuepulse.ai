@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/122", "title": "Snowflake lineage: escape object names in the query and log failures properly instead of Console.WriteLine"}

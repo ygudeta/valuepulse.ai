@@ -7,10 +7,17 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using MySqlX.XDevAPI.Common;
+using Microsoft.Extensions.Logging;
 using Snowflake.Data.Client;
 
 namespace ValuePulse.Backend.Connectors.Lineage
 {
+    /// <summary>Lineage rows plus whether lineage could not be read at all (both directions failed).</summary>
+    public class SnowflakeLineageResult
+    {
+        public List<LineageRelationship> Relationships { get; set; } = new List<LineageRelationship>();
+        public bool Unavailable { get; set; }
+    }
 
     /// <summary>
     /// Represents a single entry for a Snowflake object involved in lineage.
@@ -67,11 +74,13 @@ namespace ValuePulse.Backend.Connectors.Lineage
     public class SnowflakeLineageClient : IDisposable
     {
         private readonly string _connectionString;
+        private readonly ILogger _logger;
         private SnowflakeDbConnection _connection;
 
-        public SnowflakeLineageClient(string connectionString)
+        public SnowflakeLineageClient(string connectionString, ILogger logger = null)
         {
             _connectionString = connectionString;
+            _logger = logger;
         }
 
         private async Task OpenConnectionAsync()
@@ -93,7 +102,7 @@ namespace ValuePulse.Backend.Connectors.Lineage
             }
         }
 
-        private async Task<List<Dictionary<string, object>>> ExecuteQueryAsync(string sqlQuery)
+        protected virtual async Task<List<Dictionary<string, object>>> ExecuteQueryAsync(string sqlQuery)
         {
             await OpenConnectionAsync();
 
@@ -125,21 +134,45 @@ namespace ValuePulse.Backend.Connectors.Lineage
         /// </summary>
         public async Task<List<LineageRelationship>> GetFullLineage_Preview(string fullyQualifiedObjectName, string objectDomain = "TABLE", int distance = 5)
         {
-            Console.WriteLine($"Fetching lineage for object: {fullyQualifiedObjectName} using SNOWFLAKE.CORE.GET_LINEAGE (Private Preview).");
-            string[] directions = new[] { "UPSTREAM", "DOWNSTREAM" };
-            var relationships = new List<LineageRelationship>();
+            return (await GetFullLineageWithStatus(fullyQualifiedObjectName, objectDomain, distance)).Relationships;
+        }
 
-            foreach (var direction in directions)
-            {
-                string sqlQuery = $@"
+        /// <summary>
+        /// Escapes a value for use inside a Snowflake single-quoted string literal:
+        /// doubles single quotes and backslashes so the value cannot end the literal.
+        /// </summary>
+        public static string EscapeLiteral(string value)
+        {
+            return (value ?? string.Empty).Replace("\\", "\\\\").Replace("'", "''");
+        }
+
+        /// <summary>Builds the GET_LINEAGE query with every text argument escaped.</summary>
+        public static string BuildLineageSql(string fullyQualifiedObjectName, string objectDomain, string direction, int distance)
+        {
+            return $@"
                     SELECT *
                     FROM TABLE(SNOWFLAKE.CORE.GET_LINEAGE(
-                        '{fullyQualifiedObjectName.ToUpper()}',
-                        '{objectDomain.ToUpper()}',
-                        '{direction.ToUpper()}',
+                        '{EscapeLiteral(fullyQualifiedObjectName?.ToUpper())}',
+                        '{EscapeLiteral(objectDomain?.ToUpper())}',
+                        '{EscapeLiteral(direction?.ToUpper())}',
                         {distance}
                     ));
                 ";
+        }
+
+        /// <summary>
+        /// Like GetFullLineage_Preview, but also says when lineage could not be read:
+        /// Unavailable is true when both directions failed (so "empty" is not mistaken for "no lineage").
+        /// </summary>
+        public async Task<SnowflakeLineageResult> GetFullLineageWithStatus(string fullyQualifiedObjectName, string objectDomain = "TABLE", int distance = 5)
+        {
+            string[] directions = new[] { "UPSTREAM", "DOWNSTREAM" };
+            var relationships = new List<LineageRelationship>();
+            int failed = 0;
+
+            foreach (var direction in directions)
+            {
+                string sqlQuery = BuildLineageSql(fullyQualifiedObjectName, objectDomain, direction, distance);
 
                 try
                 {
@@ -184,13 +217,18 @@ namespace ValuePulse.Backend.Connectors.Lineage
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"ERROR calling SNOWFLAKE.CORE.GET_LINEAGE for direction {direction}: {ex.Message}");
+                    failed++;
+                    _logger?.LogWarning(ex, "Snowflake lineage failed for {ObjectName}, direction {Direction}: {Error}",
+                        fullyQualifiedObjectName, direction, ex.Message);
                     // Continue to the next direction even if one fails.
                 }
             }
 
-            Console.WriteLine($"Found {relationships.Count} lineage relationships for {fullyQualifiedObjectName} using the preview method.");
-            return relationships;
+            return new SnowflakeLineageResult
+            {
+                Relationships = relationships,
+                Unavailable = failed == directions.Length
+            };
         }
 
         /// <summary>

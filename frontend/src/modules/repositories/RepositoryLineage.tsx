@@ -446,6 +446,11 @@ export const RepositoryLineage: m.ClosureComponent<RepositoryLineage> = ({ attrs
                             {isDialog && m(DialogControls, { dialog: attrs, join: true })}
                         </header>
                     )}
+                    {lineageState.data?.unavailable && (
+                        <div role="alert" data-lineage-unavailable class="vp:alert vp:alert-warning vp:m-2">
+                            {$L.l14462}
+                        </div>
+                    )}
                     <section class="vp:relative vp:flex" data-col-wires={wires.length ? "on" : undefined}>
                         {isFrom.picker && !lineageState.touched ? (
                             lineageState.loading ? (

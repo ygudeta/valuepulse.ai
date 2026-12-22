@@ -6569,4 +6569,5 @@ export const $L = {
     l14459: "No change",
     l14460: "Not applied: the page keeps its existing text (person or agent)",
     l14461: "The import could not be completed.",
+    l14462: "Lineage is currently unavailable for this table. It could not be read from the source. This does not mean the table has no dependencies.",
 };

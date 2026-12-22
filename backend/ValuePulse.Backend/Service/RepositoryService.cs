@@ -578,7 +578,8 @@ namespace ValuePulse.Backend.Services
                 Sources = sources,
                 Targets = targets,
                 Columns = columns,
-                RefreshedAt = lineageVertex?.RefreshedAt
+                RefreshedAt = lineageVertex?.RefreshedAt,
+                Unavailable = lineageVertex?.TableLineageResponse?.LineageUnavailable == true ? true : null
             };
         }
 

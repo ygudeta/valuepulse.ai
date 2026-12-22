@@ -25,6 +25,10 @@ namespace ValuePulse.Backend.Models.API.Repository
         /// <summary>When the lineage was last checked against the source system.</summary>
         [JsonPropertyName("refreshedAt")]
         public DateTime? RefreshedAt { get; set; }
+
+        /// <summary>True when the source system could not be read for lineage; empty lists then do not mean "no lineage".</summary>
+        [JsonPropertyName("unavailable")]
+        public bool? Unavailable { get; set; }
     }
 
     /// <summary>One column feeding another: upstream when it feeds the base table, downstream when the base feeds it.</summary>

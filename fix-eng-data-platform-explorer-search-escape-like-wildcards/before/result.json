@@ -1,0 +1,40 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products"
+ ],
+ "a11y": [],
+ "seconds": 52,
+ "steps": [
+  "Open the Superhero product",
+  "Open the ontology graph and select the Superhero object type",
+  "Open the Data tab and Explore",
+  "Search for an underscore",
+  "Search for a percent sign",
+  "Search with an apostrophe",
+  "Search a plain word",
+  "Clear the search",
+  "Filter name starts with A",
+  "Filter name starts with underscore",
+  "Filter name contains percent"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-product.png",
+  "02-superhero-selected.png",
+  "03-data-tab.png",
+  "03-explore-open.png",
+  "04-search-search-for-an-underscore.png",
+  "05-search-search-for-a-percent-sign.png",
+  "06-search-search-with-an-apostrophe.png",
+  "07-search-search-a-plain-word.png",
+  "08-search-clear-the-search.png",
+  "09-filter-filter-name-starts-with-a.png",
+  "10-filter-filter-name-starts-with-underscore.png",
+  "11-filter-filter-name-contains-percent.png"
+ ]
+}

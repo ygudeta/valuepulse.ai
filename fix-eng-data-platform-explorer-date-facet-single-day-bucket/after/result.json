@@ -1,0 +1,29 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/products",
+  "/products/281"
+ ],
+ "a11y": [],
+ "seconds": 57,
+ "steps": [
+  "Find a local product with a date property and rows",
+  "Open Retail 360 and its Employee objects",
+  "Open the Hire Date facet: the usual histogram",
+  "Filter Hire Date to one day (2019-06-10)",
+  "The facet of the filtered list",
+  "Switch to Staffing Demand and open the number property Hour of Day"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-explorer-open.png",
+  "03-facet-unfiltered.png",
+  "05-facet-one-day.png",
+  "06-facet-number.png",
+  "failure.png"
+ ]
+}

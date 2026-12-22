@@ -1,0 +1,28 @@
+{
+ "ok": false,
+ "failure": "backwards bucket shown: 2019-06-11 to 2019-06-10: 0 objects. Add as filter.",
+ "appScreens": [
+  "/products",
+  "/products/281"
+ ],
+ "a11y": [],
+ "seconds": 35.8,
+ "steps": [
+  "Find a local product with a date property and rows",
+  "Open Retail 360 and its Employee objects",
+  "Open the Hire Date facet: the usual histogram",
+  "Filter Hire Date to one day (2019-06-10)",
+  "The facet of the filtered list",
+  "FAILED: backwards bucket shown: 2019-06-11 to 2019-06-10: 0 objects. Add as filter."
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-explorer-open.png",
+  "03-facet-unfiltered.png",
+  "05-facet-one-day.png",
+  "failure.png"
+ ]
+}

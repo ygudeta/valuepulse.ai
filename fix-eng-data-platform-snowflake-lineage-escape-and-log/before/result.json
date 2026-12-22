@@ -1,0 +1,23 @@
+{
+ "ok": false,
+ "failure": "Bug shown: lineage could not be read, yet the view shows an empty graph with no warning (notices: 2, rewritten responses: 1)",
+ "appScreens": [
+  "/explorer"
+ ],
+ "a11y": [],
+ "seconds": 16,
+ "steps": [
+  "Open Explorer",
+  "Open the table menu of CUSTOMERS",
+  "Open Lineage when Snowflake lineage could not be read (both directions failed)",
+  "FAILED: Bug shown: lineage could not be read, yet the view shows an empty graph with no warning (notices: 2, rewritten responses"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "03-lineage-failure-looks-empty.png",
+  "failure.png"
+ ]
+}

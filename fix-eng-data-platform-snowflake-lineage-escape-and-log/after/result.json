@@ -1,0 +1,28 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/explorer"
+ ],
+ "a11y": [],
+ "seconds": 19.2,
+ "steps": [
+  "Open Explorer and the Lineage tab of Snowflake table CUSTOMERS (A7: lineage read fine)",
+  "A7: lineage graph is shown and there is no 'lineage unavailable' notice",
+  "A6: reopen Lineage after a scan where Snowflake lineage could not be read",
+  "A6: 'lineage unavailable' notice is shown instead of the plain empty state"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-explorer.png",
+  "01-lineage-healthy.png",
+  "02-menu.png",
+  "02-table.png",
+  "03-lineage-unavailable-notice.png",
+  "03-lineage.png",
+  "failure.png"
+ ]
+}

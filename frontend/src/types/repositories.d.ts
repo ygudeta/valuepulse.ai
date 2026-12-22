@@ -482,6 +482,8 @@ declare global {
             /** Column-level lineage of the base table, from the source system */
             columns?: Array<ColumnFlow>;
             refreshedAt?: string;
+            /** True when the source could not be read for lineage (empty lists do not mean "no lineage") */
+            unavailable?: boolean;
         };
 
         type ColumnFlow = {

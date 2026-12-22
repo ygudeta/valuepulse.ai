@@ -179,6 +179,9 @@ namespace ValuePulse.Backend.Models.Graph.DTO
         public List<DashboardInfo> Dashboards { get; set; }
 
         public List<ColumnLineageEntry> ColumnLineage { get; set; }
+
+        /// <summary>True when lineage could not be read from the source (so empty lists do not mean "no lineage").</summary>
+        public bool? LineageUnavailable { get; set; }
     }
 
     /// <summary>

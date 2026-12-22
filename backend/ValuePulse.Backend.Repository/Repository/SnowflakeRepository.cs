@@ -95,7 +95,7 @@ namespace ValuePulse.Backend.Repository.Repository
 
             // 2. Initialize Extractors
             var metadataExtractor = new SnowflakeMetadataExtractor(snoflakeConnectionString);
-            var lineageClient = new SnowflakeLineageClient(snoflakeConnectionString);
+            var lineageClient = new SnowflakeLineageClient(snoflakeConnectionString, _logger);
 
             // 3. Fetch the current ACTIVE parent job to link child tasks
             var parentJob = await _context.JobExecutions
@@ -219,13 +219,19 @@ namespace ValuePulse.Backend.Repository.Repository
                             // E. Lineage
                             try
                             {
-                                var snowFlakeLineage = await lineageClient.GetFullLineage_Preview(tableFullName);
-                                if (snowFlakeLineage.Any())
+                                var lineageResult = await lineageClient.GetFullLineageWithStatus(tableFullName);
+                                var snowFlakeLineage = lineageResult.Relationships;
+                                var previouslyFlagged = !lineageResult.Unavailable && !snowFlakeLineage.Any()
+                                    && (await _graphService.GetTableLineagesByTableIdAsync(tableId))?.TableLineageResponse?.LineageUnavailable == true;
+                                var tableLineage = LineageForStorage(
+                                    snowFlakeLineage.Any() ? MapSnowflakeLineageToResponse(snowFlakeLineage, tableFullName) : null,
+                                    lineageResult.Unavailable, previouslyFlagged);
+                                if (tableLineage != null)
                                 {
-                                    var tableLineage = MapSnowflakeLineageToResponse(snowFlakeLineage, tableFullName);
-                                    tableLineage.ColumnLineage = await SqlColumnLineage.ForTableAsync(_sqlGlotClient,
-                                        await BuildStatementsAsync(snoflakeConnectionString, dbName, schemaName, table.Name),
-                                        "snowflake", dbName, schemaName, table.Name, tableLineage.Upstreams, CancellationToken.None);
+                                    if (snowFlakeLineage.Any())
+                                        tableLineage.ColumnLineage = await SqlColumnLineage.ForTableAsync(_sqlGlotClient,
+                                            await BuildStatementsAsync(snoflakeConnectionString, dbName, schemaName, table.Name),
+                                            "snowflake", dbName, schemaName, table.Name, tableLineage.Upstreams, CancellationToken.None);
                                     string lineageKey = GenerateDeterministicKey("snowflake", connIdString, dbName, schemaName, table.Name, "lineage");
                                     var lineageVertex = new TableLineageVertex
                                     {
@@ -336,6 +342,41 @@ namespace ValuePulse.Backend.Repository.Repository
             }
             catch (Exception ex) { _logger.LogWarning("Snowflake statements for column lineage of {Table}: {Error}", table, ex.Message); }
             return list;
+        }
+
+        /// <summary>
+        /// Decides what lineage to store. Nothing is stored for a healthy empty result (as before),
+        /// unless a "lineage unavailable" flag is stored from an earlier scan and must be cleared.
+        /// </summary>
+        public static TableLineageResponse LineageForStorage(TableLineageResponse mapped, bool unavailable, bool previouslyFlagged)
+        {
+            if (unavailable)
+            {
+                return new TableLineageResponse
+                {
+                    Upstreams = new List<LineageTableReference>(),
+                    Downstreams = new List<LineageTableReference>(),
+                    Notebooks = new List<NotebookInfo>(),
+                    Jobs = new List<JobInfo>(),
+                    ColumnLineage = new List<ColumnLineageEntry>(),
+                    LineageUnavailable = true
+                };
+            }
+            if (mapped != null)
+            {
+                mapped.LineageUnavailable = null;
+                return mapped;
+            }
+            return previouslyFlagged
+                ? new TableLineageResponse
+                {
+                    Upstreams = new List<LineageTableReference>(),
+                    Downstreams = new List<LineageTableReference>(),
+                    Notebooks = new List<NotebookInfo>(),
+                    Jobs = new List<JobInfo>(),
+                    ColumnLineage = new List<ColumnLineageEntry>()
+                }
+                : null;
         }
 
         public TableLineageResponse MapSnowflakeLineageToResponse(List<LineageRelationship> relationships, string centralObjectName)

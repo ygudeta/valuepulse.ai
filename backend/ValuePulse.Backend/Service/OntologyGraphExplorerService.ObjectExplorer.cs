@@ -143,8 +143,8 @@ namespace ValuePulse.Backend.API.Service
             {
                 case "empty": return p.Kind == "text" ? $"({col} IS NULL OR {col} = '')" : $"{col} IS NULL";
                 case "notempty": return p.Kind == "text" ? $"({col} IS NOT NULL AND {col} <> '')" : $"{col} IS NOT NULL";
-                case "contains": return $"LOWER({col}) LIKE '%{LikeText(f.Value, dialect)}%'";
-                case "starts": return $"LOWER({col}) LIKE '{LikeText(f.Value, dialect)}%'";
+                case "contains": return $"LOWER({col}) LIKE '%{LikeText(f.Value, dialect)}%'{LikeEscapeClause(dialect)}";
+                case "starts": return $"LOWER({col}) LIKE '{LikeText(f.Value, dialect)}%'{LikeEscapeClause(dialect)}";
             }
             var lit = ExploreLit(p, f.Value, dialect);
             var sym = op switch { "eq" => "=", "neq" => "<>", "gt" => ">", "gte" => ">=", "lt" => "<", _ => "<=" };
@@ -163,7 +163,26 @@ namespace ValuePulse.Backend.API.Service
             return v.Replace("'", "''");
         }
 
-        private static string LikeText(string? v, string dialect) => EscapeSql((v ?? "").Trim().ToLowerInvariant(), dialect);
+        /// <summary>
+        /// The typed text as a LIKE pattern body: % and _ (and the escape character itself) are matched literally.
+        /// BigQuery and ClickHouse have no ESCAPE clause, so they escape with a backslash inside the pattern;
+        /// every other dialect uses '!' together with the ESCAPE clause from <see cref="LikeEscapeClause"/>.
+        /// Quote (and, where a backslash escapes in a string literal, backslash) escaping of the literal is kept.
+        /// </summary>
+        private static string LikeText(string? v, string dialect)
+        {
+            var t = (v ?? "").Trim().ToLowerInvariant().Replace("\0", "");
+            if (dialect is "bigquery" or "clickhouse")
+            {
+                t = t.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+                return t.Replace("\\", "\\\\").Replace("'", "''");
+            }
+            t = t.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_");
+            return EscapeSql(t, dialect);
+        }
+
+        /// <summary>The clause that goes after the pattern literal (empty where the dialect has no ESCAPE clause).</summary>
+        private static string LikeEscapeClause(string dialect) => dialect is "bigquery" or "clickhouse" ? "" : " ESCAPE '!'";
 
         /// <summary>The WHERE for the query. In lenient mode a condition the viewer can't use is dropped and counted.</summary>
         private async Task<(string Where, int Dropped)> ExploreWhereAsync(string productId, ExploreCtx c, ExploreQuery q, List<BusinessEntity> all, List<SemanticEdge> rels)
@@ -178,7 +197,7 @@ namespace ValuePulse.Backend.API.Service
             if (!string.IsNullOrWhiteSpace(q.Search))
             {
                 var term = LikeText(q.Search, c.Dialect);
-                var text = c.Props.Where(p => p.Kind == "text").Select(p => $"LOWER(r.{QuoteIdentifier(p.Col, c.Dialect)}) LIKE '%{term}%'").ToList();
+                var text = c.Props.Where(p => p.Kind == "text").Select(p => $"LOWER(r.{QuoteIdentifier(p.Col, c.Dialect)}) LIKE '%{term}%'{LikeEscapeClause(c.Dialect)}").ToList();
                 parts.Add(text.Count == 0 ? "1 = 0" : "(" + string.Join(" OR ", text) + ")");
             }
             foreach (var l in q.Links ?? new())

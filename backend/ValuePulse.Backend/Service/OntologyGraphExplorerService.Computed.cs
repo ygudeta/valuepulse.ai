@@ -84,8 +84,8 @@ namespace ValuePulse.Backend.API.Service
             {
                 case "empty": return kind == "text" ? $"({expr} IS NULL OR {expr} = '')" : $"{expr} IS NULL";
                 case "notempty": return kind == "text" ? $"({expr} IS NOT NULL AND {expr} <> '')" : $"{expr} IS NOT NULL";
-                case "contains": return $"LOWER({expr}) LIKE '%{LikeText(value, dialect)}%'";
-                case "starts": return $"LOWER({expr}) LIKE '{LikeText(value, dialect)}%'";
+                case "contains": return $"LOWER({expr}) LIKE '%{LikeText(value, dialect)}%'{LikeEscapeClause(dialect)}";
+                case "starts": return $"LOWER({expr}) LIKE '{LikeText(value, dialect)}%'{LikeEscapeClause(dialect)}";
                 case "withinDays":
                 case "olderThanDays":
                 {

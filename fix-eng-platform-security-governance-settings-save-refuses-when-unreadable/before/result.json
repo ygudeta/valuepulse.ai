@@ -1,0 +1,23 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/governance",
+  "/access/risk"
+ ],
+ "a11y": [],
+ "seconds": 8.7,
+ "steps": [
+  "Governance page (context only)",
+  "Running the unreadable-settings tests against main (before the fix)",
+  "Bug: the saves write over the empty stand-in (Certified sources only, sign-in tenants, directory and MFA settings lost)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-governance.png",
+  "03-tests-fail-on-main.png"
+ ]
+}

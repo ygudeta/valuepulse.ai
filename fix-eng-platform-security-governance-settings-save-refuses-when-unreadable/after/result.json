@@ -1,0 +1,26 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/data"
+ ],
+ "a11y": [],
+ "seconds": 11.8,
+ "steps": [
+  "Open Access management \u2192 Data access",
+  "Set Certified sources only to On (the control that must survive)",
+  "Change the access default to Restricted",
+  "Reload the page",
+  "Put the settings back (Certified sources only Off, access default as before)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-certified-on.png",
+  "03-access-changed.png",
+  "04-after-reload.png",
+  "05-restored.png"
+ ]
+}

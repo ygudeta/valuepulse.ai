@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/126", "title": "Audit log: searching for % or _ matches the wrong events (LIKE wildcards in the search box are not escaped)"}

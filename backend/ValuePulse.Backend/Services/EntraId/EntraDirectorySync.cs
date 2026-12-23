@@ -202,7 +202,8 @@ public sealed class EntraDirectorySync
         if (user == null || !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase)) return false;
         user.Status = "disabled";
         await _db.SaveChangesAsync(ct);
-        await _store.SaveAsync(companyId, s => { if (!s.DeactivatedUserIds.Contains(userId)) s.DeactivatedUserIds.Add(userId); });
+        try { await _store.SaveAsync(companyId, s => { if (!s.DeactivatedUserIds.Contains(userId)) s.DeactivatedUserIds.Add(userId); }); }
+        catch (GovernanceSettingsUnavailableException ex) { _log.LogWarning(ex, "Directory: could not note the deactivation of user {User} for company {Company}; the account is disabled all the same", userId, companyId); }
         Configuration.CurrentPrincipalCache.Invalidate(userId);
         await _audit.WriteAsync(companyId, "user", userId.ToString(), "user.deactivate", $"{user.Name} <{user.Email}> · account {why} in Microsoft Entra");
         return true;
@@ -211,7 +212,12 @@ public sealed class EntraDirectorySync
     private async Task<bool> ReactivateAsync(long companyId, long userId, CancellationToken ct)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.CompanyId == companyId, ct);
-        await _store.SaveAsync(companyId, s => s.DeactivatedUserIds.Remove(userId));
+        try { await _store.SaveAsync(companyId, s => s.DeactivatedUserIds.Remove(userId)); }
+        catch (GovernanceSettingsUnavailableException ex)
+        {
+            _log.LogWarning(ex, "Directory: reactivation of user {User} for company {Company} skipped, settings unreadable", userId, companyId);
+            return false;
+        }
         if (user == null || user.Status != "disabled") return false;
         user.Status = "active";
         await _db.SaveChangesAsync(ct);

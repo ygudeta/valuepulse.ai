@@ -16,6 +16,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// Everything is scoped to the caller's company and its one connected tenant.
 /// </summary>
 [ApiController]
+[GovernanceSettingsUnavailableFilter]
 [Route("access")]
 public sealed class EntraDirectoryController : ControllerBase
 {

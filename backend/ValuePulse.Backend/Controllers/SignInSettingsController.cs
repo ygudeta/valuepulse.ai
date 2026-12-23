@@ -13,6 +13,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// company.</para>
 /// </summary>
 [ApiController]
+[GovernanceSettingsUnavailableFilter]
 [Route("access/signin")]
 public sealed class SignInSettingsController : ControllerBase
 {

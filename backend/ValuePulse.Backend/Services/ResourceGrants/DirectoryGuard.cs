@@ -170,86 +170,72 @@ public sealed class GovernanceSettingsService
         return (doc, true);
     }
 
-    public async Task<GovernanceSettingsDoc> SaveAsync(long companyId, string accessDefault, string? by)
-    {
-        await EnsureAsync();
-        Cache.TryRemove(companyId, out _);
-        var doc = await GetAsync(companyId);
-        doc.Key = $"c{companyId}";
-        doc.AccessDefault = accessDefault == "closed" ? "closed" : "open";
-        doc.UpdatedBy = by;
-        doc.UpdatedAt = DateTime.UtcNow;
-        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
-        Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
-    }
-
     /// <summary>
-    /// Saves the PulseIQ "Certified sources only" company default (off | on | choose). The whole settings document is
-    /// written back, so when the current one can't be read nothing is written: saving over an empty stand-in would wipe
-    /// the company's sign-in and directory settings. Throws <see cref="GovernanceSettingsUnavailableException"/> then.
+    /// Read-modify-write of the whole company document. When the current document can't be read nothing is written: saving
+    /// over an empty stand-in would wipe the company's other settings. Throws <see cref="GovernanceSettingsUnavailableException"/> then.
     /// </summary>
-    public async Task<GovernanceSettingsDoc> SaveCertifiedSourcesAsync(long companyId, string mode, string? by)
+    private async Task<GovernanceSettingsDoc> UpdateAsync(long companyId, Action<GovernanceSettingsDoc> change)
     {
         await EnsureAsync();
         Cache.TryRemove(companyId, out _);
         var (doc, readable) = await GetWithStatusAsync(companyId);
         if (!readable) throw new GovernanceSettingsUnavailableException(companyId);
         doc.Key = $"c{companyId}";
-        doc.CertifiedSourcesMode = mode is "on" or "choose" ? mode : "off";
-        doc.UpdatedBy = by;
-        doc.UpdatedAt = DateTime.UtcNow;
+        change(doc);
         await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
         Cache[companyId] = (doc, DateTime.UtcNow);
         return doc;
     }
+
+    public Task<GovernanceSettingsDoc> SaveAsync(long companyId, string accessDefault, string? by) =>
+        UpdateAsync(companyId, doc =>
+        {
+            doc.AccessDefault = accessDefault == "closed" ? "closed" : "open";
+            doc.UpdatedBy = by;
+            doc.UpdatedAt = DateTime.UtcNow;
+        });
+
+    /// <summary>
+    /// Saves the PulseIQ "Certified sources only" company default (off | on | choose). The whole settings document is
+    /// written back, so when the current one can't be read nothing is written: saving over an empty stand-in would wipe
+    /// the company's sign-in and directory settings. Throws <see cref="GovernanceSettingsUnavailableException"/> then.
+    /// </summary>
+    public Task<GovernanceSettingsDoc> SaveCertifiedSourcesAsync(long companyId, string mode, string? by) =>
+        UpdateAsync(companyId, doc =>
+        {
+            doc.CertifiedSourcesMode = mode is "on" or "choose" ? mode : "off";
+            doc.UpdatedBy = by;
+            doc.UpdatedAt = DateTime.UtcNow;
+        });
 
     /// <summary>Saves the organization sign-in settings (trusted Entra tenants, Google Workspace domains, auto-join).</summary>
-    public async Task<GovernanceSettingsDoc> SaveSignInAsync(long companyId, List<string> tenants, List<string> domains, bool autoJoin, string? by)
-    {
-        await EnsureAsync();
-        Cache.TryRemove(companyId, out _);
-        var doc = await GetAsync(companyId);
-        doc.Key = $"c{companyId}";
-        doc.EntraTenantIds = tenants.Select(t => t.Trim().ToLowerInvariant()).Where(t => t.Length > 0).Distinct().ToList();
-        doc.GoogleDomains = domains.Select(d => d.Trim().ToLowerInvariant()).Where(d => d.Length > 0).Distinct().ToList();
-        doc.AutoJoin = autoJoin;
-        doc.UpdatedBy = by;
-        doc.UpdatedAt = DateTime.UtcNow;
-        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
-        Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
-    }
+    public Task<GovernanceSettingsDoc> SaveSignInAsync(long companyId, List<string> tenants, List<string> domains, bool autoJoin, string? by) =>
+        UpdateAsync(companyId, doc =>
+        {
+            doc.EntraTenantIds = tenants.Select(t => t.Trim().ToLowerInvariant()).Where(t => t.Length > 0).Distinct().ToList();
+            doc.GoogleDomains = domains.Select(d => d.Trim().ToLowerInvariant()).Where(d => d.Length > 0).Distinct().ToList();
+            doc.AutoJoin = autoJoin;
+            doc.UpdatedBy = by;
+            doc.UpdatedAt = DateTime.UtcNow;
+        });
 
     /// <summary>Saves the company's Entra directory connection state (changed by <paramref name="change"/>).</summary>
-    public async Task<GovernanceSettingsDoc> SaveDirectoryAsync(long companyId, Action<EntraDirectoryState> change, string? by = null)
-    {
-        await EnsureAsync();
-        Cache.TryRemove(companyId, out _);
-        var doc = await GetAsync(companyId);
-        doc.Key = $"c{companyId}";
-        doc.Directory ??= new EntraDirectoryState();
-        change(doc.Directory);
-        if (by != null) { doc.UpdatedBy = by; doc.UpdatedAt = DateTime.UtcNow; }
-        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
-        Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
-    }
+    public Task<GovernanceSettingsDoc> SaveDirectoryAsync(long companyId, Action<EntraDirectoryState> change, string? by = null) =>
+        UpdateAsync(companyId, doc =>
+        {
+            doc.Directory ??= new EntraDirectoryState();
+            change(doc.Directory);
+            if (by != null) { doc.UpdatedBy = by; doc.UpdatedAt = DateTime.UtcNow; }
+        });
 
     /// <summary>Saves the company's Google Workspace directory connection state.</summary>
-    public async Task<GovernanceSettingsDoc> SaveGoogleDirectoryAsync(long companyId, Action<GoogleDirectoryState> change, string? by = null)
-    {
-        await EnsureAsync();
-        Cache.TryRemove(companyId, out _);
-        var doc = await GetAsync(companyId);
-        doc.Key = $"c{companyId}";
-        doc.GoogleDirectory ??= new GoogleDirectoryState();
-        change(doc.GoogleDirectory);
-        if (by != null) { doc.UpdatedBy = by; doc.UpdatedAt = DateTime.UtcNow; }
-        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
-        Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
-    }
+    public Task<GovernanceSettingsDoc> SaveGoogleDirectoryAsync(long companyId, Action<GoogleDirectoryState> change, string? by = null) =>
+        UpdateAsync(companyId, doc =>
+        {
+            doc.GoogleDirectory ??= new GoogleDirectoryState();
+            change(doc.GoogleDirectory);
+            if (by != null) { doc.UpdatedBy = by; doc.UpdatedAt = DateTime.UtcNow; }
+        });
 
     /// <summary>The company waiting for this Google sign-in round trip, or null.</summary>
     public async Task<GovernanceSettingsDoc?> ByGoogleConsentStateAsync(string state)
@@ -306,21 +292,17 @@ public sealed class GovernanceSettingsService
     }
 
     /// <summary>Saves the sign-in second-factor policy; a stricter policy (or a first save) restarts the grace period.</summary>
-    public async Task<GovernanceSettingsDoc> SaveMfaAsync(long companyId, string policy, int graceDays, string? by)
+    public Task<GovernanceSettingsDoc> SaveMfaAsync(long companyId, string policy, int graceDays, string? by)
     {
-        await EnsureAsync();
-        Cache.TryRemove(companyId, out _);
-        var doc = await GetAsync(companyId);
         static int Rank(string p) => p switch { "everyone" => 2, "admins" => 1, _ => 0 };
-        if (doc.MfaSince == null || Rank(policy) > Rank(doc.MfaPolicy)) doc.MfaSince = DateTime.UtcNow;
-        doc.Key = $"c{companyId}";
-        doc.MfaPolicy = policy;
-        doc.MfaGraceDays = Math.Clamp(graceDays, 0, 90);
-        doc.UpdatedBy = by;
-        doc.UpdatedAt = DateTime.UtcNow;
-        await _arango.UpsertVertexAsync(Collection, doc.Key, doc);
-        Cache[companyId] = (doc, DateTime.UtcNow);
-        return doc;
+        return UpdateAsync(companyId, doc =>
+        {
+            if (doc.MfaSince == null || Rank(policy) > Rank(doc.MfaPolicy)) doc.MfaSince = DateTime.UtcNow;
+            doc.MfaPolicy = policy;
+            doc.MfaGraceDays = Math.Clamp(graceDays, 0, 90);
+            doc.UpdatedBy = by;
+            doc.UpdatedAt = DateTime.UtcNow;
+        });
     }
 }
 

@@ -16,6 +16,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// the company's sign-in security policy and resetting someone's authenticator.
 /// </summary>
 [ApiController]
+[GovernanceSettingsUnavailableFilter]
 public sealed class MfaController : ControllerBase
 {
     private readonly MfaService _mfa;

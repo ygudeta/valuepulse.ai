@@ -76,7 +76,12 @@ public sealed class MfaService
     public async Task<Status> StatusAsync(ClaimsPrincipal user, long userId, long companyId)
     {
         var settings = await _settings.GetAsync(companyId);
-        if (settings.MfaSince == null) settings = await _settings.SaveMfaAsync(companyId, settings.MfaPolicy, settings.MfaGraceDays, "system");
+        if (settings.MfaSince == null)
+        {
+            // stamping the start of the grace period is best effort: with the store unreadable nothing is written (it is retried next time)
+            try { settings = await _settings.SaveMfaAsync(companyId, settings.MfaPolicy, settings.MfaGraceDays, "system"); }
+            catch (GovernanceSettingsUnavailableException) { }
+        }
         var e = await EnrolmentAsync(userId);
         var mark = user.FindFirst(Claim)?.Value;
         var verified = MarkValid(mark, e);

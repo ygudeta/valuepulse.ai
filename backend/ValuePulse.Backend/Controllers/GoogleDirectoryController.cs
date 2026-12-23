@@ -16,6 +16,7 @@ namespace ValuePulse.Backend.API.Controllers;
 /// ValuePulse keeps the refresh token encrypted and reads people and groups on demand. Scoped to the caller's company.
 /// </summary>
 [ApiController]
+[GovernanceSettingsUnavailableFilter]
 [Route("access")]
 public sealed partial class GoogleDirectoryController : ControllerBase
 {

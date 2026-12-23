@@ -1,0 +1,23 @@
+{
+ "ok": false,
+ "failure": "\"_\": 36 of 50 rows (of 50 unfiltered) do not contain it",
+ "appScreens": [
+  "/access/audit"
+ ],
+ "a11y": [],
+ "seconds": 9.8,
+ "steps": [
+  "Open Access management \u2192 Audit log",
+  "Type \"_\" in the search box (only rows containing an underscore)",
+  "FAILED: \"_\": 36 of 50 rows (of 50 unfiltered) do not contain it"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-audit-log-all.png",
+  "02-search-x.png",
+  "failure.png"
+ ]
+}

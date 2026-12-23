@@ -1,0 +1,27 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/access/audit"
+ ],
+ "a11y": [],
+ "seconds": 13.2,
+ "steps": [
+  "Open Access management \u2192 Audit log",
+  "Type \"_\" in the search box (only events containing an underscore)",
+  "Type \"%\" in the search box (only events containing a percent sign, or none)",
+  "Clear the box: the list is back"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-audit-log-all.png",
+  "02-search-underscore.png",
+  "02-search-x.png",
+  "03-search-percent.png",
+  "04-cleared.png",
+  "failure.png"
+ ]
+}

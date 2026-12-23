@@ -1,0 +1,25 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi"
+ ],
+ "a11y": [],
+ "seconds": 17.5,
+ "steps": [
+  "App opens (context only, this screen does not exercise the fix)",
+  "UNTESTED in the UI: the Databricks failure path cannot be reached while the login is expired",
+  "Running the repository tests for the fix (proof is the test run, not this screen)",
+  "Tests passed: blocked query and warehouse failure now report Success=false and an error message"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-app.png",
+  "02-untested-note.png",
+  "04-tests-passed.png",
+  "failure.png"
+ ]
+}

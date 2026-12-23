@@ -1,0 +1,22 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi"
+ ],
+ "a11y": [],
+ "seconds": 9.2,
+ "steps": [
+  "App opens (context only)",
+  "Running the fix tests against main (before the fix)",
+  "Bug: blocked and failed queries come back with ErrorMessage = null, and the failure is not logged through the logger"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-app.png",
+  "03-tests-fail-on-main.png"
+ ]
+}

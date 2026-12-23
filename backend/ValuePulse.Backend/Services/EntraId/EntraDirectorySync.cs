@@ -200,10 +200,16 @@ public sealed class EntraDirectorySync
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.CompanyId == companyId, ct);
         if (user == null || !string.Equals(user.Status, "active", StringComparison.OrdinalIgnoreCase)) return false;
+        // note the deactivation first: only a noted account is switched back on when the directory enables it again.
+        // With the settings unreadable nothing is changed (the account stays as it is) and the next sync or sign-in retries.
+        try { await _store.SaveAsync(companyId, s => { if (!s.DeactivatedUserIds.Contains(userId)) s.DeactivatedUserIds.Add(userId); }); }
+        catch (GovernanceSettingsUnavailableException ex)
+        {
+            _log.LogWarning(ex, "Directory: deactivation of user {User} for company {Company} skipped, settings unreadable", userId, companyId);
+            return false;
+        }
         user.Status = "disabled";
         await _db.SaveChangesAsync(ct);
-        try { await _store.SaveAsync(companyId, s => { if (!s.DeactivatedUserIds.Contains(userId)) s.DeactivatedUserIds.Add(userId); }); }
-        catch (GovernanceSettingsUnavailableException ex) { _log.LogWarning(ex, "Directory: could not note the deactivation of user {User} for company {Company}; the account is disabled all the same", userId, companyId); }
         Configuration.CurrentPrincipalCache.Invalidate(userId);
         await _audit.WriteAsync(companyId, "user", userId.ToString(), "user.deactivate", $"{user.Name} <{user.Email}> · account {why} in Microsoft Entra");
         return true;

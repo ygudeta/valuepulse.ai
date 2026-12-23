@@ -773,9 +773,12 @@ namespace ValuePulse.Backend.Repository.Repository
             catch (Exception ex)
             {
                 errorMessage = ex.Message;
+                queryModel.Success = false;
+                queryModel.ErrorMessage = ex.Message;
                 queryModel.EndTimeUtc = DateTime.UtcNow;
                 queryModel.ExecutionTimeMs = stopwatch.Elapsed.TotalMilliseconds;
-                Console.Error.WriteLine($"[LOGGING ERROR] Failed to log query: {ex}");
+                // no SQL text or user data in this line: the reason goes back to the caller and to the audit log
+                _logger?.LogError("SQL execution failed on Databricks (run without paging): {ErrorType}", ex.GetType().Name);
             }
             finally
             {

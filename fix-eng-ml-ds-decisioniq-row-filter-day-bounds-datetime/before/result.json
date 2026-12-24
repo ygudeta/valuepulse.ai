@@ -1,0 +1,45 @@
+{
+ "ok": false,
+ "failure": "scheduled_departure != 2026-12-15: 129 flights, expected 0 (total 129) | scheduled_departure in 2026-12-15: 0 flights, expected 129 (total 129) | scheduled_departure not_in 2026-12-15: 129 flights, expected 0 (total 129) | scheduled_departure > 2026-12-15: 129 flights, expected 0 (total 129) | '= day' (129) + '!= day' (129) = 258, not the total 129",
+ "appScreens": [
+  "/decisioniq",
+  "/decisioniq/214/f3862a628f4c401b"
+ ],
+ "a11y": [],
+ "seconds": 36.4,
+ "steps": [
+  "Open DecisionIQ",
+  "Run with no filter",
+  "No filter: 129 flights read",
+  "Scope flights: scheduled departure = 2026-12-15",
+  "Scenario run, = 2026-12-15: 129 flights read",
+  "Scope flights: scheduled departure != 2026-12-15",
+  "Scenario run, != 2026-12-15: 129 flights read",
+  "Scope flights: scheduled departure in 2026-12-15",
+  "Scenario run, in 2026-12-15: 0 flights read",
+  "Scope flights: scheduled departure not in 2026-12-15",
+  "Scenario run, not in 2026-12-15: 129 flights read",
+  "Scope flights: scheduled departure > 2026-12-15",
+  "Scenario run, > 2026-12-15: 129 flights read",
+  "FAILED: scheduled_departure != 2026-12-15: 129 flights, expected 0 (total 129) | scheduled_departure in 2026-12-15: 0 flights, expected 129 (total 129) | scheduled_departure not_in 2026-12-15: 129 flights, expected 0 (total 129) | scheduled_departure > 2026-12-15: 129 flights, expected 0 (total 129) | '= day' (129) + '!= day' (129) = 258, not the total 129",
+  "FAILED: scheduled_departure != 2026-12-15: 129 flights, expected 0 (total 129) | scheduled_departure in 2026-12-15: 0 flights, e"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "03-no-filter.png",
+  "04-filter-x.png",
+  "05-scenario-run-2026-12-15.png",
+  "06-filter-xx.png",
+  "07-scenario-run-2026-12-15.png",
+  "08-filter-in.png",
+  "09-scenario-run-in-2026-12-15.png",
+  "10-filter-notxin.png",
+  "11-scenario-run-not-in-2026-12-15.png",
+  "12-filter-x.png",
+  "13-scenario-run-2026-12-15.png",
+  "failure.png"
+ ]
+}

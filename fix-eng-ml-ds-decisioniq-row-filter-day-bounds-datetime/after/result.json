@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/decisioniq",
+  "/decisioniq/214/316370edc08648f1"
+ ],
+ "a11y": [],
+ "seconds": 37,
+ "steps": [
+  "Open DecisionIQ",
+  "Run with no filter",
+  "No filter: 129 flights read",
+  "Scope flights: scheduled departure = 2026-12-15",
+  "Scenario run, = 2026-12-15: 129 flights read",
+  "Scope flights: scheduled departure != 2026-12-15",
+  "Scenario run, != 2026-12-15: 0 flights read",
+  "Scope flights: scheduled departure in 2026-12-15",
+  "Scenario run, in 2026-12-15: 129 flights read",
+  "Scope flights: scheduled departure not in 2026-12-15",
+  "Scenario run, not in 2026-12-15: 0 flights read",
+  "Scope flights: scheduled departure > 2026-12-15",
+  "Scenario run, > 2026-12-15: 0 flights read",
+  "Counts add up: = day + != day equals the total"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "03-no-filter-1.png",
+  "04-filter-x.png",
+  "05-scenario-run-2026-12-15-2.png",
+  "06-filter-xx.png",
+  "07-scenario-run-2026-12-15-3.png",
+  "08-filter-in.png",
+  "09-scenario-run-in-2026-12-15-4.png",
+  "10-filter-notxin.png",
+  "11-scenario-run-not-in-2026-12-15-5.png",
+  "12-filter-x.png",
+  "13-scenario-run-2026-12-15-6.png"
+ ]
+}

@@ -119,9 +119,9 @@ public static class RowFilters
                 return kind == "datetime" && target == "bigquery" ? $"DATETIME '{d}'" : $"TIMESTAMP '{d}'";
             }
             default:
-                // where a backslash escapes the next character inside a string (the same targets Quote() gives backticks),
-                // \' would otherwise end the string early: double the backslash first, then the quote
-                if (target is "mysql" or "databricks" or "spark" or "bigquery") v = v.Replace("\\", "\\\\");
+                // where a backslash escapes the next character inside a string (the backtick targets of Quote(), plus
+                // snowflake and clickhouse), \' would otherwise end the string early: double the backslash first, then the quote
+                if (target is "mysql" or "databricks" or "spark" or "bigquery" or "snowflake" or "clickhouse") v = v.Replace("\\", "\\\\");
                 return "'" + v.Replace("'", "''") + "'";
         }
     }

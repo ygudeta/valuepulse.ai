@@ -1,0 +1,35 @@
+{
+ "ok": false,
+ "failure": "failed: CASHIER\\ -> SQL error: Run stopped Reading retail_workforce.employee from Retail Workforce \u00b7 MySQL (DecisionIQ sample) failed: You have an error in your SQL syntax; check the manual t; x\\' OR 1=1 -- -> SQL error: Run stopped Reading retail_workforce.employee from Retail Workforce \u00b7 MySQL (DecisionIQ sample) failed: You have an error in your SQL syntax; check the manual t",
+ "appScreens": [
+  "/decisioniq/272",
+  "/decisioniq/272/new",
+  "/decisioniq/272/d4c0471d6a3e47d4",
+  "/decisioniq"
+ ],
+ "a11y": [],
+ "seconds": 37.8,
+ "steps": [
+  "Open the Retail Workforce (MySQL) product and start a new scenario",
+  "Scope the Employees rows: Role Code equals a value",
+  "Run with the filter value ending in a backslash",
+  "Run with the filter value with a quote after a backslash",
+  "Run with the filter value with a single quote",
+  "Run with the filter value ordinary",
+  "Clean up: delete the test scenario",
+  "FAILED: failed: CASHIER\\ -> SQL error: Run stopped Reading retail_workforce.employee from Retail Workforce \u00b7 MySQL (DecisionIQ s"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-new-scenario.png",
+  "02-filter-added.png",
+  "03-run-1.png",
+  "04-run-2.png",
+  "05-run-3.png",
+  "06-run-4.png",
+  "failure.png"
+ ]
+}

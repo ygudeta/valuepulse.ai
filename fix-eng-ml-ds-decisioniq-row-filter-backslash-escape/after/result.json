@@ -1,0 +1,33 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/decisioniq/272",
+  "/decisioniq/272/new",
+  "/decisioniq/272/58675504ac2c477c",
+  "/decisioniq"
+ ],
+ "a11y": [],
+ "seconds": 38.6,
+ "steps": [
+  "Open the Retail Workforce (MySQL) product and start a new scenario",
+  "Scope the Employees rows: Role Code equals a value",
+  "Run with the filter value ending in a backslash",
+  "Run with the filter value with a quote after a backslash",
+  "Run with the filter value with a single quote",
+  "Run with the filter value ordinary",
+  "Clean up: delete the test scenario"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-new-scenario.png",
+  "02-filter-added.png",
+  "03-run-1.png",
+  "04-run-2.png",
+  "05-run-3.png",
+  "06-run-4.png"
+ ]
+}

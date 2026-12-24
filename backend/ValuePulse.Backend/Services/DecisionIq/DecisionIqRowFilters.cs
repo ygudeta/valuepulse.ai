@@ -108,7 +108,11 @@ public static class RowFilters
                 if (target is "sqlserver" or "mssql") return $"CAST('{d}' AS DATETIME2)";
                 return kind == "datetime" && target == "bigquery" ? $"DATETIME '{d}'" : $"TIMESTAMP '{d}'";
             }
-            default: return "'" + v.Replace("'", "''") + "'";
+            default:
+                // where a backslash escapes the next character inside a string (the same targets Quote() gives backticks),
+                // \' would otherwise end the string early: double the backslash first, then the quote
+                if (target is "mysql" or "databricks" or "spark" or "bigquery") v = v.Replace("\\", "\\\\");
+                return "'" + v.Replace("'", "''") + "'";
         }
     }
 

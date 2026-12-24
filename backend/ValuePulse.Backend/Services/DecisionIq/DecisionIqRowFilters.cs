@@ -68,12 +68,22 @@ public static class RowFilters
         // a date-only bound on a date-and-time column means the whole day
         bool DayOnly(string v) => kind is "datetime" or "timestamp" && v.Trim().Length == 10;
         string Next(string v) => L(DateTime.Parse(v, CultureInfo.InvariantCulture).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        // inside the day / outside the day, for one plain-day value
+        string In(string v) => $"{q} >= {L(v)} AND {q} < {Next(v)}";
+        string Out(string v) => $"{q} < {L(v)} OR {q} >= {Next(v)}";
+        // in / not_in: each value on its own (a plain day is a range, a value with a time is exact); OR / AND groups are parenthesised
+        // because Where() joins the filters with AND
+        string Each(IEnumerable<string> parts, string joiner) => parts.Count() == 1 ? parts.First() : "(" + string.Join(joiner, parts) + ")";
         return f.Op switch
         {
             "between" when DayOnly(f.Values[1]) => $"{q} >= {L(f.Values[0])} AND {q} < {Next(f.Values[1])}",
             "between" => $"{q} BETWEEN {L(f.Values[0])} AND {L(f.Values[1])}",
-            "=" when DayOnly(f.Values[0]) => $"{q} >= {L(f.Values[0])} AND {q} < {Next(f.Values[0])}",
+            "=" when DayOnly(f.Values[0]) => In(f.Values[0]),
             "<=" when DayOnly(f.Values[0]) => $"{q} < {Next(f.Values[0])}",
+            "!=" when DayOnly(f.Values[0]) => $"({Out(f.Values[0])})",
+            ">" when DayOnly(f.Values[0]) => $"{q} >= {Next(f.Values[0])}",
+            "in" when f.Values.Any(DayOnly) => Each(f.Values.Select(v => DayOnly(v) ? $"({In(v)})" : $"{q} = {L(v)}"), " OR "),
+            "not_in" when f.Values.Any(DayOnly) => Each(f.Values.Select(v => DayOnly(v) ? $"({Out(v)})" : $"{q} <> {L(v)}"), " AND "),
             "in" => $"{q} IN ({string.Join(", ", f.Values.Select(L))})",
             "not_in" => $"{q} NOT IN ({string.Join(", ", f.Values.Select(L))})",
             "!=" => $"{q} <> {L(f.Values[0])}",

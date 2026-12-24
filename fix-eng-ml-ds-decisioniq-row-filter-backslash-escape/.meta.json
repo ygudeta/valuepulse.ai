@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/128", "title": "DecisionIQ scenario filters: a backslash in a text value breaks out of the SQL string on MySQL-style sources"}

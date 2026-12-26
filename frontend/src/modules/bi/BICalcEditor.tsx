@@ -2,6 +2,7 @@ import m from "mithril";
 import { $L } from "@core/locales";
 import { $U } from "@core/utilities";
 import { DialogControls } from "@elements/DialogControls";
+import { signedCurrency } from "@modules/bi/headlineValue";
 
 /**
  * Create / edit a calculated field (Tableau's "Create Calculated Field"): a formula over the dataset's fields, in SQL or
@@ -104,12 +105,12 @@ export const calcId = (board: VPTypeBI.BoardFull, name: string, current?: string
     return id;
 };
 
-const shown = (v: unknown, format?: string) => {
+export const shown = (v: unknown, format?: string) => {
     const n = typeof v == "number" ? v : Number(v);
     if (v == null || v === "") return "—";
     if (!Number.isFinite(n)) return String(v);
     if (format == "percent") return `${(n * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
-    if (format == "currency") return `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+    if (format == "currency") return signedCurrency(n, (a) => a.toLocaleString(undefined, { maximumFractionDigits: 2 }));
     return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
 };
 

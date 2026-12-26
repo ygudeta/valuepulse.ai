@@ -1,0 +1,28 @@
+{
+ "ok": false,
+ "failure": "Threshold reads with the sign after the symbol: Email when Average Granted Loan Amount is below $-1.2M, checked every 1 h.",
+ "appScreens": [
+  "/bi",
+  "/bi/2883918"
+ ],
+ "a11y": [],
+ "seconds": 21.8,
+ "steps": [
+  "Open the Loan Portfolio Performance Dashboard",
+  "Open Alerts & subscriptions from the board menu",
+  "Open KPI alerts and start a new alert",
+  "Pick a currency KPI to watch",
+  "Type a negative threshold of -1200000",
+  "FAILED: Threshold reads with the sign after the symbol: Email when Average Granted Loan Amount is below $-1.2M, checked every 1 "
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-board.png",
+  "04-kpi-picked.png",
+  "05-negative-threshold.png",
+  "failure.png"
+ ]
+}

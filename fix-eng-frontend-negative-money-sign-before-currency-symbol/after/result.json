@@ -1,0 +1,35 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi",
+  "/bi/74386112",
+  "/bi/2883918"
+ ],
+ "a11y": [],
+ "seconds": 52.7,
+ "steps": [
+  "Open a factory-test board whose parameter is a negative currency value (-500)",
+  "Open the Loan Portfolio Performance Dashboard",
+  "Open Alerts & subscriptions from the board menu",
+  "Open KPI alerts and start a new alert",
+  "Pick a currency KPI to watch",
+  "Type a negative threshold of -1200000",
+  "Open the board editor (Edit), nothing will be saved",
+  "Open a KPI card's menu and choose Modify",
+  "Add a metric and choose a new calculated field",
+  "Write a negative formula, format it as currency and check it"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-board-parameter.png",
+  "02-board.png",
+  "05-kpi-picked.png",
+  "06-negative-threshold.png",
+  "09-calc-editor.png",
+  "10-calc-check-value.png"
+ ]
+}

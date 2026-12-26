@@ -10,6 +10,7 @@ import { BIBoardOptions } from "@modules/bi/BIBoardOptions";
 import { autoCaptureThumbnail, backgroundThumbnail, capturingThumbnail } from "@modules/bi/biThumbnail";
 import { exportBoard, filterNote, type ExportKind } from "@modules/bi/biExport";
 import { BIBoardDeliveries } from "@modules/bi/BIBoardDeliveries";
+import { paramValue } from "@modules/bi/paramValue";
 import { BIBoardProfile } from "@modules/bi/BIBoardProfile";
 import { BIFilterBar, applyBoardFilters, filterKind } from "./BIWidgetsFilter";
 import { BIBoardAnalysis } from "./BIBoardAnalysis";
@@ -587,12 +588,7 @@ export const BIBoardView: m.ClosureComponent = () => {
                                     <div key="params" data-board-params>
                                         {((board as any).parameters as Array<VPTypeBI.BoardParameter>).map((p) => {
                                             const value = paramValues[p.id] ?? Number(p.value),
-                                                shown =
-                                                    p.format == "percent"
-                                                        ? `${value > 0 ? "+" : ""}${value}%`
-                                                        : p.format == "currency"
-                                                          ? `$${value.toLocaleString()}`
-                                                          : value.toLocaleString();
+                                                shown = paramValue(value, p.format);
                                             return (
                                                 <label>
                                                     <span>{p.name}</span>

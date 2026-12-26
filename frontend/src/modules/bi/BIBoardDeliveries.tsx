@@ -7,6 +7,7 @@ import { FormSchedule } from "@elements/FormSchedule";
 import { ScheduleStatus } from "@elements/ScheduleStatus";
 import { summarizeSchedules, type StoredSchedule } from "@core/schedule";
 import { viewsApi, type SavedView } from "./BIBoardViews";
+import { signedCurrency } from "./headlineValue";
 
 /**
  * A dashboard's email subscriptions and KPI alerts (Tableau "Subscribe" and "data-driven alerts"). Anyone who can
@@ -94,8 +95,8 @@ export const shown = (v: number | null | undefined, format?: string | null) => {
     if (v == null || Number.isNaN(v)) return "—";
     if (format == "percent") return `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
     if (format == "percent100") return `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
-    const compact = Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(v);
-    return format == "currency" ? `$${compact}` : compact;
+    const compact = (n: number) => Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+    return format == "currency" ? signedCurrency(v, compact) : compact(v);
 };
 /** The threshold as people type it: "90" for 90% on a 0-1 percent KPI. */
 export const toTyped = (v: number, format?: string | null) => (format == "percent" ? +(v * 100).toFixed(6) : v);

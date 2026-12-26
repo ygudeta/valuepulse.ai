@@ -5,6 +5,7 @@ import { $V } from "@core/values";
 import { $A } from "@core/associatives";
 import { PageWrapper } from "@elements/PageWrapper";
 import { DialogControls } from "@elements/DialogControls";
+import { signedCurrency } from "@modules/bi/headlineValue";
 import { ProductDecisions } from "@modules/products/ProductDecisions";
 import { ShareScenario } from "@modules/decisioniq/ShareScenario";
 import { RunCompare, properName, type RunRef } from "@modules/decisioniq/RunCompare";
@@ -163,10 +164,10 @@ const remember = {
 };
 
 /** "$211.6K" for currency results, else compact numbers with the unit. */
-const money = (v?: number | null, unit?: string) => {
+export const money = (v?: number | null, unit?: string) => {
     if (v == null || Number.isNaN(v)) return "–";
-    const compact = new Intl.NumberFormat("en-US", { notation: Math.abs(v) >= 10000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(v);
-    return unit == "$" ? `$${compact}` : `${compact}${unit ? " " + unit : ""}`;
+    const compact = (n: number) => new Intl.NumberFormat("en-US", { notation: Math.abs(n) >= 10000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n);
+    return unit == "$" ? signedCurrency(v, compact) : `${compact(v)}${unit ? " " + unit : ""}`;
 };
 
 /** Last outcome: optimized value and what it saves against the baseline plan. */

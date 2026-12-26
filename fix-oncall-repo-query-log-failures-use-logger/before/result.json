@@ -1,0 +1,25 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/explorer"
+ ],
+ "a11y": [],
+ "seconds": 6.6,
+ "steps": [
+  "Open Explorer from the top bar",
+  "Run the query and see rows in the results grid"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-explorer-list.png",
+  "01-explorer-open.png",
+  "01-repository-list.png",
+  "02-table-rows.png",
+  "failure.png"
+ ]
+}

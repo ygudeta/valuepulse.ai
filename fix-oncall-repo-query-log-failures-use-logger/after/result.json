@@ -1,0 +1,23 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/",
+  "/explorer"
+ ],
+ "a11y": [],
+ "seconds": 8.4,
+ "steps": [
+  "Open Explorer from the top bar",
+  "Open a table on the MySQL connection (superhero) and see its rows"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-explorer-open.png",
+  "02-pick-mysql-connection.png",
+  "02-table-rows.png"
+ ]
+}

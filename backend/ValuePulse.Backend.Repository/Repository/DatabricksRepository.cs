@@ -908,7 +908,7 @@ namespace ValuePulse.Backend.Repository.Repository
             }
             catch (Exception logEx)
             {
-                Console.Error.WriteLine($"[LOGGING ERROR] Failed to log query: {logEx.Message}");
+                _logger?.LogWarning(logEx, "Failed to write QueryLog entry for {Platform} query", "databricks");
             }
         }
     }

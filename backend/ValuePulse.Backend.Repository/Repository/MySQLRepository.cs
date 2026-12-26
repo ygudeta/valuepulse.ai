@@ -427,7 +427,11 @@ namespace ValuePulse.Backend.Repository.Repository
                     };
                     await _graphService.CreateVertexAsync("QueryLog", queryLog);
                 }
-                catch (Exception logEx) { Console.Error.WriteLine($"[LOGGING ERROR] {logEx.Message}"); }
+                catch (Exception logEx)
+                {
+                    // the query itself succeeded or failed on its own terms; only the QueryLog write failed, so a warning
+                    _logger?.LogWarning(logEx, "Failed to write QueryLog entry for {Platform} query", authConnection.PlatformName);
+                }
             }
 
             return queryModel;

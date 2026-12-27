@@ -1,0 +1,27 @@
+{
+ "ok": false,
+ "failure": "card does not show the plain error:\nfactory-test mcp early-close\nhttp://127.0.0.1:53773/mcp \u00b7 0 tools\nDisconnect",
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 11.4,
+ "steps": [
+  "Open PulseIQ and the Connectors dialog",
+  "Add custom MCP server: factory-test mcp early-close",
+  "Add custom MCP server: factory-test mcp empty-body",
+  "Read what each card says about its tools",
+  "FAILED: card does not show the plain error:\nfactory-test mcp early-close\nhttp://127.0.0.1:53773/mcp \u00b7 0 tools\nDisconnect"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-connectors-dialog.png",
+  "02-connected-early-close.png",
+  "03-connected-empty-body.png",
+  "04-cards.png",
+  "failure.png"
+ ]
+}

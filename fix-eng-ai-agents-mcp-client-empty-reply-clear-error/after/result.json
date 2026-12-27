@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 126,
+ "steps": [
+  "Open PulseIQ and the Connectors dialog",
+  "Add custom MCP server: factory-test mcp early-close",
+  "Add custom MCP server: factory-test mcp empty-body",
+  "Add custom MCP server: factory-test notes broken",
+  "Add custom MCP server: factory-test notes working",
+  "Read what each card says about its tools",
+  "PulseIQ: ask the broken notes app (its tool list works, its tool call comes back empty)",
+  "PulseIQ: control, ask the working notes app",
+  "Clean up the factory-test connectors"
+ ],
+ "pageErrors": [
+  "[object Object]"
+ ],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-connectors-dialog.png",
+  "02-connected-early-close.png",
+  "03-connected-empty-body.png",
+  "04-cards.png",
+  "04-connected-call-empty.png",
+  "05-cleaned-up.png",
+  "05-connected-working.png",
+  "06-cards.png",
+  "07-pulseiq-broken.png",
+  "08-pulseiq-working.png",
+  "09-cleaned-up.png"
+ ]
+}

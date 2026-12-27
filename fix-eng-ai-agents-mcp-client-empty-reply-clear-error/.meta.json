@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/133", "title": "Connected MCP servers: an empty or cut-off reply is reported as a success with no text, or as a raw JSON parse error"}

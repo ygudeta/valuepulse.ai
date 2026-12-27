@@ -77,6 +77,7 @@ Screen recordings and screenshots for pull requests made by the AI factory. Open
 - [Remove the vulnerable css-what version from the frontend dependencies](fix-deps-security-css-what-vulnerability/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/38)
 - [Answer tables: encode warehouse cell values and column names before they reach the browser](fix-eng-ai-agents-answer-table-cell-encoding/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/106)
 - [Follow-up 'and by month' drops the cancelled filter and returns all flights per month](fix-eng-ai-agents-followup-keeps-filters/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/35)
+- [Connected MCP servers: an empty or cut-off reply is reported as a success with no text, or as a raw JSON parse error](fix-eng-ai-agents-mcp-client-empty-reply-clear-error/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/133)
 - [Threads page Edit and Delete both fail with 405 (frontend uses PUT /threads/{id} and DELET](fix-eng-ai-agents-n1-threads-page-edit-and-delete-both-fai/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/20)
 - [Product glossary API enforces the glossary read permission](fix-eng-backend-glossary-api-permission/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/80)
 - [Integration test project compiles again](fix-eng-backend-integration-tests-compile/README.md) · [pull request](https://github.com/ygudeta/valuepulse.ai/pull/13)

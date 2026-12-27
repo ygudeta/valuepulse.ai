@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 231.1,
+ "steps": [
+  "Open PulseIQ home",
+  "Open Connectors",
+  "Add custom MCP server factory-test mcp long-reply",
+  "Add custom MCP server factory-test mcp short-reply",
+  "Add custom MCP server factory-test mcp endless-reply",
+  "Ask PulseIQ to call the long-text tool",
+  "Ask the endless-reply connector: refused quickly",
+  "Control: ask the short-reply connector",
+  "Delete the factory-test connectors"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-home.png",
+  "02-connectors.png",
+  "03-added-long.png",
+  "03-form-long.png",
+  "04-added-short.png",
+  "04-form-short.png",
+  "05-added-endless.png",
+  "05-form-endless.png",
+  "06-answer-long.png",
+  "06-asked.png",
+  "07-answer-endless.png",
+  "08-answer-short.png",
+  "09-cleaned.png"
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 182,
+ "steps": [
+  "Open PulseIQ home",
+  "Open Connectors",
+  "Add custom MCP server factory-test mcp long-reply",
+  "Add custom MCP server factory-test mcp short-reply",
+  "Ask PulseIQ to call the long-text tool",
+  "Control: ask the short-reply connector",
+  "Delete the factory-test connectors"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-home.png",
+  "02-connectors.png",
+  "03-added-long.png",
+  "03-form-long.png",
+  "04-added-short.png",
+  "04-form-short.png",
+  "05-answer-long.png",
+  "05-asked.png",
+  "06-answer-short.png",
+  "07-cleaned.png",
+  "07-cleanup-error.png",
+  "failure.png"
+ ]
+}

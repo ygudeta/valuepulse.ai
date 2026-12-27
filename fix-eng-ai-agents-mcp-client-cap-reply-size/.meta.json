@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/134", "title": "Connected MCP servers: a tool reply of any size is read whole into memory and passed on to the agent unclipped"}

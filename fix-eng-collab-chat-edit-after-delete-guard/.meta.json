@@ -1,0 +1,1 @@
+{"pr": "https://github.com/ygudeta/valuepulse.ai/pull/135", "title": "Chat: deleting or editing an already-deleted message corrupts the thread reply count and re-indexes the deleted text"}

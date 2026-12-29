@@ -1,0 +1,35 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 10.9,
+ "steps": [
+  "Open Chat and create a test channel",
+  "Open the thread: it has 3 replies",
+  "Delete reply 3 from its message menu: 2 replies remain",
+  "Replay the same delete request for that reply (double click, retry, second tab)",
+  "Try to edit the deleted reply",
+  "Reload the channel: the thread still says 2 replies",
+  "Edit a live reply from its message menu: it saves and shows (edited)",
+  "Delete a live reply once: the count drops by exactly 1 (2 to 1)",
+  "Delete a live top-level message from its menu"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-channel-3-replies.png",
+  "02-thread-3-replies.png",
+  "03-thread-2-replies.png",
+  "04-replay-sent.png",
+  "06-channel-after-replay.png",
+  "06-thread-after-replay.png",
+  "07-live-reply-edited.png",
+  "08-live-reply-deleted-1-left.png",
+  "09-top-level-deleted.png"
+ ]
+}

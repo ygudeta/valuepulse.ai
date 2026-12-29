@@ -1,0 +1,31 @@
+{
+ "ok": false,
+ "failure": "replayed delete answered 200, expected 404",
+ "appScreens": [
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 10,
+ "steps": [
+  "Open Chat and create a test channel",
+  "Open the thread: it has 3 replies",
+  "Delete reply 3 from its message menu: 2 replies remain",
+  "Replay the same delete request for that reply (double click, retry, second tab)",
+  "Try to edit the deleted reply",
+  "Reload the channel: the thread still says 2 replies",
+  "FAILED: replayed delete answered 200, expected 404"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-channel-3-replies.png",
+  "02-thread-3-replies.png",
+  "03-thread-2-replies.png",
+  "04-replay-sent.png",
+  "06-channel-after-replay.png",
+  "06-thread-after-replay.png",
+  "failure.png"
+ ]
+}

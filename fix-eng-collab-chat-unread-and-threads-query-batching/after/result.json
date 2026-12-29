@@ -1,0 +1,29 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/collab",
+  "/collab/chat"
+ ],
+ "a11y": [],
+ "seconds": 14.8,
+ "steps": [
+  "Seed 5 factory-test channels, each with a thread",
+  "Open Chat: launcher badge with 5 channels",
+  "Open the Threads tab with 5 channels",
+  "Add 45 more channels (50 in total)",
+  "Launcher badge with 50 channels",
+  "Threads tab with 50 channels"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "02-launcher-5.png",
+  "03-threads-5.png",
+  "05-launcher-50.png",
+  "06-threads-50.png",
+  "failure.png"
+ ]
+}

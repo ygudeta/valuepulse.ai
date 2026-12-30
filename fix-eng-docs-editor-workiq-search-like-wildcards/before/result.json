@@ -1,0 +1,23 @@
+{
+ "ok": false,
+ "failure": "search _ listed wrong files: [\"AI factory\",\"Chat files\",\"CollabIQ\",\"DecisionIQ\",\"Documents\",\"factory-test a_b\",\"factory-test axb\",\"Mail attachments\",\"Media\",\"Meeting notes\",\"PRDs\",\"Presentations\",\"PulseIQ\",\"Recordings\",\"Sharing test\",\"Sharing test \u2013 Shared folder (Editor)\",\"Spreadsheets\",\"test\",\"2025 Airline Bookings and Revenue by Month and Cabin.xlsx\",\"2025 Bookings and Revenue by Month and Cabin.xlsx\",\"2025 Bookings and Revenue by Month and Cabin.xlsx\",\"2026 Jet Fuel Prices Short Market Note.docx\",\"2026 Jet Fuel Prices Short Market Note.docx\",\"Airline 360 Monthly Revenue by Airport and Channel.xlsx\",\"Airline 360 Monthly Revenue by Cabin.xlsx\",\"Airline 360 \u2013 operations review.docx\",\"Airline Fuel Cost Pressure 2026 Outlook and 2027 Budget Impl.docx\",\"Airline Industry Outlook 2027 Demand Costs Profitability.pptx\",\"Airline Industry Outlook 2027.pptx\",\"Airline industry outlook 2027.pptx\",\"Airline industry outlook 2027.pptx\",\"Airline Loyalty Program Changes 2027.docx\",\"Airline Loyalty Program Trends 2027 Outlook.docx\",\"Airline Loyalty Program Trends and Revenue Impact 2026.pdf\",\"Airline Loyalty Program Trends and Revenue Impact 2026.pdf\",\"Airline Loyalty Program Trends and Revenue Impact 2026.pdf\",\"Airline Loyalty Program Trends Brief.pdf\",\"Airline Loyalty Programs Latest Trends Brief.pdf\",\"Airline Loyalty Programs Latest Trends.pdf\",\"Airline On-Time Performance vs US Industry.docx\",\"Airline Profit by Region 2026.pptx\",\"Airline revenue and disruption impact.docx\",\"BIRD-superhero-360-fresh-Top-10-publishers-by-number-of-superheroes.pptx\",\"BIRD-superhero-360-fresh-Top-10-publishers-by-number-of-superheroes.pptx\",\"Blank Workbook Sheet1 Overview.xlsx\",\"Business review.pptx\",\"California Schools 360 \u2013 brief.docx\",\"California Schools 360 \u2013 brief.pdf\",\"Chart gallery \u2013 airline sample.xlsx\",\"Cloud storage test.docx\"]",
+ "appScreens": [
+  "/workiq"
+ ],
+ "a11y": [],
+ "seconds": 7.6,
+ "steps": [
+  "Open Work files and create two test folders: factory-test a_b and factory-test axb",
+  "Search files for _ : only names with a literal underscore should be listed",
+  "FAILED: search _ listed wrong files: [\"AI factory\",\"Chat files\",\"CollabIQ\",\"DecisionIQ\",\"Documents\",\"factory-test a_b\",\"factory-"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-files-before-search.png",
+  "02-search-underscore.png",
+  "failure.png"
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq",
+  "/workiq/file/7dd00caf-50c3-4a2b-b7cc-1e090e7d922e"
+ ],
+ "a11y": [],
+ "seconds": 67,
+ "steps": [
+  "Open Work files and create two test folders: factory-test a_b and factory-test axb",
+  "Search files for _ : only names with a literal underscore should be listed",
+  "Search files for a_b : only factory-test a_b, not factory-test axb",
+  "Search files for % : only files with a literal percent sign in the name are listed",
+  "Open the Share dialog of factory-test a_b and type _ in the people box",
+  "Type a_b in the people box: nobody matches",
+  "Regression: type a normal name fragment and the list still finds the person",
+  "Regression: close the dialog; an apostrophe or backslash in the file search gives no error, an empty search lists files again",
+  "Create a test document and open its Comments panel to try the @-mention picker",
+  "Type @_ : only people with a literal underscore are offered (none in the demo data)",
+  "Regression: replace with @ana : the picker still offers Ana Analyst"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-files-before-search.png",
+  "02-search-underscore.png",
+  "03-search-a_b.png",
+  "04-search-percent.png",
+  "05-context-menu.png",
+  "05-share-submenu.png",
+  "05-share-underscore.png",
+  "06-share-a_b.png",
+  "07-share-normal.png",
+  "08-search-apostrophe-backslash.png",
+  "08-search-empty.png",
+  "08-search-word.png",
+  "09-comment-composer.png",
+  "09-document-open.png",
+  "10-mention-underscore.png",
+  "11-mention-normal.png",
+  "failure.png"
+ ]
+}

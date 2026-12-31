@@ -1,0 +1,27 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/bi/2868822",
+  "/"
+ ],
+ "a11y": [],
+ "seconds": 42.9,
+ "steps": [
+  "Open the Formula 1 board",
+  "Open PulseIQ and ask for a KPI card on Formula 1",
+  "The answer card shows the value",
+  "Run the KPI through the dashboard KPI path (ExecuteKpiQuery)"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-board.png",
+  "02-question.png",
+  "03-answer.png",
+  "04-after-kpi-path.png",
+  "failure.png"
+ ]
+}

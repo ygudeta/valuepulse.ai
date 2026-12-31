@@ -483,8 +483,6 @@ namespace ValuePulse.Backend.API.Hubs
             await UpdateHistoryInContext(context, finalResult);
             await _sessionManager.FinalizeRequestAsync(context, finalResult, request);
 
-            Console.WriteLine("Conversation" + JsonSerializer.Serialize(finalResult.Output as Conversation));
-
             // finalResult.Output is now guaranteed to be a Conversation object with the Chunks property.
             return finalResult.Output as Conversation;
         }

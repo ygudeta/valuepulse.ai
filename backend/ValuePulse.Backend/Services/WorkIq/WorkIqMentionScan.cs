@@ -15,7 +15,7 @@ namespace ValuePulse.Backend.API.Services.WorkIq;
 /// </summary>
 public static class WorkIqMentionScan
 {
-    public static void Queue(IServiceProvider? services, long companyId, long authorId, Guid fileId, string fileName, byte[]? before, byte[] after)
+    public static void Queue(IServiceProvider? services, long companyId, long authorId, Guid fileId, string fileName, byte[]? before, byte[] after, ILogger? log = null)
     {
         if (services == null) return;
         var scopes = services.GetService<IServiceScopeFactory>();
@@ -49,7 +49,7 @@ public static class WorkIqMentionScan
                     }
                 }
             }
-            catch (Exception ex) { Console.Error.WriteLine($"WorkIQ: mention scan for {fileId} failed: {ex.Message}"); }
+            catch (Exception ex) { log?.LogWarning(ex, "WorkIQ mention scan failed for file {FileId}", fileId); }
         });
     }
 

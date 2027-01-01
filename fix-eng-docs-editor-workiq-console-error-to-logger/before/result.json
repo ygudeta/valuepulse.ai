@@ -1,0 +1,24 @@
+{
+ "ok": true,
+ "failure": null,
+ "appScreens": [
+  "/workiq",
+  "/workiq/file/5e8a71a3-c0e5-4186-958e-9a199bc35f1e"
+ ],
+ "a11y": [],
+ "seconds": 14.3,
+ "steps": [
+  "Open Work files and create a test document: factory-test comments view",
+  "Open the document: it loads and shows its content",
+  "Open the Comments panel: it opens with no comments and no error, and the document stays on screen"
+ ],
+ "pageErrors": [],
+ "mp4": "journey.mp4",
+ "gif": "journey.gif",
+ "demo": null,
+ "screenshots": [
+  "01-files-list.png",
+  "02-document-open.png",
+  "03-comments-panel.png"
+ ]
+}

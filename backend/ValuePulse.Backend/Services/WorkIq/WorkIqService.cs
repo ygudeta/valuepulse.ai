@@ -392,12 +392,14 @@ public partial class WorkIqService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Console.Error.WriteLine($"WorkIQ: teams unavailable for {userId}: {ex.Message}");
+            Log?.LogWarning(ex, "WorkIQ team lookup failed for user {UserId} in company {CompanyId}; using the cached team keys", userId, companyId);
             return hit.Keys ?? new List<string>();   // never widen access on failure
         }
     }
 
     public static void InvalidateTeams() => TeamCache.Clear();
+
+    private ILogger? Log => _services?.GetService(typeof(ILogger<WorkIqService>)) as ILogger;
 
     /// <summary>Share rows that give this person access: their own, and their teams'.</summary>
     private IQueryable<WorkIqShareDb> SharesFor(long userId, List<string> teams) =>
@@ -930,7 +932,7 @@ public partial class WorkIqService
                 await DropUnusedAsync(companyId, f.StorageProvider, key, ct);
                 throw new WorkIqException(409, "The file changed.");
             }
-            if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after);
+            if (after != null) WorkIqMentionScan.Queue(_services, companyId, userId, f.Id, f.Name, before, after, Log);
         }
         _indexer.Queue(f.Id);
         return ToDto(f, userId, rank, names: await NamesAsync(new[] { f.OwnerUserId }, ct));   // keeps "Owner: …" in the editor after a save

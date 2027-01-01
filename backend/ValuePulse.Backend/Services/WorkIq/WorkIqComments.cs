@@ -122,7 +122,7 @@ public sealed class WorkIqComments
                 threads.Add(th);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not WorkIqException) { Console.Error.WriteLine($"WorkIQ: in-file comments of {fileId}: {ex.Message}"); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not WorkIqException) { _services?.GetService<ILogger<WorkIqComments>>()?.LogWarning(ex, "WorkIQ in-file comments of file {FileId} could not be read", fileId); }
         return threads;
     }
 

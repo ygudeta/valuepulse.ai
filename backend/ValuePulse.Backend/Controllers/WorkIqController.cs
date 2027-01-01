@@ -756,6 +756,8 @@ public sealed class WorkIqVersionNote { public string? Note { get; set; } }
             log.Add(now);
             RequestSeen[$"{userId}:{id}"] = now;
         }
+        // resolved now: the background task must not touch the request after it returns
+        var logger = HttpContext?.RequestServices?.GetService<ILogger<WorkIqController>>();
         _ = Task.Run(async () =>
         {
             try
@@ -766,9 +768,9 @@ public sealed class WorkIqVersionNote { public string? Note { get; set; } }
                 if (f == null || f.OwnerUserId == userId) return;   // nothing to ask for: stay silent
                 await scope.ServiceProvider.GetRequiredService<WorkIqAccessRequests>().RecordAsync(companyId, userId, id, role, message, CancellationToken.None);
                 var why = await scope.ServiceProvider.GetRequiredService<WorkIqNotify>().AccessRequestedAsync(companyId, userId, id, role, message, CancellationToken.None);
-                if (why != null) Console.Error.WriteLine($"WorkIQ: access request for {id} not sent: {why}");
+                if (why != null) logger?.LogWarning("WorkIQ access request for file {FileId} by user {UserId} not sent: {Reason}", id, userId, why);
             }
-            catch (Exception ex) { Console.Error.WriteLine($"WorkIQ: access request for {id} failed: {ex.Message}"); }
+            catch (Exception ex) { logger?.LogWarning(ex, "WorkIQ access request for file {FileId} by user {UserId} failed", id, userId); }
         });
         return Ok(new { sent = true });
     }
